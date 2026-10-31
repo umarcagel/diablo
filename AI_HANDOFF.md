@@ -81,3 +81,10 @@ Skills (Phase 3), reminders/schedules (Phase 5), channels (Phase 6), audit log a
 
 ### Still to do
 Reminders and schedules (Phase 5), web search/fetch, SQLite + full-text memory, file-based export/import, audit log (Phase 7), channel adapters (Phase 6).
+
+## 1.0.8: Gemini switched to the native API
+- `shared/gemini.ts`: `GEMINI_MODEL = "gemini-3.5-flash"` is the single place to change the model; the URL is derived from it.
+- `lib/gemini.ts`: POST to `.../v1beta/models/gemini-3.5-flash:generateContent`, key (trimmed) in `x-goog-api-key`, body `{"contents":[{"role":..,"parts":[{"text":..}]}], "systemInstruction":..}`, reply from `candidates[0].content.parts[0].text`.
+- Failures call `console.error("Diablo", "... HTTP <status> ... <full body>")` (Android logcat tag ReactNativeJS) and the provider's real error text is shown in the chat.
+- Trade-off: this path is text-only, so tools and skills are not available when Gemini answers. Other providers still use tools.
+- A saved model override is ignored for Gemini (the model box is hidden for it).

@@ -6,6 +6,8 @@
  * Mistral (Gemini's OpenAI-compatible endpoint has no transcription route).
  */
 
+import { GEMINI_MODEL, GEMINI_URL } from "./gemini";
+
 export type ProviderId = "openrouter" | "gemini" | "groq" | "mistral";
 
 /** Fixed fallback order after the user's chosen default. */
@@ -23,6 +25,8 @@ export type ProviderInfo = {
   /** Where the user creates a key (shown as plain text in the app). */
   keyHelp: string;
   keyPlaceholder: string;
+  /** Providers with their own request format instead of the OpenAI one. */
+  native?: "gemini";
   /** OpenRouter accepts extra routing fields that other providers reject. */
   openRouterExtras: boolean;
   /** Send only basic JSON-schema fields for tools (Gemini rejects some keywords). */
@@ -45,8 +49,9 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
   gemini: {
     id: "gemini",
     name: "Gemini",
-    chatUrl: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-    defaultModel: "gemini-flash-latest",
+    chatUrl: GEMINI_URL,
+    defaultModel: GEMINI_MODEL,
+    native: "gemini",
     keyHelp: "aistudio.google.com/apikey",
     keyPlaceholder: "AIza...",
     openRouterExtras: false,

@@ -6,6 +6,7 @@
  * to the next configured provider and remembers to avoid the failed one for a
  * while. Nothing here touches React Native, so it is unit tested in Node.
  */
+import { geminiChat } from "./gemini";
 import { AgentError, runAgentStep, type AgentStepInput } from "../server/agent/run";
 import type { AgentStepResult } from "../shared/agent-tools";
 import { PROVIDERS, orderProviders, type ProviderId } from "../shared/providers";
@@ -90,6 +91,11 @@ export async function chatWithFailover(
     const runtime = byId.get(id)!;
     const info = PROVIDERS[id];
     try {
+      if (info.native === "gemini") {
+        // Gemini uses its own request format and always the single model in shared/gemini.ts.
+        const result = await geminiChat(runtime.apiKey, input.messages, input.context, opts.fetchImpl);
+        return { result, provider: id, switches };
+      }
       const result = await runAgentStep(input, {
         apiKey: runtime.apiKey,
         endpoint: {
@@ -108,6 +114,7 @@ export async function chatWithFailover(
         throw error;
       }
       failures.push({ id, code: error.code, message: error.message });
+      console.warn("Diablo", `${info.name} failed (${error.code}): ${error.message.slice(0, 500)}`);
       setCooldown(id, cooldownFor(error.code, error.retryAfterMs));
       const next = order[i + 1];
       if (next) {
@@ -128,8 +135,11 @@ export async function chatWithFailover(
         : f.code === "UNAUTHORIZED"
           ? " Re-enter the key in Menu > AI providers."
           : "";
-    throw new AgentError(f.code as AgentError["code"], `${name} ${reasonText(f.code)}.${hint}`);
+    const real = f.message.trim().slice(0, 500);
+    throw new AgentError(f.code as AgentError["code"], `${name} ${reasonText(f.code)}. ${real}${hint}`);
   }
-  const summary = failures.map((f) => `${PROVIDERS[f.id].name} ${reasonText(f.code)}`).join("; ");
+  const summary = failures
+    .map((f) => `${PROVIDERS[f.id].name} ${reasonText(f.code)} (${f.message.trim().slice(0, 160)})`)
+    .join("; ");
   throw new AgentError("PROVIDER_ERROR", `All your AI providers failed: ${summary}. Try again in a minute.`);
 }

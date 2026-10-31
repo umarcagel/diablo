@@ -172,17 +172,23 @@ export function ProvidersPanel({ settings, onSettingsChange, onKeysChanged, onCl
                   </View>
                 ) : null}
 
-                <Text style={styles.label}>Model (optional)</Text>
-                <TextInput
-                  accessibilityLabel={`${info.name} model`}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  defaultValue={settings.models[id] ?? ""}
-                  onEndEditing={(e) => setModel(id, e.nativeEvent.text)}
-                  placeholder={info.defaultModel}
-                  placeholderTextColor="#89779A"
-                  style={styles.input}
-                />
+                {info.native === "gemini" ? (
+                  <Text style={styles.hint}>Model: {info.defaultModel} (fixed)</Text>
+                ) : (
+                  <>
+                    <Text style={styles.label}>Model (optional)</Text>
+                    <TextInput
+                      accessibilityLabel={`${info.name} model`}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      defaultValue={settings.models[id] ?? ""}
+                      onEndEditing={(e) => setModel(id, e.nativeEvent.text)}
+                      placeholder={info.defaultModel}
+                      placeholderTextColor="#89779A"
+                      style={styles.input}
+                    />
+                  </>
+                )}
                 {n ? <Text style={[styles.note, { color: n.good ? "#86EFAC" : "#F4B4C4" }]}>{n.text}</Text> : null}
               </View>
             );

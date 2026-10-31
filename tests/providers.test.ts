@@ -15,10 +15,11 @@ function router(map: Record<string, Reply[]>) {
     const r = map[host]?.shift();
     if (!r || r === "throw") throw new Error("network");
     const status = r.status ?? 200;
-    return { ok: status < 400, status, headers: { get: (k: string) => r.headers?.[k] ?? null }, json: async () => r.body } as any;
+    return { ok: status < 400, status, headers: { get: (k: string) => r.headers?.[k] ?? null }, json: async () => r.body, text: async () => JSON.stringify(r.body ?? {}) } as any;
   }) as typeof fetch;
   return { fn, calls };
 }
+const gem = (text: string) => ({ body: { candidates: [{ content: { parts: [{ text }] } }] } });
 const chat = (text: string) => ({ body: { model: "m", choices: [{ message: { content: text } }] } });
 const msgs = [{ role: "user" as const, content: "hi" }];
 const rt = (id: any) => ({ id, apiKey: "k-" + id });
@@ -60,7 +61,7 @@ describe("chat failover", () => {
     clearCooldowns();
     const f = router({
       "openrouter.ai": [{ status: 429, body: { error: { message: "free limit" } }, headers: { "retry-after": "30" } }],
-      "generativelanguage.googleapis.com": [chat("from gemini")],
+      "generativelanguage.googleapis.com": [gem("from gemini")],
     });
     const switches: string[] = [];
     const r = await chatWithFailover({ messages: msgs }, { providers: [rt("openrouter"), rt("gemini")], defaultId: "openrouter", autoSwitch: true, fetchImpl: f.fn, sleep: noSleep, onSwitch: (s) => switches.push(`${s.from}>${s.to}: ${s.reason}`) });
@@ -70,7 +71,7 @@ describe("chat failover", () => {
     expect(isCoolingDown("openrouter")).toBe(true);
 
     // Next request goes straight to Gemini.
-    const f2 = router({ "generativelanguage.googleapis.com": [chat("again")] });
+    const f2 = router({ "generativelanguage.googleapis.com": [gem("again")] });
     const r2 = await chatWithFailover({ messages: msgs }, { providers: [rt("openrouter"), rt("gemini")], defaultId: "openrouter", autoSwitch: true, fetchImpl: f2.fn, sleep: noSleep });
     expect(r2.provider).toBe("gemini");
     expect(f2.calls.length).toBe(1);
