@@ -1,0 +1,268 @@
+import { useCallback, useEffect, useState } from "react";
+import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { MaterialIcons } from "@expo/vector-icons";
+
+import { parseBackupText, type BackupFile, type MemoryItem } from "@/shared/backup";
+import {
+  buildBackup,
+  canUndoImport,
+  deleteConversation,
+  deleteMemory,
+  importBackup,
+  kv,
+  loadMemories,
+  previewImport,
+  undoLastImport,
+  type ImportSummary,
+} from "@/lib/storage";
+
+type Props = {
+  onClose: () => void;
+  /** Called after anything that changes the stored conversation (import, undo, delete). */
+  onConversationChanged: () => void;
+};
+
+/**
+ * Settings flow for Diablo's data: backup, restore, inspect/delete memories,
+ * and the only place where conversation history can be deleted.
+ */
+export function DataPanel({ onClose, onConversationChanged }: Props) {
+  const [memories, setMemories] = useState<MemoryItem[]>([]);
+  const [importText, setImportText] = useState("");
+  const [pending, setPending] = useState<{ backup: BackupFile; summary: ImportSummary } | null>(null);
+  const [status, setStatus] = useState("");
+  const [undoable, setUndoable] = useState(false);
+
+  const refresh = useCallback(async () => {
+    setMemories(
+      [...(await loadMemories(kv))].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)),
+    );
+    setUndoable(await canUndoImport(kv));
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const exportBackup = async () => {
+    try {
+      const backup = await buildBackup(kv);
+      const json = JSON.stringify(backup, null, 2);
+      await Share.share({ title: "Diablo backup", message: json });
+      setStatus(
+        `Backup ready: ${backup.conversation.messages.length + backup.conversation.archives.flat().length} messages, ${backup.memories.length} memories, ${backup.notes.length} notes, ${backup.tasks.length} tasks.`,
+      );
+    } catch {
+      setStatus("Couldn't create the backup. Nothing was changed.");
+    }
+  };
+
+  const checkImport = async () => {
+    const result = parseBackupText(importText.trim());
+    if (!result.ok) {
+      setPending(null);
+      setStatus(`Not imported. ${result.errors.slice(0, 4).join(" ")}`);
+      return;
+    }
+    const summary = await previewImport(kv, result.backup);
+    setPending({ backup: result.backup, summary });
+    setStatus("");
+  };
+
+  const applyImport = async () => {
+    if (!pending) return;
+    try {
+      const s = await importBackup(kv, pending.backup);
+      setPending(null);
+      setImportText("");
+      setStatus(
+        `Imported ${s.messagesAdded} messages, ${s.memoriesAdded} memories, ${s.notesAdded} notes, ${s.tasksAdded} tasks. You can undo this.`,
+      );
+      onConversationChanged();
+      await refresh();
+    } catch {
+      setStatus("The import failed and nothing was changed.");
+    }
+  };
+
+  const undoImport = async () => {
+    const ok = await undoLastImport(kv);
+    setStatus(ok ? "The last import was undone." : "There is no import to undo.");
+    onConversationChanged();
+    await refresh();
+  };
+
+  const forget = (item: MemoryItem) => {
+    Alert.alert("Forget this memory?", `“${item.text}”`, [
+      { text: "Keep", style: "cancel" },
+      {
+        text: "Forget",
+        style: "destructive",
+        onPress: () => {
+          void deleteMemory(kv, item.id).then(refresh);
+        },
+      },
+    ]);
+  };
+
+  const confirmDelete = () => {
+    Alert.alert(
+      "Delete conversation history?",
+      "Every message on this phone will be permanently removed. Notes, tasks and memories are not affected. Export a backup first if you might want it back.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete history",
+          style: "destructive",
+          onPress: () => {
+            void deleteConversation(kv).then(() => {
+              setStatus("Conversation history was deleted.");
+              onConversationChanged();
+            });
+          },
+        },
+      ],
+    );
+  };
+
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Close data panel" onPress={onClose} style={styles.backdrop} />
+      <View style={styles.panel}>
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.eyebrow}>DATA & BACKUP</Text>
+            <Text style={styles.title}>Your data</Text>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close data panel" onPress={onClose} style={styles.close}>
+            <MaterialIcons name="close" size={22} color="#C084FC" />
+          </Pressable>
+        </View>
+
+        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <Text style={styles.body}>
+            Your conversation, notes, tasks and memories are stored on this phone and kept between launches.
+          </Text>
+
+          <Text style={styles.section}>Backup</Text>
+          <Pressable accessibilityRole="button" onPress={() => void exportBackup()} style={styles.primary}>
+            <Text style={styles.primaryText}>Export backup</Text>
+          </Pressable>
+          <Text style={styles.hint}>
+            Opens the share sheet with a versioned JSON backup. Send it to Drive, email, or Notes to keep it safe.
+          </Text>
+
+          <Text style={styles.section}>Restore</Text>
+          <TextInput
+            accessibilityLabel="Paste backup JSON"
+            autoCapitalize="none"
+            autoCorrect={false}
+            multiline
+            onChangeText={(t) => {
+              setImportText(t);
+              setPending(null);
+            }}
+            placeholder="Paste a Diablo backup here"
+            placeholderTextColor="#89779A"
+            style={styles.paste}
+            value={importText}
+          />
+          <Pressable
+            accessibilityRole="button"
+            disabled={!importText.trim()}
+            onPress={() => void checkImport()}
+            style={[styles.secondary, { opacity: importText.trim() ? 1 : 0.45 }]}
+          >
+            <Text style={styles.secondaryText}>Check backup</Text>
+          </Pressable>
+          {pending ? (
+            <View style={styles.preview}>
+              <Text style={styles.body}>
+                Valid backup. Importing adds {pending.summary.messagesAdded} messages,{" "}
+                {pending.summary.memoriesAdded} memories, {pending.summary.notesAdded} notes and{" "}
+                {pending.summary.tasksAdded} tasks. Nothing you already have is overwritten.
+              </Text>
+              <Pressable accessibilityRole="button" onPress={() => void applyImport()} style={styles.primary}>
+                <Text style={styles.primaryText}>Import</Text>
+              </Pressable>
+            </View>
+          ) : null}
+          {undoable ? (
+            <Pressable accessibilityRole="button" onPress={() => void undoImport()} style={styles.secondary}>
+              <Text style={styles.secondaryText}>Undo last import</Text>
+            </Pressable>
+          ) : null}
+
+          {status ? <Text style={styles.status}>{status}</Text> : null}
+
+          <Text style={styles.section}>What I remember ({memories.length})</Text>
+          {memories.length === 0 ? (
+            <Text style={styles.hint}>Nothing yet. Say “remember that…” and it will show up here.</Text>
+          ) : (
+            memories.map((m) => (
+              <View key={m.id} style={styles.memory}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.memoryText}>{m.text}</Text>
+                  <Text style={styles.hint}>
+                    {m.layer === "profile" ? "Profile" : "Fact"} · saved {m.createdAt.slice(0, 10)} ·{" "}
+                    {m.source === "user_command" ? "you asked" : m.source === "agent" ? "Diablo" : "imported"}
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Forget: ${m.text}`}
+                  onPress={() => forget(m)}
+                  style={styles.forget}
+                >
+                  <MaterialIcons name="delete-outline" size={20} color="#F28BA4" />
+                </Pressable>
+              </View>
+            ))
+          )}
+
+          <Text style={styles.section}>Danger zone</Text>
+          <Pressable accessibilityRole="button" onPress={confirmDelete} style={styles.danger}>
+            <Text style={styles.dangerText}>Delete conversation history…</Text>
+          </Pressable>
+          <View style={{ height: 24 }} />
+        </ScrollView>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
+  panel: {
+    backgroundColor: "#15101D",
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    bottom: 0,
+    elevation: 14,
+    left: 0,
+    maxHeight: "88%",
+    padding: 22,
+    paddingBottom: 12,
+    position: "absolute",
+    right: 0,
+  },
+  header: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: 12 },
+  eyebrow: { color: "#A855F7", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
+  title: { color: "#F6EEFF", fontSize: 24, fontWeight: "700", marginTop: 2 },
+  close: { alignItems: "center", backgroundColor: "#0B0710", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
+  section: { color: "#C084FC", fontSize: 13, fontWeight: "700", letterSpacing: 1, marginBottom: 8, marginTop: 20, textTransform: "uppercase" },
+  body: { color: "#B9A6C9", fontSize: 14, lineHeight: 21 },
+  hint: { color: "#9A8AA9", fontSize: 12, lineHeight: 18, marginTop: 6 },
+  status: { color: "#86EFAC", fontSize: 13, lineHeight: 19, marginTop: 12 },
+  primary: { alignItems: "center", backgroundColor: "#7C2D9E", borderRadius: 999, marginTop: 8, paddingVertical: 14 },
+  primaryText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
+  secondary: { alignItems: "center", backgroundColor: "#0B0710", borderColor: "#3B244A", borderRadius: 999, borderWidth: 1, marginTop: 8, paddingVertical: 13 },
+  secondaryText: { color: "#C084FC", fontSize: 14, fontWeight: "600" },
+  paste: { backgroundColor: "#0B0710", borderColor: "#3B244A", borderRadius: 16, borderWidth: 1, color: "#F6EEFF", fontSize: 13, maxHeight: 120, minHeight: 64, padding: 12, textAlignVertical: "top" },
+  preview: { backgroundColor: "#0B0710", borderRadius: 16, marginTop: 10, padding: 12 },
+  memory: { alignItems: "center", backgroundColor: "#0B0710", borderRadius: 16, flexDirection: "row", gap: 8, marginBottom: 8, padding: 12 },
+  memoryText: { color: "#F0E7FA", fontSize: 14, lineHeight: 20 },
+  forget: { alignItems: "center", height: 40, justifyContent: "center", width: 40 },
+  danger: { alignItems: "center", borderColor: "#8F3F58", borderRadius: 999, borderWidth: 1, paddingVertical: 13 },
+  dangerText: { color: "#F28BA4", fontSize: 14, fontWeight: "600" },
+});

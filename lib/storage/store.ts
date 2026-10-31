@@ -1,0 +1,436 @@
+/**
+ * Local-first storage for Diablo: conversation, memories, notes and tasks.
+ *
+ * Takes a tiny key/value interface (AsyncStorage satisfies it) so the logic is
+ * independent of React Native and can be tested in plain Node.
+ *
+ * No-silent-loss design:
+ *  - Before each conversation write, the previous good copy is kept under a
+ *    `.prev` key. If the main copy is ever unreadable, it is restored from it.
+ *  - When the live conversation grows large it is split: the oldest half moves
+ *    to a numbered archive chunk (written first, then the live list). Archives
+ *    are never deleted automatically and are included in every export.
+ *  - Imports snapshot the current data first and can be undone.
+ *  - Unreadable lists are preserved under `.corrupt` instead of being dropped.
+ */
+import {
+  BACKUP_FORMAT,
+  BACKUP_VERSION,
+  mergeById,
+  newId,
+  parseStoredList,
+  parseStoredMessages,
+  sortByCreated,
+  type BackupFile,
+  type MemoryItem,
+  type MemoryLayer,
+  type MemorySource,
+  type NoteItem,
+  type StoredMessage,
+  type TaskItem,
+} from "../../shared/backup";
+
+export type KV = {
+  getItem(key: string): Promise<string | null>;
+  setItem(key: string, value: string): Promise<void>;
+  removeItem(key: string): Promise<void>;
+};
+
+const K = {
+  messages: "diablo.conversation.v1",
+  messagesPrev: "diablo.conversation.v1.prev",
+  archiveIndex: "diablo.archive.v1.index",
+  archive: (n: number) => `diablo.archive.v1.${n}`,
+  memories: "diablo.memories.v1",
+  notes: "diablo.notes.v1",
+  tasks: "diablo.tasks.v1",
+  preImport: (name: string) => `diablo.preimport.v1.${name}`,
+  preImportMeta: "diablo.preimport.v1.meta",
+};
+
+/** Android's AsyncStorage reads fail near 2 MB per value; stay well under. */
+export const ARCHIVE_THRESHOLD_CHARS = 600_000;
+
+async function readJson(kv: KV, key: string): Promise<unknown | undefined> {
+  const raw = await kv.getItem(key);
+  if (raw === null) return undefined;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Conversation
+
+export async function loadMessages(
+  kv: KV,
+): Promise<{ messages: StoredMessage[]; restoredFromBackup: boolean }> {
+  const main = await readJson(kv, K.messages);
+  if (main === undefined) return { messages: [], restoredFromBackup: false };
+  const parsed = main === null ? null : parseStoredMessages(main);
+  if (parsed) return { messages: parsed, restoredFromBackup: false };
+
+  // Main copy unreadable: keep it for inspection and fall back to the previous copy.
+  const raw = await kv.getItem(K.messages);
+  if (raw) await kv.setItem(`${K.messages}.corrupt`, raw);
+  const prev = await readJson(kv, K.messagesPrev);
+  const prevParsed = prev ? parseStoredMessages(prev) : null;
+  if (prevParsed) return { messages: prevParsed, restoredFromBackup: true };
+  return { messages: [], restoredFromBackup: false };
+}
+
+async function archiveCount(kv: KV): Promise<number> {
+  const idx = (await readJson(kv, K.archiveIndex)) as { count?: unknown } | null | undefined;
+  return idx && typeof idx.count === "number" && idx.count >= 0 ? idx.count : 0;
+}
+
+export async function loadArchives(kv: KV): Promise<StoredMessage[][]> {
+  const n = await archiveCount(kv);
+  const out: StoredMessage[][] = [];
+  for (let i = 0; i < n; i++) {
+    const chunk = parseStoredMessages(await readJson(kv, K.archive(i)));
+    if (chunk) out.push(chunk);
+  }
+  return out;
+}
+
+/**
+ * Persist the live conversation. Returns the messages that remain "live"
+ * (older ones may have been moved to an archive chunk).
+ */
+export async function saveMessages(kv: KV, messages: StoredMessage[]): Promise<StoredMessage[]> {
+  let live = messages;
+  let serialized = JSON.stringify(live);
+
+  if (serialized.length > ARCHIVE_THRESHOLD_CHARS && live.length > 20) {
+    const cut = Math.floor(live.length / 2);
+    const chunk = live.slice(0, cut);
+    const n = await archiveCount(kv);
+    await kv.setItem(K.archive(n), JSON.stringify(chunk)); // chunk first
+    await kv.setItem(K.archiveIndex, JSON.stringify({ count: n + 1 }));
+    live = live.slice(cut);
+    serialized = JSON.stringify(live);
+  }
+
+  const current = await kv.getItem(K.messages);
+  if (current !== null && current !== serialized) await kv.setItem(K.messagesPrev, current);
+  await kv.setItem(K.messages, serialized);
+  return live;
+}
+
+/** Explicit, user-confirmed deletion of the conversation (and its archives). */
+export async function deleteConversation(kv: KV): Promise<void> {
+  const n = await archiveCount(kv);
+  for (let i = 0; i < n; i++) await kv.removeItem(K.archive(i));
+  await kv.removeItem(K.archiveIndex);
+  await kv.removeItem(K.messages);
+  await kv.removeItem(K.messagesPrev);
+  await kv.removeItem(`${K.messages}.corrupt`);
+}
+
+// ---------------------------------------------------------------------------
+// Lists: memories, notes, tasks
+
+type ListKind = "memories" | "notes" | "tasks";
+
+async function loadList<T>(kv: KV, kind: ListKind): Promise<T[]> {
+  const key = K[kind];
+  const raw = await readJson(kv, key);
+  if (raw === undefined) return [];
+  const parsed = raw === null ? null : parseStoredList<T>(raw, kind);
+  if (parsed) return parsed;
+  const text = await kv.getItem(key);
+  if (text) await kv.setItem(`${key}.corrupt`, text);
+  return [];
+}
+
+async function saveList<T>(kv: KV, kind: ListKind, items: T[]): Promise<void> {
+  await kv.setItem(K[kind], JSON.stringify(items));
+}
+
+const tokens = (s: string) =>
+  s
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length > 1);
+
+function score(text: string, query: string): number {
+  const q = new Set(tokens(query));
+  if (!q.size) return 0;
+  const t = tokens(text);
+  let hits = 0;
+  for (const w of t) if (q.has(w)) hits++;
+  return hits;
+}
+
+// Memories ------------------------------------------------------------------
+
+export const loadMemories = (kv: KV) => loadList<MemoryItem>(kv, "memories");
+
+export async function addMemory(
+  kv: KV,
+  input: { text: string; layer?: MemoryLayer; source: MemorySource; origin?: string },
+): Promise<{ item: MemoryItem; duplicate: boolean }> {
+  const items = await loadMemories(kv);
+  const norm = input.text.trim().toLowerCase();
+  const existing = items.find((m) => m.text.trim().toLowerCase() === norm);
+  if (existing) return { item: existing, duplicate: true };
+  const item: MemoryItem = {
+    id: newId("mem"),
+    text: input.text.trim(),
+    layer: input.layer ?? "long_term",
+    source: input.source,
+    origin: input.origin,
+    createdAt: new Date().toISOString(),
+  };
+  await saveList(kv, "memories", [...items, item]);
+  return { item, duplicate: false };
+}
+
+export async function searchMemories(kv: KV, query?: string): Promise<MemoryItem[]> {
+  const items = await loadMemories(kv);
+  const newest = [...items].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  if (!query?.trim()) return newest;
+  return newest
+    .map((m) => ({ m, s: score(m.text, query) }))
+    .filter((x) => x.s > 0)
+    .sort((a, b) => b.s - a.s)
+    .map((x) => x.m);
+}
+
+export type MemoryMatch =
+  | { kind: "one"; item: MemoryItem }
+  | { kind: "many"; items: MemoryItem[] }
+  | { kind: "none" };
+
+/** Resolve "mem-..." ids or free words to a single memory, or report ambiguity. */
+export async function findMemory(kv: KV, idOrWords: string): Promise<MemoryMatch> {
+  const items = await loadMemories(kv);
+  const byId = items.find((m) => m.id === idOrWords.trim());
+  if (byId) return { kind: "one", item: byId };
+  const scored = items
+    .map((m) => ({ m, s: score(m.text, idOrWords) }))
+    .filter((x) => x.s > 0)
+    .sort((a, b) => b.s - a.s);
+  if (!scored.length) return { kind: "none" };
+  const top = scored[0].s;
+  const best = scored.filter((x) => x.s === top);
+  return best.length === 1
+    ? { kind: "one", item: best[0].m }
+    : { kind: "many", items: best.slice(0, 5).map((x) => x.m) };
+}
+
+export async function deleteMemory(kv: KV, id: string): Promise<boolean> {
+  const items = await loadMemories(kv);
+  const next = items.filter((m) => m.id !== id);
+  if (next.length === items.length) return false;
+  await saveList(kv, "memories", next);
+  return true;
+}
+
+/**
+ * Pick the few memories worth sending with this turn (instead of everything):
+ * the profile layer, the best matches for what the user just said, and the
+ * most recent facts. Lines include a date so the model can judge staleness.
+ */
+export async function selectMemoryLines(kv: KV, latestUserText: string, max = 8): Promise<string[]> {
+  const items = await loadMemories(kv);
+  if (!items.length) return [];
+  const chosen = new Map<string, MemoryItem>();
+  const newest = [...items].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  for (const m of newest.filter((m) => m.layer === "profile").slice(0, 4)) chosen.set(m.id, m);
+  const relevant = items
+    .map((m) => ({ m, s: score(m.text, latestUserText) }))
+    .filter((x) => x.s > 0)
+    .sort((a, b) => b.s - a.s)
+    .slice(0, 4);
+  for (const x of relevant) chosen.set(x.m.id, x.m);
+  for (const m of newest) {
+    if (chosen.size >= max) break;
+    chosen.set(m.id, m);
+  }
+  return [...chosen.values()]
+    .slice(0, max)
+    .map((m) => `[${m.layer === "profile" ? "profile" : "fact"}] ${m.text} (saved ${m.createdAt.slice(0, 10)})`);
+}
+
+// Notes ---------------------------------------------------------------------
+
+export const loadNotes = (kv: KV) => loadList<NoteItem>(kv, "notes");
+
+export async function addNote(kv: KV, text: string): Promise<NoteItem> {
+  const items = await loadNotes(kv);
+  const note: NoteItem = { id: newId("note"), text: text.trim(), createdAt: new Date().toISOString() };
+  await saveList(kv, "notes", [...items, note]);
+  return note;
+}
+
+export async function listNotes(kv: KV, limit = 10): Promise<NoteItem[]> {
+  const items = await loadNotes(kv);
+  return [...items].reverse().slice(0, limit);
+}
+
+export async function searchNotes(kv: KV, query: string): Promise<NoteItem[]> {
+  const items = await loadNotes(kv);
+  return items
+    .map((n) => ({ n, s: score(n.text, query) }))
+    .filter((x) => x.s > 0)
+    .sort((a, b) => b.s - a.s)
+    .slice(0, 10)
+    .map((x) => x.n);
+}
+
+// Tasks ---------------------------------------------------------------------
+
+export const loadTasks = (kv: KV) => loadList<TaskItem>(kv, "tasks");
+
+export async function addTask(kv: KV, title: string, due?: string): Promise<TaskItem> {
+  const items = await loadTasks(kv);
+  const task: TaskItem = {
+    id: newId("task"),
+    title: title.trim(),
+    done: false,
+    due,
+    createdAt: new Date().toISOString(),
+  };
+  await saveList(kv, "tasks", [...items, task]);
+  return task;
+}
+
+export async function listTasks(kv: KV, status: "open" | "done" | "all" = "open"): Promise<TaskItem[]> {
+  const items = await loadTasks(kv);
+  return items.filter((t) => (status === "all" ? true : status === "done" ? t.done : !t.done));
+}
+
+export type TaskMatch =
+  | { kind: "one"; item: TaskItem }
+  | { kind: "many"; items: TaskItem[] }
+  | { kind: "none" };
+
+export async function completeTask(kv: KV, idOrWords: string): Promise<TaskMatch> {
+  const items = await loadTasks(kv);
+  const open = items.filter((t) => !t.done);
+  let target = open.find((t) => t.id === idOrWords.trim());
+  if (!target) {
+    const scored = open
+      .map((t) => ({ t, s: score(t.title, idOrWords) }))
+      .filter((x) => x.s > 0)
+      .sort((a, b) => b.s - a.s);
+    if (!scored.length) return { kind: "none" };
+    const best = scored.filter((x) => x.s === scored[0].s);
+    if (best.length > 1) return { kind: "many", items: best.slice(0, 5).map((x) => x.t) };
+    target = best[0].t;
+  }
+  const done: TaskItem = { ...target, done: true, completedAt: new Date().toISOString() };
+  await saveList(
+    kv,
+    "tasks",
+    items.map((t) => (t.id === done.id ? done : t)),
+  );
+  return { kind: "one", item: done };
+}
+
+// ---------------------------------------------------------------------------
+// Backup / restore
+
+export async function buildBackup(kv: KV): Promise<BackupFile> {
+  const { messages } = await loadMessages(kv);
+  return {
+    format: BACKUP_FORMAT,
+    version: BACKUP_VERSION,
+    exportedAt: new Date().toISOString(),
+    conversation: { messages, archives: await loadArchives(kv) },
+    memories: await loadMemories(kv),
+    notes: await loadNotes(kv),
+    tasks: await loadTasks(kv),
+  };
+}
+
+export type ImportSummary = {
+  messagesAdded: number;
+  memoriesAdded: number;
+  notesAdded: number;
+  tasksAdded: number;
+};
+
+/** What an import would add, without changing anything (for the confirm dialog). */
+export async function previewImport(kv: KV, backup: BackupFile): Promise<ImportSummary> {
+  const current = await buildBackup(kv);
+  const knownMessageIds = new Set([
+    ...current.conversation.messages.map((m) => m.id),
+    ...current.conversation.archives.flat().map((m) => m.id),
+  ]);
+  const incoming = [...backup.conversation.archives.flat(), ...backup.conversation.messages];
+  return {
+    messagesAdded: new Set(incoming.filter((m) => !knownMessageIds.has(m.id)).map((m) => m.id)).size,
+    memoriesAdded: mergeById(current.memories, backup.memories).length - current.memories.length,
+    notesAdded: mergeById(current.notes, backup.notes).length - current.notes.length,
+    tasksAdded: mergeById(current.tasks, backup.tasks).length - current.tasks.length,
+  };
+}
+
+const SNAPSHOT_KEYS = ["messages", "archiveIndex", "memories", "notes", "tasks"] as const;
+
+/**
+ * Merge a validated backup into local data. Existing records always win.
+ * A snapshot of the current data is stored first so the import can be undone.
+ */
+export async function importBackup(kv: KV, backup: BackupFile): Promise<ImportSummary> {
+  const summary = await previewImport(kv, backup);
+
+  // 1. Snapshot every key we are about to touch.
+  const present: string[] = [];
+  for (const name of SNAPSHOT_KEYS) {
+    const raw = await kv.getItem(K[name]);
+    if (raw !== null) {
+      await kv.setItem(K.preImport(name), raw);
+      present.push(name);
+    } else {
+      await kv.removeItem(K.preImport(name));
+    }
+  }
+  await kv.setItem(
+    K.preImportMeta,
+    JSON.stringify({ present, archiveCount: await archiveCount(kv), at: new Date().toISOString() }),
+  );
+
+  // 2. Apply.
+  const { messages: live } = await loadMessages(kv);
+  const archived = (await loadArchives(kv)).flat();
+  const known = new Set([...live, ...archived].map((m) => m.id));
+  const incoming = [...backup.conversation.archives.flat(), ...backup.conversation.messages].filter(
+    (m) => !known.has(m.id),
+  );
+  const unique = mergeById([], incoming);
+  await saveMessages(kv, sortByCreated([...live, ...unique]));
+
+  await saveList(kv, "memories", mergeById(await loadMemories(kv), backup.memories));
+  await saveList(kv, "notes", mergeById(await loadNotes(kv), backup.notes));
+  await saveList(kv, "tasks", mergeById(await loadTasks(kv), backup.tasks));
+  return summary;
+}
+
+export async function canUndoImport(kv: KV): Promise<boolean> {
+  return (await kv.getItem(K.preImportMeta)) !== null;
+}
+
+export async function undoLastImport(kv: KV): Promise<boolean> {
+  const metaRaw = await kv.getItem(K.preImportMeta);
+  if (!metaRaw) return false;
+  const meta = JSON.parse(metaRaw) as { present: string[]; archiveCount: number };
+
+  const currentArchives = await archiveCount(kv);
+  for (const name of SNAPSHOT_KEYS) {
+    const snap = await kv.getItem(K.preImport(name));
+    if (snap !== null) await kv.setItem(K[name], snap);
+    else await kv.removeItem(K[name]);
+  }
+  // Remove archive chunks the import created.
+  for (let i = meta.archiveCount; i < currentArchives; i++) await kv.removeItem(K.archive(i));
+
+  for (const name of SNAPSHOT_KEYS) await kv.removeItem(K.preImport(name));
+  await kv.removeItem(K.preImportMeta);
+  return true;
+}

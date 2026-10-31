@@ -1,0 +1,211 @@
+import { MaterialIcons } from "@expo/vector-icons";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from "react-native";
+
+import {
+  initialFollowState,
+  onContentChange,
+  onJumpPressed,
+  onScroll,
+  type FollowState,
+  type ScrollMetrics,
+} from "@/shared/scroll-follow";
+import type { StoredMessage } from "@/shared/backup";
+
+type Props = {
+  messages: StoredMessage[];
+  /** Shown before the first message when the conversation is empty. */
+  emptyState?: ReactNode;
+  /** Ephemeral content that follows the last message (progress, typing indicator). */
+  children?: ReactNode;
+};
+
+/**
+ * Conversation view that stays anchored to the newest message.
+ *
+ * - New content scrolls to the end while following.
+ * - If the user scrolls up on purpose, their position is preserved and a small
+ *   arrow appears; tapping it scrolls smoothly to the newest message, hides
+ *   the arrow and resumes following.
+ */
+export function ChatList({ messages, emptyState, children }: Props) {
+  const scrollRef = useRef<ScrollView>(null);
+  const follow = useRef<FollowState>(initialFollowState);
+  const metrics = useRef<ScrollMetrics>({ offsetY: 0, contentHeight: 0, viewportHeight: 0 });
+  const dragging = useRef(false);
+  const momentum = useRef(false);
+  const ignoreUserUntil = useRef(0);
+  const [showJump, setShowJump] = useState(false);
+
+  const apply = useCallback((next: FollowState) => {
+    if (next === follow.current) return;
+    const jumpChanged = next.showJump !== follow.current.showJump;
+    follow.current = next;
+    if (jumpChanged) setShowJump(next.showJump);
+  }, []);
+
+  const scrollToEnd = useCallback((animated: boolean) => {
+    requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated }));
+  }, []);
+
+  const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+    metrics.current = {
+      offsetY: contentOffset.y,
+      contentHeight: contentSize.height,
+      viewportHeight: layoutMeasurement.height,
+    };
+    const userDriven =
+      (dragging.current || momentum.current) && Date.now() > ignoreUserUntil.current;
+    apply(onScroll(follow.current, metrics.current, userDriven));
+  };
+
+  const handleContentSizeChange = (_w: number, h: number) => {
+    metrics.current = { ...metrics.current, contentHeight: h };
+    if (onContentChange(follow.current).scrollToEnd) scrollToEnd(false);
+  };
+
+  const handleLayout = (e: LayoutChangeEvent) => {
+    metrics.current = { ...metrics.current, viewportHeight: e.nativeEvent.layout.height };
+    // The keyboard opening or a status bar change resizes the view: stay at the newest message.
+    if (onContentChange(follow.current).scrollToEnd) scrollToEnd(false);
+  };
+
+  const jumpToLatest = () => {
+    ignoreUserUntil.current = Date.now() + 900;
+    apply(onJumpPressed());
+    scrollRef.current?.scrollToEnd({ animated: true });
+  };
+
+  // A new message always re-checks the anchor (covers sending, receiving,
+  // transcription, tool results and spoken responses all adding messages).
+  const count = messages.length;
+  useEffect(() => {
+    if (onContentChange(follow.current).scrollToEnd) scrollToEnd(false);
+  }, [count, scrollToEnd]);
+
+  return (
+    <View style={styles.wrap}>
+      <ScrollView
+        ref={scrollRef}
+        style={styles.list}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={handleScroll}
+        onContentSizeChange={handleContentSizeChange}
+        onLayout={handleLayout}
+        onScrollBeginDrag={() => {
+          dragging.current = true;
+        }}
+        onScrollEndDrag={() => {
+          dragging.current = false;
+        }}
+        onMomentumScrollBegin={() => {
+          momentum.current = true;
+        }}
+        onMomentumScrollEnd={() => {
+          momentum.current = false;
+        }}
+      >
+        {messages.length === 0 ? emptyState : null}
+        {messages.map((message) => (
+          <Bubble key={message.id} message={message} />
+        ))}
+        {children}
+      </ScrollView>
+
+      {showJump ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Jump to latest message"
+          hitSlop={10}
+          onPress={jumpToLatest}
+          style={styles.jump}
+        >
+          <MaterialIcons name="keyboard-arrow-down" size={26} color="#F6EEFF" />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function Bubble({ message }: { message: StoredMessage }) {
+  if (message.kind === "tool") {
+    return (
+      <View style={styles.toolRow}>
+        <MaterialIcons name="bolt" size={14} color="#A855F7" />
+        <Text style={styles.toolText}>{message.text}</Text>
+      </View>
+    );
+  }
+  const isUser = message.role === "user";
+  const isError = message.kind === "error";
+  return (
+    <View
+      style={[
+        styles.bubble,
+        isUser ? styles.userBubble : styles.assistantBubble,
+        isError && styles.errorBubble,
+      ]}
+    >
+      {message.kind === "voice" ? (
+        <View style={styles.voiceTag}>
+          <MaterialIcons name="mic" size={13} color="#E9D5FF" />
+          <Text style={styles.voiceTagText}>Voice</Text>
+        </View>
+      ) : null}
+      <Text style={[styles.bubbleText, isUser ? styles.userText : styles.assistantText]}>
+        {message.text}
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { flex: 1 },
+  list: { flex: 1 },
+  content: { gap: 12, paddingBottom: 18 },
+  bubble: { borderRadius: 24, maxWidth: "88%", paddingHorizontal: 16, paddingVertical: 14 },
+  userBubble: { alignSelf: "flex-end", backgroundColor: "#7C2D9E", borderBottomRightRadius: 6 },
+  assistantBubble: {
+    alignSelf: "flex-start",
+    backgroundColor: "#15101D",
+    borderBottomLeftRadius: 6,
+    borderColor: "#3B244A",
+    borderWidth: 1,
+  },
+  errorBubble: { borderColor: "#B4536B" },
+  bubbleText: { fontSize: 16, lineHeight: 24 },
+  userText: { color: "#FFFFFF" },
+  assistantText: { color: "#F0E7FA" },
+  voiceTag: { alignItems: "center", flexDirection: "row", gap: 4, marginBottom: 4 },
+  voiceTagText: { color: "#E9D5FF", fontSize: 11, fontWeight: "600", letterSpacing: 0.5 },
+  toolRow: { alignItems: "center", alignSelf: "flex-start", flexDirection: "row", gap: 6, paddingHorizontal: 6 },
+  toolText: { color: "#9F8FB3", fontSize: 13, fontStyle: "italic" },
+  jump: {
+    alignItems: "center",
+    backgroundColor: "#7C2D9E",
+    borderColor: "#3B244A",
+    borderRadius: 999,
+    borderWidth: 1,
+    bottom: 10,
+    elevation: 4,
+    height: 40,
+    justifyContent: "center",
+    opacity: 0.94,
+    position: "absolute",
+    right: 4,
+    width: 40,
+  },
+});
