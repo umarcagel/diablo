@@ -7,6 +7,9 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -46,3 +49,11 @@ jobs:
           name: diablo-apk
           path: android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+
+      - name: Publish APK as a release (direct download)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: Diablo APK build ${{ github.run_number }}
+          body: Install app-release.apk on your Android phone. Then open Menu > Model & API and save your OpenRouter key.
+          files: android/app/build/outputs/apk/release/*.apk
