@@ -25,15 +25,21 @@ import { runServerTool } from "./server-tools";
 export type AgentErrorCode =
   | "NOT_CONFIGURED"
   | "UNAUTHORIZED"
+  | "RATE_LIMITED"
+  | "QUOTA"
   | "TIMEOUT"
   | "PROVIDER_ERROR"
-  | "EMPTY";
+  | "EMPTY"
+  /** The model kept requesting tools; switching provider would not help. */
+  | "LOOP";
 
 export class AgentError extends Error {
   constructor(
     public code: AgentErrorCode,
     message: string,
     public status?: number,
+    /** Provider's suggested wait before retrying, when it gave one. */
+    public retryAfterMs?: number,
   ) {
     super(message);
   }
@@ -43,6 +49,10 @@ export type AgentContext = {
   timezone?: string;
   /** Pre-selected memories as plain lines; presented to the model as data. */
   memoryLines?: string[];
+  /** Tools the enabled skills allow. When set, any other tool is refused. */
+  allowedTools?: string[];
+  /** Instructions of the enabled skills. */
+  skillLines?: string[];
 };
 
 export type AgentStepInput = {
@@ -51,8 +61,23 @@ export type AgentStepInput = {
   context?: AgentContext;
 };
 
+/** Where to send chat requests. Defaults to OpenRouter. */
+export type ChatEndpoint = {
+  url: string;
+  model?: string;
+  openRouterExtras?: boolean;
+  simpleSchemas?: boolean;
+};
+
+const OPENROUTER_ENDPOINT: ChatEndpoint = {
+  url: "https://openrouter.ai/api/v1/chat/completions",
+  model: "openrouter/auto",
+  openRouterExtras: true,
+};
+
 export type AgentDeps = {
   apiKey: string;
+  endpoint?: ChatEndpoint;
   fetchImpl?: typeof fetch;
   referer?: string;
   modelTimeoutMs?: number;
@@ -85,6 +110,9 @@ export function buildSystemPrompt(context: AgentContext | undefined, now: Date):
     "",
     `The user's time zone is ${tz}. Approximate current time (UTC): ${now.toISOString()}.`,
   ];
+  if (context?.skillLines?.length) {
+    lines.push("", "Enabled skills (only use the tools they allow):", ...context.skillLines.map((l) => `- ${l.slice(0, 700)}`));
+  }
   if (context?.memoryLines?.length) {
     lines.push(
       "",
@@ -113,7 +141,7 @@ function toOpenAiMessages(system: string, messages: WireMessage[]) {
       }
       out.push(msg);
     } else {
-      out.push({ role: "tool", tool_call_id: m.toolCallId, content: m.content });
+      out.push({ role: "tool", tool_call_id: m.toolCallId, name: m.name, content: m.content });
     }
   }
   return out;
@@ -131,7 +159,8 @@ export async function runAgentStep(
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const now = deps.now ?? (() => new Date());
   const deadline = Date.now() + cfg.stepDeadlineMs;
-  const model = input.model?.trim() || "openrouter/auto";
+  const endpoint = deps.endpoint ?? OPENROUTER_ENDPOINT;
+  const model = input.model?.trim() || endpoint.model || "openrouter/auto";
   const system = buildSystemPrompt(input.context, now());
 
   const working: WireMessage[] = [...input.messages];
@@ -148,9 +177,12 @@ export async function runAgentStep(
       temperature: 0.5,
     };
     if (withTools) {
-      body.tools = toToolDefinitions();
+      body.tools = toToolDefinitions(undefined, {
+        simple: endpoint.simpleSchemas,
+        allowed: input.context?.allowedTools,
+      });
       body.tool_choice = "auto";
-      body.provider = { require_parameters: true };
+      if (endpoint.openRouterExtras) body.provider = { require_parameters: true };
     }
 
     let lastError: AgentError | null = null;
@@ -160,13 +192,14 @@ export async function runAgentStep(
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), Math.min(cfg.modelTimeoutMs, remaining));
       try {
-        const response = await fetchImpl("https://openrouter.ai/api/v1/chat/completions", {
+        const response = await fetchImpl(endpoint.url, {
           method: "POST",
           headers: {
             Authorization: `Bearer ${deps.apiKey}`,
             "Content-Type": "application/json",
-            "HTTP-Referer": deps.referer ?? "https://diablo.local",
-            "X-Title": "Diablo",
+            ...(endpoint.openRouterExtras
+              ? { "HTTP-Referer": deps.referer ?? "https://diablo.local", "X-Title": "Diablo" }
+              : {}),
           },
           body: JSON.stringify(body),
           signal: controller.signal,
@@ -178,9 +211,22 @@ export async function runAgentStep(
         } | null;
 
         if (response.status === 401 || response.status === 403) {
-          throw new AgentError("UNAUTHORIZED", "OpenRouter rejected the API key. Check OPENROUTER_API_KEY on the backend.", response.status);
+          throw new AgentError("UNAUTHORIZED", "The provider rejected the API key. Check OPENROUTER_API_KEY on the backend.", response.status);
         }
-        if (response.status === 429 || response.status >= 500) {
+        if (response.status === 429) {
+          // Do not retry here: switching provider is faster than waiting.
+          const header = Number(response.headers?.get?.("retry-after"));
+          throw new AgentError(
+            "RATE_LIMITED",
+            payload?.error?.message || "The provider's rate limit was reached.",
+            429,
+            Number.isFinite(header) && header > 0 ? header * 1000 : undefined,
+          );
+        }
+        if (response.status === 402) {
+          throw new AgentError("QUOTA", payload?.error?.message || "The provider account is out of credit or quota.", 402);
+        }
+        if (response.status >= 500) {
           lastError = new AgentError(
             "PROVIDER_ERROR",
             payload?.error?.message || `OpenRouter is busy right now (${response.status}).`,
@@ -222,7 +268,7 @@ export async function runAgentStep(
           aborted ? "TIMEOUT" : "PROVIDER_ERROR",
           aborted
             ? "The model took too long to answer."
-            : "Couldn't reach OpenRouter. Check the connection.",
+            : "Couldn't reach the AI provider. Check the connection.",
         );
         if (attempt < cfg.maxRetries) {
           await sleep(400 * 2 ** attempt);
@@ -271,7 +317,8 @@ export async function runAgentStep(
     const deviceCalls: ToolCall[] = [];
     for (const call of reply.toolCalls) {
       const spec = getTool(call.name);
-      if (!spec) {
+      const permitted = !input.context?.allowedTools || input.context.allowedTools.includes(call.name);
+      if (!spec || !permitted) {
         // Default deny: unknown tools are never executed.
         const msg: WireMessage = {
           role: "tool",
@@ -322,7 +369,7 @@ export async function runAgentStep(
     }
   }
 
-  throw new AgentError("PROVIDER_ERROR", "Diablo used too many tool steps for one request. Try asking in a simpler way.");
+  throw new AgentError("LOOP", "Diablo used too many tool steps for one request. Try asking in a simpler way.");
 }
 
 function stripUndefined<T extends Record<string, unknown>>(obj: T): Partial<T> {

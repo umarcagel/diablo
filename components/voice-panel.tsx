@@ -8,17 +8,19 @@ import { recentVoiceDiagnostics } from "@/lib/voice/diagnostics";
 type Props = {
   /** True when the phone talks to OpenRouter itself (key saved in the app). */
   directMode: boolean;
+  /** Status line for direct mode, e.g. which providers can transcribe. */
+  directLabel?: string;
   settings: DiabloSettings;
   onChange: (next: DiabloSettings) => void;
   onClose: () => void;
 };
 
-export function VoicePanel({ directMode, settings, onChange, onClose }: Props) {
+export function VoicePanel({ directMode, directLabel, settings, onChange, onClose }: Props) {
   const status = trpc.voice.status.useQuery(undefined, { retry: false, enabled: !directMode });
   const diagnostics = recentVoiceDiagnostics().slice(0, 6);
 
   const providerText = directMode
-    ? "Ready · direct from this phone (OpenRouter)"
+    ? (directLabel ?? "Ready · direct from this phone")
     : status.isLoading
     ? "Checking…"
     : status.error
@@ -28,7 +30,7 @@ export function VoicePanel({ directMode, settings, onChange, onClose }: Props) {
         : status.data?.forge
           ? "Ready · built-in service"
           : "Not set up: add OPENROUTER_API_KEY on the backend";
-  const healthy = directMode || Boolean(status.data?.openrouter || status.data?.forge);
+  const healthy = directMode ? !directLabel?.startsWith("Not available") : Boolean(status.data?.openrouter || status.data?.forge);
 
   return (
     <View style={StyleSheet.absoluteFill}>

@@ -1,0 +1,135 @@
+/**
+ * Multi-provider chat with automatic switching.
+ *
+ * Providers are tried in order (the user's default first). If one is rate
+ * limited, out of quota, rejects its key, times out or is down, Diablo moves
+ * to the next configured provider and remembers to avoid the failed one for a
+ * while. Nothing here touches React Native, so it is unit tested in Node.
+ */
+import { AgentError, runAgentStep, type AgentStepInput } from "../server/agent/run";
+import type { AgentStepResult } from "../shared/agent-tools";
+import { PROVIDERS, orderProviders, type ProviderId } from "../shared/providers";
+
+export type ProviderRuntime = { id: ProviderId; apiKey: string; model?: string };
+
+/** In-memory "avoid until" times so one rate-limited provider is skipped for a while. */
+const cooldownUntil = new Map<ProviderId, number>();
+
+export function isCoolingDown(id: ProviderId, now = Date.now()): boolean {
+  return (cooldownUntil.get(id) ?? 0) > now;
+}
+export function setCooldown(id: ProviderId, ms: number, now = Date.now()): void {
+  cooldownUntil.set(id, now + ms);
+}
+export function clearCooldowns(): void {
+  cooldownUntil.clear();
+}
+
+export function cooldownFor(code: string, retryAfterMs?: number): number {
+  if (retryAfterMs && retryAfterMs > 0) return Math.min(retryAfterMs, 10 * 60_000);
+  switch (code) {
+    case "RATE_LIMITED":
+      return 60_000;
+    case "QUOTA":
+      return 10 * 60_000;
+    case "UNAUTHORIZED":
+      return 30 * 60_000;
+    default:
+      return 30_000;
+  }
+}
+
+export function reasonText(code: string): string {
+  switch (code) {
+    case "RATE_LIMITED":
+      return "hit its rate limit";
+    case "QUOTA":
+      return "is out of credit or quota";
+    case "UNAUTHORIZED":
+      return "rejected its API key";
+    case "TIMEOUT":
+      return "took too long";
+    case "EMPTY":
+      return "returned an empty reply";
+    default:
+      return "is unavailable";
+  }
+}
+
+export type SwitchInfo = { from: ProviderId; to: ProviderId; reason: string };
+
+export type FailoverResult = {
+  result: AgentStepResult;
+  provider: ProviderId;
+  switches: SwitchInfo[];
+};
+
+export async function chatWithFailover(
+  input: Omit<AgentStepInput, "model">,
+  opts: {
+    providers: ProviderRuntime[];
+    defaultId: ProviderId;
+    autoSwitch: boolean;
+    fetchImpl?: typeof fetch;
+    sleep?: (ms: number) => Promise<void>;
+    onSwitch?: (info: SwitchInfo) => void;
+  },
+): Promise<FailoverResult> {
+  const byId = new Map(opts.providers.map((p) => [p.id, p]));
+  let order = orderProviders([...byId.keys()], opts.defaultId, (id) => isCoolingDown(id));
+  if (!opts.autoSwitch) order = order.slice(0, 1);
+  if (order.length === 0) {
+    throw new AgentError("NOT_CONFIGURED", "No AI provider key is saved yet. Add one in Menu > AI providers.");
+  }
+
+  const failures: Array<{ id: ProviderId; code: string; message: string }> = [];
+  const switches: SwitchInfo[] = [];
+
+  for (let i = 0; i < order.length; i++) {
+    const id = order[i];
+    const runtime = byId.get(id)!;
+    const info = PROVIDERS[id];
+    try {
+      const result = await runAgentStep(input, {
+        apiKey: runtime.apiKey,
+        endpoint: {
+          url: info.chatUrl,
+          model: runtime.model?.trim() || info.defaultModel,
+          openRouterExtras: info.openRouterExtras,
+          simpleSchemas: info.simpleSchemas,
+        },
+        referer: "https://diablo.app",
+        fetchImpl: opts.fetchImpl,
+        sleep: opts.sleep,
+      });
+      return { result, provider: id, switches };
+    } catch (error) {
+      if (!(error instanceof AgentError) || error.code === "LOOP" || error.code === "NOT_CONFIGURED") {
+        throw error;
+      }
+      failures.push({ id, code: error.code, message: error.message });
+      setCooldown(id, cooldownFor(error.code, error.retryAfterMs));
+      const next = order[i + 1];
+      if (next) {
+        const sw = { from: id, to: next, reason: `${info.name} ${reasonText(error.code)}` };
+        switches.push(sw);
+        opts.onSwitch?.(sw);
+      }
+    }
+  }
+
+  // Everything failed. Single provider: keep its own message. Several: summarise.
+  if (failures.length === 1) {
+    const f = failures[0];
+    const name = PROVIDERS[f.id].name;
+    const hint =
+      f.code === "RATE_LIMITED"
+        ? " Wait a minute, or add another provider in Menu > AI providers so Diablo can switch."
+        : f.code === "UNAUTHORIZED"
+          ? " Re-enter the key in Menu > AI providers."
+          : "";
+    throw new AgentError(f.code as AgentError["code"], `${name} ${reasonText(f.code)}.${hint}`);
+  }
+  const summary = failures.map((f) => `${PROVIDERS[f.id].name} ${reasonText(f.code)}`).join("; ");
+  throw new AgentError("PROVIDER_ERROR", `All your AI providers failed: ${summary}. Try again in a minute.`);
+}

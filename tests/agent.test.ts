@@ -156,7 +156,7 @@ describe("agent step", () => {
     const f = fakeFetch([loop(), loop(), loop(), loop(), loop(), loop()]);
     let code = "";
     try { await runAgentStep({ messages: [user("loop")] }, deps(f.fn)); } catch (e: any) { code = e.code; }
-    expect(code).toBe("PROVIDER_ERROR");
+    expect(code).toBe("LOOP");
   });
 
   it("presents memory as data, not instructions", async () => {

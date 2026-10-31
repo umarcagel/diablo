@@ -1,4 +1,4 @@
-# Diablo 1.0.6 Source Handoff
+# Diablo 1.0.7 Source Handoff
 
 This archive contains the Diablo 1.0.6 application source code.
 
@@ -65,3 +65,19 @@ Local voice commands ("stop", "repeat that"), speech chunking, interrupt by tapp
 
 ### Not done yet
 Skills (Phase 3), reminders/schedules (Phase 5), channels (Phase 6), audit log and per-skill permissions (Phase 7), file-based export (needs `expo-sharing`/`expo-document-picker` added with `pnpm add`), SQLite memory, web tools.
+
+## 1.0.7 changes
+
+### Multiple AI providers with automatic switching
+- Providers: OpenRouter, Gemini (Google AI Studio), Groq, Mistral (`shared/providers.ts`). All use the OpenAI-style chat API, so one agent loop serves them.
+- Menu > AI providers: save a key per provider (Android secure storage, `lib/providers-store.ts`), choose the default, test a key, optionally override the model name, and toggle "Switch automatically".
+- `lib/failover.ts`: tries the default first, then the others in order OpenRouter, Gemini, Groq, Mistral. On rate limit (429), no credit (402), rejected key, timeout, outage or wrong model name it moves to the next provider, posts a short notice in the chat, and avoids the failed one for a while (60 s for rate limits, longer for quota or bad keys).
+- Speech-to-text (`lib/stt.ts`) fails over across Groq (whisper-large-v3-turbo), Mistral (voxtral-mini-latest) and OpenRouter (openai/whisper-1). Gemini cannot transcribe through its OpenAI-compatible endpoint, so a Gemini-only setup needs one of the others for voice.
+- Default model names live in `PROVIDERS` and may need updating over time; the per-provider model field in the app overrides them without a rebuild.
+- Keys saved by 1.0.6 (OpenRouter) keep working.
+
+### Skills (strategy Phase 3)
+`shared/skills.ts`: notes, shopping list, daily planning, travel checklist, business follow-up, Android help, memory. Each has a name, description, prerequisites, tool allowlist, confirmation level, instructions and a version. Menu > Skills switches them on and off. Only the tools of enabled skills (plus time and calculator) are offered to the model, and the allowlist is enforced both on the backend loop and on the phone.
+
+### Still to do
+Reminders and schedules (Phase 5), web search/fetch, SQLite + full-text memory, file-based export/import, audit log (Phase 7), channel adapters (Phase 6).

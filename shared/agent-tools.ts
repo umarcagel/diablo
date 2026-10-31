@@ -188,16 +188,24 @@ export function getTool(name: string): ToolSpec | undefined {
 }
 
 /** JSON-schema function definitions in the OpenAI/OpenRouter tool format. */
-export function toToolDefinitions(specs: readonly ToolSpec[] = TOOLS) {
-  return specs.map((spec) => {
+export function toToolDefinitions(
+  specs: readonly ToolSpec[] = TOOLS,
+  options: { simple?: boolean; allowed?: readonly string[] } = {},
+) {
+  const visible = options.allowed ? specs.filter((s) => options.allowed!.includes(s.name)) : specs;
+  return visible.map((spec) => {
     const properties: Record<string, unknown> = {};
     const required: string[] = [];
     for (const [key, p] of Object.entries(spec.params)) {
       const prop: Record<string, unknown> = { type: p.type, description: p.description };
       if (p.enum) prop.enum = p.enum;
-      if (p.maxLength !== undefined) prop.maxLength = p.maxLength;
-      if (p.min !== undefined) prop.minimum = p.min;
-      if (p.max !== undefined) prop.maximum = p.max;
+      // Some providers (Gemini) reject extra JSON-schema keywords; our own
+      // validateArgs enforces the limits either way.
+      if (!options.simple) {
+        if (p.maxLength !== undefined) prop.maxLength = p.maxLength;
+        if (p.min !== undefined) prop.minimum = p.min;
+        if (p.max !== undefined) prop.maximum = p.max;
+      }
       properties[key] = prop;
       if (p.required) required.push(key);
     }
@@ -206,7 +214,9 @@ export function toToolDefinitions(specs: readonly ToolSpec[] = TOOLS) {
       function: {
         name: spec.name,
         description: spec.description,
-        parameters: { type: "object", properties, required, additionalProperties: false },
+        parameters: options.simple
+          ? { type: "object", properties, required }
+          : { type: "object", properties, required, additionalProperties: false },
       },
     };
   });

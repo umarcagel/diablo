@@ -1,0 +1,232 @@
+import { MaterialIcons } from "@expo/vector-icons";
+import { useCallback, useEffect, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+
+import { testProvider } from "@/lib/direct";
+import { getKey, removeKey, saveKey, validateKey } from "@/lib/providers-store";
+import type { DiabloSettings } from "@/lib/settings";
+import { PROVIDERS, PROVIDER_ORDER, type ProviderId } from "@/shared/providers";
+
+type Props = {
+  settings: DiabloSettings;
+  onSettingsChange: (next: DiabloSettings) => void;
+  /** Called whenever a key is added or removed. */
+  onKeysChanged: () => void;
+  onClose: () => void;
+};
+
+/** Add keys for each AI provider, pick the default, and let Diablo switch automatically. */
+export function ProvidersPanel({ settings, onSettingsChange, onKeysChanged, onClose }: Props) {
+  const [saved, setSaved] = useState<Record<ProviderId, boolean>>({
+    openrouter: false,
+    gemini: false,
+    groq: false,
+    mistral: false,
+  });
+  const [drafts, setDrafts] = useState<Partial<Record<ProviderId, string>>>({});
+  const [notes, setNotes] = useState<Partial<Record<ProviderId, { text: string; good: boolean }>>>({});
+  const [testing, setTesting] = useState<ProviderId | null>(null);
+
+  const refresh = useCallback(async () => {
+    const next = { openrouter: false, gemini: false, groq: false, mistral: false } as Record<ProviderId, boolean>;
+    for (const id of PROVIDER_ORDER) next[id] = Boolean(await getKey(id));
+    setSaved(next);
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const note = (id: ProviderId, text: string, good = false) =>
+    setNotes((n) => ({ ...n, [id]: { text, good } }));
+
+  const save = async (id: ProviderId) => {
+    const draft = drafts[id] ?? "";
+    const problem = validateKey(draft);
+    if (problem) return note(id, problem);
+    try {
+      await saveKey(id, draft);
+      setDrafts((d) => ({ ...d, [id]: "" }));
+      // The first key you add becomes the default automatically.
+      const anySaved = Object.values(saved).some(Boolean);
+      if (!anySaved) onSettingsChange({ ...settings, defaultProvider: id });
+      note(id, "Saved securely on this phone. Tap Test to check it.", true);
+      await refresh();
+      onKeysChanged();
+    } catch {
+      note(id, "This phone couldn't save the key securely. Try again.");
+    }
+  };
+
+  const remove = async (id: ProviderId) => {
+    await removeKey(id);
+    note(id, "Key removed from this phone.", true);
+    await refresh();
+    onKeysChanged();
+  };
+
+  const test = async (id: ProviderId) => {
+    const key = await getKey(id);
+    if (!key) return note(id, "Save a key first.");
+    setTesting(id);
+    const result = await testProvider(id, key, settings.models[id]);
+    setTesting(null);
+    note(id, result.ok ? `Works. The model replied “${result.reply.trim()}”.` : result.error, result.ok);
+  };
+
+  const setModel = (id: ProviderId, text: string) => {
+    const models = { ...settings.models };
+    if (text.trim()) models[id] = text.trim();
+    else delete models[id];
+    onSettingsChange({ ...settings, models });
+  };
+
+  const savedCount = Object.values(saved).filter(Boolean).length;
+
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Close AI providers" onPress={onClose} style={styles.backdrop} />
+      <View style={styles.panel}>
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.eyebrow}>AI PROVIDERS</Text>
+            <Text style={styles.title}>Keys & default</Text>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close AI providers" onPress={onClose} style={styles.close}>
+            <MaterialIcons name="close" size={22} color="#C084FC" />
+          </Pressable>
+        </View>
+
+        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <Text style={styles.body}>
+            Keys are stored only in this phone&apos;s secure storage and sent only to the provider they belong to.
+          </Text>
+
+          <View style={styles.switchRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.value}>Switch automatically</Text>
+              <Text style={styles.hint}>
+                If the default is rate limited, out of quota or down, Diablo uses your next saved provider and tells you.
+              </Text>
+            </View>
+            <Switch value={settings.autoSwitch} onValueChange={(v) => onSettingsChange({ ...settings, autoSwitch: v })} />
+          </View>
+
+          {PROVIDER_ORDER.map((id) => {
+            const info = PROVIDERS[id];
+            const isDefault = settings.defaultProvider === id && saved[id];
+            const n = notes[id];
+            return (
+              <View key={id} style={[styles.card, isDefault && styles.cardDefault]}>
+                <View style={styles.cardHeader}>
+                  <Text style={styles.cardTitle}>{info.name}</Text>
+                  {saved[id] ? (
+                    <Text style={styles.badgeOk}>{isDefault ? "Default" : "Key saved"}</Text>
+                  ) : (
+                    <Text style={styles.badgeOff}>No key</Text>
+                  )}
+                </View>
+                <Text style={styles.hint}>
+                  Get a key at {info.keyHelp}
+                  {info.stt ? " · can transcribe voice" : " · chat only (no voice transcription)"}
+                </Text>
+
+                <TextInput
+                  accessibilityLabel={`${info.name} API key`}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  onChangeText={(t) => setDrafts((d) => ({ ...d, [id]: t }))}
+                  placeholder={saved[id] ? "Key saved. Paste a new one to replace it" : info.keyPlaceholder}
+                  placeholderTextColor="#89779A"
+                  secureTextEntry
+                  style={styles.input}
+                  value={drafts[id] ?? ""}
+                />
+                <View style={styles.row}>
+                  <Pressable accessibilityRole="button" onPress={() => void save(id)} style={styles.primary}>
+                    <Text style={styles.primaryText}>Save key</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={!saved[id] || testing !== null}
+                    onPress={() => void test(id)}
+                    style={[styles.secondary, { opacity: saved[id] && testing === null ? 1 : 0.45 }]}
+                  >
+                    <Text style={styles.secondaryText}>{testing === id ? "Testing…" : "Test"}</Text>
+                  </Pressable>
+                </View>
+                {saved[id] ? (
+                  <View style={styles.row}>
+                    {!isDefault ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => onSettingsChange({ ...settings, defaultProvider: id })}
+                        style={styles.secondary}
+                      >
+                        <Text style={styles.secondaryText}>Make default</Text>
+                      </Pressable>
+                    ) : null}
+                    <Pressable accessibilityRole="button" onPress={() => void remove(id)} style={styles.secondary}>
+                      <Text style={[styles.secondaryText, { color: "#F28BA4" }]}>Remove key</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+
+                <Text style={styles.label}>Model (optional)</Text>
+                <TextInput
+                  accessibilityLabel={`${info.name} model`}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  defaultValue={settings.models[id] ?? ""}
+                  onEndEditing={(e) => setModel(id, e.nativeEvent.text)}
+                  placeholder={info.defaultModel}
+                  placeholderTextColor="#89779A"
+                  style={styles.input}
+                />
+                {n ? <Text style={[styles.note, { color: n.good ? "#86EFAC" : "#F4B4C4" }]}>{n.text}</Text> : null}
+              </View>
+            );
+          })}
+
+          <Text style={styles.hint}>
+            {savedCount === 0
+              ? "Add at least one key to start chatting."
+              : savedCount === 1
+                ? "Add a second provider to let Diablo switch when one is rate limited."
+                : `Order when switching: default first, then ${PROVIDER_ORDER.filter((p) => p !== settings.defaultProvider && saved[p])
+                    .map((p) => PROVIDERS[p].name)
+                    .join(", ")}.`}
+          </Text>
+          <View style={{ height: 24 }} />
+        </ScrollView>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
+  panel: { backgroundColor: "#15101D", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, maxHeight: "92%", padding: 22, paddingBottom: 12, position: "absolute", right: 0 },
+  header: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: 12 },
+  eyebrow: { color: "#A855F7", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
+  title: { color: "#F6EEFF", fontSize: 24, fontWeight: "700", marginTop: 2 },
+  close: { alignItems: "center", backgroundColor: "#0B0710", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
+  body: { color: "#B9A6C9", fontSize: 14, lineHeight: 21 },
+  switchRow: { alignItems: "center", flexDirection: "row", gap: 12, marginBottom: 6, marginTop: 14 },
+  value: { color: "#F0E7FA", fontSize: 15 },
+  hint: { color: "#9A8AA9", fontSize: 12, lineHeight: 18, marginTop: 3 },
+  card: { backgroundColor: "#0B0710", borderColor: "#3B244A", borderRadius: 18, borderWidth: 1, marginTop: 14, padding: 14 },
+  cardDefault: { borderColor: "#A855F7" },
+  cardHeader: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
+  cardTitle: { color: "#F6EEFF", fontSize: 17, fontWeight: "700" },
+  badgeOk: { color: "#86EFAC", fontSize: 12, fontWeight: "700" },
+  badgeOff: { color: "#9A8AA9", fontSize: 12 },
+  input: { backgroundColor: "#15101D", borderColor: "#3B244A", borderRadius: 14, borderWidth: 1, color: "#F6EEFF", fontSize: 14, marginTop: 10, paddingHorizontal: 12, paddingVertical: 10 },
+  label: { color: "#C084FC", fontSize: 12, fontWeight: "700", marginTop: 12 },
+  row: { flexDirection: "row", gap: 8, marginTop: 10 },
+  primary: { alignItems: "center", backgroundColor: "#7C2D9E", borderRadius: 999, flex: 1, paddingVertical: 12 },
+  primaryText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
+  secondary: { alignItems: "center", backgroundColor: "#15101D", borderColor: "#3B244A", borderRadius: 999, borderWidth: 1, flex: 1, paddingVertical: 12 },
+  secondaryText: { color: "#C084FC", fontSize: 14, fontWeight: "600" },
+  note: { fontSize: 13, lineHeight: 19, marginTop: 10 },
+});

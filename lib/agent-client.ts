@@ -16,7 +16,12 @@ import { executeDeviceTool, type DeviceToolContext } from "./device-tools";
 
 export type StepFn = (input: {
   messages: WireMessage[];
-  context?: { timezone?: string; memoryLines?: string[] };
+  context?: {
+    timezone?: string;
+    memoryLines?: string[];
+    allowedTools?: string[];
+    skillLines?: string[];
+  };
 }) => Promise<AgentStepResult>;
 
 export type AgentTurnResult = {
@@ -58,12 +63,20 @@ export async function runAgentTurn(opts: {
   step: StepFn;
   deviceContext: DeviceToolContext;
   memoryLines?: string[];
+  allowedTools?: string[];
+  skillLines?: string[];
   onProgress?: (p: AgentProgress) => void;
   isCancelled?: () => boolean;
 }): Promise<AgentTurnResult> {
   const working: WireMessage[] = [...opts.history];
   const trace: TraceEntry[] = [];
-  const context = { timezone: deviceTimezone(), memoryLines: opts.memoryLines };
+  const context = {
+    timezone: deviceTimezone(),
+    memoryLines: opts.memoryLines,
+    allowedTools: opts.allowedTools,
+    skillLines: opts.skillLines,
+  };
+  const deviceContext = { ...opts.deviceContext, allowedTools: opts.allowedTools };
 
   for (let step = 1; step <= MAX_STEPS; step++) {
     if (opts.isCancelled?.()) throw new Error("Cancelled");
@@ -80,7 +93,7 @@ export async function runAgentTurn(opts: {
     for (const call of result.calls as ToolCall[]) {
       if (opts.isCancelled?.()) throw new Error("Cancelled");
       opts.onProgress?.({ phase: "tool", step, label: TOOL_LABELS[call.name] ?? "Working" });
-      const outcome = await executeDeviceTool(call, opts.deviceContext);
+      const outcome = await executeDeviceTool(call, deviceContext);
       trace.push(outcome.trace);
       working.push({
         role: "tool",

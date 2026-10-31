@@ -1,0 +1,125 @@
+/**
+ * Diablo skills (strategy Phase 3).
+ *
+ * A skill is a small, named set of instructions plus the tools it is allowed
+ * to use. Skills are switched on and off in the app. The model is only given
+ * the tools of enabled skills (default deny), and skill text never contains
+ * secrets. Built-in skills are versioned so changes stay traceable.
+ */
+
+export type Skill = {
+  id: string;
+  name: string;
+  description: string;
+  version: number;
+  /** What it needs: shown to the user before enabling. */
+  prerequisites: string;
+  /** Tools this skill may use (from the shared registry). */
+  tools: readonly string[];
+  confirmation: "none" | "ask-before-changes";
+  instructions: string;
+};
+
+export const SKILLS: readonly Skill[] = [
+  {
+    id: "notes",
+    name: "Personal notes",
+    description: "Save, list and search short notes by voice.",
+    version: 1,
+    prerequisites: "None. Notes stay on this phone.",
+    tools: ["add_note", "list_notes", "search_notes"],
+    confirmation: "none",
+    instructions:
+      "When the user says to note, jot or write something down, call add_note with their words tidied into one clear line. When they ask what they noted, use list_notes or search_notes and read back the results briefly. Confirm in one short sentence.",
+  },
+  {
+    id: "shopping",
+    name: "Shopping list",
+    description: "Keep a running shopping list as tasks.",
+    version: 1,
+    prerequisites: "None. Items are stored as tasks beginning with 'Buy'.",
+    tools: ["add_task", "list_tasks", "complete_task"],
+    confirmation: "none",
+    instructions:
+      "For shopping requests, add each item as its own task titled 'Buy <item>' using add_task (several items means several calls). To read the list, call list_tasks and speak only the Buy items. When the user says they got something, call complete_task with that item. Never invent items.",
+  },
+  {
+    id: "planning",
+    name: "Daily planning",
+    description: "Plan the day from your open tasks and the current time.",
+    version: 1,
+    prerequisites: "Uses your task list and the time.",
+    tools: ["get_current_time", "list_tasks", "add_task", "complete_task"],
+    confirmation: "none",
+    instructions:
+      "When asked to plan the day, call get_current_time and list_tasks, then suggest a short ordered plan (at most five steps) that fits the time left. Offer to add missing items as tasks, but only add them if the user agrees.",
+  },
+  {
+    id: "travel",
+    name: "Travel checklist",
+    description: "Build and tick off a packing or trip checklist.",
+    version: 1,
+    prerequisites: "None. Checklist items are stored as tasks beginning with 'Pack'.",
+    tools: ["add_task", "list_tasks", "complete_task", "get_current_time"],
+    confirmation: "none",
+    instructions:
+      "For a trip, ask where and for how long if unknown, then propose a concise checklist and add the items the user approves as tasks titled 'Pack <item>'. Use list_tasks to show what is left and complete_task as items are packed.",
+  },
+  {
+    id: "followup",
+    name: "Business follow-up",
+    description: "Track people to follow up with and when.",
+    version: 1,
+    prerequisites: "None. Follow-ups are stored as tasks beginning with 'Follow up'.",
+    tools: ["add_task", "list_tasks", "complete_task", "add_note"],
+    confirmation: "none",
+    instructions:
+      "When the user mentions someone to follow up with, add a task 'Follow up <person> about <topic>' with the due text they gave. Use add_note for context they want kept. Never send messages or contact anyone: you can only record and remind.",
+  },
+  {
+    id: "android",
+    name: "Android help",
+    description: "Explain how to do things on an Android phone.",
+    version: 1,
+    prerequisites: "None. Gives instructions only; it cannot change phone settings.",
+    tools: [],
+    confirmation: "none",
+    instructions:
+      "Give short, numbered-by-voice steps for Android 14 on a Samsung Galaxy A06 (One UI). Say clearly that you cannot change settings yourself and that menu names can differ slightly. Keep each answer under five steps.",
+  },
+  {
+    id: "memory",
+    name: "Memory",
+    description: "Remember, recall and forget things you ask it to.",
+    version: 1,
+    prerequisites: "None. Memories stay on this phone and can be viewed or deleted in Data & backup.",
+    tools: ["remember", "recall", "forget_memory"],
+    confirmation: "ask-before-changes",
+    instructions:
+      "Only remember what the user explicitly asks you to remember. When asked what you remember, call recall. When asked to forget something, call forget_memory; the app asks the user to confirm.",
+  },
+];
+
+/** Tools that are always available because they are harmless and general. */
+export const BASE_TOOLS: readonly string[] = ["get_current_time", "calculate"];
+
+export const DEFAULT_ENABLED_SKILLS: readonly string[] = SKILLS.map((s) => s.id);
+
+export function getSkill(id: string): Skill | undefined {
+  return SKILLS.find((s) => s.id === id);
+}
+
+/** Tool names the model may use given the enabled skills (default deny). */
+export function allowedToolsFor(enabledIds: readonly string[]): string[] {
+  const out = new Set<string>(BASE_TOOLS);
+  for (const id of enabledIds) for (const t of getSkill(id)?.tools ?? []) out.add(t);
+  return [...out];
+}
+
+/** Instruction lines for the enabled skills, ready for the system prompt. */
+export function skillPrompt(enabledIds: readonly string[]): string[] {
+  return enabledIds
+    .map((id) => getSkill(id))
+    .filter((s): s is Skill => Boolean(s))
+    .map((s) => `Skill "${s.name}": ${s.instructions}`);
+}

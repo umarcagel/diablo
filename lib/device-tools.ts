@@ -32,6 +32,8 @@ export type DeviceToolContext = {
   originMessageId?: string;
   /** Ask the user to approve a gated action. Resolve true to allow. */
   confirm: (message: string) => Promise<boolean>;
+  /** Tools the enabled skills allow. Anything else is refused. */
+  allowedTools?: string[];
 };
 
 export type DeviceToolOutcome = { content: string; trace: TraceEntry };
@@ -48,7 +50,7 @@ export async function executeDeviceTool(
   });
 
   const spec = getTool(call.name);
-  if (!spec || spec.where !== "device") {
+  if (!spec || spec.where !== "device" || (ctx.allowedTools && !ctx.allowedTools.includes(call.name))) {
     return fail(`Tool "${call.name}" is not allowed on this device.`, `Blocked tool "${call.name}"`);
   }
   const checked = validateArgs(spec, call.arguments);

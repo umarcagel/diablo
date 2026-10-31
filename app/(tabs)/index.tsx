@@ -7,7 +7,6 @@ import {
   useAudioRecorder,
 } from "expo-audio";
 import * as FileSystem from "expo-file-system/legacy";
-import * as SecureStore from "expo-secure-store";
 import * as Speech from "expo-speech";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -29,7 +28,12 @@ import { TranscriptReview, VoiceErrorCard } from "@/components/voice-cards";
 import { VoicePanel } from "@/components/voice-panel";
 import { useColors } from "@/hooks/use-colors";
 import { runAgentTurn } from "@/lib/agent-client";
-import { HAS_BACKEND, NEED_KEY_MESSAGE, directAgentStep, directTranscribe, getDeviceKey } from "@/lib/direct";
+import { HAS_BACKEND, NEED_KEY_MESSAGE, directStep, directTranscribe } from "@/lib/direct";
+import { configuredProviders } from "@/lib/providers-store";
+import { PROVIDERS, type ProviderId } from "@/shared/providers";
+import { ProvidersPanel } from "@/components/providers-panel";
+import { SkillsPanel } from "@/components/skills-panel";
+import { allowedToolsFor, skillPrompt } from "@/shared/skills";
 import { defaultSettings, loadSettings, saveSettings, type DiabloSettings } from "@/lib/settings";
 import { kv, loadMessages, saveMessages, selectMemoryLines } from "@/lib/storage";
 import { trpc } from "@/lib/trpc";
@@ -44,7 +48,7 @@ import { chunkForSpeech, parseVoiceCommand } from "@/shared/voice-commands";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type VoiceState = "idle" | "listening" | "processing" | "speaking" | "error";
-type MenuItem = "workspace" | "model" | "voice" | "data" | "about";
+type MenuItem = "workspace" | "model" | "skills" | "voice" | "data" | "about";
 
 const MAX_RECORD_SECONDS = 60;
 const AUTO_SEND_SECONDS = 4;
@@ -66,10 +70,11 @@ const stateCopy: Record<VoiceState, { label: string; detail: string }> = {
 const menuItems: {
   id: MenuItem;
   label: string;
-  icon: "chat" | "tune" | "mic" | "storage" | "info";
+  icon: "chat" | "tune" | "mic" | "storage" | "info" | "extension";
 }[] = [
   { id: "workspace", label: "Workspace", icon: "chat" },
-  { id: "model", label: "Model & API", icon: "tune" },
+  { id: "model", label: "AI providers", icon: "tune" },
+  { id: "skills", label: "Skills", icon: "extension" },
   { id: "voice", label: "Voice settings", icon: "mic" },
   { id: "data", label: "Data & backup", icon: "storage" },
   { id: "about", label: "About Diablo", icon: "info" },
@@ -129,10 +134,9 @@ export default function HomeScreen() {
   const [countdown, setCountdown] = useState<number | null>(null);
   const [voiceError, setVoiceError] = useState<{ title: string; detail: string; canRetry: boolean } | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
-  const [apiSettingsOpen, setApiSettingsOpen] = useState(false);
-  const [apiKeyDraft, setApiKeyDraft] = useState("");
-  const [apiKeySaved, setApiKeySaved] = useState(false);
-  const [apiMessage, setApiMessage] = useState("");
+  const [providersOpen, setProvidersOpen] = useState(false);
+  const [skillsOpen, setSkillsOpen] = useState(false);
+  const [configured, setConfigured] = useState<ProviderId[]>([]);
 
   const messagesRef = useRef<StoredMessage[]>([]);
   messagesRef.current = messages;
@@ -174,9 +178,7 @@ export default function HomeScreen() {
   }, []);
 
   useEffect(() => {
-    void SecureStore.getItemAsync("openrouter_api_key")
-      .then((key) => setApiKeySaved(Boolean(key)))
-      .catch(() => setApiKeySaved(false));
+    void configuredProviders().then(setConfigured);
   }, []);
 
   // --- Persist the conversation (debounced, and immediately when backgrounded)
@@ -297,6 +299,20 @@ export default function HomeScreen() {
     [],
   );
 
+  const announceSwitch = useCallback(
+    (info: { from: ProviderId; to: ProviderId; reason: string }) => {
+      addMessage("assistant", `${info.reason}, so I switched to ${PROVIDERS[info.to].name}.`, "tool");
+    },
+    [addMessage],
+  );
+
+  const sttLabel = (() => {
+    const names = configured.filter((p) => PROVIDERS[p].stt).map((p) => PROVIDERS[p].name);
+    return names.length
+      ? `Ready · direct from this phone (${names.join(", ")})`
+      : "Not available: add a Groq, Mistral or OpenRouter key";
+  })();
+
   // --- The agent turn -------------------------------------------------------------
   const runTurn = async (text: string, kind: "text" | "voice") => {
     stopSpeaking();
@@ -310,8 +326,8 @@ export default function HomeScreen() {
       const result = await runAgentTurn({
         history: toWireHistory([...messagesRef.current, userMessage]),
         step: async (input) => {
-          const key = await getDeviceKey();
-          if (key) return directAgentStep(input, key);
+          const direct = await directStep(input, settingsRef.current, announceSwitch);
+          if (direct) return direct;
           if (!HAS_BACKEND) throw new Error(NEED_KEY_MESSAGE);
           return (await agentMutation.mutateAsync(
             input as Parameters<typeof agentMutation.mutateAsync>[0],
@@ -319,6 +335,8 @@ export default function HomeScreen() {
         },
         deviceContext: { kv, originMessageId: userMessage.id, confirm: confirmWithUser },
         memoryLines,
+        allowedTools: allowedToolsFor(settingsRef.current.enabledSkills),
+        skillLines: skillPrompt(settingsRef.current.enabledSkills),
         onProgress: (p) => setProgress(p.phase === "tool" ? `${p.label}…` : "Thinking…"),
       });
       const traceMessages = result.trace
@@ -365,16 +383,22 @@ export default function HomeScreen() {
     let stage: VoiceStage = "read";
     const t0 = Date.now();
     try {
-      const base64 = await FileSystem.readAsStringAsync(uri, {
-        encoding: FileSystem.EncodingType.Base64,
-      });
-      logVoice({ stage: "read", ok: true, bytes: Math.floor((base64.length * 3) / 4) });
+      const info = await FileSystem.getInfoAsync(uri);
+      if (!info.exists) throw new Error("The recording file is missing. Please record again.");
+      logVoice({ stage: "read", ok: true, bytes: "size" in info ? Number(info.size) : undefined });
       stage = "transcribe";
-      const key = await getDeviceKey();
+      const readBase64 = async () => {
+        const data = await FileSystem.readAsStringAsync(uri, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        return data;
+      };
       let rawText: string;
-      if (key) {
-        rawText = await directTranscribe(base64, key);
+      const direct = await directTranscribe(uri, readBase64, settingsRef.current, announceSwitch);
+      if (direct !== null) {
+        rawText = direct;
       } else if (HAS_BACKEND) {
+        const base64 = await readBase64();
         const result = await transcribeMutation.mutateAsync({
           audioBase64: base64,
           mimeType: "audio/m4a",
@@ -545,35 +569,13 @@ export default function HomeScreen() {
   };
 
   // --- Settings panels ---------------------------------------------------------------
-  const saveApiKey = async () => {
-    const cleanKey = apiKeyDraft.trim();
-    if (!cleanKey) {
-      setApiMessage("Paste an OpenRouter key before saving.");
-      return;
-    }
-    try {
-      await SecureStore.setItemAsync("openrouter_api_key", cleanKey);
-      setApiKeySaved(true);
-      setApiKeyDraft("");
-      setApiMessage("Saved securely on this phone. Diablo now talks to OpenRouter directly; no server is needed.");
-    } catch {
-      setApiMessage("This device could not save the key securely. Try again.");
-    }
-  };
-
-  const removeApiKey = async () => {
-    await SecureStore.deleteItemAsync("openrouter_api_key").catch(() => undefined);
-    setApiKeySaved(false);
-    setApiKeyDraft("");
-    setApiMessage("The saved key was removed from this phone.");
-  };
-
   const selectMenuItem = (item: MenuItem) => {
     setSelectedMenu(item);
     setMenuOpen(false);
     if (item === "model") {
-      setApiMessage("");
-      setApiSettingsOpen(true);
+      setProvidersOpen(true);
+    } else if (item === "skills") {
+      setSkillsOpen(true);
     } else if (item === "voice") {
       setVoicePanelOpen(true);
     } else if (item === "data") {
@@ -581,7 +583,7 @@ export default function HomeScreen() {
     } else if (item === "about") {
       Alert.alert(
         "About Diablo",
-        "A voice-first Android agent. Your conversation, notes, tasks and memories stay on this phone. Replies come from OpenRouter through Diablo's backend.",
+        "A voice-first Android agent. Your conversation, notes, tasks and memories stay on this phone. Replies come from the AI providers you add (Gemini, Groq, Mistral, OpenRouter), and Diablo switches between them if one is rate limited.",
       );
     }
   };
@@ -724,9 +726,9 @@ export default function HomeScreen() {
             emptyState={
               <View className="max-w-[88%] self-start rounded-3xl rounded-bl-md border border-[#3B244A] bg-[#15101D] px-4 py-3.5">
                 <Text className="text-base leading-6 text-[#F0E7FA]">
-                  {apiKeySaved || HAS_BACKEND
+                  {configured.length > 0 || HAS_BACKEND
                     ? "I’m ready when you are. Start with your voice, or type a message below."
-                    : "Welcome. First, open the menu, choose Model & API and save your OpenRouter key. Then talk to me or type below."}
+                    : "Welcome. First, open the menu, choose AI providers and save a key (Gemini, Groq, Mistral or OpenRouter). Then talk to me or type below."}
                 </Text>
               </View>
             }
@@ -868,93 +870,27 @@ export default function HomeScreen() {
           </View>
         ) : null}
 
-        {apiSettingsOpen ? (
-          <View style={StyleSheet.absoluteFill}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close API settings"
-              onPress={() => setApiSettingsOpen(false)}
-              style={styles.menuBackdrop}
-            />
-            <View style={styles.apiPanel}>
-              <View className="mb-6 flex-row items-center justify-between">
-                <View>
-                  <Text className="text-sm font-semibold uppercase tracking-[2px] text-[#A855F7]">
-                    Model & API
-                  </Text>
-                  <Text className="mt-1 text-2xl font-bold text-[#F6EEFF]">
-                    OpenRouter
-                  </Text>
-                </View>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Close API settings"
-                  onPress={() => setApiSettingsOpen(false)}
-                  style={styles.closeButton}
-                >
-                  <MaterialIcons name="close" size={22} color="#C084FC" />
-                </Pressable>
-              </View>
-
-              <Text className="mb-3 text-base leading-6 text-[#B9A6C9]">
-                Paste your OpenRouter key. It is stored in this phone&apos;s
-                secure storage and is used for chat, tools and voice
-                transcription. It is never shown again or sent anywhere except
-                OpenRouter.
-              </Text>
-              <TextInput
-                accessibilityLabel="OpenRouter API key"
-                autoCapitalize="none"
-                autoCorrect={false}
-                className="mb-3 rounded-2xl border border-[#3B244A] bg-[#0B0710] px-4 py-3 text-base text-[#F6EEFF]"
-                onChangeText={setApiKeyDraft}
-                placeholder={
-                  apiKeySaved
-                    ? "Key saved — enter a replacement"
-                    : "sk-or-v1-..."
-                }
-                placeholderTextColor="#89779A"
-                secureTextEntry
-                value={apiKeyDraft}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Save OpenRouter API key"
-                onPress={() => void saveApiKey()}
-                style={styles.onboardingButton}
-              >
-                <Text className="text-base font-bold text-white">
-                  Save API key
-                </Text>
-              </Pressable>
-              {apiKeySaved ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Remove saved API key"
-                  onPress={() => void removeApiKey()}
-                  style={styles.removeKeyButton}
-                >
-                  <Text className="text-sm font-semibold text-[#A855F7]">
-                    Remove saved key
-                  </Text>
-                </Pressable>
-              ) : null}
-              {apiMessage ? (
-                <Text className="mt-4 text-sm leading-5 text-[#4D7C0F]">
-                  {apiMessage}
-                </Text>
-              ) : null}
-              <Text className="mt-6 text-xs leading-5 text-[#9A8AA9]">
-                Text and voice messages go straight from this phone to
-                OpenRouter. Recorded speech is transcribed first, then Diablo
-                reads the reply aloud.
-              </Text>
-            </View>
-          </View>
+        {providersOpen ? (
+          <ProvidersPanel
+            settings={settings}
+            onSettingsChange={updateSettings}
+            onKeysChanged={() => void configuredProviders().then(setConfigured)}
+            onClose={() => setProvidersOpen(false)}
+          />
         ) : null}
+
+        {skillsOpen ? (
+          <SkillsPanel
+            settings={settings}
+            onSettingsChange={updateSettings}
+            onClose={() => setSkillsOpen(false)}
+          />
+        ) : null}
+
         {voicePanelOpen ? (
           <VoicePanel
-            directMode={apiKeySaved}
+            directMode={configured.length > 0}
+            directLabel={sttLabel}
             settings={settings}
             onChange={updateSettings}
             onClose={() => setVoicePanelOpen(false)}
@@ -1049,25 +985,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.18,
     shadowRadius: 18,
     width: "82%",
-  },
-  apiPanel: {
-    backgroundColor: "#15101D",
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    bottom: 0,
-    elevation: 14,
-    left: 0,
-    padding: 22,
-    paddingBottom: 32,
-    position: "absolute",
-    right: 0,
-    shadowColor: "#F6EEFF",
-    shadowOpacity: 0.18,
-    shadowRadius: 18,
-  },
-  removeKeyButton: {
-    alignItems: "center",
-    paddingVertical: 14,
   },
   menuItem: {
     alignItems: "center",

@@ -1,3 +1,5 @@
+import { DEFAULT_ENABLED_SKILLS, getSkill } from "../shared/skills";
+import { isProviderId, type ProviderId } from "../shared/providers";
 import type { KV } from "./storage/store";
 
 export type DiabloSettings = {
@@ -5,12 +7,24 @@ export type DiabloSettings = {
   /** Send the transcript automatically after a short countdown (you can still edit or cancel). */
   autoSendVoice: boolean;
   speakReplies: boolean;
+  /** Provider tried first. */
+  defaultProvider: ProviderId;
+  /** Move to another saved provider when one is rate limited, out of quota or down. */
+  autoSwitch: boolean;
+  /** Optional per-provider model overrides. Empty means the provider's default. */
+  models: Partial<Record<ProviderId, string>>;
+  /** Ids of the skills that are switched on. */
+  enabledSkills: string[];
 };
 
 export const defaultSettings: DiabloSettings = {
   onboarded: false,
   autoSendVoice: true,
   speakReplies: true,
+  defaultProvider: "openrouter",
+  autoSwitch: true,
+  models: {},
+  enabledSkills: [...DEFAULT_ENABLED_SKILLS],
 };
 
 const KEY = "diablo.settings.v1";
@@ -20,10 +34,22 @@ export async function loadSettings(kv: KV): Promise<DiabloSettings> {
     const raw = await kv.getItem(KEY);
     if (!raw) return defaultSettings;
     const parsed = JSON.parse(raw) as Partial<DiabloSettings>;
+    const models: Partial<Record<ProviderId, string>> = {};
+    if (parsed.models && typeof parsed.models === "object") {
+      for (const [k, v] of Object.entries(parsed.models)) {
+        if (isProviderId(k) && typeof v === "string" && v.trim()) models[k] = v.trim().slice(0, 100);
+      }
+    }
     return {
       onboarded: parsed.onboarded === true,
       autoSendVoice: parsed.autoSendVoice !== false,
       speakReplies: parsed.speakReplies !== false,
+      defaultProvider: isProviderId(parsed.defaultProvider) ? parsed.defaultProvider : "openrouter",
+      autoSwitch: parsed.autoSwitch !== false,
+      models,
+      enabledSkills: Array.isArray(parsed.enabledSkills)
+        ? parsed.enabledSkills.filter((id): id is string => typeof id === "string" && Boolean(getSkill(id)))
+        : [...DEFAULT_ENABLED_SKILLS],
     };
   } catch {
     return defaultSettings;
