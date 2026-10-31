@@ -88,3 +88,8 @@ Reminders and schedules (Phase 5), web search/fetch, SQLite + full-text memory, 
 - Failures call `console.error("Diablo", "... HTTP <status> ... <full body>")` (Android logcat tag ReactNativeJS) and the provider's real error text is shown in the chat.
 - Trade-off: this path is text-only, so tools and skills are not available when Gemini answers. Other providers still use tools.
 - A saved model override is ignored for Gemini (the model box is hidden for it).
+
+## 1.0.9
+- Groq default model is now `openai/gpt-oss-120b` (llama-3.3-70b-versatile and llama-3.1-8b-instant were shut down 16 Aug 2026). `fallbackModels`/`retiredModels` in shared/providers.ts; lib/failover.ts retries the next model when the provider says the model does not exist, and ignores saved overrides naming a retired model.
+- Voice input: new setting `voiceInput` ("device" default | "cloud"). `lib/native-stt.ts` wraps `expo-speech-recognition` (Android SpeechRecognizer, free). Result goes through the same transcript-review flow. Falls back to cloud when the service is unavailable and a provider key exists.
+- UI: removed the big mic button and the "Ready" status pill. Mic sits beside Send in the input row; status text lives in the header (Ready / Listening Ns / Thinking / Speaking). Live partial transcript shows in the input placeholder.

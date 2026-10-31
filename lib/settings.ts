@@ -7,6 +7,8 @@ export type DiabloSettings = {
   /** Send the transcript automatically after a short countdown (you can still edit or cancel). */
   autoSendVoice: boolean;
   speakReplies: boolean;
+  /** "device" uses Android's built-in speech recognition (free); "cloud" records and uploads to a provider. */
+  voiceInput: "device" | "cloud";
   /** Provider tried first. */
   defaultProvider: ProviderId;
   /** Move to another saved provider when one is rate limited, out of quota or down. */
@@ -21,6 +23,7 @@ export const defaultSettings: DiabloSettings = {
   onboarded: false,
   autoSendVoice: true,
   speakReplies: true,
+  voiceInput: "device",
   defaultProvider: "openrouter",
   autoSwitch: true,
   models: {},
@@ -44,6 +47,7 @@ export async function loadSettings(kv: KV): Promise<DiabloSettings> {
       onboarded: parsed.onboarded === true,
       autoSendVoice: parsed.autoSendVoice !== false,
       speakReplies: parsed.speakReplies !== false,
+      voiceInput: parsed.voiceInput === "cloud" ? "cloud" : "device",
       defaultProvider: isProviderId(parsed.defaultProvider) ? parsed.defaultProvider : "openrouter",
       autoSwitch: parsed.autoSwitch !== false,
       models,

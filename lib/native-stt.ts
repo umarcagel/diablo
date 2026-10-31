@@ -1,0 +1,116 @@
+/**
+ * Android's built-in speech recognition (free, no API key, no cloud credits of ours).
+ *
+ * The native module is loaded lazily and defensively: if it is missing or the
+ * phone has no speech service, `nativeSttAvailable()` is false and the app
+ * falls back to cloud transcription.
+ */
+type Mod = {
+  ExpoSpeechRecognitionModule: {
+    start(opts: Record<string, unknown>): void;
+    stop(): void;
+    abort(): void;
+    isRecognitionAvailable(): boolean;
+    requestPermissionsAsync(): Promise<{ granted: boolean }>;
+    addListener(event: string, cb: (e: any) => void): { remove(): void };
+  };
+};
+
+function load(): Mod | null {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require("expo-speech-recognition") as Mod;
+  } catch {
+    return null;
+  }
+}
+
+export function nativeSttAvailable(): boolean {
+  try {
+    return Boolean(load()?.ExpoSpeechRecognitionModule.isRecognitionAvailable());
+  } catch {
+    return false;
+  }
+}
+
+export function friendlySttError(code: string, message?: string): string {
+  switch (code) {
+    case "no-speech":
+    case "speech-timeout":
+      return "I didn't hear anything. Tap the microphone and speak after it starts listening.";
+    case "not-allowed":
+    case "service-not-allowed":
+      return "Microphone or speech permission is blocked. Allow it in Android Settings > Apps > Diablo > Permissions.";
+    case "network":
+      return "Android's speech service needs internet (or a downloaded offline language). Check your connection.";
+    case "audio-capture":
+      return "The microphone is busy or unavailable. Close other apps that use it and try again.";
+    case "language-not-supported":
+      return "Android's speech service doesn't support this language. Check Android Settings > Google > Speech.";
+    case "busy":
+      return "Android's speech service is busy. Wait a moment and try again.";
+    default:
+      return message ? `Speech recognition failed: ${message}` : "Speech recognition failed. Please try again.";
+  }
+}
+
+export type NativeSession = { stop(): void; abort(): void };
+
+/**
+ * Start listening. `onPartial` receives live text, `onFinal` the finished text,
+ * `onError` a readable message. Exactly one of onFinal/onError ends the session.
+ */
+export async function startNativeStt(h: {
+  onPartial: (text: string) => void;
+  onFinal: (text: string) => void;
+  onError: (message: string, code: string) => void;
+  lang?: string;
+}): Promise<NativeSession | null> {
+  const mod = load();
+  if (!mod) return null;
+  const M = mod.ExpoSpeechRecognitionModule;
+  const perm = await M.requestPermissionsAsync();
+  if (!perm.granted) {
+    h.onError(friendlySttError("not-allowed"), "not-allowed");
+    return null;
+  }
+  let best = "";
+  let done = false;
+  const subs: Array<{ remove(): void }> = [];
+  const finish = () => {
+    subs.forEach((s) => s.remove());
+    subs.length = 0;
+  };
+  subs.push(
+    M.addListener("result", (e) => {
+      const text = String(e?.results?.[0]?.transcript ?? "").trim();
+      if (text) best = text;
+      if (!e?.isFinal) h.onPartial(best);
+    }),
+    M.addListener("error", (e) => {
+      if (done) return;
+      const code = String(e?.error ?? "unknown");
+      if (code === "aborted") return;
+      // A "no-speech" error after some words were heard is still a usable result.
+      if (best) return;
+      done = true;
+      h.onError(friendlySttError(code, e?.message), code);
+    }),
+    M.addListener("end", () => {
+      if (done) return;
+      done = true;
+      finish();
+      if (best) h.onFinal(best);
+      else h.onError(friendlySttError("no-speech"), "no-speech");
+    }),
+  );
+  M.start({ lang: h.lang ?? "en-US", interimResults: true, continuous: false });
+  return {
+    stop: () => M.stop(),
+    abort: () => {
+      done = true;
+      finish();
+      M.abort();
+    },
+  };
+}

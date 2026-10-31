@@ -96,19 +96,34 @@ export async function chatWithFailover(
         const result = await geminiChat(runtime.apiKey, input.messages, input.context, opts.fetchImpl);
         return { result, provider: id, switches };
       }
-      const result = await runAgentStep(input, {
-        apiKey: runtime.apiKey,
-        endpoint: {
-          url: info.chatUrl,
-          model: runtime.model?.trim() || info.defaultModel,
-          openRouterExtras: info.openRouterExtras,
-          simpleSchemas: info.simpleSchemas,
-        },
-        referer: "https://diablo.app",
-        fetchImpl: opts.fetchImpl,
-        sleep: opts.sleep,
-      });
-      return { result, provider: id, switches };
+      const saved = runtime.model?.trim();
+      const usable = saved && !info.retiredModels?.includes(saved) ? saved : info.defaultModel;
+      const candidates = [usable, ...(info.fallbackModels ?? []).filter((m) => m !== usable)];
+      let result: AgentStepResult | undefined;
+      for (let m = 0; m < candidates.length; m++) {
+        try {
+          result = await runAgentStep(input, {
+            apiKey: runtime.apiKey,
+            endpoint: {
+              url: info.chatUrl,
+              model: candidates[m],
+              openRouterExtras: info.openRouterExtras,
+              simpleSchemas: info.simpleSchemas,
+            },
+            referer: "https://diablo.app",
+            fetchImpl: opts.fetchImpl,
+            sleep: opts.sleep,
+          });
+          break;
+        } catch (inner) {
+          const missing =
+            inner instanceof AgentError &&
+            /does not exist|not found|decommission|no access|deprecated|no longer supported/i.test(inner.message);
+          if (!missing || m === candidates.length - 1) throw inner;
+          console.warn("Diablo", `${info.name} model ${candidates[m]} unavailable; trying ${candidates[m + 1]}`);
+        }
+      }
+      return { result: result!, provider: id, switches };
     } catch (error) {
       if (!(error instanceof AgentError) || error.code === "LOOP" || error.code === "NOT_CONFIGURED") {
         throw error;

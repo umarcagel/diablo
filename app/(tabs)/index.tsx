@@ -26,6 +26,7 @@ import { DataPanel } from "@/components/data-panel";
 import { ScreenContainer } from "@/components/screen-container";
 import { TranscriptReview, VoiceErrorCard } from "@/components/voice-cards";
 import { VoicePanel } from "@/components/voice-panel";
+import { nativeSttAvailable, startNativeStt, type NativeSession } from "@/lib/native-stt";
 import { useColors } from "@/hooks/use-colors";
 import { runAgentTurn } from "@/lib/agent-client";
 import { HAS_BACKEND, NEED_KEY_MESSAGE, directStep, directTranscribe } from "@/lib/direct";
@@ -146,6 +147,8 @@ export default function HomeScreen() {
   const lastRecordingUri = useRef<string | null>(null);
   const recordingStartedAt = useRef(0);
   const stoppingRef = useRef(false);
+  const nativeSession = useRef<NativeSession | null>(null);
+  const [livePartial, setLivePartial] = useState("");
   const speakToken = useRef(0);
   const playerRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
 
@@ -430,6 +433,13 @@ export default function HomeScreen() {
   };
 
   const stopRecording = async () => {
+    if (nativeSession.current) {
+      // Android's recogniser finishes by itself and reports through the callbacks.
+      setVoiceState("processing");
+      setProgress("Finishing…");
+      nativeSession.current.stop();
+      return;
+    }
     if (stoppingRef.current) return;
     stoppingRef.current = true;
     setVoiceState("processing");
@@ -467,6 +477,53 @@ export default function HomeScreen() {
     setVoiceError(null);
     setPending(null);
     setCountdown(null);
+    if (settingsRef.current.voiceInput === "device") {
+      if (nativeSttAvailable()) {
+        try {
+          setLivePartial("");
+          const session = await startNativeStt({
+            onPartial: (t) => setLivePartial(t),
+            onFinal: (t) => {
+              nativeSession.current = null;
+              setLivePartial("");
+              setRecordingSeconds(0);
+              setProgress(null);
+              logVoice({ stage: "transcribe", ok: true });
+              setPending({ text: t });
+              setCountdown(settingsRef.current.autoSendVoice ? AUTO_SEND_SECONDS : null);
+              setVoiceState("idle");
+            },
+            onError: (message, code) => {
+              nativeSession.current = null;
+              setLivePartial("");
+              setRecordingSeconds(0);
+              setProgress(null);
+              logVoice({ stage: "transcribe", ok: false, reason: code });
+              showVoiceError("Couldn't hear you", message, false);
+            },
+          });
+          if (session) {
+            nativeSession.current = session;
+            setRecordingSeconds(0);
+            setVoiceState("listening");
+          }
+        } catch (error) {
+          const message = errorMessage(error, "Android voice recognition could not start.");
+          logVoice({ stage: "record", ok: false, reason: message });
+          showVoiceError("Couldn't start listening", message, false);
+        }
+        return;
+      }
+      if (configured.length === 0 && !HAS_BACKEND) {
+        showVoiceError(
+          "Voice recognition unavailable",
+          "This phone has no Android speech service available. Install or update the Google app, then try again, or save a Groq/Mistral/OpenRouter key and turn off Android voice recognition in Voice settings.",
+          false,
+        );
+        return;
+      }
+      // Otherwise fall through to cloud transcription.
+    }
     try {
       const permission = await requestRecordingPermissionsAsync();
       if (!permission.granted) {
@@ -668,8 +725,8 @@ export default function HomeScreen() {
         behavior="padding"
         keyboardVerticalOffset={Platform.OS === "android" ? 12 : 0}
       >
-        <View className="flex-1 px-5 pt-4">
-          <View className="mb-4 flex-row items-center justify-between">
+        <View className="flex-1 px-5 pt-2">
+          <View className="mb-2 flex-row items-center justify-between">
             <View className="flex-row items-center gap-3">
               <Pressable
                 accessibilityRole="button"
@@ -683,8 +740,8 @@ export default function HomeScreen() {
                 <Text className="text-sm font-semibold uppercase tracking-[2px] text-[#A855F7]">
                   Diablo
                 </Text>
-                <Text className="mt-1 text-2xl font-bold text-[#F6EEFF]">
-                  Your workspace
+                <Text className="text-lg font-bold text-[#F6EEFF]">
+                  {isListening ? `Listening ${recordingSeconds}s` : isBusy ? "Thinking…" : voiceState === "speaking" ? "Speaking…" : "Ready"}
                 </Text>
               </View>
             </View>
@@ -706,19 +763,6 @@ export default function HomeScreen() {
                 color="#C084FC"
               />
             </Pressable>
-          </View>
-
-          <View className="mb-4 flex-row items-center rounded-full border border-[#3B244A] bg-[#15101D] px-4 py-2.5">
-            <View
-              className="mr-2.5 h-2.5 w-2.5 rounded-full"
-              style={{ backgroundColor: statusColor }}
-            />
-            <Text className="font-semibold text-[#EBDCF7]">
-              {isListening ? `Listening ${recordingSeconds}s` : currentState.label}
-            </Text>
-            <Text className="ml-2 flex-1 text-sm text-[#9F8FB3]" numberOfLines={1}>
-              {statusDetail}
-            </Text>
           </View>
 
           <ChatList
@@ -770,20 +814,6 @@ export default function HomeScreen() {
             />
           ) : null}
 
-          <View className="items-center pb-3 pt-2">
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={isListening ? "Stop recording" : "Start recording"}
-              onPress={toggleListening}
-              style={[styles.voiceButton, isListening && styles.voiceButtonListening]}
-            >
-              <MaterialIcons name={isListening ? "stop" : "mic"} size={38} color="#FFFFFF" />
-            </Pressable>
-            <Text className="mt-2 text-sm font-semibold text-[#C084FC]">
-              {isListening ? "Tap to stop recording" : "Tap to record your voice"}
-            </Text>
-          </View>
-
           <View
             className="mb-0 flex-row items-center gap-2 rounded-2xl border border-[#3B244A] bg-[#15101D] px-3 py-2"
             style={{ marginBottom: Math.max(insets.bottom, 24) }}
@@ -791,16 +821,30 @@ export default function HomeScreen() {
             <TextInput
               accessibilityLabel="Message"
               className="min-h-11 flex-1 px-2 text-base text-[#F6EEFF]"
-              editable={!isBusy}
+              editable={!isBusy && !isListening}
               multiline
               onChangeText={setDraft}
               onSubmitEditing={sendCurrentInput}
-              placeholder="Or type a message"
+              placeholder={
+                isListening
+                  ? livePartial || `Listening… ${recordingSeconds}s`
+                  : isBusy
+                    ? (progress ?? "Working…")
+                    : "Message or tap the mic"
+              }
               placeholderTextColor="#89779A"
               returnKeyType="send"
               style={{ maxHeight: 96, textAlignVertical: "top" }}
               value={draft}
             />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={isListening ? "Stop recording" : "Start recording"}
+              onPress={toggleListening}
+              style={[styles.micButton, isListening && styles.micButtonListening]}
+            >
+              <MaterialIcons name={isListening ? "stop" : "mic"} size={22} color="#FFFFFF" />
+            </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Send message"
@@ -943,6 +987,17 @@ const styles = StyleSheet.create({
     height: 42,
     justifyContent: "center",
     width: 42,
+  },
+  micButton: {
+    alignItems: "center",
+    backgroundColor: "#3B244A",
+    borderRadius: 999,
+    height: 44,
+    justifyContent: "center",
+    width: 44,
+  },
+  micButtonListening: {
+    backgroundColor: "#A855F7",
   },
   voiceButton: {
     alignItems: "center",

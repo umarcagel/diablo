@@ -47,6 +47,19 @@ export function VoicePanel({ directMode, directLabel, settings, onChange, onClos
         </View>
 
         <Text style={styles.label}>Speech to text</Text>
+        <View style={styles.switchRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.value}>Use Android voice recognition</Text>
+            <Text style={styles.hint}>
+              Free, no API key or credits. Uses your phone's own speech service (needs internet, or a downloaded offline language in Android settings). Turn off to use a cloud provider instead.
+            </Text>
+          </View>
+          <Switch
+            value={settings.voiceInput === "device"}
+            onValueChange={(v) => onChange({ ...settings, voiceInput: v ? "device" : "cloud" })}
+          />
+        </View>
+        <Text style={[styles.hint, { marginBottom: 8, marginTop: 14 }]}>Cloud provider status</Text>
         <View style={styles.row}>
           <View style={[styles.dot, { backgroundColor: !directMode && status.isLoading ? "#FBBF24" : healthy ? "#64D28A" : "#F28BA4" }]} />
           <Text style={styles.value}>{providerText}</Text>

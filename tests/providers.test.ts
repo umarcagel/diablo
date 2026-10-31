@@ -52,9 +52,23 @@ describe("chat failover", () => {
     const r = await chatWithFailover({ messages: msgs }, { providers: [rt("openrouter"), rt("groq")], defaultId: "groq", autoSwitch: true, fetchImpl: f.fn, sleep: noSleep });
     expect(r.provider).toBe("groq");
     expect(f.calls[0].url).toBe(PROVIDERS.groq.chatUrl);
-    expect(f.calls[0].body.model).toBe("llama-3.3-70b-versatile");
+    expect(f.calls[0].body.model).toBe("openai/gpt-oss-120b");
     expect(f.calls[0].body.provider).toBeUndefined();
     expect(JSON.stringify(f.calls[0].body.tools).includes("additionalProperties")).toBe(false);
+  });
+
+  it("falls back to another Groq model when the first no longer exists, and ignores a retired saved model", async () => {
+    clearCooldowns();
+    const f = router({
+      "api.groq.com": [
+        { status: 404, body: { error: { message: "The model `openai/gpt-oss-120b` does not exist or you do not have access to it." } } },
+        chat("from fallback"),
+      ],
+    });
+    const r = await chatWithFailover({ messages: msgs }, { providers: [{ id: "groq", apiKey: "k", model: "llama-3.3-70b-versatile" }], defaultId: "groq", autoSwitch: true, fetchImpl: f.fn, sleep: noSleep });
+    expect(r.provider).toBe("groq");
+    expect(f.calls[0].body.model).toBe("openai/gpt-oss-120b");
+    expect(f.calls[1].body.model).toBe("openai/gpt-oss-20b");
   });
 
   it("switches to the next provider on a rate limit and remembers to avoid the first", async () => {

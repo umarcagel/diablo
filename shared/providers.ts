@@ -22,6 +22,10 @@ export type ProviderInfo = {
   name: string;
   chatUrl: string;
   defaultModel: string;
+  /** Tried in order when the chosen model no longer exists. */
+  fallbackModels?: string[];
+  /** Models the provider has shut down; a saved override naming one is ignored. */
+  retiredModels?: string[];
   /** Where the user creates a key (shown as plain text in the app). */
   keyHelp: string;
   keyPlaceholder: string;
@@ -61,7 +65,9 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     id: "groq",
     name: "Groq",
     chatUrl: "https://api.groq.com/openai/v1/chat/completions",
-    defaultModel: "llama-3.3-70b-versatile",
+    defaultModel: "openai/gpt-oss-120b",
+    fallbackModels: ["openai/gpt-oss-20b", "qwen/qwen3.8-27b"],
+    retiredModels: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "qwen/qwen3-32b"],
     keyHelp: "console.groq.com/keys",
     keyPlaceholder: "gsk_...",
     openRouterExtras: false,
