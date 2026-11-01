@@ -12,6 +12,7 @@ import { chatWithFailover, type SwitchInfo } from "./failover";
 import { loadRuntimes } from "./providers-store";
 import type { DiabloSettings } from "./settings";
 import { transcribeWithFailover } from "./stt";
+import { recordRequest } from "./usage";
 
 export const HAS_BACKEND = Boolean(API_BASE_URL);
 
@@ -26,12 +27,13 @@ export async function directStep(
 ): Promise<AgentStepResult | null> {
   const providers = await loadRuntimes(settings);
   if (providers.length === 0) return null;
-  const { result } = await chatWithFailover(input, {
+  const { result, provider } = await chatWithFailover(input, {
     providers,
     defaultId: settings.defaultProvider,
     autoSwitch: settings.autoSwitch,
     onSwitch,
   });
+  void recordRequest(provider);
   return result;
 }
 
@@ -62,7 +64,7 @@ export async function testProvider(
   model?: string,
 ): Promise<{ ok: true; reply: string } | { ok: false; error: string }> {
   try {
-    const { result } = await chatWithFailover(
+    const { result, provider } = await chatWithFailover(
       { messages: [{ role: "user", content: "Reply with just the word OK." }] },
       { providers: [{ id, apiKey, model }], defaultId: id, autoSwitch: false },
     );

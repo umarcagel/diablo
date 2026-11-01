@@ -150,3 +150,9 @@ Reminders and schedules (Phase 5), web search/fetch, SQLite + full-text memory, 
 - `shared/search.ts`: stemming (plurals, -ing, -ed), stop words, prefix match, one-typo tolerance, phrase bonus. Replaces exact-word `score` in lib/storage/store.ts, so recall, search_notes, forget matching and the per-turn memory selection all benefit.
 - Data & backup: search box over "What I remember" (shown when there are more than 3).
 - Not done: semantic/embedding search, searching old chat messages.
+
+## 1.7.1 - spend fewer AI credits
+- Alarm lines refresh at most once per 24 h per repeating alarm (kv diablo.alarm.refreshed.v1), not on every launch.
+- shared/history.ts: only the last 10 messages are sent (assistant replies trimmed to 700 chars) plus a one-line digest of earlier user messages. Local, no AI call.
+- lib/usage.ts counts AI requests per provider per day (kv diablo.usage.v1); shown at the bottom of AI providers.
+- OpenRouter default model "openrouter/free" (random free model matching required capabilities); saved "openrouter/auto" is treated as retired. max_tokens 700 -> 600.

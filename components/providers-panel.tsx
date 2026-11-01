@@ -1,3 +1,4 @@
+import { usageToday, usageWeekTotal } from "@/lib/usage";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
@@ -17,6 +18,13 @@ type Props = {
 
 /** Add keys for each AI provider, pick the default, and let Diablo switch automatically. */
 export function ProvidersPanel({ settings, onSettingsChange, onKeysChanged, onClose }: Props) {
+  const [usageLine, setUsageLine] = useState("");
+  useEffect(() => {
+    void Promise.all([usageToday(), usageWeekTotal()]).then(([t, w]) => {
+      const parts = Object.entries(t).map(([id, n]) => `${PROVIDERS[id as ProviderId]?.name ?? id}: ${n}`);
+      setUsageLine(`AI requests today: ${parts.length ? parts.join(", ") : "none"}. Last 7 days: ${w}.`);
+    });
+  }, []);
   const [saved, setSaved] = useState<Record<ProviderId, boolean>>({
     openrouter: false,
     gemini: false,
@@ -203,6 +211,7 @@ export function ProvidersPanel({ settings, onSettingsChange, onKeysChanged, onCl
                     .map((p) => PROVIDERS[p].name)
                     .join(", ")}.`}
           </Text>
+          <Text style={[styles.hint, { marginTop: 10 }]}>{usageLine}</Text>
           <View style={{ height: 24 }} />
         </ScrollView>
       </View>

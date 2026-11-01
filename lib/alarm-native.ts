@@ -142,15 +142,32 @@ export const nativeScheduler: Scheduler = {
   },
 };
 
-/** After launch: rewrite the line bank of repeating alarms so the lines stay fresh. */
+const REFRESH_KEY = "diablo.alarm.refreshed.v1";
+const REFRESH_EVERY_MS = 24 * 60 * 60 * 1000;
+
+/** After launch: refresh the spoken lines of repeating alarms, at most once a day each (every refresh costs AI credits). */
 export async function refreshNativeLines(alarms: AlarmItem[]): Promise<void> {
   const mod = nativeAlarm();
   if (!mod) return;
+  const { kv } = await import("./storage");
+  let stamps: Record<string, number> = {};
+  try {
+    stamps = JSON.parse((await kv.getItem(REFRESH_KEY)) ?? "{}") as Record<string, number>;
+  } catch {
+    stamps = {};
+  }
   for (const a of alarms.filter((x) => x.repeat !== "none")) {
+    if (Date.now() - (stamps[a.id] ?? 0) < REFRESH_EVERY_MS) continue;
     try {
       await mod.updateLines(a.id, JSON.stringify(await buildAlarmPayload(a)));
+      stamps[a.id] = Date.now();
     } catch {
       /* try again next launch */
     }
+  }
+  try {
+    await kv.setItem(REFRESH_KEY, JSON.stringify(stamps));
+  } catch {
+    /* ignore */
   }
 }

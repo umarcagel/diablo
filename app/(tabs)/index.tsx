@@ -24,6 +24,7 @@ import {
 
 import { ChatList } from "@/components/chat-list";
 import { AlarmScreen } from "@/components/alarm-screen";
+import { buildHistory } from "@/shared/history";
 import { attachmentNote, type Attachment } from "@/shared/attachments";
 import { pickDocument, pickImage, PickError } from "@/lib/attachments-pick";
 import { ActivityPanel } from "@/components/activity-panel";
@@ -95,14 +96,7 @@ const menuItems: {
 ];
 
 function toWireHistory(list: StoredMessage[]): WireMessage[] {
-  return list
-    .filter((m) => m.kind === "text" || m.kind === "voice")
-    .slice(-24)
-    .map((m) =>
-      m.role === "user"
-        ? { role: "user" as const, content: m.text }
-        : { role: "assistant" as const, content: m.text },
-    );
+  return buildHistory(list);
 }
 
 function friendlyError(message: string): string {

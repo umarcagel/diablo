@@ -205,7 +205,7 @@ export async function runAgentStep(
     const body: Record<string, unknown> = {
       model,
       messages: toOpenAiMessages(system, working),
-      max_tokens: 700,
+      max_tokens: 600,
       temperature: 0.5,
     };
     const defs = withTools
