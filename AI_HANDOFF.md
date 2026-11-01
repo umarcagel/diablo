@@ -93,3 +93,10 @@ Reminders and schedules (Phase 5), web search/fetch, SQLite + full-text memory, 
 - Groq default model is now `openai/gpt-oss-120b` (llama-3.3-70b-versatile and llama-3.1-8b-instant were shut down 16 Aug 2026). `fallbackModels`/`retiredModels` in shared/providers.ts; lib/failover.ts retries the next model when the provider says the model does not exist, and ignores saved overrides naming a retired model.
 - Voice input: new setting `voiceInput` ("device" default | "cloud"). `lib/native-stt.ts` wraps `expo-speech-recognition` (Android SpeechRecognizer, free). Result goes through the same transcript-review flow. Falls back to cloud when the service is unavailable and a provider key exists.
 - UI: removed the big mic button and the "Ready" status pill. Mic sits beside Send in the input row; status text lives in the header (Ready / Listening Ns / Thinking / Speaking). Live partial transcript shows in the input placeholder.
+
+## 1.1.0 — Talking alarm (stage 1+2, in-app)
+- shared/alarms.ts (pure): time parsing, next-fire, 5 personas with 3 escalation stages, AI prompt, voice commands (dismiss/snooze).
+- lib/alarm-store.ts (+ injected Scheduler, tested), lib/alarm-scheduler.ts (expo-notifications; one-offs ring at T then +1,+2,+3,+5 min; daily/weekday use system triggers; channel diablo-alarm, ALARM audio usage), lib/alarm-ai.ts (fresh AI line, 7 s timeout, built-in fallback).
+- Tools set_alarm / list_alarms / cancel_alarm are in BASE_TOOLS (always on). NOTE: Gemini path is text-only, so alarms set by voice need another default provider.
+- UI: components/alarm-screen.tsx (spoken lines, vibration, voice dismiss/snooze, buttons) and components/alarms-panel.tsx (list/delete, tests, Samsung reliability shortcuts). Menu > Alarms.
+- Not done yet: true lock-screen auto-launch (needs native full-screen-intent code), reschedule after reboot for one-offs is handled by expo-notifications only, morning briefing.

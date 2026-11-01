@@ -104,7 +104,7 @@ export function buildSystemPrompt(context: AgentContext | undefined, now: Date):
     "",
     "You can use tools. Use them when they genuinely help, and never claim to have done something you did not do with a tool.",
     "- Use calculate for any non-trivial arithmetic and get_current_time for anything that depends on the current date or time.",
-    "- Notes, tasks and memory live on the user's phone. Only call remember when the user clearly asks you to remember something. Only call forget_memory when the user asks you to forget something; the app will ask them to confirm.",
+    "- For alarms and timers call set_alarm (the phone rings and speaks); say the time you set. Use get_current_time first when the user gives a relative time you must compute.\n- Notes, tasks and memory live on the user's phone. Only call remember when the user clearly asks you to remember something. Only call forget_memory when the user asks you to forget something; the app will ask them to confirm.",
     "- If a tool returns an error, tell the user plainly what went wrong and what they can do next.",
     "- If asked to do something no tool supports (sending messages, calling, buying, browsing, controlling the phone), say you can't do that yet.",
     "",
@@ -176,11 +176,11 @@ export async function runAgentStep(
       max_tokens: 700,
       temperature: 0.5,
     };
-    if (withTools) {
-      body.tools = toToolDefinitions(undefined, {
-        simple: endpoint.simpleSchemas,
-        allowed: input.context?.allowedTools,
-      });
+    const defs = withTools
+      ? toToolDefinitions(undefined, { simple: endpoint.simpleSchemas, allowed: input.context?.allowedTools })
+      : [];
+    if (defs.length > 0) {
+      body.tools = defs;
       body.tool_choice = "auto";
       if (endpoint.openRouterExtras) body.provider = { require_parameters: true };
     }

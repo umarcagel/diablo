@@ -101,7 +101,7 @@ export const SKILLS: readonly Skill[] = [
 ];
 
 /** Tools that are always available because they are harmless and general. */
-export const BASE_TOOLS: readonly string[] = ["get_current_time", "calculate"];
+export const BASE_TOOLS: readonly string[] = ["get_current_time", "calculate", "set_alarm", "list_alarms", "cancel_alarm"];
 
 export const DEFAULT_ENABLED_SKILLS: readonly string[] = SKILLS.map((s) => s.id);
 

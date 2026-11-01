@@ -134,6 +134,36 @@ export const TOOLS: readonly ToolSpec[] = [
     },
   },
   {
+    name: "set_alarm",
+    description:
+      "Set a talking alarm or timer on the user's phone. Give either time (24-hour HH:MM in the user's local time, e.g. 06:30) or minutes_from_now (for timers). Use repeat for daily or weekday alarms. Confirm the time back to the user.",
+    where: "device",
+    confirm: "none",
+    params: {
+      time: { type: "string", description: "Local time as HH:MM in 24-hour format, e.g. 07:30.", maxLength: 8 },
+      date: { type: "string", description: "Optional date YYYY-MM-DD for a one-off alarm. Defaults to the next time that clock time occurs.", maxLength: 10 },
+      minutes_from_now: { type: "integer", description: "Use instead of time for timers, e.g. 20.", min: 1, max: 1440 },
+      label: { type: "string", description: "What the alarm is for, e.g. gym or call mum.", maxLength: 80 },
+      repeat: { type: "string", description: "none (default), daily or weekdays.", enum: ["none", "daily", "weekdays"] },
+    },
+  },
+  {
+    name: "list_alarms",
+    description: "List the user's alarms and timers.",
+    where: "device",
+    confirm: "none",
+    params: {},
+  },
+  {
+    name: "cancel_alarm",
+    description: "Cancel an alarm. Identify it by id from list_alarms, by words from its label, or pass 'all'.",
+    where: "device",
+    confirm: "none",
+    params: {
+      alarm: { type: "string", description: "Alarm id, label words, or 'all'.", required: true, maxLength: 80 },
+    },
+  },
+  {
     name: "remember",
     description:
       "Store a durable fact about the user in long-term memory. Only call this when the user explicitly asks you to remember something (for example 'remember that...'), never on your own guess.",

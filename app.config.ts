@@ -62,7 +62,7 @@ const publicRuntime = {
 const config: ExpoConfig = {
   name: env.appName,
   slug: env.appSlug,
-  version: "1.0.9",
+  version: "1.1.0",
   extra: publicRuntime,
   orientation: "portrait",
   icon: "./assets/images/icon.png",
@@ -84,8 +84,18 @@ const config: ExpoConfig = {
     },
     predictiveBackGestureEnabled: false,
     package: env.androidPackage,
-    versionCode: 109,
-    permissions: ["POST_NOTIFICATIONS", "RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS"],
+    versionCode: 110,
+    permissions: [
+      "POST_NOTIFICATIONS",
+      "RECORD_AUDIO",
+      "MODIFY_AUDIO_SETTINGS",
+      "SCHEDULE_EXACT_ALARM",
+      "USE_EXACT_ALARM",
+      "USE_FULL_SCREEN_INTENT",
+      "VIBRATE",
+      "WAKE_LOCK",
+      "RECEIVE_BOOT_COMPLETED",
+    ],
     intentFilters: [
       {
         action: "VIEW",
@@ -108,6 +118,7 @@ const config: ExpoConfig = {
   plugins: [
     "expo-asset",
     "expo-router",
+    ["expo-notifications", { color: "#A855F7" }],
     [
       "expo-speech-recognition",
       {

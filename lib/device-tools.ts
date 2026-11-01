@@ -12,6 +12,9 @@ import {
   type ToolCall,
   type TraceEntry,
 } from "../shared/agent-tools";
+import { cancelAlarms, createAlarm, loadAlarms } from "./alarm-store";
+import { notificationScheduler } from "./alarm-scheduler";
+import { describeAlarm, parseClock } from "../shared/alarms";
 import {
   addMemory,
   addNote,
@@ -161,6 +164,42 @@ export async function executeDeviceTool(
         }
         await deleteMemory(ctx.kv, match.item.id);
         return ok({ id: match.item.id }, `Forgot: “${short(match.item.text)}”`);
+      }
+      case "set_alarm": {
+        let hour: number | undefined;
+        let minute: number | undefined;
+        if (typeof a.time === "string") {
+          const t = parseClock(a.time);
+          if (!t) return fail('That time is not valid. Use HH:MM in 24-hour format, for example 06:30.', "Alarm time was not valid");
+          hour = t.hour;
+          minute = t.minute;
+        }
+        if (hour === undefined && typeof a.minutes_from_now !== "number") {
+          return fail("Give either time or minutes_from_now.", "Alarm needs a time");
+        }
+        const res = await createAlarm(ctx.kv, notificationScheduler, {
+          hour,
+          minute,
+          date: typeof a.date === "string" ? a.date : undefined,
+          minutesFromNow: hour === undefined && typeof a.minutes_from_now === "number" ? a.minutes_from_now : undefined,
+          label: typeof a.label === "string" ? a.label : undefined,
+          repeat: a.repeat === "daily" || a.repeat === "weekdays" ? a.repeat : "none",
+        });
+        if (!res.ok) return fail(res.error, `Couldn't set alarm: ${res.error}`);
+        const when = describeAlarm(res.alarm);
+        return ok({ id: res.alarm.id, when }, `Alarm set for ${when}`);
+      }
+      case "list_alarms": {
+        const alarms = await loadAlarms(ctx.kv);
+        return ok(
+          { count: alarms.length, alarms: alarms.map((x) => ({ id: x.id, when: describeAlarm(x), label: x.label ?? null })) },
+          `Looked at your alarms (${alarms.length})`,
+        );
+      }
+      case "cancel_alarm": {
+        const gone = await cancelAlarms(ctx.kv, notificationScheduler, String(a.alarm));
+        if (gone.length === 0) return fail("No alarm matches that.", "No matching alarm found");
+        return ok({ cancelled: gone.length }, `Cancelled ${gone.length} alarm${gone.length === 1 ? "" : "s"}`);
       }
       default:
         return fail(`No device implementation for "${call.name}".`, `Tool "${call.name}" is not available`);

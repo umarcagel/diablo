@@ -22,7 +22,12 @@ import {
 } from "react-native";
 
 import { ChatList } from "@/components/chat-list";
+import { AlarmScreen } from "@/components/alarm-screen";
+import { AlarmsPanel } from "@/components/alarms-panel";
 import { DataPanel } from "@/components/data-panel";
+import { createAlarm, finishAlarm, loadAlarms, pruneOldAlarms } from "@/lib/alarm-store";
+import { ensureAlarmChannel, notificationScheduler, silenceAlarm } from "@/lib/alarm-scheduler";
+import type { AlarmItem } from "@/shared/alarms";
 import { ScreenContainer } from "@/components/screen-container";
 import { TranscriptReview, VoiceErrorCard } from "@/components/voice-cards";
 import { VoicePanel } from "@/components/voice-panel";
@@ -49,7 +54,7 @@ import { chunkForSpeech, parseVoiceCommand } from "@/shared/voice-commands";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type VoiceState = "idle" | "listening" | "processing" | "speaking" | "error";
-type MenuItem = "workspace" | "model" | "skills" | "voice" | "data" | "about";
+type MenuItem = "workspace" | "model" | "skills" | "voice" | "alarms" | "data" | "about";
 
 const MAX_RECORD_SECONDS = 60;
 const AUTO_SEND_SECONDS = 4;
@@ -71,12 +76,13 @@ const stateCopy: Record<VoiceState, { label: string; detail: string }> = {
 const menuItems: {
   id: MenuItem;
   label: string;
-  icon: "chat" | "tune" | "mic" | "storage" | "info" | "extension";
+  icon: "chat" | "tune" | "mic" | "storage" | "info" | "extension" | "alarm";
 }[] = [
   { id: "workspace", label: "Workspace", icon: "chat" },
   { id: "model", label: "AI providers", icon: "tune" },
   { id: "skills", label: "Skills", icon: "extension" },
   { id: "voice", label: "Voice settings", icon: "mic" },
+  { id: "alarms", label: "Alarms", icon: "alarm" },
   { id: "data", label: "Data & backup", icon: "storage" },
   { id: "about", label: "About Diablo", icon: "info" },
 ];
@@ -137,6 +143,10 @@ export default function HomeScreen() {
   const [saveFailed, setSaveFailed] = useState(false);
   const [providersOpen, setProvidersOpen] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
+  const [alarmsOpen, setAlarmsOpen] = useState(false);
+  const [ringing, setRinging] = useState<AlarmItem | null>(null);
+  const ringingRef = useRef<AlarmItem | null>(null);
+  ringingRef.current = ringing;
   const [configured, setConfigured] = useState<ProviderId[]>([]);
 
   const messagesRef = useRef<StoredMessage[]>([]);
@@ -626,6 +636,48 @@ export default function HomeScreen() {
   };
 
   // --- Settings panels ---------------------------------------------------------------
+  // --- Alarms: open the talking alarm when a notification fires or is tapped --------
+  useEffect(() => {
+    let cleanup: (() => void) | undefined;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const Notifications = require("expo-notifications");
+      Notifications.setNotificationHandler({
+        handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
+      });
+      void ensureAlarmChannel().catch(() => undefined);
+      void pruneOldAlarms(kv);
+      const ring = async (data: unknown) => {
+        const id = (data as { alarmId?: string } | null)?.alarmId;
+        if (!id || ringingRef.current) return;
+        const found = (await loadAlarms(kv)).find((a) => a.id === id);
+        if (found) setRinging(found);
+      };
+      const sub1 = Notifications.addNotificationReceivedListener((n: any) => void ring(n.request?.content?.data));
+      const sub2 = Notifications.addNotificationResponseReceivedListener((r: any) => void ring(r.notification?.request?.content?.data));
+      void Notifications.getLastNotificationResponseAsync?.().then((r: any) => {
+        if (r) void ring(r.notification?.request?.content?.data);
+      });
+      cleanup = () => {
+        sub1.remove();
+        sub2.remove();
+      };
+    } catch {
+      /* notifications unavailable: alarms simply won't ring */
+    }
+    return () => cleanup?.();
+  }, []);
+
+  const endAlarm = async (alarm: AlarmItem, snoozeMinutes?: number) => {
+    setRinging(null);
+    await silenceAlarm(alarm).catch(() => undefined);
+    await finishAlarm(kv, notificationScheduler, alarm.id).catch(() => undefined);
+    if (snoozeMinutes) {
+      const r = await createAlarm(kv, notificationScheduler, { minutesFromNow: snoozeMinutes, label: alarm.label });
+      addMessage("assistant", r.ok ? `Snoozed for ${snoozeMinutes} minutes.` : `I couldn't snooze: ${r.error}`);
+    }
+  };
+
   const selectMenuItem = (item: MenuItem) => {
     setSelectedMenu(item);
     setMenuOpen(false);
@@ -635,6 +687,8 @@ export default function HomeScreen() {
       setSkillsOpen(true);
     } else if (item === "voice") {
       setVoicePanelOpen(true);
+    } else if (item === "alarms") {
+      setAlarmsOpen(true);
     } else if (item === "data") {
       setDataPanelOpen(true);
     } else if (item === "about") {
@@ -928,6 +982,25 @@ export default function HomeScreen() {
             settings={settings}
             onSettingsChange={updateSettings}
             onClose={() => setSkillsOpen(false)}
+          />
+        ) : null}
+
+        {alarmsOpen ? (
+          <AlarmsPanel
+            onClose={() => setAlarmsOpen(false)}
+            onTestNow={() => {
+              setAlarmsOpen(false);
+              setRinging({ id: "test-alarm", hour: new Date().getHours(), minute: new Date().getMinutes(), repeat: "none", label: "Test alarm", enabled: true, createdAt: new Date().toISOString(), notificationIds: [] });
+            }}
+          />
+        ) : null}
+
+        {ringing ? (
+          <AlarmScreen
+            alarm={ringing}
+            settings={settings}
+            onDismiss={() => void endAlarm(ringing)}
+            onSnooze={(m) => void endAlarm(ringing, m)}
           />
         ) : null}
 
