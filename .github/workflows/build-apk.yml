@@ -39,6 +39,20 @@ jobs:
       - name: Generate the Android project
         run: pnpm exec expo prebuild --platform android --clean --no-install
 
+      - name: Make sure the microphone permission is kept
+        run: |
+          python3 - <<'PY'
+          import re
+          p = "android/app/src/main/AndroidManifest.xml"
+          s = open(p).read()
+          s = re.sub(r'\s*<uses-permission[^>]*RECORD_AUDIO[^>]*tools:node="remove"[^>]*/>', "", s)
+          s = re.sub(r'\s*<uses-permission[^>]*tools:node="remove"[^>]*RECORD_AUDIO[^>]*/>', "", s)
+          if not re.search(r'<uses-permission[^>]*android\.permission\.RECORD_AUDIO"\s*/>', s):
+              s = s.replace("<application", '<uses-permission android:name="android.permission.RECORD_AUDIO"/>\n  <application', 1)
+          open(p, "w").write(s)
+          print([l.strip() for l in s.splitlines() if "uses-permission" in l])
+          PY
+
       - name: Build release APK
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon

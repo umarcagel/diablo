@@ -62,7 +62,7 @@ const publicRuntime = {
 const config: ExpoConfig = {
   name: env.appName,
   slug: env.appSlug,
-  version: "1.6.0",
+  version: "1.6.1",
   extra: publicRuntime,
   orientation: "portrait",
   icon: "./assets/images/icon.png",
@@ -84,7 +84,7 @@ const config: ExpoConfig = {
     },
     predictiveBackGestureEnabled: false,
     package: env.androidPackage,
-    versionCode: 160,
+    versionCode: 161,
     permissions: [
       "POST_NOTIFICATIONS",
       "RECORD_AUDIO",
@@ -122,7 +122,7 @@ const config: ExpoConfig = {
       {
         photosPermission: "Allow $(PRODUCT_NAME) to read pictures you choose to share with it.",
         cameraPermission: "Allow $(PRODUCT_NAME) to take a picture when you ask it to look at something.",
-        microphonePermission: false,
+        microphonePermission: "Allow $(PRODUCT_NAME) to use the microphone for voice input.",
       },
     ],
     ["expo-notifications", { color: "#A855F7" }],

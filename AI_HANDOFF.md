@@ -138,3 +138,7 @@ Reminders and schedules (Phase 5), web search/fetch, SQLite + full-text memory, 
 - "I'm up" (voice, button or notification action) now reads the briefing (alarm JSON `briefing`, built by shared/briefing.ts when the alarm is scheduled/refreshed) then ends. In-app dismissal uses ACTION_STOP_QUIET. Toggle in Alarms panel (kv diablo.alarm.briefing.v1).
 - updateLines accepts either a lines array or {lines, briefing}.
 - Not yet verified on device: whether Android lets the recogniser run from the service while the lock-screen page is shown. Weather is not included (needs location).
+
+## 1.6.1 - microphone permission and livelier alarm
+- Bug: expo-image-picker was configured with `microphonePermission: false`, which strips RECORD_AUDIO from the manifest (Settings then shows no Microphone permission). Now a string, plus a CI step that re-adds/keeps RECORD_AUDIO and prints the final permissions.
+- Alarm: gap after speech 11 s -> 7 s, TTS rate 0.88 -> 0.95, starting volume 0.55, melody volume 0.45+.

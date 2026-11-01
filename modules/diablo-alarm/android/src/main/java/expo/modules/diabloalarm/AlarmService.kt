@@ -56,7 +56,7 @@ class AlarmService : Service() {
     const val ACTION_SNOOZE = "diablo.ai.alarm.SNOOZE"
     const val CHANNEL = "diablo_ai_alarm_ring"
     const val NOTIFICATION_ID = 7001
-    const val GAP_AFTER_SPEECH_MS = 11_000L
+    const val GAP_AFTER_SPEECH_MS = 7_000L
     const val PULSE_EVERY_MS = 5_000L
     const val MAX_RING_MS = 10 * 60_000L
     const val SNOOZE_MS = 10 * 60_000L
@@ -199,7 +199,7 @@ class AlarmService : Service() {
       if (status == TextToSpeech.SUCCESS) {
         try {
           tts?.language = Locale.getDefault()
-          tts?.setSpeechRate(0.88f)
+          tts?.setSpeechRate(0.95f)
           tts?.setPitch(0.95f)
           tts?.setAudioAttributes(
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
@@ -372,7 +372,7 @@ class AlarmService : Service() {
       if (resId == 0) return false
       val afd = resources.openRawResourceFd(resId)
       chime?.release()
-      val vol = minOf(0.8f, 0.35f + 0.05f * lineIndex)
+      val vol = minOf(0.85f, 0.45f + 0.06f * lineIndex)
       chime = MediaPlayer().apply {
         setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
         setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
@@ -398,7 +398,7 @@ class AlarmService : Service() {
     lineIndex += 1
     AlarmState.line = text
     // Starts quiet and rises a little each time, so waking is gradual.
-    val volume = minOf(1.0f, 0.45f + 0.12f * i)
+    val volume = minOf(1.0f, 0.55f + 0.12f * i)
     val params = Bundle()
     params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume)
     params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM)
