@@ -1174,7 +1174,7 @@ export default function HomeScreen() {
               {moreOpen ? menuItems.filter((i) => !PRIMARY_MENU.includes(i.id)).map(renderMenuItem) : null}
 
               <Text className="mt-8 text-sm leading-5 text-[#7A6568]">
-                and voice controls as they are added.
+                Open More settings for skills, voice, activity, data and about.
               </Text>
             </View>
           </View>
