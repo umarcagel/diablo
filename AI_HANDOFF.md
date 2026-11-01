@@ -115,3 +115,8 @@ Reminders and schedules (Phase 5), web search/fetch, SQLite + full-text memory, 
 - lib/alarm-scheduler.ts `alarmScheduler` picks native when `globalThis.expo.modules.DiabloAlarm` exists, else expo-notifications fallback.
 - Conversation mode: headset button in header. Needs Android voice recognition. After each reply is spoken, listening restarts; the recogniser's end-of-speech pause sends the message (no 15 s countdown in this mode). Stops after 2 silent turns, on "goodbye"/"stop conversation", or when the app leaves the foreground.
 - UNTESTED ON DEVICE: Kotlin was never compiled locally; if CI fails, read the Gradle error first (modules/diablo-alarm/android).
+
+## 1.3.1 — Gemini tools, sturdier conversation mode, silence
+- Gemini now uses native function calling inside the shared loop (lib/gemini.ts geminiModelCaller via runAgentStep deps.modelCaller): tools/skills/alarms/web work on Gemini. thoughtSignature is echoed back (ToolCall.signature; "skip_thought_signature_validator" when absent). 503/500 retried twice. geminiChat (text-only) remains for tests/diagnostics.
+- Conversation mode: every recogniser error is retried (up to 3-4 times, 1.5 s apart) instead of showing an error card; permission/language errors stop it with the real reason; AppState blips no longer switch it off (only 5 s away does). Diagnostics stage "conversation" shows in Voice settings > Recent voice checks.
+- Silence: native module muteBeeps/unmuteBeeps around recognition (only streams we muted are restored; safety unmute at 75 s and on app resume); android_disableSound on every Pressable.

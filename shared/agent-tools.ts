@@ -336,7 +336,13 @@ export function validateArgs(spec: ToolSpec, rawArguments: string): ArgsResult {
 // ---------------------------------------------------------------------------
 // Wire format shared by the app and the backend agent endpoint.
 
-export type ToolCall = { id: string; name: string; arguments: string };
+export type ToolCall = {
+  id: string;
+  name: string;
+  arguments: string;
+  /** Provider-specific proof the model attaches to a tool call (Gemini thought signature); echoed back unchanged. */
+  signature?: string;
+};
 
 export type WireMessage =
   | { role: "user"; content: string }

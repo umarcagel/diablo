@@ -44,14 +44,14 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
 
   return (
     <View style={StyleSheet.absoluteFill}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close alarms" onPress={onClose} style={styles.backdrop} />
+      <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close alarms" onPress={onClose} style={styles.backdrop} />
       <View style={styles.panel}>
         <View style={styles.header}>
           <View>
             <Text style={styles.eyebrow}>ALARMS</Text>
             <Text style={styles.title}>Talking alarms</Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close alarms" onPress={onClose} style={styles.close}>
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close alarms" onPress={onClose} style={styles.close}>
             <MaterialIcons name="close" size={22} color="#B3202A" />
           </Pressable>
         </View>
@@ -66,7 +66,7 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
                 <Text style={styles.value}>{describeAlarm(a)}</Text>
                 {a.label ? <Text style={styles.hint}>{a.label}</Text> : null}
               </View>
-              <Pressable
+              <Pressable android_disableSound
                 accessibilityRole="button"
                 accessibilityLabel="Delete alarm"
                 hitSlop={8}
@@ -83,26 +83,26 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
           ))}
 
           <Text style={styles.label}>Try it</Text>
-          <Pressable accessibilityRole="button" onPress={onTestNow} style={styles.btn}>
+          <Pressable android_disableSound accessibilityRole="button" onPress={onTestNow} style={styles.btn}>
             <Text style={styles.btnText}>Ring a test alarm now</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => void testInOneMinute()} style={[styles.btn, { marginTop: 8 }]}>
+          <Pressable android_disableSound accessibilityRole="button" onPress={() => void testInOneMinute()} style={[styles.btn, { marginTop: 8 }]}>
             <Text style={styles.btnText}>Test in 1 minute (works with app closed)</Text>
           </Pressable>
           {note ? <Text style={[styles.hint, { marginTop: 8 }]}>{note}</Text> : null}
 
           <Text style={styles.label}>Make it ring reliably</Text>
           <Text style={styles.hint}>Do these once. Each button opens the right Android screen for Diablo AI.</Text>
-          <Pressable accessibilityRole="button" onPress={() => (native ? native.openExactAlarmSettings() : void Linking.sendIntent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM").catch(() => Linking.openSettings()))} style={[styles.btn, { marginTop: 8 }]}>
+          <Pressable android_disableSound accessibilityRole="button" onPress={() => (native ? native.openExactAlarmSettings() : void Linking.sendIntent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM").catch(() => Linking.openSettings()))} style={[styles.btn, { marginTop: 8 }]}>
             <Text style={styles.btnText}>1. Alarms & reminders{chip(status.exact)}</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => (native ? native.openFullScreenSettings() : void Linking.openSettings())} style={[styles.btn, { marginTop: 8 }]}>
+          <Pressable android_disableSound accessibilityRole="button" onPress={() => (native ? native.openFullScreenSettings() : void Linking.openSettings())} style={[styles.btn, { marginTop: 8 }]}>
             <Text style={styles.btnText}>2. Show alarm on lock screen{chip(status.full)}</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => (native ? native.openBatterySettings() : void Linking.sendIntent("android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS").catch(() => Linking.openSettings()))} style={[styles.btn, { marginTop: 8 }]}>
+          <Pressable android_disableSound accessibilityRole="button" onPress={() => (native ? native.openBatterySettings() : void Linking.sendIntent("android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS").catch(() => Linking.openSettings()))} style={[styles.btn, { marginTop: 8 }]}>
             <Text style={styles.btnText}>3. Battery: don't restrict Diablo AI</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => void Linking.openSettings()} style={[styles.btn, { marginTop: 8 }]}>
+          <Pressable android_disableSound accessibilityRole="button" onPress={() => void Linking.openSettings()} style={[styles.btn, { marginTop: 8 }]}>
             <Text style={styles.btnText}>4. Notifications: allow</Text>
           </Pressable>
           {!native ? <Text style={[styles.hint, { marginTop: 8 }]}>This build is using simple notification alarms. The lock-screen alarm needs the newest Diablo AI.</Text> : null}

@@ -5,6 +5,18 @@
  * phone has no speech service, `nativeSttAvailable()` is false and the app
  * falls back to cloud transcription.
  */
+import { nativeAlarm } from "./alarm-native";
+
+function beeps(on: boolean) {
+  try {
+    const m = nativeAlarm();
+    if (on) m?.muteBeeps();
+    else setTimeout(() => m?.unmuteBeeps(), 700); // the stop sound plays just after listening ends
+  } catch {
+    /* optional */
+  }
+}
+
 type Mod = {
   ExpoSpeechRecognitionModule: {
     start(opts: Record<string, unknown>): void;
@@ -80,6 +92,7 @@ export async function startNativeStt(h: {
   const finish = () => {
     subs.forEach((s) => s.remove());
     subs.length = 0;
+    beeps(false);
   };
   subs.push(
     M.addListener("result", (e) => {
@@ -94,6 +107,7 @@ export async function startNativeStt(h: {
       // A "no-speech" error after some words were heard is still a usable result.
       if (best) return;
       done = true;
+      finish();
       h.onError(friendlySttError(code, e?.message), code);
     }),
     M.addListener("end", () => {
@@ -104,6 +118,8 @@ export async function startNativeStt(h: {
       else h.onError(friendlySttError("no-speech"), "no-speech");
     }),
   );
+  beeps(true);
+  setTimeout(() => beeps(false), 75_000); // safety: never leave the phone muted
   M.start({
     lang: h.lang ?? "en-US",
     interimResults: true,

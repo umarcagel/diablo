@@ -21,14 +21,14 @@ export function SkillsPanel({ settings, onSettingsChange, onClose }: Props) {
 
   return (
     <View style={StyleSheet.absoluteFill}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close skills" onPress={onClose} style={styles.backdrop} />
+      <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close skills" onPress={onClose} style={styles.backdrop} />
       <View style={styles.panel}>
         <View style={styles.header}>
           <View>
             <Text style={styles.eyebrow}>SKILLS</Text>
             <Text style={styles.title}>What Diablo can do</Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close skills" onPress={onClose} style={styles.close}>
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close skills" onPress={onClose} style={styles.close}>
             <MaterialIcons name="close" size={22} color="#B3202A" />
           </Pressable>
         </View>

@@ -121,16 +121,16 @@ export function AlarmScreen({ alarm, settings, onDismiss, onSnooze }: Props) {
         {heard ? <Text style={styles.heard}>You said: “{heard}”</Text> : null}
       </View>
 
-      <Pressable accessibilityRole="button" accessibilityLabel="Talk to the alarm" onPress={micPress} style={[styles.mic, listening && styles.micOn]}>
+      <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Talk to the alarm" onPress={micPress} style={[styles.mic, listening && styles.micOn]}>
         <MaterialIcons name={listening ? "hearing" : "mic"} size={30} color={listening ? "#FFFFFF" : "#A31621"} />
       </Pressable>
       <Text style={styles.hint}>{listening ? "Listening… say “I'm up” or “snooze 10 minutes”" : "Tap the mic, or use the buttons"}</Text>
 
       <View style={styles.buttons}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Snooze 10 minutes" onPress={() => { stopAll(); onSnooze(10); }} style={[styles.btn, styles.snooze]}>
+        <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Snooze 10 minutes" onPress={() => { stopAll(); onSnooze(10); }} style={[styles.btn, styles.snooze]}>
           <Text style={[styles.btnText, { color: "#A31621" }]}>Snooze 10 min</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="I'm up, stop the alarm" onPress={() => { stopAll(); onDismiss(); }} style={[styles.btn, styles.up]}>
+        <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="I'm up, stop the alarm" onPress={() => { stopAll(); onDismiss(); }} style={[styles.btn, styles.up]}>
           <Text style={styles.btnText}>I'm up</Text>
         </Pressable>
       </View>

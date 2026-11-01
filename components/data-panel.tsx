@@ -127,14 +127,14 @@ export function DataPanel({ onClose, onConversationChanged }: Props) {
 
   return (
     <View style={StyleSheet.absoluteFill}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close data panel" onPress={onClose} style={styles.backdrop} />
+      <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close data panel" onPress={onClose} style={styles.backdrop} />
       <View style={styles.panel}>
         <View style={styles.header}>
           <View>
             <Text style={styles.eyebrow}>DATA & BACKUP</Text>
             <Text style={styles.title}>Your data</Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close data panel" onPress={onClose} style={styles.close}>
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close data panel" onPress={onClose} style={styles.close}>
             <MaterialIcons name="close" size={22} color="#B3202A" />
           </Pressable>
         </View>
@@ -145,7 +145,7 @@ export function DataPanel({ onClose, onConversationChanged }: Props) {
           </Text>
 
           <Text style={styles.section}>Backup</Text>
-          <Pressable accessibilityRole="button" onPress={() => void exportBackup()} style={styles.primary}>
+          <Pressable android_disableSound accessibilityRole="button" onPress={() => void exportBackup()} style={styles.primary}>
             <Text style={styles.primaryText}>Export backup</Text>
           </Pressable>
           <Text style={styles.hint}>
@@ -167,7 +167,7 @@ export function DataPanel({ onClose, onConversationChanged }: Props) {
             style={styles.paste}
             value={importText}
           />
-          <Pressable
+          <Pressable android_disableSound
             accessibilityRole="button"
             disabled={!importText.trim()}
             onPress={() => void checkImport()}
@@ -182,13 +182,13 @@ export function DataPanel({ onClose, onConversationChanged }: Props) {
                 {pending.summary.memoriesAdded} memories, {pending.summary.notesAdded} notes and{" "}
                 {pending.summary.tasksAdded} tasks. Nothing you already have is overwritten.
               </Text>
-              <Pressable accessibilityRole="button" onPress={() => void applyImport()} style={styles.primary}>
+              <Pressable android_disableSound accessibilityRole="button" onPress={() => void applyImport()} style={styles.primary}>
                 <Text style={styles.primaryText}>Import</Text>
               </Pressable>
             </View>
           ) : null}
           {undoable ? (
-            <Pressable accessibilityRole="button" onPress={() => void undoImport()} style={styles.secondary}>
+            <Pressable android_disableSound accessibilityRole="button" onPress={() => void undoImport()} style={styles.secondary}>
               <Text style={styles.secondaryText}>Undo last import</Text>
             </Pressable>
           ) : null}
@@ -208,7 +208,7 @@ export function DataPanel({ onClose, onConversationChanged }: Props) {
                     {m.source === "user_command" ? "you asked" : m.source === "agent" ? "Diablo" : "imported"}
                   </Text>
                 </View>
-                <Pressable
+                <Pressable android_disableSound
                   accessibilityRole="button"
                   accessibilityLabel={`Forget: ${m.text}`}
                   onPress={() => forget(m)}
@@ -221,7 +221,7 @@ export function DataPanel({ onClose, onConversationChanged }: Props) {
           )}
 
           <Text style={styles.section}>Danger zone</Text>
-          <Pressable accessibilityRole="button" onPress={confirmDelete} style={styles.danger}>
+          <Pressable android_disableSound accessibilityRole="button" onPress={confirmDelete} style={styles.danger}>
             <Text style={styles.dangerText}>Delete conversation history…</Text>
           </Pressable>
           <View style={{ height: 24 }} />

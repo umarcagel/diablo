@@ -126,7 +126,7 @@ export function ChatList({ messages, emptyState, children }: Props) {
       </ScrollView>
 
       {showJump ? (
-        <Pressable
+        <Pressable android_disableSound
           accessibilityRole="button"
           accessibilityLabel="Jump to latest message"
           hitSlop={10}

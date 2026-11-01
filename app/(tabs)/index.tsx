@@ -30,7 +30,7 @@ import { recordActivity } from "@/lib/activity";
 import { DataPanel } from "@/components/data-panel";
 import { createAlarm, finishAlarm, loadAlarms, pruneOldAlarms } from "@/lib/alarm-store";
 import { ensureAlarmChannel, alarmScheduler, silenceAlarm } from "@/lib/alarm-scheduler";
-import { refreshNativeLines, setAlarmSettingsProvider } from "@/lib/alarm-native";
+import { nativeAlarm, refreshNativeLines, setAlarmSettingsProvider } from "@/lib/alarm-native";
 import type { AlarmItem } from "@/shared/alarms";
 import { ScreenContainer } from "@/components/screen-container";
 import { TranscriptReview, VoiceErrorCard } from "@/components/voice-cards";
@@ -153,6 +153,7 @@ export default function HomeScreen() {
   const conversationRef = useRef(false);
   conversationRef.current = conversation;
   const missedTurns = useRef(0);
+  const [convTick, setConvTick] = useState(0);
   const [activityOpen, setActivityOpen] = useState(false);
   const [ringing, setRinging] = useState<AlarmItem | null>(null);
   const ringingRef = useRef<AlarmItem | null>(null);
@@ -528,14 +529,24 @@ export default function HomeScreen() {
               setRecordingSeconds(0);
               setProgress(null);
               logVoice({ stage: "transcribe", ok: false, reason: code });
-              if (conversationRef.current && (code === "no-speech" || code === "speech-timeout" || code === "aborted")) {
+              if (conversationRef.current) {
+                const silent = code === "no-speech" || code === "speech-timeout" || code === "aborted";
+                const blocked = code === "not-allowed" || code === "service-not-allowed" || code === "language-not-supported";
                 missedTurns.current += 1;
-                if (missedTurns.current >= 2) {
+                logVoice({ stage: "conversation", ok: false, reason: `retry ${missedTurns.current}: ${code}` });
+                if (blocked || missedTurns.current >= (silent ? 3 : 4)) {
                   setConversation(false);
                   setVoiceState("idle");
-                  addMessage("assistant", "I didn't hear anything, so I paused conversation mode. Tap the headset icon to continue.");
+                  addMessage(
+                    "assistant",
+                    blocked || !silent
+                      ? `Conversation mode stopped: ${message}`
+                      : "I didn't hear anything for a while, so I paused conversation mode. Tap the headset to continue.",
+                    "error",
+                  );
                 } else {
                   setVoiceState("idle");
+                  setConvTick((t) => t + 1); // listen again shortly
                 }
                 return;
               }
@@ -653,26 +664,47 @@ export default function HomeScreen() {
   }, [conversation]);
 
   useEffect(() => {
+    let away: ReturnType<typeof setTimeout> | null = null;
     const sub = AppState.addEventListener("change", (st) => {
-      if (st !== "active" && conversationRef.current) {
-        setConversation(false);
-        nativeSession.current?.abort();
-        nativeSession.current = null;
-        setVoiceState((v) => (v === "listening" ? "idle" : v));
+      if (st === "active") {
+        if (away) clearTimeout(away);
+        away = null;
+        try { nativeAlarm()?.unmuteBeeps(); } catch { /* optional */ }
+        return;
+      }
+      // Permission pop-ups and the speech service can blink the app away for a moment; only stop if it stays away.
+      if (conversationRef.current && !away) {
+        away = setTimeout(() => {
+          away = null;
+          if (!conversationRef.current) return;
+          logVoice({ stage: "conversation", ok: false, reason: "app left the screen" });
+          setConversation(false);
+          nativeSession.current?.abort();
+          nativeSession.current = null;
+          setVoiceState((v) => (v === "listening" ? "idle" : v));
+          addMessage("assistant", "Conversation mode turned off because Diablo AI left the screen.");
+        }, 5000);
       }
     });
-    return () => sub.remove();
+    return () => {
+      if (away) clearTimeout(away);
+      sub.remove();
+    };
   }, []);
 
   useEffect(() => {
     if (!conversation) return;
     if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen) return;
+    // Give the speaker a moment to release the audio so the recogniser can start cleanly.
     const t = setTimeout(() => {
-      if (conversationRef.current) void startRecording();
-    }, 600);
+      if (conversationRef.current) {
+        logVoice({ stage: "conversation", ok: true, reason: "listening again" });
+        void startRecording();
+      }
+    }, missedTurns.current > 0 ? 1500 : 900);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversation, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen]);
+  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen]);
 
   useEffect(() => {
     if (!pending || countdown === null) return;
@@ -833,7 +865,7 @@ export default function HomeScreen() {
               </Text>
             </View>
 
-            <Pressable
+            <Pressable android_disableSound
               accessibilityRole="button"
               accessibilityLabel="Get Started"
               onPress={() => updateSettings({ ...settings, onboarded: true })}
@@ -861,7 +893,7 @@ export default function HomeScreen() {
         <View className="flex-1 px-5 pt-2">
           <View className="mb-2 flex-row items-center justify-between">
             <View className="flex-row items-center gap-3">
-              <Pressable
+              <Pressable android_disableSound
                 accessibilityRole="button"
                 accessibilityLabel="Open menu"
                 onPress={() => setMenuOpen(true)}
@@ -879,7 +911,7 @@ export default function HomeScreen() {
               </View>
             </View>
             <View className="flex-row items-center gap-2">
-            <Pressable
+            <Pressable android_disableSound
               accessibilityRole="button"
               accessibilityLabel={conversation ? "Turn conversation mode off" : "Turn conversation mode on"}
               onPress={() => {
@@ -895,6 +927,7 @@ export default function HomeScreen() {
                     "Turn on “Use Android voice recognition” in Menu > Voice settings (and make sure the Google app is installed), then try again.",
                   );
                 } else {
+                  logVoice({ stage: "conversation", ok: true, reason: "turned on" });
                   setConversation(true);
                 }
               }}
@@ -903,7 +936,7 @@ export default function HomeScreen() {
               <MaterialIcons name="headset-mic" size={22} color={conversation ? "#FFFFFF" : "#B3202A"} />
             </Pressable>
             {/* Never a clear-chat control: stops speech, or repeats the last reply. */}
-            <Pressable
+            <Pressable android_disableSound
               accessibilityRole="button"
               accessibilityLabel={
                 voiceState === "speaking" ? "Stop Diablo speaking" : "Repeat last reply"
@@ -995,7 +1028,7 @@ export default function HomeScreen() {
               style={{ maxHeight: 96, textAlignVertical: "top" }}
               value={draft}
             />
-            <Pressable
+            <Pressable android_disableSound
               accessibilityRole="button"
               accessibilityLabel={isListening ? "Stop recording" : "Start recording"}
               onPress={toggleListening}
@@ -1003,7 +1036,7 @@ export default function HomeScreen() {
             >
               <MaterialIcons name={isListening ? "stop" : "mic"} size={22} color={isListening ? "#FFFFFF" : "#A31621"} />
             </Pressable>
-            <Pressable
+            <Pressable android_disableSound
               accessibilityRole="button"
               accessibilityLabel="Send message"
               disabled={!canSend}
@@ -1017,7 +1050,7 @@ export default function HomeScreen() {
 
         {menuOpen ? (
           <View style={StyleSheet.absoluteFill}>
-            <Pressable
+            <Pressable android_disableSound
               accessibilityRole="button"
               accessibilityLabel="Close menu"
               onPress={() => setMenuOpen(false)}
@@ -1033,7 +1066,7 @@ export default function HomeScreen() {
                     Menu
                   </Text>
                 </View>
-                <Pressable
+                <Pressable android_disableSound
                   accessibilityRole="button"
                   accessibilityLabel="Close menu"
                   onPress={() => setMenuOpen(false)}
@@ -1044,7 +1077,7 @@ export default function HomeScreen() {
               </View>
 
               {menuItems.map((item) => (
-                <Pressable
+                <Pressable android_disableSound
                   key={item.id}
                   accessibilityRole="button"
                   accessibilityLabel={item.label}

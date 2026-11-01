@@ -12,14 +12,14 @@ export function ActivityPanel({ onClose }: { onClose: () => void }) {
   }, []);
   return (
     <View style={StyleSheet.absoluteFill}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close activity" onPress={onClose} style={styles.backdrop} />
+      <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close activity" onPress={onClose} style={styles.backdrop} />
       <View style={styles.panel}>
         <View style={styles.header}>
           <View>
             <Text style={styles.eyebrow}>TRUST & SAFETY</Text>
             <Text style={styles.title}>Activity</Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close activity" onPress={onClose} style={styles.close}>
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close activity" onPress={onClose} style={styles.close}>
             <MaterialIcons name="close" size={22} color="#B3202A" />
           </Pressable>
         </View>
@@ -39,7 +39,7 @@ export function ActivityPanel({ onClose }: { onClose: () => void }) {
           ))}
         </ScrollView>
         {items.length > 0 ? (
-          <Pressable
+          <Pressable android_disableSound
             accessibilityRole="button"
             onPress={() =>
               Alert.alert("Clear the activity log?", "This only removes this list. Your chat, notes and memories are not touched.", [

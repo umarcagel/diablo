@@ -85,14 +85,14 @@ export function ProvidersPanel({ settings, onSettingsChange, onKeysChanged, onCl
 
   return (
     <View style={StyleSheet.absoluteFill}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close AI providers" onPress={onClose} style={styles.backdrop} />
+      <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close AI providers" onPress={onClose} style={styles.backdrop} />
       <View style={styles.panel}>
         <View style={styles.header}>
           <View>
             <Text style={styles.eyebrow}>AI PROVIDERS</Text>
             <Text style={styles.title}>Keys & default</Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close AI providers" onPress={onClose} style={styles.close}>
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close AI providers" onPress={onClose} style={styles.close}>
             <MaterialIcons name="close" size={22} color="#B3202A" />
           </Pressable>
         </View>
@@ -143,10 +143,10 @@ export function ProvidersPanel({ settings, onSettingsChange, onKeysChanged, onCl
                   value={drafts[id] ?? ""}
                 />
                 <View style={styles.row}>
-                  <Pressable accessibilityRole="button" onPress={() => void save(id)} style={styles.primary}>
+                  <Pressable android_disableSound accessibilityRole="button" onPress={() => void save(id)} style={styles.primary}>
                     <Text style={styles.primaryText}>Save key</Text>
                   </Pressable>
-                  <Pressable
+                  <Pressable android_disableSound
                     accessibilityRole="button"
                     disabled={!saved[id] || testing !== null}
                     onPress={() => void test(id)}
@@ -158,7 +158,7 @@ export function ProvidersPanel({ settings, onSettingsChange, onKeysChanged, onCl
                 {saved[id] ? (
                   <View style={styles.row}>
                     {!isDefault ? (
-                      <Pressable
+                      <Pressable android_disableSound
                         accessibilityRole="button"
                         onPress={() => onSettingsChange({ ...settings, defaultProvider: id })}
                         style={styles.secondary}
@@ -166,7 +166,7 @@ export function ProvidersPanel({ settings, onSettingsChange, onKeysChanged, onCl
                         <Text style={styles.secondaryText}>Make default</Text>
                       </Pressable>
                     ) : null}
-                    <Pressable accessibilityRole="button" onPress={() => void remove(id)} style={styles.secondary}>
+                    <Pressable android_disableSound accessibilityRole="button" onPress={() => void remove(id)} style={styles.secondary}>
                       <Text style={[styles.secondaryText, { color: "#B4233C" }]}>Remove key</Text>
                     </Pressable>
                   </View>

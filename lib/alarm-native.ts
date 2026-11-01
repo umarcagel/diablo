@@ -18,6 +18,8 @@ type Native = {
   updateLines(id: string, linesJson: string): Promise<boolean>;
   stopRinging(): void;
   isRinging(): boolean;
+  muteBeeps(): void;
+  unmuteBeeps(): void;
 };
 
 export function nativeAlarm(): Native | null {

@@ -5,7 +5,7 @@
  * recording, file read, transcription, validation) with sizes and timings.
  * It never stores audio, transcripts, API keys, or file paths.
  */
-export type VoiceStage = "permission" | "record" | "read" | "transcribe" | "validate" | "send";
+export type VoiceStage = "permission" | "record" | "read" | "transcribe" | "validate" | "send" | "conversation";
 
 export type VoiceDiagnostic = {
   at: string;

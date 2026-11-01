@@ -34,14 +34,14 @@ export function VoicePanel({ directMode, directLabel, settings, onChange, onClos
 
   return (
     <View style={StyleSheet.absoluteFill}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close voice settings" onPress={onClose} style={styles.backdrop} />
+      <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close voice settings" onPress={onClose} style={styles.backdrop} />
       <View style={styles.panel}>
         <View style={styles.header}>
           <View>
             <Text style={styles.eyebrow}>VOICE SETTINGS</Text>
             <Text style={styles.title}>Voice</Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close voice settings" onPress={onClose} style={styles.close}>
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close voice settings" onPress={onClose} style={styles.close}>
             <MaterialIcons name="close" size={22} color="#B3202A" />
           </Pressable>
         </View>
@@ -63,7 +63,7 @@ export function VoicePanel({ directMode, directLabel, settings, onChange, onClos
         <View style={styles.row}>
           <View style={[styles.dot, { backgroundColor: !directMode && status.isLoading ? "#D98A0B" : healthy ? "#2E9E5B" : "#B4233C" }]} />
           <Text style={styles.value}>{providerText}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Check again" onPress={() => void (directMode ? undefined : status.refetch())} hitSlop={8}>
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Check again" onPress={() => void (directMode ? undefined : status.refetch())} hitSlop={8}>
             <MaterialIcons name="refresh" size={20} color="#B3202A" />
           </Pressable>
         </View>

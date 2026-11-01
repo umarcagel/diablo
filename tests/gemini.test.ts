@@ -110,3 +110,44 @@ describe("Gemini errors are real, logged and shown", () => {
     expect(f.calls[0].url).toBe(GEMINI_URL); // a saved model override is ignored for Gemini
   });
 });
+
+import { chatWithFailover, clearCooldowns } from "../lib/failover";
+
+describe("Gemini with tools", () => {
+  it("runs a tool call through the loop, echoes the signature, and answers", async () => {
+    clearCooldowns();
+    const bodies: any[] = [];
+    let n = 0;
+    const fetchImpl = (async (_u: string, init: any) => {
+      bodies.push(JSON.parse(init.body));
+      n += 1;
+      const payload =
+        n === 1
+          ? { candidates: [{ content: { parts: [{ functionCall: { name: "calculate", args: { expression: "2+3" } }, thoughtSignature: "SIG1" }] } }] }
+          : { candidates: [{ content: { parts: [{ text: "It is 5." }] } }] };
+      return { ok: true, status: 200, headers: { get: () => null }, text: async () => JSON.stringify(payload), json: async () => payload } as unknown as Response;
+    }) as unknown as typeof fetch;
+    const r = await chatWithFailover(
+      { messages: [{ role: "user", content: "what is 2+3" }], context: { allowedTools: ["calculate"] } },
+      { providers: [{ id: "gemini", apiKey: " key\n" }], defaultId: "gemini", autoSwitch: false, fetchImpl },
+    );
+    expect(r.result.type).toBe("final");
+    expect((r.result as any).text).toBe("It is 5.");
+    expect(bodies[0].tools[0].functionDeclarations[0].name).toBe("calculate");
+    const turn2 = JSON.stringify(bodies[1].contents);
+    expect(turn2.includes("SIG1")).toBe(true);
+    expect(turn2.includes("functionResponse")).toBe(true);
+  });
+
+  it("hands device tools (set_alarm) back to the phone", async () => {
+    clearCooldowns();
+    const payload = { candidates: [{ content: { parts: [{ functionCall: { name: "set_alarm", args: { time: "11:02" } } }] } }] };
+    const fetchImpl = (async () => ({ ok: true, status: 200, headers: { get: () => null }, text: async () => JSON.stringify(payload), json: async () => payload }) as unknown as Response) as unknown as typeof fetch;
+    const r = await chatWithFailover(
+      { messages: [{ role: "user", content: "set alarm for 11:02" }], context: { allowedTools: ["set_alarm"] } },
+      { providers: [{ id: "gemini", apiKey: "k" }], defaultId: "gemini", autoSwitch: false, fetchImpl },
+    );
+    expect(r.result.type).toBe("device_tools");
+    expect((r.result as any).calls[0].name).toBe("set_alarm");
+  });
+});

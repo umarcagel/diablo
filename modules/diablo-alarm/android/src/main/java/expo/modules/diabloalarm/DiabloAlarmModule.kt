@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -13,6 +14,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class DiabloAlarmModule : Module() {
+  private val mutedStreams = mutableSetOf<Int>()
+
   private fun ctx(): Context = appContext.reactContext ?: throw IllegalStateException("The app is not ready yet.")
 
   private fun openSettings(action: String, withPackage: Boolean) {
@@ -87,6 +90,34 @@ class DiabloAlarmModule : Module() {
     Function("stopRinging") {
       val c = ctx()
       c.startService(Intent(c, AlarmService::class.java).setAction(AlarmService.ACTION_STOP))
+    }
+
+    // Android's speech recogniser plays "ding" sounds when it starts and stops. Silence those streams
+    // while listening, and give them back afterwards (only the ones we muted).
+    Function("muteBeeps") {
+      val am = ctx().getSystemService(Context.AUDIO_SERVICE) as AudioManager
+      for (stream in intArrayOf(AudioManager.STREAM_MUSIC, AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_SYSTEM)) {
+        try {
+          if (!am.isStreamMute(stream) && !mutedStreams.contains(stream)) {
+            am.adjustStreamVolume(stream, AudioManager.ADJUST_MUTE, 0)
+            mutedStreams.add(stream)
+          }
+        } catch (e: Exception) {
+          // some phones refuse (Do Not Disturb rules); the beep is then simply left alone
+        }
+      }
+    }
+
+    Function("unmuteBeeps") {
+      val am = ctx().getSystemService(Context.AUDIO_SERVICE) as AudioManager
+      for (stream in mutedStreams.toList()) {
+        try {
+          am.adjustStreamVolume(stream, AudioManager.ADJUST_UNMUTE, 0)
+        } catch (e: Exception) {
+          // ignore
+        }
+      }
+      mutedStreams.clear()
     }
 
     Function("isRinging") {

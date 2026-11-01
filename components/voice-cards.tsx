@@ -39,7 +39,7 @@ export function TranscriptReview({
         placeholderTextColor="#8C7A7D"
       />
       <View style={styles.actions}>
-        <Pressable
+        <Pressable android_disableSound
           accessibilityRole="button"
           accessibilityLabel="Discard transcript"
           onPress={onDiscard}
@@ -47,7 +47,7 @@ export function TranscriptReview({
         >
           <Text style={styles.secondaryText}>Discard</Text>
         </Pressable>
-        <Pressable
+        <Pressable android_disableSound
           accessibilityRole="button"
           accessibilityLabel="Send transcript"
           disabled={!transcript.trim()}
@@ -92,7 +92,7 @@ export function VoiceErrorCard({
       <Text style={styles.detail}>{detail}</Text>
       <Text style={styles.reassure}>Nothing was sent.</Text>
       <View style={styles.actions}>
-        <Pressable
+        <Pressable android_disableSound
           accessibilityRole="button"
           accessibilityLabel="Dismiss voice error"
           onPress={onDismiss}
@@ -101,7 +101,7 @@ export function VoiceErrorCard({
           <Text style={styles.secondaryText}>Dismiss</Text>
         </Pressable>
         {canReplay ? (
-          <Pressable
+          <Pressable android_disableSound
             accessibilityRole="button"
             accessibilityLabel="Play the recording"
             onPress={onReplay}
@@ -111,7 +111,7 @@ export function VoiceErrorCard({
           </Pressable>
         ) : null}
         {canRetry ? (
-          <Pressable
+          <Pressable android_disableSound
             accessibilityRole="button"
             accessibilityLabel="Retry transcription"
             disabled={busy}

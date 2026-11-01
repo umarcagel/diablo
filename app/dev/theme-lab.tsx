@@ -60,7 +60,7 @@ export default function ThemeLabScreen() {
         <View className="gap-4 pb-8">
           <View className="flex-row gap-2">
             {(["light", "dark"] as ColorScheme[]).map((scheme) => (
-              <Pressable
+              <Pressable android_disableSound
                 key={scheme}
                 style={[
                   styles.schemeToggle,

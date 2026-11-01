@@ -78,6 +78,8 @@ const OPENROUTER_ENDPOINT: ChatEndpoint = {
 
 export type AgentDeps = {
   apiKey: string;
+  /** Replaces the OpenAI-style request with a provider-specific one. */
+  modelCaller?: ModelCaller;
   endpoint?: ChatEndpoint;
   fetchImpl?: typeof fetch;
   referer?: string;
@@ -125,7 +127,14 @@ export function buildSystemPrompt(context: AgentContext | undefined, now: Date):
 }
 
 type OpenAiToolCall = { id?: string; type?: string; function?: { name?: string; arguments?: string } };
-type ModelReply = { content: string; toolCalls: ToolCall[]; model: string };
+export type ModelReply = { content: string; toolCalls: ToolCall[]; model: string };
+
+/** Lets a provider with its own wire format (Gemini) plug into the same tool loop. */
+export type ModelCaller = (args: {
+  system: string;
+  messages: WireMessage[];
+  tools: ReturnType<typeof toToolDefinitions>;
+}) => Promise<ModelReply>;
 
 function toOpenAiMessages(system: string, messages: WireMessage[]) {
   const out: Array<Record<string, unknown>> = [{ role: "system", content: system }];
@@ -171,6 +180,14 @@ export async function runAgentStep(
   let usedModel = model;
 
   async function callModel(): Promise<ModelReply> {
+    if (deps.modelCaller) {
+      const tools = withTools
+        ? toToolDefinitions(undefined, { simple: true, allowed: input.context?.allowedTools })
+        : [];
+      const reply = await deps.modelCaller({ system, messages: working, tools });
+      usedModel = reply.model;
+      return reply;
+    }
     const body: Record<string, unknown> = {
       model,
       messages: toOpenAiMessages(system, working),

@@ -6,7 +6,7 @@
  * to the next configured provider and remembers to avoid the failed one for a
  * while. Nothing here touches React Native, so it is unit tested in Node.
  */
-import { geminiChat } from "./gemini";
+import { geminiModelCaller } from "./gemini";
 import { AgentError, runAgentStep, type AgentStepInput } from "../server/agent/run";
 import type { AgentStepResult } from "../shared/agent-tools";
 import { PROVIDERS, orderProviders, type ProviderId } from "../shared/providers";
@@ -93,7 +93,13 @@ export async function chatWithFailover(
     try {
       if (info.native === "gemini") {
         // Gemini uses its own request format and always the single model in shared/gemini.ts.
-        const result = await geminiChat(runtime.apiKey, input.messages, input.context, opts.fetchImpl);
+        const result = await runAgentStep(input, {
+          apiKey: runtime.apiKey,
+          modelCaller: geminiModelCaller(runtime.apiKey, opts.fetchImpl, opts.sleep),
+          endpoint: { url: info.chatUrl, model: info.defaultModel },
+          fetchImpl: opts.fetchImpl,
+          sleep: opts.sleep,
+        });
         return { result, provider: id, switches };
       }
       const saved = runtime.model?.trim();
