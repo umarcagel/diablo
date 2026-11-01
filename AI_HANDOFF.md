@@ -159,3 +159,8 @@ Reminders and schedules (Phase 5), web search/fetch, SQLite + full-text memory, 
 
 ## 1.7.2 - simpler menu
 - Menu shows Workspace, Alarms, AI providers; everything else is under an expandable "More settings" row (PRIMARY_MENU in app/(tabs)/index.tsx).
+
+## 1.8.0 - backup to a file
+- lib/backup-file.ts: `saveBackupFile` uses expo-file-system/legacy StorageAccessFramework (user picks a folder, e.g. Downloads; no new dependency); `readBackupFile` uses expo-document-picker. Data panel: "Save backup to a file", "Share backup as text" (old flow), "Choose a backup file" which validates via parseBackupText + previewImport before importing (additive, undoable).
+- Backup still covers conversation, memories, notes, tasks. Not included: alarms, settings, API keys (keys stay on the phone deliberately).
+- Untested on device: SAF folder picking and file creation.

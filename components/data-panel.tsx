@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
 
+import { readBackupFile, saveBackupFile } from "@/lib/backup-file";
 import { relevance } from "@/shared/search";
 import { parseBackupText, type BackupFile, type MemoryItem } from "@/shared/backup";
 import {
@@ -59,8 +60,35 @@ export function DataPanel({ onClose, onConversationChanged }: Props) {
     }
   };
 
-  const checkImport = async () => {
-    const result = parseBackupText(importText.trim());
+  const saveToFile = async () => {
+    try {
+      const backup = await buildBackup(kv);
+      const r = await saveBackupFile(JSON.stringify(backup, null, 2));
+      setStatus(
+        r.ok
+          ? `Saved “${r.name}” (${backup.conversation.messages.length + backup.conversation.archives.flat().length} messages, ${backup.memories.length} memories, ${backup.notes.length} notes, ${backup.tasks.length} tasks).`
+          : r.reason,
+      );
+    } catch {
+      setStatus("Couldn't save the file. Nothing was changed. You can still use Share backup.");
+    }
+  };
+
+  const chooseFile = async () => {
+    try {
+      const r = await readBackupFile();
+      if (!r.ok) {
+        if (r.reason) setStatus(r.reason);
+        return;
+      }
+      await checkImport(r.text);
+    } catch {
+      setStatus("Couldn't open that file. Nothing was changed.");
+    }
+  };
+
+  const checkImport = async (text: string = importText) => {
+    const result = parseBackupText(text.trim());
     if (!result.ok) {
       setPending(null);
       setStatus(`Not imported. ${result.errors.slice(0, 4).join(" ")}`);
@@ -155,14 +183,21 @@ export function DataPanel({ onClose, onConversationChanged }: Props) {
           </Text>
 
           <Text style={styles.section}>Backup</Text>
-          <Pressable android_disableSound accessibilityRole="button" onPress={() => void exportBackup()} style={styles.primary}>
-            <Text style={styles.primaryText}>Export backup</Text>
+          <Pressable android_disableSound accessibilityRole="button" onPress={() => void saveToFile()} style={styles.primary}>
+            <Text style={styles.primaryText}>Save backup to a file</Text>
           </Pressable>
           <Text style={styles.hint}>
-            Opens the share sheet with a versioned JSON backup. Send it to Drive, email, or Notes to keep it safe.
+            Pick a folder such as Downloads or Documents. Keep the file somewhere safe, or move it to Google Drive.
           </Text>
+          <Pressable android_disableSound accessibilityRole="button" onPress={() => void exportBackup()} style={[styles.secondary, { marginTop: 10 }]}>
+            <Text style={styles.secondaryText}>Share backup as text</Text>
+          </Pressable>
 
           <Text style={styles.section}>Restore</Text>
+          <Pressable android_disableSound accessibilityRole="button" onPress={() => void chooseFile()} style={styles.primary}>
+            <Text style={styles.primaryText}>Choose a backup file</Text>
+          </Pressable>
+          <Text style={styles.hint}>It is checked first. Nothing you already have is overwritten, and you can undo an import. Or paste a backup below.</Text>
           <TextInput
             accessibilityLabel="Paste backup JSON"
             autoCapitalize="none"
@@ -180,7 +215,7 @@ export function DataPanel({ onClose, onConversationChanged }: Props) {
           <Pressable android_disableSound
             accessibilityRole="button"
             disabled={!importText.trim()}
-            onPress={() => void checkImport()}
+            onPress={() => void checkImport(importText)}
             style={[styles.secondary, { opacity: importText.trim() ? 1 : 0.45 }]}
           >
             <Text style={styles.secondaryText}>Check backup</Text>
