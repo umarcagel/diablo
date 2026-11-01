@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
 
+import { relevance } from "@/shared/search";
 import { parseBackupText, type BackupFile, type MemoryItem } from "@/shared/backup";
 import {
   buildBackup,
@@ -28,6 +29,7 @@ type Props = {
  */
 export function DataPanel({ onClose, onConversationChanged }: Props) {
   const [memories, setMemories] = useState<MemoryItem[]>([]);
+  const [memQuery, setMemQuery] = useState("");
   const [importText, setImportText] = useState("");
   const [pending, setPending] = useState<{ backup: BackupFile; summary: ImportSummary } | null>(null);
   const [status, setStatus] = useState("");
@@ -125,6 +127,14 @@ export function DataPanel({ onClose, onConversationChanged }: Props) {
     );
   };
 
+  const shownMemories = memQuery.trim()
+    ? memories
+        .map((m) => ({ m, s: relevance(m.text, memQuery) }))
+        .filter((x) => x.s > 0)
+        .sort((a, b) => b.s - a.s)
+        .map((x) => x.m)
+    : memories;
+
   return (
     <View style={StyleSheet.absoluteFill}>
       <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close data panel" onPress={onClose} style={styles.backdrop} />
@@ -196,10 +206,22 @@ export function DataPanel({ onClose, onConversationChanged }: Props) {
           {status ? <Text style={styles.status}>{status}</Text> : null}
 
           <Text style={styles.section}>What I remember ({memories.length})</Text>
+          {memories.length > 3 ? (
+            <TextInput
+              accessibilityLabel="Search what I remember"
+              onChangeText={setMemQuery}
+              placeholder="Search memories…"
+              placeholderTextColor="#8C7A7D"
+              style={{ backgroundColor: "#FFFFFF", borderColor: "#E6D3D3", borderRadius: 12, borderWidth: 1, color: "#231113", fontSize: 15, marginBottom: 8, paddingHorizontal: 12, paddingVertical: 8 }}
+              value={memQuery}
+            />
+          ) : null}
           {memories.length === 0 ? (
             <Text style={styles.hint}>Nothing yet. Say “remember that…” and it will show up here.</Text>
+          ) : shownMemories.length === 0 ? (
+            <Text style={styles.hint}>No memory matches “{memQuery}”.</Text>
           ) : (
-            memories.map((m) => (
+            shownMemories.map((m) => (
               <View key={m.id} style={styles.memory}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.memoryText}>{m.text}</Text>

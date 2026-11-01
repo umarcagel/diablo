@@ -145,3 +145,8 @@ Reminders and schedules (Phase 5), web search/fetch, SQLite + full-text memory, 
 
 ## 1.6.2 - paperclip restored
 - The attach button was missing from the input row (the attachment code existed but the button was not rendered). Added a paperclip beside the mic; it opens the existing menu (gallery, camera, PDF/text).
+
+## 1.7.0 - smarter memory search
+- `shared/search.ts`: stemming (plurals, -ing, -ed), stop words, prefix match, one-typo tolerance, phrase bonus. Replaces exact-word `score` in lib/storage/store.ts, so recall, search_notes, forget matching and the per-turn memory selection all benefit.
+- Data & backup: search box over "What I remember" (shown when there are more than 3).
+- Not done: semantic/embedding search, searching old chat messages.

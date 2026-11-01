@@ -13,6 +13,7 @@
  *  - Imports snapshot the current data first and can be undone.
  *  - Unreadable lists are preserved under `.corrupt` instead of being dropped.
  */
+import { relevance } from "../../shared/search";
 import {
   BACKUP_FORMAT,
   BACKUP_VERSION,
@@ -156,14 +157,7 @@ const tokens = (s: string) =>
     .split(/[^a-z0-9]+/)
     .filter((w) => w.length > 1);
 
-function score(text: string, query: string): number {
-  const q = new Set(tokens(query));
-  if (!q.size) return 0;
-  const t = tokens(text);
-  let hits = 0;
-  for (const w of t) if (q.has(w)) hits++;
-  return hits;
-}
+const score = relevance;
 
 // Memories ------------------------------------------------------------------
 
