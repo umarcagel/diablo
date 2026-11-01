@@ -43,6 +43,11 @@ const AI_SLOTS = [0, 2, 5];
 
 /** Ten spoken items: longer personality messages mixed with poems, songs and other pieces the user switched on. */
 export async function buildLineBank(alarm: AlarmItem): Promise<string[]> {
+  return (await buildAlarmPayload(alarm)).lines;
+}
+
+/** The ring lines plus the spoken morning briefing (empty when the user switched it off). */
+export async function buildAlarmPayload(alarm: AlarmItem): Promise<{ lines: string[]; briefing: string }> {
   const { formatTime } = await import("../shared/alarms");
   const { assembleBank } = await import("../shared/alarm-content");
   const { loadFlavors } = await import("./alarm-flavors");
@@ -55,8 +60,9 @@ export async function buildLineBank(alarm: AlarmItem): Promise<string[]> {
     flavors,
     size: BANK_SIZE,
   });
+  const briefing = await makeBriefing(alarm);
   const settings = settingsProvider();
-  if (!settings) return lines;
+  if (!settings) return { lines, briefing };
   const timeout = new Promise<void>((r) => setTimeout(r, BANK_TIMEOUT_MS));
   const work = Promise.all(
     AI_SLOTS.map(async (i) => {
@@ -69,7 +75,24 @@ export async function buildLineBank(alarm: AlarmItem): Promise<string[]> {
     }),
   );
   await Promise.race([work, timeout]);
-  return lines;
+  return { lines, briefing };
+}
+
+async function makeBriefing(alarm: AlarmItem): Promise<string> {
+  try {
+    const { loadBriefingOn } = await import("./alarm-flavors");
+    if (!(await loadBriefingOn())) return "";
+    const { buildBriefing } = await import("../shared/briefing");
+    const { kv, listTasks, selectMemoryLines } = await import("./storage");
+    const tasks = (await listTasks(kv, "open")).slice(0, 3).map((t) => t.title);
+    const memories = await selectMemoryLines(kv, "morning reminder today", 1).catch(() => [] as string[]);
+    // Built when the alarm is set, so the time and date are the alarm's own, not "now".
+    const at = alarm.at ? new Date(alarm.at) : new Date();
+    const when = new Date(at.getFullYear(), at.getMonth(), at.getDate(), alarm.hour, alarm.minute);
+    return buildBriefing({ now: when, label: alarm.label, tasks, memories });
+  } catch {
+    return "";
+  }
 }
 
 async function ensureNotificationPermission(): Promise<void> {
@@ -98,7 +121,7 @@ export const nativeScheduler: Scheduler = {
     }
     const now = new Date();
     const at = alarm.repeat === "none" ? new Date(alarm.at!) : nextRepeatTime(alarm.hour, alarm.minute, alarm.repeat, now);
-    const lines = await buildLineBank(alarm);
+    const { lines, briefing } = await buildAlarmPayload(alarm);
     await mod.schedule(
       JSON.stringify({
         id: alarm.id,
@@ -108,6 +131,7 @@ export const nativeScheduler: Scheduler = {
         repeat: alarm.repeat,
         label: alarm.label ?? "",
         lines,
+        briefing,
       }),
     );
     return [`${NATIVE_PREFIX}${alarm.id}`];
@@ -124,7 +148,7 @@ export async function refreshNativeLines(alarms: AlarmItem[]): Promise<void> {
   if (!mod) return;
   for (const a of alarms.filter((x) => x.repeat !== "none")) {
     try {
-      await mod.updateLines(a.id, JSON.stringify(await buildLineBank(a)));
+      await mod.updateLines(a.id, JSON.stringify(await buildAlarmPayload(a)));
     } catch {
       /* try again next launch */
     }

@@ -20,6 +20,11 @@ import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.Manifest
+import android.content.pm.PackageManager
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
@@ -34,6 +39,8 @@ object AlarmState {
   @Volatile var line: String = ""
   @Volatile var label: String = ""
   @Volatile var id: String = ""
+  /** True while the lock-screen page is on screen (the microphone may only be used then). */
+  @Volatile var visible: Boolean = false
 }
 
 /**
@@ -44,6 +51,8 @@ class AlarmService : Service() {
   companion object {
     const val ACTION_START = "diablo.ai.alarm.START"
     const val ACTION_STOP = "diablo.ai.alarm.STOP"
+    const val ACTION_STOP_QUIET = "diablo.ai.alarm.STOP_QUIET"
+    const val LISTEN_MS = 8_000L
     const val ACTION_SNOOZE = "diablo.ai.alarm.SNOOZE"
     const val CHANNEL = "diablo_ai_alarm_ring"
     const val NOTIFICATION_ID = 7001
@@ -62,6 +71,11 @@ class AlarmService : Service() {
   private var lineIndex = 0
   private var currentId = ""
   private var started = false
+  private var briefingText = ""
+  private var briefingMode = false
+  private var recognizer: SpeechRecognizer? = null
+  private var listening = false
+  private val mutedStreams = mutableListOf<Int>()
 
   private val pulseTick = object : Runnable {
     override fun run() {
@@ -76,8 +90,12 @@ class AlarmService : Service() {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     when (intent?.action) {
-      ACTION_STOP -> {
+      ACTION_STOP_QUIET -> {
         finishRinging(false)
+        return START_NOT_STICKY
+      }
+      ACTION_STOP -> {
+        dismissWithBriefing()
         return START_NOT_STICKY
       }
       ACTION_SNOOZE -> {
@@ -96,6 +114,8 @@ class AlarmService : Service() {
     val alarm: JSONObject? = AlarmStore.get(this, id)
     val label = alarm?.optString("label", "") ?: ""
     lines = readLines(alarm)
+    briefingText = alarm?.optString("briefing", "")?.trim() ?: ""
+    briefingMode = false
     lineIndex = 0
     AlarmState.id = id
     AlarmState.label = label
@@ -186,9 +206,9 @@ class AlarmService : Service() {
           )
           tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
-            override fun onDone(utteranceId: String?) { handler.post { scheduleNextCycle() } }
+            override fun onDone(utteranceId: String?) { handler.post { speechEnded(utteranceId) } }
             @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) { handler.post { scheduleNextCycle() } }
+            override fun onError(utteranceId: String?) { handler.post { speechEnded(utteranceId) } }
           })
           ttsReady = true
         } catch (e: Exception) {
@@ -210,10 +230,138 @@ class AlarmService : Service() {
     if (!playMelody()) speakNext()
   }
 
-  private fun scheduleNextCycle() {
+  private fun speechEnded(utteranceId: String?) {
     if (!started) return
+    if (utteranceId == "diablo-briefing") {
+      finishRinging(false)
+      return
+    }
+    if (briefingMode) return
+    // Listen for "I'm up" / "snooze" in the quiet moment after the voice, then carry on.
     handler.removeCallbacks(cycleTick)
+    handler.postDelayed({ startListening() }, 1200)
     handler.postDelayed(cycleTick, GAP_AFTER_SPEECH_MS)
+  }
+
+  private fun muteBeeps() {
+    try {
+      val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+      for (stream in intArrayOf(AudioManager.STREAM_MUSIC, AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_SYSTEM)) {
+        try {
+          if (!am.isStreamMute(stream) && !mutedStreams.contains(stream)) {
+            am.adjustStreamVolume(stream, AudioManager.ADJUST_MUTE, 0)
+            mutedStreams.add(stream)
+          }
+        } catch (e: Exception) {
+          // left alone
+        }
+      }
+    } catch (e: Exception) {
+      // ignore
+    }
+  }
+
+  private fun unmuteBeeps() {
+    try {
+      val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+      for (stream in mutedStreams.toList()) {
+        try { am.adjustStreamVolume(stream, AudioManager.ADJUST_UNMUTE, 0) } catch (e: Exception) {}
+      }
+    } catch (e: Exception) {
+      // ignore
+    }
+    mutedStreams.clear()
+  }
+
+  private fun startListening() {
+    if (!started || briefingMode || listening) return
+    if (!AlarmState.visible) return
+    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
+    if (!SpeechRecognizer.isRecognitionAvailable(this)) return
+    try {
+      muteBeeps()
+      val r = SpeechRecognizer.createSpeechRecognizer(this)
+      recognizer = r
+      listening = true
+      r.setRecognitionListener(object : RecognitionListener {
+        override fun onReadyForSpeech(params: Bundle?) {}
+        override fun onBeginningOfSpeech() {}
+        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onBufferReceived(buffer: ByteArray?) {}
+        override fun onEndOfSpeech() {}
+        override fun onPartialResults(partialResults: Bundle?) {}
+        override fun onEvent(eventType: Int, params: Bundle?) {}
+        override fun onError(error: Int) { handler.post { stopListening() } }
+        override fun onResults(results: Bundle?) {
+          val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: arrayListOf()
+          handler.post {
+            stopListening()
+            handleHeard(heard)
+          }
+        }
+      })
+      val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+        putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+      }
+      r.startListening(intent)
+      handler.postDelayed({ stopListening() }, LISTEN_MS)
+    } catch (e: Exception) {
+      stopListening()
+    }
+  }
+
+  private fun stopListening() {
+    if (!listening && recognizer == null) return
+    listening = false
+    try { recognizer?.cancel(); recognizer?.destroy() } catch (e: Exception) {}
+    recognizer = null
+    unmuteBeeps()
+  }
+
+  private fun handleHeard(heard: List<String>) {
+    if (!started || briefingMode) return
+    for (raw in heard) {
+      val t = raw.lowercase(Locale.getDefault()).replace(Regex("[.!?,]"), " ").trim()
+      if (t.isEmpty()) continue
+      if (Regex("\\b(snooze|five more|more minutes|later|sleep)\\b").containsMatchIn(t)) {
+        finishRinging(true)
+        return
+      }
+      if (Regex("\\b(i'?m up|i am up|awake|stop|dismiss|turn it off|turn off|okay|good morning|got it|enough)\\b").containsMatchIn(t)) {
+        dismissWithBriefing()
+        return
+      }
+    }
+  }
+
+  /** "I'm up": stop the alarm sounds, then read a short morning briefing before closing. */
+  private fun dismissWithBriefing() {
+    if (!started || briefingMode) {
+      if (!started) finishRinging(false)
+      return
+    }
+    if (briefingText.isEmpty() || !ttsReady) {
+      finishRinging(false)
+      return
+    }
+    briefingMode = true
+    stopListening()
+    handler.removeCallbacks(cycleTick)
+    handler.removeCallbacks(pulseTick)
+    try { vibrator?.cancel() } catch (e: Exception) {}
+    try { chime?.release() } catch (e: Exception) {}
+    chime = null
+    AlarmState.line = briefingText
+    val params = Bundle()
+    params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0.8f)
+    params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM)
+    try {
+      tts?.speak(briefingText, TextToSpeech.QUEUE_FLUSH, params, "diablo-briefing")
+    } catch (e: Exception) {
+      finishRinging(false)
+    }
   }
 
   private fun playMelody(): Boolean {
@@ -300,6 +448,7 @@ class AlarmService : Service() {
 
   private fun cleanup() {
     handler.removeCallbacksAndMessages(null)
+    stopListening()
     try { tts?.stop(); tts?.shutdown() } catch (e: Exception) {}
     tts = null
     ttsReady = false

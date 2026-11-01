@@ -21,3 +21,21 @@ export async function saveFlavors(flavors: Flavor[]): Promise<void> {
     /* best effort */
   }
 }
+
+const BRIEFING_KEY = "diablo.alarm.briefing.v1";
+
+export async function loadBriefingOn(): Promise<boolean> {
+  try {
+    return (await kv.getItem(BRIEFING_KEY)) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+export async function saveBriefingOn(on: boolean): Promise<void> {
+  try {
+    await kv.setItem(BRIEFING_KEY, on ? "on" : "off");
+  } catch {
+    /* best effort */
+  }
+}

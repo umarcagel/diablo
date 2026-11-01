@@ -121,10 +121,12 @@ class AlarmActivity : Activity() {
 
   override fun onResume() {
     super.onResume()
+    AlarmState.visible = true
     handler.post(tick)
   }
 
   override fun onPause() {
+    AlarmState.visible = false
     handler.removeCallbacks(tick)
     super.onPause()
   }

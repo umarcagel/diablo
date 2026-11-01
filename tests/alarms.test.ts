@@ -138,3 +138,19 @@ describe("alarm content bank", () => {
     for (const p of Object.values(LONG_LINES)) for (const stage of p) for (const l of stage) expect(l.length).toBeGreaterThan(80);
   });
 });
+
+import { buildBriefing } from "../shared/briefing";
+
+describe("morning briefing", () => {
+  const now = new Date(2026, 10, 2, 6, 30);
+  it("mentions the date, reminder and tasks", () => {
+    const t = buildBriefing({ now, label: "Gym", tasks: ["Pay rent", "Call Sam"] });
+    expect(t).toContain("6:30 AM");
+    expect(t).toContain("Monday, November 2");
+    expect(t).toContain("Gym");
+    expect(t).toContain("2 open tasks");
+  });
+  it("handles no tasks", () => {
+    expect(buildBriefing({ now })).toContain("no open tasks");
+  });
+});

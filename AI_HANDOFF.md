@@ -132,3 +132,9 @@ Reminders and schedules (Phase 5), web search/fetch, SQLite + full-text memory, 
 - Flavor toggles stored in kv (`lib/alarm-flavors.ts`), shown in the Alarms panel. First 3 persona slots are AI-written (about 40-60 words) when a provider answers within 9 s.
 - Native: three original melodies in `modules/diablo-alarm/android/src/main/res/raw/wake_melody_N.ogg`; AlarmService now cycles melody -> speech -> 11 s gap (TTS completion driven) instead of a fixed 26 s tick. Vibration pulse every 5 s unchanged.
 - `cleanSpokenLine` cap 700 chars. Kotlin not compiled locally; CI compiles.
+
+## 1.6.0 - voice dismiss and morning briefing
+- AlarmService listens (SpeechRecognizer, 8 s window after each spoken piece, only while AlarmActivity is visible - AlarmState.visible) for "I'm up"/stop words or "snooze"; beeps muted during listening and always restored. If the mic is unavailable the buttons still work.
+- "I'm up" (voice, button or notification action) now reads the briefing (alarm JSON `briefing`, built by shared/briefing.ts when the alarm is scheduled/refreshed) then ends. In-app dismissal uses ACTION_STOP_QUIET. Toggle in Alarms panel (kv diablo.alarm.briefing.v1).
+- updateLines accepts either a lines array or {lines, briefing}.
+- Not yet verified on device: whether Android lets the recogniser run from the service while the lock-screen page is shown. Weather is not included (needs location).

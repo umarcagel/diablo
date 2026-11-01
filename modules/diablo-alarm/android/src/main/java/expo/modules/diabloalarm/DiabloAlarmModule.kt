@@ -81,7 +81,13 @@ class DiabloAlarmModule : Module() {
       val c = ctx()
       val alarm = AlarmStore.get(c, id)
       if (alarm != null) {
-        alarm.put("lines", JSONArray(linesJson))
+        val parsed = org.json.JSONTokener(linesJson).nextValue()
+        if (parsed is org.json.JSONObject) {
+          alarm.put("lines", parsed.optJSONArray("lines") ?: JSONArray())
+          alarm.put("briefing", parsed.optString("briefing", ""))
+        } else {
+          alarm.put("lines", JSONArray(linesJson))
+        }
         AlarmStore.upsert(c, alarm)
       }
       return@AsyncFunction alarm != null
@@ -89,7 +95,7 @@ class DiabloAlarmModule : Module() {
 
     Function("stopRinging") {
       val c = ctx()
-      c.startService(Intent(c, AlarmService::class.java).setAction(AlarmService.ACTION_STOP))
+      c.startService(Intent(c, AlarmService::class.java).setAction(AlarmService.ACTION_STOP_QUIET))
     }
 
     // Android's speech recogniser plays "ding" sounds when it starts and stops. Silence those streams

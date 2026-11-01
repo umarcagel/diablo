@@ -5,7 +5,7 @@ import { Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, Switch, Te
 import { cancelAlarms, createAlarm, loadAlarms } from "@/lib/alarm-store";
 import { alarmScheduler } from "@/lib/alarm-scheduler";
 import { nativeAlarm } from "@/lib/alarm-native";
-import { loadFlavors, saveFlavors } from "@/lib/alarm-flavors";
+import { loadBriefingOn, loadFlavors, saveBriefingOn, saveFlavors } from "@/lib/alarm-flavors";
 import { FLAVORS, type Flavor } from "@/shared/alarm-content";
 import { kv } from "@/lib/storage";
 import { describeAlarm, type AlarmItem } from "@/shared/alarms";
@@ -21,6 +21,8 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
   const refresh = useCallback(() => void loadAlarms(kv).then(setAlarms), []);
   useEffect(refresh, [refresh]);
   const [flavors, setFlavors] = useState<Flavor[]>([]);
+  const [briefingOn, setBriefingOn] = useState(true);
+  useEffect(() => void loadBriefingOn().then(setBriefingOn), []);
   useEffect(() => void loadFlavors().then(setFlavors), []);
   const toggleFlavor = (id: Flavor, on: boolean) => {
     const next = on ? [...flavors, id] : flavors.filter((f) => f !== id);
@@ -91,6 +93,23 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
               </Pressable>
             </View>
           ))}
+
+          <Text style={styles.label}>Wake-up by voice</Text>
+          <Text style={styles.hint}>While the alarm shows on your lock screen, just say “I'm up” or “snooze”. After “I'm up”, I read a short briefing.</Text>
+          <View style={styles.row}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.value}>Morning briefing</Text>
+              <Text style={styles.hint}>Date, your reminder and open tasks. Applies to alarms you set from now on.</Text>
+            </View>
+            <Switch
+              value={briefingOn}
+              onValueChange={(v) => {
+                setBriefingOn(v);
+                void saveBriefingOn(v);
+              }}
+              trackColor={{ true: "#B3202A", false: "#D9CFCF" }}
+            />
+          </View>
 
           <Text style={styles.label}>What the alarm says</Text>
           <Text style={styles.hint}>Longer pieces are easier to hear when you are asleep. Mixed together, in order, from gentle to firm. Songs and poems are classics in the public domain or written for Diablo AI.</Text>
