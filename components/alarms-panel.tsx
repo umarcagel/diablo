@@ -1,6 +1,6 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 
 import { cancelAlarms, createAlarm, loadAlarms } from "@/lib/alarm-store";
 import { alarmScheduler } from "@/lib/alarm-scheduler";
@@ -8,7 +8,7 @@ import { nativeAlarm } from "@/lib/alarm-native";
 import { loadBriefingOn, loadFlavors, saveBriefingOn, saveFlavors } from "@/lib/alarm-flavors";
 import { FLAVORS, type Flavor } from "@/shared/alarm-content";
 import { kv } from "@/lib/storage";
-import { describeAlarm, type AlarmItem } from "@/shared/alarms";
+import { describeAlarm, formatTime, type AlarmItem, type Repeat } from "@/shared/alarms";
 
 type Props = { onClose: () => void; onTestNow: () => void };
 
@@ -20,6 +20,18 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
   const [note, setNote] = useState("");
   const refresh = useCallback(() => void loadAlarms(kv).then(setAlarms), []);
   useEffect(refresh, [refresh]);
+  const [h12, setH12] = useState(7);
+  const [min, setMin] = useState(0);
+  const [pm, setPm] = useState(false);
+  const [rep, setRep] = useState<Repeat>("none");
+  const [newLabel, setNewLabel] = useState("");
+  const hour24 = (h12 % 12) + (pm ? 12 : 0);
+  const addManual = async () => {
+    const r = await createAlarm(kv, alarmScheduler, { hour: hour24, minute: min, repeat: rep, label: newLabel });
+    setNote(r.ok ? `Alarm set for ${describeAlarm(r.alarm)}.` : r.error);
+    if (r.ok) setNewLabel("");
+    refresh();
+  };
   const [flavors, setFlavors] = useState<Flavor[]>([]);
   const [briefingOn, setBriefingOn] = useState(true);
   useEffect(() => void loadBriefingOn().then(setBriefingOn), []);
@@ -69,6 +81,43 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
         </View>
         <ScrollView style={{ maxHeight: 460 }}>
           <Text style={styles.hint}>Say or type things like “wake me at 6:30 tomorrow” or “timer for 20 minutes”.</Text>
+
+          <Text style={styles.label}>New alarm</Text>
+          <Text style={styles.hint}>Works without internet or an AI key.</Text>
+          <View style={styles.pickRow}>
+            <View style={styles.stepper}>
+              <Pressable android_disableSound accessibilityLabel="Hour up" onPress={() => setH12((h) => (h % 12) + 1)} style={styles.stepBtn}><MaterialIcons name="keyboard-arrow-up" size={26} color="#B3202A" /></Pressable>
+              <Text style={styles.big}>{h12}</Text>
+              <Pressable android_disableSound accessibilityLabel="Hour down" onPress={() => setH12((h) => (h === 1 ? 12 : h - 1))} style={styles.stepBtn}><MaterialIcons name="keyboard-arrow-down" size={26} color="#B3202A" /></Pressable>
+            </View>
+            <Text style={styles.big}>:</Text>
+            <View style={styles.stepper}>
+              <Pressable android_disableSound accessibilityLabel="Minutes up" onPress={() => setMin((m) => (m + 5) % 60)} style={styles.stepBtn}><MaterialIcons name="keyboard-arrow-up" size={26} color="#B3202A" /></Pressable>
+              <Text style={styles.big}>{min < 10 ? `0${min}` : min}</Text>
+              <Pressable android_disableSound accessibilityLabel="Minutes down" onPress={() => setMin((m) => (m + 55) % 60)} style={styles.stepBtn}><MaterialIcons name="keyboard-arrow-down" size={26} color="#B3202A" /></Pressable>
+            </View>
+            <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={pm ? "PM, tap for AM" : "AM, tap for PM"} onPress={() => setPm((v) => !v)} style={styles.ampm}>
+              <Text style={styles.btnText}>{pm ? "PM" : "AM"}</Text>
+            </Pressable>
+          </View>
+          <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
+            {([["none", "Once"], ["daily", "Every day"], ["weekdays", "Weekdays"]] as const).map(([id, text]) => (
+              <Pressable android_disableSound key={id} accessibilityRole="button" onPress={() => setRep(id)} style={[styles.chipBtn, rep === id && styles.chipOn]}>
+                <Text style={[styles.btnText, rep === id && { color: "#FFFFFF" }]}>{text}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <TextInput
+            accessibilityLabel="Alarm label"
+            onChangeText={setNewLabel}
+            placeholder="Label (optional)"
+            placeholderTextColor="#8C7A7D"
+            style={styles.labelInput}
+            value={newLabel}
+          />
+          <Pressable android_disableSound accessibilityRole="button" onPress={() => void addManual()} style={[styles.btn, { backgroundColor: "#A31621", marginTop: 8 }]}>
+            <Text style={[styles.btnText, { color: "#FFFFFF" }]}>Set alarm for {formatTime(hour24, min)}</Text>
+          </Pressable>
 
           <Text style={styles.label}>Your alarms</Text>
           {alarms.length === 0 ? <Text style={styles.hint}>No alarms yet.</Text> : null}
@@ -164,6 +213,14 @@ const styles = StyleSheet.create({
   row: { alignItems: "center", flexDirection: "row", gap: 10, paddingVertical: 8 },
   value: { color: "#2E1A1C", fontSize: 15 },
   hint: { color: "#7A6568", fontSize: 12, lineHeight: 18 },
+  pickRow: { alignItems: "center", flexDirection: "row", gap: 10, justifyContent: "center", marginTop: 8 },
+  stepper: { alignItems: "center" },
+  stepBtn: { alignItems: "center", backgroundColor: "#F3E4E4", borderRadius: 12, height: 36, justifyContent: "center", width: 64 },
+  big: { color: "#231113", fontSize: 32, fontWeight: "700", minWidth: 44, textAlign: "center" },
+  ampm: { alignItems: "center", backgroundColor: "#F3E4E4", borderRadius: 12, justifyContent: "center", marginLeft: 8, paddingHorizontal: 18, paddingVertical: 14 },
+  chipBtn: { alignItems: "center", backgroundColor: "#F3E4E4", borderRadius: 999, flex: 1, paddingVertical: 10 },
+  chipOn: { backgroundColor: "#A31621" },
+  labelInput: { backgroundColor: "#FFFFFF", borderColor: "#E6D3D3", borderRadius: 12, borderWidth: 1, color: "#231113", fontSize: 15, marginTop: 8, paddingHorizontal: 12, paddingVertical: 8 },
   btn: { alignItems: "center", backgroundColor: "#F3E4E4", borderRadius: 14, paddingVertical: 13 },
   btnText: { color: "#2E1A1C", fontSize: 14, fontWeight: "600" },
 });

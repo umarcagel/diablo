@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { LOCAL_FIRST, parseOffline } from "../shared/offline";
+
+const now = new Date(2026, 10, 1, 22, 0);
+const p = (s: string) => parseOffline(s, now);
+const has = (actual: object, want: Record<string, unknown>) => {
+  for (const [k, v] of Object.entries(want)) expect((actual as Record<string, unknown>)[k]).toBe(v);
+};
+
+describe("offline commands", () => {
+  it("sets alarms from natural phrases", () => {
+    has(p("Wake me at 6:30 tomorrow"), { kind: "set_alarm", hour: 6, minute: 30, date: "2026-11-02" });
+    has(p("set an alarm for 7am"), { kind: "set_alarm", hour: 7, minute: 0, repeat: "none" });
+    has(p("alarm at 7.30pm every day"), { hour: 19, minute: 30, repeat: "daily" });
+    has(p("alarm for 6 on weekdays"), { hour: 6, repeat: "weekdays" });
+    has(p("set alarm for 6 to go running"), { hour: 6, label: "go running" });
+  });
+  it("sets timers and reminders by duration", () => {
+    has(p("set a timer for 20 minutes"), { kind: "set_alarm", minutesFromNow: 20 });
+    has(p("wake me in 2 hours"), { minutesFromNow: 120 });
+    has(p("timer for half an hour"), { minutesFromNow: 30 });
+    has(p("remind me in 30 minutes to call mum"), { minutesFromNow: 30, label: "call mum" });
+  });
+  it("lists and cancels", () => {
+    expect(p("list my alarms").kind).toBe("list_alarms");
+    has(p("cancel all alarms"), { kind: "cancel_alarms", which: "all" });
+    has(p("delete the gym alarm"), { which: "gym" });
+  });
+  it("tells the time, tasks, notes, memories and sums, keeping the original wording", () => {
+    expect(p("what time is it").kind).toBe("time");
+    expect(p("what's the date today").kind).toBe("date");
+    has(p("add a task to pay rent"), { kind: "add_task", title: "pay rent" });
+    has(p("remind me to buy milk"), { kind: "add_task", title: "buy milk" });
+    has(p("remember that my sister's name is Ada"), { kind: "remember", text: "my sister's name is Ada" });
+    has(p("what is 12 x 5"), { kind: "calculate", expression: "12 * 5" });
+  });
+  it("leaves everything else to the AI", () => {
+    expect(p("tell me a joke").kind).toBe("none");
+    expect(p("what is the capital of France").kind).toBe("none");
+    expect(p("").kind).toBe("none");
+    expect(LOCAL_FIRST.includes("add_task")).toBe(false);
+  });
+});

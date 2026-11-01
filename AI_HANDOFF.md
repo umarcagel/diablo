@@ -164,3 +164,9 @@ Reminders and schedules (Phase 5), web search/fetch, SQLite + full-text memory, 
 - lib/backup-file.ts: `saveBackupFile` uses expo-file-system/legacy StorageAccessFramework (user picks a folder, e.g. Downloads; no new dependency); `readBackupFile` uses expo-document-picker. Data panel: "Save backup to a file", "Share backup as text" (old flow), "Choose a backup file" which validates via parseBackupText + previewImport before importing (additive, undoable).
 - Backup still covers conversation, memories, notes, tasks. Not included: alarms, settings, API keys (keys stay on the phone deliberately).
 - Untested on device: SAF folder picking and file creation.
+
+## 1.9.0 - works without internet or an AI key
+- shared/offline.ts `parseOffline`: alarms ("wake me at 6:30 tomorrow", "alarm at 7pm every day"), timers/reminders by duration, list/cancel alarms, time/date, add task/note/remember, arithmetic. lib/offline-agent.ts `runOffline` executes them (alarm-store, storage, shared/calc).
+- index.tsx runTurn: LOCAL_FIRST kinds (alarms, list, cancel, time, date) run on the phone before any AI call (instant and free, even with a key). Tasks/notes/memories/sums only run locally when the AI call fails. Offline error adds OFFLINE_HINT.
+- Alarms panel: manual "New alarm" (hour/minute steppers, AM/PM, Once/Every day/Weekdays, label). Needs no network. Alarm line generation already falls back to built-in lines offline.
+- Limitation: offline speech recognition depends on the device's Android speech engine (a downloaded offline language pack is needed for fully offline voice).

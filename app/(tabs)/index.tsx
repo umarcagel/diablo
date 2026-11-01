@@ -24,6 +24,8 @@ import {
 
 import { ChatList } from "@/components/chat-list";
 import { AlarmScreen } from "@/components/alarm-screen";
+import { runOffline, OFFLINE_HINT } from "@/lib/offline-agent";
+import { LOCAL_FIRST, parseOffline } from "@/shared/offline";
 import { buildHistory } from "@/shared/history";
 import { attachmentNote, type Attachment } from "@/shared/attachments";
 import { pickDocument, pickImage, PickError } from "@/lib/attachments-pick";
@@ -350,6 +352,24 @@ export default function HomeScreen() {
     setAgentBusy(true);
     setVoiceState("processing");
     setProgress("Thinking…");
+    // Plain alarm, timer and clock commands run right here: instant, free, and they work without internet.
+    if (atts.length === 0) {
+      const local = parseOffline(text);
+      if (LOCAL_FIRST.includes(local.kind)) {
+        try {
+          const reply = await runOffline(local, { kv, confirm: confirmWithUser, originMessageId: userMessage.id });
+          if (reply) {
+            setMessages((cur) => [...cur, makeMessage("assistant", reply, "text")]);
+            speak(reply);
+            setAgentBusy(false);
+            setProgress(null);
+            return;
+          }
+        } catch {
+          /* fall through to the AI */
+        }
+      }
+    }
     try {
       const memoryLines = await selectMemoryLines(kv, text).catch(() => [] as string[]);
       const history = toWireHistory([...messagesRef.current, userMessage]);
@@ -381,12 +401,25 @@ export default function HomeScreen() {
       setMessages((cur) => [...cur, ...traceMessages, reply]);
       speak(result.text);
     } catch (error) {
-      addMessage(
-        "assistant",
-        friendlyError(errorMessage(error, "Something went wrong. Please try again.")),
-        "error",
-      );
-      setVoiceState("idle");
+      // The AI could not be reached (offline, no key, rate limited): try what the phone can do by itself.
+      let handled = false;
+      if (atts.length === 0) {
+        try {
+          const reply = await runOffline(parseOffline(text), { kv, confirm: confirmWithUser, originMessageId: userMessage.id });
+          if (reply) {
+            setMessages((cur) => [...cur, makeMessage("assistant", reply, "text")]);
+            speak(reply);
+            handled = true;
+          }
+        } catch {
+          /* report the original problem below */
+        }
+      }
+      if (!handled) {
+        const base = friendlyError(errorMessage(error, "Something went wrong. Please try again."));
+        addMessage("assistant", atts.length === 0 && /reach|network|connection|add an ai provider/i.test(base) ? `${base}\n\n${OFFLINE_HINT}` : base, "error");
+        setVoiceState("idle");
+      }
     } finally {
       setAgentBusy(false);
       setProgress(null);

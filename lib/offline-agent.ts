@@ -1,0 +1,70 @@
+/** Runs the commands Diablo understands without internet or an AI key (see shared/offline.ts). */
+import { describeAlarm, formatTime } from "../shared/alarms";
+import { evaluate, formatResult } from "../shared/calc";
+import type { OfflineCommand } from "../shared/offline";
+import { cancelAlarms, createAlarm, loadAlarms } from "./alarm-store";
+import { alarmScheduler } from "./alarm-scheduler";
+import { addMemory, addNote, addTask, type KV } from "./storage/store";
+
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+export type OfflineContext = { kv: KV; confirm: (message: string) => Promise<boolean>; originMessageId?: string };
+
+/** Returns the reply to show and speak, or null when the command is not one it can run. */
+export async function runOffline(cmd: OfflineCommand, ctx: OfflineContext, now = new Date()): Promise<string | null> {
+  switch (cmd.kind) {
+    case "set_alarm": {
+      const res = await createAlarm(
+        ctx.kv,
+        alarmScheduler,
+        { hour: cmd.hour, minute: cmd.minute, date: cmd.date, minutesFromNow: cmd.minutesFromNow, repeat: cmd.repeat, label: cmd.label },
+        now,
+      );
+      if (!res.ok) return res.error;
+      const label = res.alarm.label ? ` for “${res.alarm.label}”` : "";
+      return cmd.minutesFromNow !== undefined
+        ? `Done. I'll ring you at ${formatTime(res.alarm.hour, res.alarm.minute)}${label}.`
+        : `Done. Alarm set for ${describeAlarm(res.alarm, now)}${label}.`;
+    }
+    case "list_alarms": {
+      const alarms = await loadAlarms(ctx.kv);
+      if (!alarms.length) return "You have no alarms set.";
+      return `You have ${alarms.length} ${alarms.length === 1 ? "alarm" : "alarms"}: ${alarms.map((a) => describeAlarm(a, now) + (a.label ? ` (${a.label})` : "")).join("; ")}.`;
+    }
+    case "cancel_alarms": {
+      const alarms = await loadAlarms(ctx.kv);
+      if (!alarms.length) return "You have no alarms to cancel.";
+      if (cmd.which === "all" && !(await ctx.confirm(`Cancel all ${alarms.length} of your alarms?`))) return "Okay, I left your alarms as they are.";
+      const gone = await cancelAlarms(ctx.kv, alarmScheduler, cmd.which);
+      return gone.length ? `Cancelled ${gone.length} ${gone.length === 1 ? "alarm" : "alarms"}.` : `I couldn't find an alarm called “${cmd.which}”.`;
+    }
+    case "time":
+      return `It's ${formatTime(now.getHours(), now.getMinutes())}.`;
+    case "date":
+      return `Today is ${DAYS[now.getDay()]}, ${MONTHS[now.getMonth()]} ${now.getDate()}, ${now.getFullYear()}.`;
+    case "add_task": {
+      const t = await addTask(ctx.kv, cmd.title);
+      return `Added to your tasks: ${t.title}.`;
+    }
+    case "add_note": {
+      const n = await addNote(ctx.kv, cmd.text);
+      return `Noted: ${n.text}.`;
+    }
+    case "remember": {
+      const { duplicate } = await addMemory(ctx.kv, { text: cmd.text, source: "user_command", origin: ctx.originMessageId });
+      return duplicate ? "I already remember that." : `I'll remember that: ${cmd.text}.`;
+    }
+    case "calculate":
+      try {
+        return `${cmd.expression} = ${formatResult(evaluate(cmd.expression))}.`;
+      } catch {
+        return null;
+      }
+    default:
+      return null;
+  }
+}
+
+export const OFFLINE_HINT =
+  "I can't reach an AI service right now. Without it I can still set alarms and timers (“wake me at 6:30”, “timer for 20 minutes”), tell the time, and add tasks, notes and memories.";
