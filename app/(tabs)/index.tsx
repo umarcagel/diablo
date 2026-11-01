@@ -80,6 +80,8 @@ const stateCopy: Record<VoiceState, { label: string; detail: string }> = {
   },
 };
 
+const PRIMARY_MENU: MenuItem[] = ["workspace", "alarms", "model"];
+
 const menuItems: {
   id: MenuItem;
   label: string;
@@ -129,6 +131,7 @@ export default function HomeScreen() {
   const [hydrated, setHydrated] = useState(false);
   const [settings, setSettings] = useState<DiabloSettings>(defaultSettings);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [selectedMenu, setSelectedMenu] = useState<MenuItem>("workspace");
   const [voicePanelOpen, setVoicePanelOpen] = useState(false);
   const [dataPanelOpen, setDataPanelOpen] = useState(false);
@@ -816,6 +819,27 @@ export default function HomeScreen() {
     }
   };
 
+  const renderMenuItem = (item: (typeof menuItems)[number]) => (
+                <Pressable android_disableSound
+                  key={item.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.label}
+                  onPress={() => selectMenuItem(item.id)}
+                  style={[
+                    styles.menuItem,
+                    selectedMenu === item.id && styles.menuItemSelected,
+                  ]}
+                >
+                  <MaterialIcons name={item.icon} size={22} color="#9B1C26" />
+                  <Text className="ml-3 flex-1 text-base font-semibold text-[#2E1A1C]">
+                    {item.label}
+                  </Text>
+                  {selectedMenu === item.id ? (
+                    <MaterialIcons name="check" size={20} color="#2E9E5B" />
+                  ) : null}
+                </Pressable>
+  );
+
   const selectMenuItem = (item: MenuItem) => {
     setSelectedMenu(item);
     setMenuOpen(false);
@@ -1134,29 +1158,22 @@ export default function HomeScreen() {
                 </Pressable>
               </View>
 
-              {menuItems.map((item) => (
-                <Pressable android_disableSound
-                  key={item.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={item.label}
-                  onPress={() => selectMenuItem(item.id)}
-                  style={[
-                    styles.menuItem,
-                    selectedMenu === item.id && styles.menuItemSelected,
-                  ]}
-                >
-                  <MaterialIcons name={item.icon} size={22} color="#9B1C26" />
-                  <Text className="ml-3 flex-1 text-base font-semibold text-[#2E1A1C]">
-                    {item.label}
-                  </Text>
-                  {selectedMenu === item.id ? (
-                    <MaterialIcons name="check" size={20} color="#2E9E5B" />
-                  ) : null}
-                </Pressable>
-              ))}
+              {menuItems.filter((i) => PRIMARY_MENU.includes(i.id)).sort((a, b) => PRIMARY_MENU.indexOf(a.id) - PRIMARY_MENU.indexOf(b.id)).map(renderMenuItem)}
+
+              <Pressable android_disableSound
+                accessibilityRole="button"
+                accessibilityLabel={moreOpen ? "Hide more settings" : "Show more settings"}
+                accessibilityState={{ expanded: moreOpen }}
+                onPress={() => setMoreOpen((v) => !v)}
+                style={styles.menuItem}
+              >
+                <MaterialIcons name="settings" size={22} color="#9B1C26" />
+                <Text className="ml-3 flex-1 text-base font-semibold text-[#2E1A1C]">More settings</Text>
+                <MaterialIcons name={moreOpen ? "expand-less" : "expand-more"} size={24} color="#7A6568" />
+              </Pressable>
+              {moreOpen ? menuItems.filter((i) => !PRIMARY_MENU.includes(i.id)).map(renderMenuItem) : null}
 
               <Text className="mt-8 text-sm leading-5 text-[#7A6568]">
-                Use this menu to move between your workspace, model connection,
                 and voice controls as they are added.
               </Text>
             </View>

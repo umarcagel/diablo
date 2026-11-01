@@ -156,3 +156,6 @@ Reminders and schedules (Phase 5), web search/fetch, SQLite + full-text memory, 
 - shared/history.ts: only the last 10 messages are sent (assistant replies trimmed to 700 chars) plus a one-line digest of earlier user messages. Local, no AI call.
 - lib/usage.ts counts AI requests per provider per day (kv diablo.usage.v1); shown at the bottom of AI providers.
 - OpenRouter default model "openrouter/free" (random free model matching required capabilities); saved "openrouter/auto" is treated as retired. max_tokens 700 -> 600.
+
+## 1.7.2 - simpler menu
+- Menu shows Workspace, Alarms, AI providers; everything else is under an expandable "More settings" row (PRIMARY_MENU in app/(tabs)/index.tsx).
