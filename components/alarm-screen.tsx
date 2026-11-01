@@ -95,7 +95,7 @@ export function AlarmScreen({ alarm, settings, onDismiss, onSnooze }: Props) {
   };
 
   useEffect(() => {
-    Vibration.vibrate([0, 700, 500, 700, 500], true);
+    Vibration.vibrate([0, 220, 4780], true); // one soft pulse every 5 seconds
     void ringOnce();
     return () => stopAll();
     // eslint-disable-next-line react-hooks/exhaustive-deps

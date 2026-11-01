@@ -1,9 +1,10 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { cancelAlarms, createAlarm, loadAlarms } from "@/lib/alarm-store";
-import { notificationScheduler } from "@/lib/alarm-scheduler";
+import { alarmScheduler } from "@/lib/alarm-scheduler";
+import { nativeAlarm } from "@/lib/alarm-native";
 import { kv } from "@/lib/storage";
 import { describeAlarm, type AlarmItem } from "@/shared/alarms";
 
@@ -17,9 +18,26 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
   const [note, setNote] = useState("");
   const refresh = useCallback(() => void loadAlarms(kv).then(setAlarms), []);
   useEffect(refresh, [refresh]);
+  const native = nativeAlarm();
+  const readStatus = () => {
+    try {
+      return { exact: native?.canScheduleExact() ?? null, full: native?.canUseFullScreen() ?? null };
+    } catch {
+      return { exact: null, full: null };
+    }
+  };
+  const [status, setStatus] = useState(readStatus);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "active") setStatus(readStatus());
+    });
+    return () => sub.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const chip = (ok: boolean | null) => (ok === null ? "" : ok ? "  ✓ allowed" : "  ✗ not allowed yet");
 
   const testInOneMinute = async () => {
-    const r = await createAlarm(kv, notificationScheduler, { minutesFromNow: 1, label: "Test alarm" });
+    const r = await createAlarm(kv, alarmScheduler, { minutesFromNow: 1, label: "Test alarm" });
     setNote(r.ok ? "Test alarm set for one minute from now. Close the app or lock the phone and wait." : r.error);
     refresh();
   };
@@ -55,7 +73,7 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
                 onPress={() =>
                   Alert.alert("Delete this alarm?", describeAlarm(a), [
                     { text: "Keep", style: "cancel" },
-                    { text: "Delete", style: "destructive", onPress: () => void cancelAlarms(kv, notificationScheduler, a.id).then(refresh) },
+                    { text: "Delete", style: "destructive", onPress: () => void cancelAlarms(kv, alarmScheduler, a.id).then(refresh) },
                   ])
                 }
               >
@@ -73,17 +91,21 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
           </Pressable>
           {note ? <Text style={[styles.hint, { marginTop: 8 }]}>{note}</Text> : null}
 
-          <Text style={styles.label}>Make it reliable on Samsung</Text>
-          <Text style={styles.hint}>Do these once so Android never silences Diablo's alarms.</Text>
-          <Pressable accessibilityRole="button" onPress={() => void open("android.settings.REQUEST_SCHEDULE_EXACT_ALARM")} style={[styles.btn, { marginTop: 8 }]}>
-            <Text style={styles.btnText}>1. Allow exact alarms</Text>
+          <Text style={styles.label}>Make it ring reliably</Text>
+          <Text style={styles.hint}>Do these once. Each button opens the right Android screen for Diablo AI.</Text>
+          <Pressable accessibilityRole="button" onPress={() => (native ? native.openExactAlarmSettings() : void Linking.sendIntent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM").catch(() => Linking.openSettings()))} style={[styles.btn, { marginTop: 8 }]}>
+            <Text style={styles.btnText}>1. Alarms & reminders{chip(status.exact)}</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => void open("android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS")} style={[styles.btn, { marginTop: 8 }]}>
-            <Text style={styles.btnText}>2. Battery: set Diablo to Unrestricted</Text>
+          <Pressable accessibilityRole="button" onPress={() => (native ? native.openFullScreenSettings() : void Linking.openSettings())} style={[styles.btn, { marginTop: 8 }]}>
+            <Text style={styles.btnText}>2. Show alarm on lock screen{chip(status.full)}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={() => (native ? native.openBatterySettings() : void Linking.sendIntent("android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS").catch(() => Linking.openSettings()))} style={[styles.btn, { marginTop: 8 }]}>
+            <Text style={styles.btnText}>3. Battery: don't restrict Diablo AI</Text>
           </Pressable>
           <Pressable accessibilityRole="button" onPress={() => void Linking.openSettings()} style={[styles.btn, { marginTop: 8 }]}>
-            <Text style={styles.btnText}>3. App settings: allow notifications</Text>
+            <Text style={styles.btnText}>4. Notifications: allow</Text>
           </Pressable>
+          {!native ? <Text style={[styles.hint, { marginTop: 8 }]}>This build is using simple notification alarms. The lock-screen alarm needs the newest Diablo AI.</Text> : null}
         </ScrollView>
       </View>
     </View>

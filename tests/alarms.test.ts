@@ -97,3 +97,14 @@ describe("alarm store", () => {
     expect((await loadAlarms(kv)).length).toBe(0);
   });
 });
+
+import { nextRepeatTime } from "../shared/alarms";
+describe("repeat times", () => {
+  it("skips weekends for weekday alarms", () => {
+    const fri = new Date(2026, 10, 6, 10, 0, 0); // Friday 6 Nov 2026
+    const next = nextRepeatTime(7, 0, "weekdays", fri);
+    expect(next.getDay()).toBe(1);
+    expect(nextRepeatTime(7, 0, "daily", fri).getDate()).toBe(7);
+    expect(nextRepeatTime(11, 0, "daily", fri).getDate()).toBe(6);
+  });
+});

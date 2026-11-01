@@ -7,6 +7,7 @@ import {
   useAudioRecorder,
 } from "expo-audio";
 import * as FileSystem from "expo-file-system/legacy";
+import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import * as Speech from "expo-speech";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -28,7 +29,8 @@ import { AlarmsPanel } from "@/components/alarms-panel";
 import { recordActivity } from "@/lib/activity";
 import { DataPanel } from "@/components/data-panel";
 import { createAlarm, finishAlarm, loadAlarms, pruneOldAlarms } from "@/lib/alarm-store";
-import { ensureAlarmChannel, notificationScheduler, silenceAlarm } from "@/lib/alarm-scheduler";
+import { ensureAlarmChannel, alarmScheduler, silenceAlarm } from "@/lib/alarm-scheduler";
+import { refreshNativeLines, setAlarmSettingsProvider } from "@/lib/alarm-native";
 import type { AlarmItem } from "@/shared/alarms";
 import { ScreenContainer } from "@/components/screen-container";
 import { TranscriptReview, VoiceErrorCard } from "@/components/voice-cards";
@@ -147,6 +149,10 @@ export default function HomeScreen() {
   const [providersOpen, setProvidersOpen] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
   const [alarmsOpen, setAlarmsOpen] = useState(false);
+  const [conversation, setConversation] = useState(false);
+  const conversationRef = useRef(false);
+  conversationRef.current = conversation;
+  const missedTurns = useRef(0);
   const [activityOpen, setActivityOpen] = useState(false);
   const [ringing, setRinging] = useState<AlarmItem | null>(null);
   const ringingRef = useRef<AlarmItem | null>(null);
@@ -269,7 +275,7 @@ export default function HomeScreen() {
 
   const speak = useCallback((text: string) => {
     const chunks = chunkForSpeech(text);
-    if (!chunks.length || !settingsRef.current.speakReplies) {
+    if (!chunks.length || (!settingsRef.current.speakReplies && !conversationRef.current)) {
       setVoiceState("idle");
       return;
     }
@@ -505,6 +511,13 @@ export default function HomeScreen() {
               setRecordingSeconds(0);
               setProgress(null);
               logVoice({ stage: "transcribe", ok: true });
+              missedTurns.current = 0;
+              if (conversationRef.current) {
+                // Hands-free: the pause after you finish talking is the "send" signal.
+                setVoiceState("idle");
+                void sendVoiceText(carry ? `${carry} ${t}` : t);
+                return;
+              }
               setPending({ text: carry ? `${carry} ${t}` : t });
               setCountdown(settingsRef.current.autoSendVoice ? AUTO_SEND_SECONDS : null);
               setVoiceState("idle");
@@ -515,6 +528,17 @@ export default function HomeScreen() {
               setRecordingSeconds(0);
               setProgress(null);
               logVoice({ stage: "transcribe", ok: false, reason: code });
+              if (conversationRef.current && (code === "no-speech" || code === "speech-timeout" || code === "aborted")) {
+                missedTurns.current += 1;
+                if (missedTurns.current >= 2) {
+                  setConversation(false);
+                  setVoiceState("idle");
+                  addMessage("assistant", "I didn't hear anything, so I paused conversation mode. Tap the headset icon to continue.");
+                } else {
+                  setVoiceState("idle");
+                }
+                return;
+              }
               if (carry) setPending({ text: carry });
               showVoiceError("Couldn't hear you", message, false);
             },
@@ -581,14 +605,14 @@ export default function HomeScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recordingSeconds, voiceState]);
 
-  const submitPending = async () => {
-    if (!pending) return;
-    const text = pending.text.trim();
-    if (!text) return;
-    setPending(null);
-    setCountdown(null);
-    void discardRecording();
+  const sendVoiceText = async (text: string) => {
     logVoice({ stage: "send", ok: true });
+    if (conversationRef.current && /^(stop|end|exit|quit) (the )?(conversation|listening)\b|^(goodbye|good bye|that'?s all|bye)\b/i.test(text.trim())) {
+      addMessage("user", text, "voice");
+      setConversation(false);
+      addMessage("assistant", "Okay, conversation mode is off. Tap the mic whenever you want to talk.");
+      return;
+    }
     const command = parseVoiceCommand(text);
     if (command === "stop") {
       stopSpeaking();
@@ -605,6 +629,50 @@ export default function HomeScreen() {
     }
     await runTurn(text, "voice");
   };
+
+  const submitPending = async () => {
+    if (!pending) return;
+    const text = pending.text.trim();
+    if (!text) return;
+    setPending(null);
+    setCountdown(null);
+    void discardRecording();
+    await sendVoiceText(text);
+  };
+
+  // --- Conversation mode: after Diablo finishes speaking, listen again on its own ---------
+  useEffect(() => {
+    if (!conversation) {
+      void deactivateKeepAwake("diablo-conversation").catch(() => undefined);
+      return;
+    }
+    void activateKeepAwakeAsync("diablo-conversation").catch(() => undefined);
+    return () => {
+      void deactivateKeepAwake("diablo-conversation").catch(() => undefined);
+    };
+  }, [conversation]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (st) => {
+      if (st !== "active" && conversationRef.current) {
+        setConversation(false);
+        nativeSession.current?.abort();
+        nativeSession.current = null;
+        setVoiceState((v) => (v === "listening" ? "idle" : v));
+      }
+    });
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
+    if (!conversation) return;
+    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen) return;
+    const t = setTimeout(() => {
+      if (conversationRef.current) void startRecording();
+    }, 600);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conversation, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen]);
 
   useEffect(() => {
     if (!pending || countdown === null) return;
@@ -654,6 +722,8 @@ export default function HomeScreen() {
       });
       void ensureAlarmChannel().catch(() => undefined);
       void pruneOldAlarms(kv);
+      setAlarmSettingsProvider(() => settingsRef.current);
+      void loadAlarms(kv).then((list) => refreshNativeLines(list));
       const ring = async (data: unknown) => {
         const id = (data as { alarmId?: string } | null)?.alarmId;
         if (!id || ringingRef.current) return;
@@ -678,9 +748,9 @@ export default function HomeScreen() {
   const endAlarm = async (alarm: AlarmItem, snoozeMinutes?: number) => {
     setRinging(null);
     await silenceAlarm(alarm).catch(() => undefined);
-    await finishAlarm(kv, notificationScheduler, alarm.id).catch(() => undefined);
+    await finishAlarm(kv, alarmScheduler, alarm.id).catch(() => undefined);
     if (snoozeMinutes) {
-      const r = await createAlarm(kv, notificationScheduler, { minutesFromNow: snoozeMinutes, label: alarm.label });
+      const r = await createAlarm(kv, alarmScheduler, { minutesFromNow: snoozeMinutes, label: alarm.label });
       addMessage("assistant", r.ok ? `Snoozed for ${snoozeMinutes} minutes.` : `I couldn't snooze: ${r.error}`);
     }
   };
@@ -808,6 +878,30 @@ export default function HomeScreen() {
                 </Text>
               </View>
             </View>
+            <View className="flex-row items-center gap-2">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={conversation ? "Turn conversation mode off" : "Turn conversation mode on"}
+              onPress={() => {
+                missedTurns.current = 0;
+                if (conversation) {
+                  setConversation(false);
+                  nativeSession.current?.abort();
+                  nativeSession.current = null;
+                  if (voiceState === "listening") setVoiceState("idle");
+                } else if (!nativeSttAvailable() || settingsRef.current.voiceInput !== "device") {
+                  Alert.alert(
+                    "Conversation mode needs Android voice recognition",
+                    "Turn on “Use Android voice recognition” in Menu > Voice settings (and make sure the Google app is installed), then try again.",
+                  );
+                } else {
+                  setConversation(true);
+                }
+              }}
+              style={[styles.iconButton, conversation && { backgroundColor: "#A31621" }]}
+            >
+              <MaterialIcons name="headset-mic" size={22} color={conversation ? "#FFFFFF" : "#B3202A"} />
+            </Pressable>
             {/* Never a clear-chat control: stops speech, or repeats the last reply. */}
             <Pressable
               accessibilityRole="button"
@@ -826,6 +920,7 @@ export default function HomeScreen() {
                 color="#B3202A"
               />
             </Pressable>
+            </View>
           </View>
 
           <ChatList

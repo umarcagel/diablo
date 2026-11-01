@@ -10,9 +10,11 @@ export async function nextAlarmLine(
   alarm: AlarmItem,
   ringCount: number,
   settings: DiabloSettings,
+  /** Use the alarm's own time (when generating lines ahead of time) instead of "now". */
+  atAlarmTime = false,
 ): Promise<{ text: string; source: "ai" | "builtin" }> {
   const persona = personaFor(alarm.id, ringCount);
-  const time = formatTime(new Date().getHours(), new Date().getMinutes());
+  const time = atAlarmTime ? formatTime(alarm.hour, alarm.minute) : formatTime(new Date().getHours(), new Date().getMinutes());
   let tasks: string[] = [];
   let memories: string[] = [];
   try {

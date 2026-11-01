@@ -107,3 +107,11 @@ Reminders and schedules (Phase 5), web search/fetch, SQLite + full-text memory, 
 - Voice: auto-send countdown is 15 s (AUTO_SEND_SECONDS); tapping the mic again appends to the waiting transcript; Android recogniser asked to tolerate 3.5–4 s pauses (androidIntentOptions).
 - Web: server/agent/web-tools.ts (web_search via DuckDuckGo HTML with Wikipedia fallback; web_fetch https/public only, size/time caps, results marked untrusted). Skill "web"; settings skillsVersion 2 switches it on once for existing users.
 - Activity log: lib/activity.ts + components/activity-panel.tsx (Menu > Activity log), fed from tool traces.
+
+## 1.3.0 — Native lock-screen alarm, soothing voice, conversation mode
+- modules/diablo-alarm (local Expo module, Kotlin, autolinked from ./modules): AlarmManager.setAlarmClock -> AlarmReceiver -> AlarmService (foreground, mediaPlayback) -> full-screen AlarmActivity over the lock screen. Soothing design: soft chime, calm TTS line that gets slightly louder each time, ONE soft vibration pulse every 5 s, no looping siren, auto-stop after 10 min, snooze 10 min. Alarms persist in SharedPreferences and are re-armed after boot (BootReceiver); repeating alarms re-arm themselves on every ring.
+- Lines are written ahead of time (lib/alarm-native.ts buildLineBank: 6 AI lines with 9 s budget, built-ins as fallback) because the app may be closed when the alarm rings. Repeating alarms' lines refresh on each app launch.
+- app.config: USE_EXACT_ALARM removed on purpose (it hides the app from Settings > Alarms & reminders); SCHEDULE_EXACT_ALARM only. Alarms panel shows allowed/not-allowed chips and opens the exact settings screens through the module.
+- lib/alarm-scheduler.ts `alarmScheduler` picks native when `globalThis.expo.modules.DiabloAlarm` exists, else expo-notifications fallback.
+- Conversation mode: headset button in header. Needs Android voice recognition. After each reply is spoken, listening restarts; the recogniser's end-of-speech pause sends the message (no 15 s countdown in this mode). Stops after 2 silent turns, on "goodbye"/"stop conversation", or when the app leaves the foreground.
+- UNTESTED ON DEVICE: Kotlin was never compiled locally; if CI fails, read the Gradle error first (modules/diablo-alarm/android).

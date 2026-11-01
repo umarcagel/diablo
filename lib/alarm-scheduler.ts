@@ -8,6 +8,7 @@
 import type { AlarmItem } from "../shared/alarms";
 import { describeAlarm, formatTime } from "../shared/alarms";
 import type { Scheduler } from "./alarm-store";
+import { NATIVE_PREFIX, nativeAlarm, nativeScheduler } from "./alarm-native";
 
 export const ALARM_CHANNEL = "diablo-alarm";
 
@@ -95,11 +96,23 @@ export const notificationScheduler: Scheduler = {
   },
 };
 
+/** Uses the native lock-screen alarm when this build has it; otherwise plain notifications. */
+export const alarmScheduler: Scheduler = {
+  schedule: (alarm) => (nativeAlarm() ? nativeScheduler.schedule(alarm) : notificationScheduler.schedule(alarm)),
+  async cancel(ids) {
+    const native = ids.filter((i) => i.startsWith(NATIVE_PREFIX));
+    const other = ids.filter((i) => !i.startsWith(NATIVE_PREFIX));
+    if (native.length) await nativeScheduler.cancel(native);
+    if (other.length) await notificationScheduler.cancel(other);
+  },
+};
+
 /** Cancel the follow-up nudges of a one-off alarm (after the user answered it). */
 export async function silenceAlarm(alarm: AlarmItem): Promise<void> {
+  nativeAlarm()?.stopRinging();
   const Notifications = N();
   // A repeating alarm keeps its schedule; only one-off nudges are cancelled.
-  if (alarm.repeat === "none") await notificationScheduler.cancel(alarm.notificationIds);
+  if (alarm.repeat === "none") await alarmScheduler.cancel(alarm.notificationIds);
   await Notifications.dismissAllNotificationsAsync().catch(() => undefined);
 }
 

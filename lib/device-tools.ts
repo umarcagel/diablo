@@ -13,7 +13,7 @@ import {
   type TraceEntry,
 } from "../shared/agent-tools";
 import { cancelAlarms, createAlarm, loadAlarms } from "./alarm-store";
-import { notificationScheduler } from "./alarm-scheduler";
+import { alarmScheduler } from "./alarm-scheduler";
 import { describeAlarm, parseClock } from "../shared/alarms";
 import {
   addMemory,
@@ -177,7 +177,7 @@ export async function executeDeviceTool(
         if (hour === undefined && typeof a.minutes_from_now !== "number") {
           return fail("Give either time or minutes_from_now.", "Alarm needs a time");
         }
-        const res = await createAlarm(ctx.kv, notificationScheduler, {
+        const res = await createAlarm(ctx.kv, alarmScheduler, {
           hour,
           minute,
           date: typeof a.date === "string" ? a.date : undefined,
@@ -197,7 +197,7 @@ export async function executeDeviceTool(
         );
       }
       case "cancel_alarm": {
-        const gone = await cancelAlarms(ctx.kv, notificationScheduler, String(a.alarm));
+        const gone = await cancelAlarms(ctx.kv, alarmScheduler, String(a.alarm));
         if (gone.length === 0) return fail("No alarm matches that.", "No matching alarm found");
         return ok({ cancelled: gone.length }, `Cancelled ${gone.length} alarm${gone.length === 1 ? "" : "s"}`);
       }

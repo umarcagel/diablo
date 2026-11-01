@@ -123,17 +123,17 @@ const LINES: Record<Persona, [string[], string[], string[]]> = {
   ],
   coach: [
     [
-      "Let's go! It's {time}. Feet on the floor, big breath, we are doing this!",
-      "Rise and shine, champion. {time}. Today is yours to win.",
-      "It's {time}. Champions don't snooze. Let's move!",
+      "Good morning, champion. It's {time}. Feet on the floor, one big breath, we are doing this.",
+      "Rise and shine. It's {time}. Today is yours to win.",
+      "It's {time}. Champions rise gently, and then they move.",
     ],
     [
-      "Come on! You set this alarm for a reason. Up on three. One, two, three!",
-      "Still lying there? Every second you wait, the goal gets heavier. Up!",
+      "Come on, you set this alarm for a reason. Up on three. One, two, three.",
+      "Still lying there? The day is patient, but your goals are waiting. Up you come.",
     ],
     [
-      "No excuses! Stand up, shake it off, and say your first win out loud!",
-      "I believe in you, and I will not stop until you're upright!",
+      "Easy now. Sit up, roll your shoulders, and say one good thing about today out loud.",
+      "I believe in you, and I'll be right here until you're up.",
     ],
   ],
   sarcastic: [
@@ -147,23 +147,23 @@ const LINES: Record<Persona, [string[], string[], string[]]> = {
       "I'll wait. Actually no, I won't. Wake up.",
     ],
     [
-      "Fine, I'll just keep talking. Forever. Very loudly. Get up.",
+      "Fine, I'll just keep talking. Calmly. Forever. Get up.",
       "At this point the alarm and I are having a better morning than you are.",
     ],
   ],
   dramatic: [
     [
-      "Hear me, mortal! The hour of {time} is upon us, and destiny will not wait!",
+      "Hear me, mortal. The hour of {time} is upon us, and destiny is waiting.",
       "The sun has risen, and so must you. It is {time}!",
-      "Awaken! {time} has come, and the world holds its breath!",
+      "Awaken. {time} has come, and the world holds its breath.",
     ],
     [
       "Lo, the hour grows late, and still you slumber! It is past {time}!",
       "The prophecy said you would rise. It did not say when. Let it be now!",
     ],
     [
-      "Your empire crumbles while you sleep! Rise, I beg you!",
-      "I have summoned thunder for lesser tasks. Get up!",
+      "Your empire quietly crumbles while you sleep. Rise, I beg you.",
+      "I have summoned thunder for lesser tasks. Please, get up.",
     ],
   ],
 };
@@ -205,7 +205,7 @@ export function aiLinePrompt(persona: Persona, ringCount: number, ctx: Ctx & { m
   if (ctx.label) lines.push(`The alarm is for: ${ctx.label}.`);
   if (ctx.tasks?.length) lines.push(`Open tasks: ${ctx.tasks.slice(0, 3).join("; ")}.`);
   if (ctx.memories?.length) lines.push(`Things you know about the user: ${ctx.memories.slice(0, 3).join("; ")}.`);
-  lines.push("Be original and warm or witty, never rude. No emojis, no markdown, no quotation marks. Output only the line itself.");
+  lines.push("Delivery must be calm, warm and soothing, like a kind friend waking you, never loud, harsh or shouty (no exclamation marks). Be original, gently witty if the personality fits. No emojis, no markdown, no quotation marks. Output only the line itself.");
   return lines.join(" ");
 }
 
@@ -244,4 +244,12 @@ export function parseAlarmCommand(raw: string): AlarmCommand {
   }
   if (DISMISS.includes(t) || /^(i'?m|i am) (up|awake)\b/.test(t)) return { kind: "dismiss" };
   return { kind: "none" };
+}
+
+/** Next ring time of a repeating alarm (daily, or weekdays only), after `now`. */
+export function nextRepeatTime(hour: number, minute: number, repeat: Repeat, now: Date): Date {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute, 0, 0);
+  if (d.getTime() <= now.getTime()) d.setDate(d.getDate() + 1);
+  if (repeat === "weekdays") while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
+  return d;
 }
