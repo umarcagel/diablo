@@ -48,6 +48,11 @@ const TOOL_LABELS: Record<string, string> = {
   remember: "Remembering that",
   recall: "Checking what I remember",
   forget_memory: "Preparing to forget that",
+  set_alarm: "Setting the alarm",
+  list_alarms: "Checking your alarms",
+  cancel_alarm: "Cancelling the alarm",
+  web_search: "Searching the web",
+  web_fetch: "Reading the page",
 };
 
 export function deviceTimezone(): string | undefined {

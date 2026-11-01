@@ -11,6 +11,7 @@
  * body, and the real error is thrown so the app can show it.
  */
 import { AgentError, buildSystemPrompt, type AgentContext, type ModelCaller, type ModelReply } from "../server/agent/run";
+import { textPartOf } from "../shared/attachments";
 import { GEMINI_KEY_HEADER, GEMINI_MODEL, GEMINI_URL } from "../shared/gemini";
 import type { AgentStepResult, ToolCall, WireMessage } from "../shared/agent-tools";
 
@@ -153,7 +154,14 @@ export function toGeminiAgentContents(messages: WireMessage[]): RichContent[] {
   };
   for (const m of messages) {
     if (m.role === "user") {
-      if (m.content.trim()) push("user", [{ text: m.content }]);
+      const extra = textPartOf(m.attachments);
+      const text = extra ? `${m.content}\n\n${extra}` : m.content;
+      const files: Part[] = (m.attachments ?? [])
+        .filter((a) => (a.kind === "image" || a.kind === "pdf") && a.data)
+        .map((a) => ({ inlineData: { mimeType: a.kind === "pdf" ? "application/pdf" : a.mime, data: a.data } }));
+      const parts: Part[] = [...files];
+      if (text.trim()) parts.push({ text });
+      push("user", parts);
     } else if (m.role === "assistant") {
       const parts: Part[] = [];
       if (m.content.trim()) parts.push({ text: m.content });

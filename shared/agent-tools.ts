@@ -13,6 +13,8 @@
  *    other apps, messages, purchases, or the network.
  */
 
+import type { Attachment } from "./attachments";
+
 export type ParamType = "string" | "integer" | "number" | "boolean";
 
 export type ParamSpec = {
@@ -345,7 +347,7 @@ export type ToolCall = {
 };
 
 export type WireMessage =
-  | { role: "user"; content: string }
+  | { role: "user"; content: string; attachments?: Attachment[] }
   | { role: "assistant"; content: string; toolCalls?: ToolCall[] }
   | { role: "tool"; toolCallId: string; name: string; content: string };
 

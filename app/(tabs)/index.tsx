@@ -24,6 +24,8 @@ import {
 
 import { ChatList } from "@/components/chat-list";
 import { AlarmScreen } from "@/components/alarm-screen";
+import { attachmentNote, type Attachment } from "@/shared/attachments";
+import { pickDocument, pickImage, PickError } from "@/lib/attachments-pick";
 import { ActivityPanel } from "@/components/activity-panel";
 import { AlarmsPanel } from "@/components/alarms-panel";
 import { recordActivity } from "@/lib/activity";
@@ -149,6 +151,9 @@ export default function HomeScreen() {
   const [providersOpen, setProvidersOpen] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
   const [alarmsOpen, setAlarmsOpen] = useState(false);
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const attachmentsRef = useRef<Attachment[]>([]);
+  attachmentsRef.current = attachments;
   const [conversation, setConversation] = useState(false);
   const conversationRef = useRef(false);
   conversationRef.current = conversation;
@@ -249,7 +254,7 @@ export default function HomeScreen() {
   // --- Derived UI state -------------------------------------------------------
   const isBusy = voiceState === "processing" || agentBusy || transcribeMutation.isPending;
   const isListening = voiceState === "listening";
-  const canSend = Boolean(draft.trim()) && !isBusy;
+  const canSend = (Boolean(draft.trim()) || attachments.length > 0) && !isBusy;
   const currentState = stateCopy[voiceState];
   const statusDetail =
     voiceState === "processing" && progress ? progress : currentState.detail;
@@ -340,15 +345,23 @@ export default function HomeScreen() {
   // --- The agent turn -------------------------------------------------------------
   const runTurn = async (text: string, kind: "text" | "voice") => {
     stopSpeaking();
-    const userMessage = addMessage("user", text, kind);
+    const atts = attachmentsRef.current;
+    setAttachments([]);
+    const shown = text || (atts.length ? "Please look at the attached file and tell me what matters." : text);
+    const userMessage = addMessage("user", atts.length ? `${shown}\n${attachmentNote(atts)}` : shown, kind);
     setDraft("");
     setAgentBusy(true);
     setVoiceState("processing");
     setProgress("Thinking…");
     try {
       const memoryLines = await selectMemoryLines(kv, text).catch(() => [] as string[]);
+      const history = toWireHistory([...messagesRef.current, userMessage]);
+      if (atts.length) {
+        const last = history[history.length - 1];
+        if (last && last.role === "user") history[history.length - 1] = { ...last, attachments: atts };
+      }
       const result = await runAgentTurn({
-        history: toWireHistory([...messagesRef.current, userMessage]),
+        history,
         step: async (input) => {
           const direct = await directStep(input, settingsRef.current, announceSwitch);
           if (direct) return direct;
@@ -385,8 +398,30 @@ export default function HomeScreen() {
 
   const sendCurrentInput = () => {
     const clean = draft.trim();
-    if (!clean || isBusy) return;
+    if ((!clean && attachmentsRef.current.length === 0) || isBusy) return;
     void runTurn(clean, "text");
+  };
+
+  const addAttachment = async (pick: () => Promise<Attachment | null>) => {
+    try {
+      const a = await pick();
+      if (!a) return;
+      setAttachments((cur) => (cur.length >= 4 ? cur : [...cur, a]));
+    } catch (error) {
+      Alert.alert("Couldn't attach that", error instanceof PickError ? error.message : "Something went wrong while opening the file.");
+    }
+  };
+
+  const openAttachMenu = () => {
+    if (attachments.length >= 4) {
+      Alert.alert("Four files at most", "Remove one first, or send this message and attach more in the next one.");
+      return;
+    }
+    Alert.alert("Attach", "What would you like Diablo AI to look at?", [
+      { text: "Photo from gallery", onPress: () => void addAttachment(() => pickImage(false)) },
+      { text: "Take a photo", onPress: () => void addAttachment(() => pickImage(true)) },
+      { text: "PDF or text file", onPress: () => void addAttachment(pickDocument) },
+    ], { cancelable: true });
   };
 
   // --- Voice: record -> transcribe -> review -> agent --------------------------------
@@ -1003,6 +1038,25 @@ export default function HomeScreen() {
               onReplay={replayRecording}
               onDismiss={dismissVoiceError}
             />
+          ) : null}
+
+          {attachments.length > 0 ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 6 }}>
+              {attachments.map((a, i) => (
+                <Pressable
+                  android_disableSound
+                  key={`${a.name}-${i}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${a.name}`}
+                  onPress={() => setAttachments((cur) => cur.filter((_, j) => j !== i))}
+                  style={{ alignItems: "center", backgroundColor: "#F3E4E4", borderRadius: 999, flexDirection: "row", gap: 6, paddingHorizontal: 12, paddingVertical: 6 }}
+                >
+                  <MaterialIcons name={a.kind === "image" ? "image" : "description"} size={16} color="#A31621" />
+                  <Text style={{ color: "#2E1A1C", fontSize: 13, maxWidth: 170 }} numberOfLines={1}>{a.name}</Text>
+                  <MaterialIcons name="close" size={16} color="#7A6568" />
+                </Pressable>
+              ))}
+            </View>
           ) : null}
 
           <View

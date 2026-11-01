@@ -20,6 +20,7 @@ import {
   type TraceEntry,
   type WireMessage,
 } from "../../shared/agent-tools";
+import { textPartOf } from "../../shared/attachments";
 import { runServerTool } from "./server-tools";
 import { isWebTool, runWebTool } from "./web-tools";
 
@@ -139,7 +140,20 @@ export type ModelCaller = (args: {
 function toOpenAiMessages(system: string, messages: WireMessage[]) {
   const out: Array<Record<string, unknown>> = [{ role: "system", content: system }];
   for (const m of messages) {
-    if (m.role === "user") out.push({ role: "user", content: m.content });
+    if (m.role === "user") {
+      const extra = textPartOf(m.attachments);
+      const text = extra ? `${m.content}\n\n${extra}` : m.content;
+      const images = (m.attachments ?? []).filter((a) => a.kind === "image" && a.data);
+      if (images.length === 0) out.push({ role: "user", content: text });
+      else
+        out.push({
+          role: "user",
+          content: [
+            { type: "text", text },
+            ...images.map((a) => ({ type: "image_url", image_url: { url: `data:${a.mime};base64,${a.data}` } })),
+          ],
+        });
+    }
     else if (m.role === "assistant") {
       const msg: Record<string, unknown> = { role: "assistant", content: m.content || null };
       if (m.toolCalls?.length) {

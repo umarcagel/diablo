@@ -10,6 +10,7 @@ import { geminiModelCaller } from "./gemini";
 import { AgentError, runAgentStep, type AgentStepInput } from "../server/agent/run";
 import type { AgentStepResult } from "../shared/agent-tools";
 import { PROVIDERS, orderProviders, type ProviderId } from "../shared/providers";
+import { filterForAttachments, lastAttachments, noProviderMessage, prepareMessages } from "./attachments-prep";
 
 export type ProviderRuntime = { id: ProviderId; apiKey: string; model?: string };
 
@@ -78,7 +79,13 @@ export async function chatWithFailover(
 ): Promise<FailoverResult> {
   const byId = new Map(opts.providers.map((p) => [p.id, p]));
   let order = orderProviders([...byId.keys()], opts.defaultId, (id) => isCoolingDown(id));
+  const atts = lastAttachments(input.messages);
+  if (atts.length > 0) {
+    order = filterForAttachments(order, atts);
+    if (order.length === 0) throw new AgentError("NOT_CONFIGURED", noProviderMessage(atts));
+  }
   if (!opts.autoSwitch) order = order.slice(0, 1);
+  const ocrCache = new Map<string, string>();
   if (order.length === 0) {
     throw new AgentError("NOT_CONFIGURED", "No AI provider key is saved yet. Add one in Menu > AI providers.");
   }
@@ -91,9 +98,13 @@ export async function chatWithFailover(
     const runtime = byId.get(id)!;
     const info = PROVIDERS[id];
     try {
+      const stepInput =
+        atts.length > 0
+          ? { ...input, messages: await prepareMessages(input.messages, id, byId.get("mistral")?.apiKey, ocrCache, opts.fetchImpl) }
+          : input;
       if (info.native === "gemini") {
         // Gemini uses its own request format and always the single model in shared/gemini.ts.
-        const result = await runAgentStep(input, {
+        const result = await runAgentStep(stepInput, {
           apiKey: runtime.apiKey,
           modelCaller: geminiModelCaller(runtime.apiKey, opts.fetchImpl, opts.sleep),
           endpoint: { url: info.chatUrl, model: info.defaultModel },
@@ -108,7 +119,7 @@ export async function chatWithFailover(
       let result: AgentStepResult | undefined;
       for (let m = 0; m < candidates.length; m++) {
         try {
-          result = await runAgentStep(input, {
+          result = await runAgentStep(stepInput, {
             apiKey: runtime.apiKey,
             endpoint: {
               url: info.chatUrl,

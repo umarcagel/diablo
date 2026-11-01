@@ -120,3 +120,9 @@ Reminders and schedules (Phase 5), web search/fetch, SQLite + full-text memory, 
 - Gemini now uses native function calling inside the shared loop (lib/gemini.ts geminiModelCaller via runAgentStep deps.modelCaller): tools/skills/alarms/web work on Gemini. thoughtSignature is echoed back (ToolCall.signature; "skip_thought_signature_validator" when absent). 503/500 retried twice. geminiChat (text-only) remains for tests/diagnostics.
 - Conversation mode: every recogniser error is retried (up to 3-4 times, 1.5 s apart) instead of showing an error card; permission/language errors stop it with the real reason; AppState blips no longer switch it off (only 5 s away does). Diagnostics stage "conversation" shows in Voice settings > Recent voice checks.
 - Silence: native module muteBeeps/unmuteBeeps around recognition (only streams we muted are restored; safety unmute at 75 s and on app resume); android_disableSound on every Pressable.
+
+## 1.4.0 — Attachments
+- shared/attachments.ts, lib/attachments-prep.ts (provider filtering, Mistral OCR for PDFs on non-Gemini providers, cache), lib/attachments-pick.ts (expo-image-picker ~57.0.0, expo-document-picker ~57.0.0; camera plugin permission strings in app.config).
+- WireMessage user now has optional `attachments` (only on the latest user message; raw data never stored in the chat, only "📎 name" lines). Gemini gets inlineData (images + PDF); OpenAI-style providers get image_url parts; PDFs for Groq/Mistral/OpenRouter are OCR'd to text via Mistral first. Groq cannot take images. failover filters providers by capability and explains what key is missing.
+- UI: paperclip (gallery / camera / PDF or text), removable chips above the input. Android Alert shows max 3 buttons.
+- Not verified on device: image-picker option names (mediaTypes ["images"], base64), document-picker result shape.

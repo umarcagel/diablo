@@ -151,3 +151,32 @@ describe("Gemini with tools", () => {
     expect((r.result as any).calls[0].name).toBe("set_alarm");
   });
 });
+
+import { toGeminiAgentContents } from "../lib/gemini";
+import { filterForAttachments, prepareMessages } from "../lib/attachments-prep";
+
+describe("attachments", () => {
+  const img = { kind: "image" as const, name: "a.jpg", mime: "image/jpeg", data: "QUJD" };
+  const pdf = { kind: "pdf" as const, name: "a.pdf", mime: "application/pdf", data: "UERG" };
+  it("sends images and PDFs to Gemini as inline data", () => {
+    const c = toGeminiAgentContents([{ role: "user", content: "what is this", attachments: [img, pdf] }]);
+    const parts = c[0].parts as any[];
+    expect(parts[0].inlineData.mimeType).toBe("image/jpeg");
+    expect(parts[1].inlineData.mimeType).toBe("application/pdf");
+    expect(parts[2].text).toBe("what is this");
+  });
+  it("filters providers by what they can read", () => {
+    expect(filterForAttachments(["groq", "gemini"], [img])).toEqual(["gemini"]);
+    expect(filterForAttachments(["groq", "openrouter"], [pdf])).toEqual([]);
+    expect(filterForAttachments(["groq", "mistral"], [pdf])).toEqual(["groq", "mistral"]);
+  });
+  it("turns a PDF into text for non-Gemini providers via Mistral OCR", async () => {
+    const f = (async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ pages: [{ markdown: "Total: 42" }] }) }) as unknown as Response) as unknown as typeof fetch;
+    const out = await prepareMessages([{ role: "user", content: "total?", attachments: [pdf] }], "groq", "mk", new Map(), f);
+    const a = (out[0] as any).attachments[0];
+    expect(a.kind).toBe("text");
+    expect(a.text).toBe("Total: 42");
+    const same = await prepareMessages([{ role: "user", content: "x", attachments: [pdf] }], "gemini", undefined, new Map(), f);
+    expect((same[0] as any).attachments[0].kind).toBe("pdf");
+  });
+});
