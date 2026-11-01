@@ -142,3 +142,6 @@ Reminders and schedules (Phase 5), web search/fetch, SQLite + full-text memory, 
 ## 1.6.1 - microphone permission and livelier alarm
 - Bug: expo-image-picker was configured with `microphonePermission: false`, which strips RECORD_AUDIO from the manifest (Settings then shows no Microphone permission). Now a string, plus a CI step that re-adds/keeps RECORD_AUDIO and prints the final permissions.
 - Alarm: gap after speech 11 s -> 7 s, TTS rate 0.88 -> 0.95, starting volume 0.55, melody volume 0.45+.
+
+## 1.6.2 - paperclip restored
+- The attach button was missing from the input row (the attachment code existed but the button was not rendered). Added a paperclip beside the mic; it opens the existing menu (gallery, camera, PDF/text).

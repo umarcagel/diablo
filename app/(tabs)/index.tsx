@@ -1084,6 +1084,16 @@ export default function HomeScreen() {
             />
             <Pressable android_disableSound
               accessibilityRole="button"
+              accessibilityLabel="Attach a photo, PDF or text file"
+              disabled={isBusy || isListening}
+              hitSlop={6}
+              onPress={openAttachMenu}
+              style={[styles.micButton, { opacity: isBusy || isListening ? 0.45 : 1 }]}
+            >
+              <MaterialIcons name="attach-file" size={22} color="#A31621" />
+            </Pressable>
+            <Pressable android_disableSound
+              accessibilityRole="button"
               accessibilityLabel={isListening ? "Stop recording" : "Start recording"}
               onPress={toggleListening}
               style={[styles.micButton, isListening && styles.micButtonListening]}
