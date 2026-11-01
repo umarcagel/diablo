@@ -41,3 +41,23 @@ describe("offline commands", () => {
     expect(LOCAL_FIRST.includes("add_task")).toBe(false);
   });
 });
+
+import { convertUnits, dayInFuture, daysUntil, whatDayIs } from "../shared/convert";
+
+describe("offline conversions and dates", () => {
+  const n = new Date(2026, 10, 1, 22, 0);
+  it("parses and converts units, temperatures and currency requests", () => {
+    has(p("convert 5 km to miles"), { kind: "convert", value: 5, from: "km", to: "miles" });
+    has(p("what is 150 pounds in kg"), { kind: "convert", from: "pounds", to: "kg" });
+    has(p("convert 100 dollars to naira"), { kind: "currency", from: "USD", to: "NGN" });
+    expect(convertUnits(100, "f", "c")).toBe("100 °F is 37.778 °C.");
+    expect(convertUnits(5, "km", "mi")).toBe("5 kilometres is 3.107 miles.");
+    expect(convertUnits(5, "km", "kg")).toBe(null);
+  });
+  it("does date arithmetic", () => {
+    expect(daysUntil("christmas", n)).toBe("54 days until Friday, December 25, 2026.");
+    expect(whatDayIs("25 december", n)).toBe("Friday, December 25, 2026.");
+    expect(dayInFuture(10, "day", n)).toBe("In 10 days it will be Wednesday, November 11, 2026.");
+    expect(daysUntil("blah", n)).toBe(null);
+  });
+});

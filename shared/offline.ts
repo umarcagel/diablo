@@ -4,6 +4,8 @@
  * Pure text in, a small command out.
  */
 import { parseClock, type Repeat } from "./alarms";
+import { UNIT_WORD } from "./convert";
+import { CURRENCY_WORDS, currencyCode } from "./currency";
 
 export type OfflineCommand =
   | { kind: "set_alarm"; hour?: number; minute?: number; date?: string; minutesFromNow?: number; repeat: Repeat; label?: string }
@@ -15,10 +17,15 @@ export type OfflineCommand =
   | { kind: "add_note"; text: string }
   | { kind: "remember"; text: string }
   | { kind: "calculate"; expression: string }
+  | { kind: "convert"; value: number; from: string; to: string }
+  | { kind: "currency"; value: number; from: string; to: string }
+  | { kind: "days_until"; target: string }
+  | { kind: "what_day"; target: string }
+  | { kind: "future_day"; n: number; unit: "day" | "week" }
   | { kind: "none" };
 
 /** Commands safe to run locally even when AI is available (no judgement needed). */
-export const LOCAL_FIRST: ReadonlyArray<OfflineCommand["kind"]> = ["set_alarm", "list_alarms", "cancel_alarms", "time", "date"];
+export const LOCAL_FIRST: ReadonlyArray<OfflineCommand["kind"]> = ["set_alarm", "list_alarms", "cancel_alarms", "time", "date", "days_until", "what_day", "future_day", "convert", "currency"];
 
 const NUM_WORDS: Record<string, number> = {
   a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
@@ -126,6 +133,37 @@ export function parseOffline(input: string, now: Date = new Date()): OfflineComm
   if (m) return { kind: "add_note", text: m[1].trim() };
   m = /^remember(?: that)?[:,]?\s+(.+)$/i.exec(o);
   if (m) return { kind: "remember", text: m[1].trim() };
+
+  // --- dates ---
+  let d = /^(?:how many days|how long)(?: is it| are there| do i have)? (?:until|till|to|before)\s+(.+)$/.exec(t) ?? /^days (?:until|till|to|before)\s+(.+)$/.exec(t);
+  if (d) return { kind: "days_until", target: d[1].replace(/^(the|my)\s+/, "").trim() };
+  d = /^what(?:'s| is)? (?:the )?(?:date|day) (?:will it be |is it )?in (\d{1,3}) (days?|weeks?)$/.exec(t) ?? /^what day (?:will it be |is it )?in (\d{1,3}) (days?|weeks?)$/.exec(t);
+  if (d) return { kind: "future_day", n: Number(d[1]), unit: d[2].startsWith("week") ? "week" : "day" };
+  d = /^what day (?:of the week )?(?:is|was|will be) (?!it$|today$)(.+)$/.exec(t);
+  if (d) return { kind: "what_day", target: d[1].replace(/^(on|the)\s+/, "").trim() };
+
+  // --- currency ---
+  const C = CURRENCY_WORDS.map((u) => u.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  const cur = new RegExp(`^(?:convert\\s+|what(?:'s| is)\\s+|how much is\\s+)?(\\d+(?:[.,]\\d+)*)\\s*(${C})\\s+(?:to|in|into|as)\\s+(${C})$`).exec(t);
+  if (cur) {
+    const from = currencyCode(cur[2]);
+    const to = currencyCode(cur[3]);
+    if (from && to) return { kind: "currency", value: Number(cur[1].replace(/,/g, "")), from, to };
+  }
+  const curPounds = /^(?:convert\s+|what(?:'s| is)\s+|how much is\s+)?(\d+(?:[.,]\d+)*)\s*pounds?\s+(?:to|in|into|as)\s+(naira|dollars?|euros?|cedis?|rand|usd|ngn|eur)$/.exec(t);
+  if (curPounds) {
+    const to = currencyCode(curPounds[2]);
+    if (to) return { kind: "currency", value: Number(curPounds[1].replace(/,/g, "")), from: "GBP", to };
+  }
+
+  // --- unit conversion ---
+  const U = UNIT_WORD.map((u) => u.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")).join("|");
+  const conv =
+    new RegExp(`^(?:convert\\s+|what(?:'s| is)\\s+|how (?:much|many) is\\s+)?(-?\\d+(?:\\.\\d+)?)\\s*(${U})\\s+(?:to|in|into|as)\\s+(${U})$`).exec(t) ??
+    null;
+  if (conv) return { kind: "convert", value: Number(conv[1]), from: conv[2], to: conv[3] };
+  const conv2 = new RegExp(`^how (?:many|much) (${U}) (?:is|are|in) (-?\\d+(?:\\.\\d+)?)\\s*(${U})$`).exec(t);
+  if (conv2) return { kind: "convert", value: Number(conv2[2]), from: conv2[3], to: conv2[1] };
 
   // --- arithmetic ---
   m = /^(?:calculate|compute|what('?s| is)|how much is|work out)\s+([0-9(][0-9+\-*/x×÷^%(). ]*)$/.exec(t);

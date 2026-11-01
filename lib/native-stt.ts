@@ -24,6 +24,8 @@ type Mod = {
     abort(): void;
     isRecognitionAvailable(): boolean;
     requestPermissionsAsync(): Promise<{ granted: boolean }>;
+    supportsOnDeviceRecognition?(): boolean;
+    androidTriggerOfflineModelDownload?(opts: { locale: string }): Promise<{ status?: string; message?: string }>;
     addListener(event: string, cb: (e: any) => void): { remove(): void };
   };
 };
@@ -88,6 +90,17 @@ export async function startNativeStt(h: {
   }
   let best = "";
   let done = false;
+  let triedOffline = false;
+  const startOptions: Record<string, unknown> = {
+    lang: h.lang ?? "en-US",
+    interimResults: true,
+    continuous: false,
+    // Be patient with pauses so a short breath doesn't end the recording.
+    androidIntentOptions: {
+      EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 4000,
+      EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 3500,
+    },
+  };
   const subs: Array<{ remove(): void }> = [];
   const finish = () => {
     subs.forEach((s) => s.remove());
@@ -104,6 +117,16 @@ export async function startNativeStt(h: {
       if (done) return;
       const code = String(e?.error ?? "unknown");
       if (code === "aborted") return;
+      // No internet: try once more using the phone's own offline speech pack, if it has one.
+      if (code === "network" && !best && !triedOffline && M.supportsOnDeviceRecognition?.()) {
+        triedOffline = true;
+        try {
+          M.start({ ...startOptions, requiresOnDeviceRecognition: true });
+          return;
+        } catch {
+          /* report the original error below */
+        }
+      }
       // A "no-speech" error after some words were heard is still a usable result.
       if (best) return;
       done = true;
@@ -120,16 +143,7 @@ export async function startNativeStt(h: {
   );
   beeps(true);
   setTimeout(() => beeps(false), 75_000); // safety: never leave the phone muted
-  M.start({
-    lang: h.lang ?? "en-US",
-    interimResults: true,
-    continuous: false,
-    // Be patient with pauses so a short breath doesn't end the recording.
-    androidIntentOptions: {
-      EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 4000,
-      EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 3500,
-    },
-  });
+  M.start(startOptions);
   return {
     stop: () => M.stop(),
     abort: () => {
@@ -138,4 +152,25 @@ export async function startNativeStt(h: {
       M.abort();
     },
   };
+}
+
+/** Whether this phone can recognise speech without internet, for the Voice settings screen. */
+export function offlineSpeechSupported(): boolean {
+  try {
+    return Boolean(load()?.ExpoSpeechRecognitionModule.supportsOnDeviceRecognition?.());
+  } catch {
+    return false;
+  }
+}
+
+/** Ask Android to download the offline speech pack (Android 13+); returns a short message for the user. */
+export async function downloadOfflineSpeech(locale = "en-US"): Promise<string> {
+  try {
+    const M = load()?.ExpoSpeechRecognitionModule;
+    if (!M?.androidTriggerOfflineModelDownload) return "This phone doesn't offer a download from here. Use “Open speech settings” instead.";
+    const r = await M.androidTriggerOfflineModelDownload({ locale });
+    return r?.message || (r?.status ? `Download status: ${r.status}.` : "Download requested. Android will finish it in the background.");
+  } catch (e) {
+    return `Couldn't start the download${e instanceof Error && e.message ? `: ${e.message}` : ""}. Try “Open speech settings”.`;
+  }
 }

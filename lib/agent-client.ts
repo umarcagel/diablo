@@ -28,6 +28,8 @@ export type AgentTurnResult = {
   text: string;
   trace: TraceEntry[];
   steps: number;
+  /** The device tool calls that ran this turn (used to learn shortcuts). */
+  executed: Array<{ name: string; arguments: string; ok: boolean }>;
 };
 
 export type AgentProgress =
@@ -75,6 +77,7 @@ export async function runAgentTurn(opts: {
 }): Promise<AgentTurnResult> {
   const working: WireMessage[] = [...opts.history];
   const trace: TraceEntry[] = [];
+  const executed: AgentTurnResult["executed"] = [];
   const context = {
     timezone: deviceTimezone(),
     memoryLines: opts.memoryLines,
@@ -91,7 +94,7 @@ export async function runAgentTurn(opts: {
     trace.push(...result.trace.filter((t) => t.tool !== "-" || t.summary));
 
     if (result.type === "final") {
-      return { text: result.text, trace, steps: step };
+      return { text: result.text, trace, steps: step, executed };
     }
 
     // Run device tools one at a time, in order, and answer every call.
@@ -100,6 +103,7 @@ export async function runAgentTurn(opts: {
       opts.onProgress?.({ phase: "tool", step, label: TOOL_LABELS[call.name] ?? "Working" });
       const outcome = await executeDeviceTool(call, deviceContext);
       trace.push(outcome.trace);
+      executed.push({ name: call.name, arguments: call.arguments, ok: outcome.trace.ok });
       working.push({
         role: "tool",
         toolCallId: call.id,

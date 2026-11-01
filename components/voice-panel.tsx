@@ -1,5 +1,8 @@
 import { MaterialIcons } from "@expo/vector-icons";
-import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { useState } from "react";
+import { Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+
+import { downloadOfflineSpeech, offlineSpeechSupported } from "@/lib/native-stt";
 
 import { trpc } from "@/lib/trpc";
 import type { DiabloSettings } from "@/lib/settings";
@@ -18,6 +21,13 @@ type Props = {
 export function VoicePanel({ directMode, directLabel, settings, onChange, onClose }: Props) {
   const status = trpc.voice.status.useQuery(undefined, { retry: false, enabled: !directMode });
   const diagnostics = recentVoiceDiagnostics().slice(0, 6);
+  const [offlineNote, setOfflineNote] = useState("");
+  const offlineOk = offlineSpeechSupported();
+  const openIntent = (action: string, fallback: string) =>
+    Linking.sendIntent(action).catch(() => {
+      setOfflineNote(fallback);
+      return Linking.openSettings().catch(() => undefined);
+    });
 
   const providerText = directMode
     ? (directLabel ?? "Ready · direct from this phone")
@@ -46,6 +56,7 @@ export function VoicePanel({ directMode, directLabel, settings, onChange, onClos
           </Pressable>
         </View>
 
+        <ScrollView style={{ maxHeight: 520 }} showsVerticalScrollIndicator={false}>
         <Text style={styles.label}>Speech to text</Text>
         <View style={styles.switchRow}>
           <View style={{ flex: 1 }}>
@@ -84,6 +95,38 @@ export function VoicePanel({ directMode, directLabel, settings, onChange, onClos
           <Switch value={settings.speakReplies} onValueChange={(v) => onChange({ ...settings, speakReplies: v })} />
         </View>
 
+        <Text style={styles.label}>Without internet</Text>
+        <Text style={styles.hint}>
+          {offlineOk
+            ? "This phone can understand speech offline once its offline speech pack is downloaded. Diablo AI switches to it by itself when there's no internet."
+            : "This phone doesn't report offline speech support. You can still try the downloads below."}
+        </Text>
+        <Pressable
+          android_disableSound
+          accessibilityRole="button"
+          onPress={() => void downloadOfflineSpeech().then(setOfflineNote)}
+          style={[styles.offBtn, { marginTop: 10 }]}
+        >
+          <Text style={styles.offText}>Download offline speech pack</Text>
+        </Pressable>
+        <Pressable
+          android_disableSound
+          accessibilityRole="button"
+          onPress={() => void openIntent("android.settings.VOICE_INPUT_SETTINGS", "Open Android Settings > General management > Voice input, then choose the speech service and download your language.")}
+          style={[styles.offBtn, { marginTop: 8 }]}
+        >
+          <Text style={styles.offText}>Open speech settings</Text>
+        </Pressable>
+        <Pressable
+          android_disableSound
+          accessibilityRole="button"
+          onPress={() => void openIntent("android.speech.tts.engine.INSTALL_TTS_DATA", "Open Android Settings > General management > Text-to-speech and download a voice for offline use.")}
+          style={[styles.offBtn, { marginTop: 8 }]}
+        >
+          <Text style={styles.offText}>Get offline voice for replies</Text>
+        </Pressable>
+        {offlineNote ? <Text style={[styles.hint, { marginTop: 8 }]}>{offlineNote}</Text> : null}
+
         <Text style={styles.label}>Recent voice checks</Text>
         {diagnostics.length === 0 ? (
           <Text style={styles.hint}>Nothing recorded yet. Details appear here after you use the microphone. They never include audio, transcripts or keys.</Text>
@@ -96,6 +139,7 @@ export function VoicePanel({ directMode, directLabel, settings, onChange, onClos
             </Text>
           ))
         )}
+        </ScrollView>
       </View>
     </View>
   );
@@ -113,6 +157,8 @@ const styles = StyleSheet.create({
   dot: { borderRadius: 999, height: 10, width: 10 },
   value: { color: "#2E1A1C", flex: 1, fontSize: 15 },
   hint: { color: "#7A6568", fontSize: 12, lineHeight: 18, marginTop: 3 },
+  offBtn: { alignItems: "center", backgroundColor: "#F3E4E4", borderRadius: 14, paddingVertical: 13 },
+  offText: { color: "#2E1A1C", fontSize: 14, fontWeight: "600" },
   switchRow: { alignItems: "center", flexDirection: "row", gap: 12, marginTop: 16 },
   diag: { fontSize: 12, lineHeight: 18 },
 });

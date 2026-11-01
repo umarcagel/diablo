@@ -25,6 +25,10 @@ import {
 import { ChatList } from "@/components/chat-list";
 import { AlarmScreen } from "@/components/alarm-screen";
 import { runOffline, OFFLINE_HINT } from "@/lib/offline-agent";
+import { recordLearning, tryShortcut } from "@/lib/learned";
+import { cacheAnswer, cachedAnswer, enqueueQuestion, isOnline, pendingCount, restorePending, takePending } from "@/lib/pending";
+import { refreshRates } from "@/lib/currency";
+import { ShortcutsPanel } from "@/components/shortcuts-panel";
 import { LOCAL_FIRST, parseOffline } from "@/shared/offline";
 import { buildHistory } from "@/shared/history";
 import { attachmentNote, type Attachment } from "@/shared/attachments";
@@ -63,7 +67,7 @@ import { chunkForSpeech, parseVoiceCommand } from "@/shared/voice-commands";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type VoiceState = "idle" | "listening" | "processing" | "speaking" | "error";
-type MenuItem = "workspace" | "model" | "skills" | "voice" | "alarms" | "activity" | "data" | "about";
+type MenuItem = "workspace" | "model" | "skills" | "voice" | "alarms" | "activity" | "shortcuts" | "data" | "about";
 
 const MAX_RECORD_SECONDS = 60;
 const AUTO_SEND_SECONDS = 15;
@@ -87,7 +91,7 @@ const PRIMARY_MENU: MenuItem[] = ["workspace", "alarms", "model"];
 const menuItems: {
   id: MenuItem;
   label: string;
-  icon: "chat" | "tune" | "mic" | "storage" | "info" | "extension" | "alarm" | "history";
+  icon: "chat" | "tune" | "mic" | "storage" | "info" | "extension" | "alarm" | "history" | "auto-awesome";
 }[] = [
   { id: "workspace", label: "Workspace", icon: "chat" },
   { id: "model", label: "AI providers", icon: "tune" },
@@ -95,6 +99,7 @@ const menuItems: {
   { id: "voice", label: "Voice settings", icon: "mic" },
   { id: "alarms", label: "Alarms", icon: "alarm" },
   { id: "activity", label: "Activity log", icon: "history" },
+  { id: "shortcuts", label: "Learned shortcuts", icon: "auto-awesome" },
   { id: "data", label: "Data & backup", icon: "storage" },
   { id: "about", label: "About Diablo AI", icon: "info" },
 ];
@@ -159,6 +164,7 @@ export default function HomeScreen() {
   const missedTurns = useRef(0);
   const [convTick, setConvTick] = useState(0);
   const [activityOpen, setActivityOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [ringing, setRinging] = useState<AlarmItem | null>(null);
   const ringingRef = useRef<AlarmItem | null>(null);
   ringingRef.current = ringing;
@@ -369,6 +375,15 @@ export default function HomeScreen() {
           /* fall through to the AI */
         }
       }
+      // Phrases it learned from earlier AI answers are handled here too.
+      const learnedReply = await tryShortcut(text, { kv, confirm: confirmWithUser, originMessageId: userMessage.id });
+      if (learnedReply) {
+        setMessages((cur) => [...cur, makeMessage("assistant", learnedReply, "text")]);
+        speak(learnedReply);
+        setAgentBusy(false);
+        setProgress(null);
+        return;
+      }
     }
     try {
       const memoryLines = await selectMemoryLines(kv, text).catch(() => [] as string[]);
@@ -397,6 +412,10 @@ export default function HomeScreen() {
         .filter((t) => t.summary)
         .map((t) => makeMessage("assistant", t.summary, "tool"));
       void recordActivity(kv, result.trace);
+      if (atts.length === 0) {
+        void recordLearning(text, result.executed);
+        if (result.executed.length === 0 && result.trace.length === 0) void cacheAnswer(text, result.text);
+      }
       const reply = makeMessage("assistant", result.text, "text");
       setMessages((cur) => [...cur, ...traceMessages, reply]);
       speak(result.text);
@@ -417,7 +436,27 @@ export default function HomeScreen() {
       }
       if (!handled) {
         const base = friendlyError(errorMessage(error, "Something went wrong. Please try again."));
-        addMessage("assistant", atts.length === 0 && /reach|network|connection|add an ai provider/i.test(base) ? `${base}\n\n${OFFLINE_HINT}` : base, "error");
+        const unreachable = /reach|network|connection|rate limit|rate-limit|timed out|try again/i.test(base) && !/add an ai provider/i.test(base);
+        if (atts.length === 0 && unreachable && text.trim().length >= 3) {
+          const earlier = await cachedAnswer(text).catch(() => null);
+          if (earlier) {
+            const reply = `I can't reach the AI right now, but when you asked this before (${earlier.date}), I said:\n\n${earlier.answer}`;
+            setMessages((cur) => [...cur, makeMessage("assistant", reply, "text")]);
+            speak(reply);
+          } else {
+            const retrying = Boolean(retryMeta.current);
+            const saved = await enqueueQuestion(text, retryMeta.current).catch(() => "full" as const);
+            if (!retrying) addMessage(
+              "assistant",
+              saved === "saved"
+                ? `I can't reach the AI right now, so I've saved your question and will answer it when I'm back online.\n\n${OFFLINE_HINT}`
+                : `${base}\n\n${OFFLINE_HINT}`,
+              "error",
+            );
+          }
+        } else {
+          addMessage("assistant", atts.length === 0 && /reach|network|connection|add an ai provider/i.test(base) ? `${base}\n\n${OFFLINE_HINT}` : base, "error");
+        }
         setVoiceState("idle");
       }
     } finally {
@@ -425,6 +464,48 @@ export default function HomeScreen() {
       setProgress(null);
     }
   };
+
+  // Questions saved while offline are answered once the AI is reachable again.
+  const retryMeta = useRef<import("@/lib/pending").Pending | null>(null);
+  const runTurnRef = useRef(runTurn);
+  runTurnRef.current = runTurn;
+  const idleRef = useRef(true);
+  idleRef.current = !agentBusy && !ringing && voiceState === "idle" && !pending;
+  useEffect(() => {
+    let alive = true;
+    const drain = async () => {
+      if (!alive || !idleRef.current) return;
+      if ((await pendingCount().catch(() => 0)) === 0) return;
+      if (!(await isOnline())) return;
+      const p = await takePending().catch(() => null);
+      if (!p) return;
+      if (!idleRef.current || !alive) {
+        await restorePending({ ...p, tries: Math.max(0, p.tries - 1) });
+        return;
+      }
+      retryMeta.current = p;
+      try {
+        await runTurnRef.current(p.text, "text");
+      } finally {
+        retryMeta.current = null;
+      }
+    };
+    void refreshRates();
+    const sub = AppState.addEventListener("change", (st) => {
+      if (st === "active") {
+        void refreshRates();
+        setTimeout(() => void drain(), 2000);
+      }
+    });
+    const timer = setInterval(() => void drain(), 90_000);
+    const first = setTimeout(() => void drain(), 6000);
+    return () => {
+      alive = false;
+      sub.remove();
+      clearInterval(timer);
+      clearTimeout(first);
+    };
+  }, []);
 
   const sendCurrentInput = () => {
     const clean = draft.trim();
@@ -759,7 +840,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!conversation) return;
-    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen) return;
+    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || shortcutsOpen) return;
     // Give the speaker a moment to release the audio so the recogniser can start cleanly.
     const t = setTimeout(() => {
       if (conversationRef.current) {
@@ -769,7 +850,7 @@ export default function HomeScreen() {
     }, missedTurns.current > 0 ? 1500 : 900);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen]);
+  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, shortcutsOpen]);
 
   useEffect(() => {
     if (!pending || countdown === null) return;
@@ -886,6 +967,8 @@ export default function HomeScreen() {
       setAlarmsOpen(true);
     } else if (item === "activity") {
       setActivityOpen(true);
+    } else if (item === "shortcuts") {
+      setShortcutsOpen(true);
     } else if (item === "data") {
       setDataPanelOpen(true);
     } else if (item === "about") {
@@ -1231,6 +1314,7 @@ export default function HomeScreen() {
         ) : null}
 
         {activityOpen ? <ActivityPanel onClose={() => setActivityOpen(false)} /> : null}
+        {shortcutsOpen ? <ShortcutsPanel onClose={() => setShortcutsOpen(false)} /> : null}
 
         {alarmsOpen ? (
           <AlarmsPanel

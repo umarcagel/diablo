@@ -1,6 +1,8 @@
 /** Runs the commands Diablo understands without internet or an AI key (see shared/offline.ts). */
 import { describeAlarm, formatTime } from "../shared/alarms";
 import { evaluate, formatResult } from "../shared/calc";
+import { convertUnits, dayInFuture, daysUntil, whatDayIs } from "../shared/convert";
+import { convertWithSavedRates } from "./currency";
 import type { OfflineCommand } from "../shared/offline";
 import { cancelAlarms, createAlarm, loadAlarms } from "./alarm-store";
 import { alarmScheduler } from "./alarm-scheduler";
@@ -55,6 +57,16 @@ export async function runOffline(cmd: OfflineCommand, ctx: OfflineContext, now =
       const { duplicate } = await addMemory(ctx.kv, { text: cmd.text, source: "user_command", origin: ctx.originMessageId });
       return duplicate ? "I already remember that." : `I'll remember that: ${cmd.text}.`;
     }
+    case "convert":
+      return convertUnits(cmd.value, cmd.from, cmd.to);
+    case "currency":
+      return convertWithSavedRates(cmd.value, cmd.from, cmd.to);
+    case "days_until":
+      return daysUntil(cmd.target, now);
+    case "what_day":
+      return whatDayIs(cmd.target, now);
+    case "future_day":
+      return dayInFuture(cmd.n, cmd.unit, now);
     case "calculate":
       try {
         return `${cmd.expression} = ${formatResult(evaluate(cmd.expression))}.`;

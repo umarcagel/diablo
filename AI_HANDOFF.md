@@ -170,3 +170,10 @@ Reminders and schedules (Phase 5), web search/fetch, SQLite + full-text memory, 
 - index.tsx runTurn: LOCAL_FIRST kinds (alarms, list, cancel, time, date) run on the phone before any AI call (instant and free, even with a key). Tasks/notes/memories/sums only run locally when the AI call fails. Offline error adds OFFLINE_HINT.
 - Alarms panel: manual "New alarm" (hour/minute steppers, AM/PM, Once/Every day/Weekdays, label). Needs no network. Alarm line generation already falls back to built-in lines offline.
 - Limitation: offline speech recognition depends on the device's Android speech engine (a downloaded offline language pack is needed for fully offline voice).
+
+## 1.10.0 - smarter offline (layers 1, 4, 5)
+- Layer 1 grows: shared/convert.ts (units, temperature, "days until", "what day is", "in N days"), shared/currency.ts + lib/currency.ts (rates from open.er-api.com, cached 12 h, used offline with date shown), parsed by shared/offline.ts.
+- Learned shortcuts: shared/learned.ts + lib/learned.ts. After an AI turn with exactly one safe tool call (set_alarm, add_task, add_note, list_alarms; no dates), the phrase template ({time}/{dur} slots) is observed; after 2 identical observations it becomes active and tryShortcut() runs it locally before any AI call. UI: menu > More settings > Learned shortcuts (toggle, per-item delete, forget all). runAgentTurn now returns `executed`.
+- Layer 4: lib/pending.ts. AI unreachable -> question saved (max 5, 24 h, 4 tries) and answered when isOnline() (checked on foreground and every 90 s); plain answers cached (50) and offered with date when offline.
+- Layer 5: native-stt retries once with requiresOnDeviceRecognition after a "network" error; Voice settings > Without internet: download offline speech pack (androidTriggerOfflineModelDownload), open speech settings, install offline TTS voice.
+- Not verified on device: speech pack download API, offline retry, SAF.
