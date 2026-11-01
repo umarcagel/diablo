@@ -126,3 +126,9 @@ Reminders and schedules (Phase 5), web search/fetch, SQLite + full-text memory, 
 - WireMessage user now has optional `attachments` (only on the latest user message; raw data never stored in the chat, only "📎 name" lines). Gemini gets inlineData (images + PDF); OpenAI-style providers get image_url parts; PDFs for Groq/Mistral/OpenRouter are OCR'd to text via Mistral first. Groq cannot take images. failover filters providers by capability and explains what key is missing.
 - UI: paperclip (gallery / camera / PDF or text), removable chips above the input. Android Alert shows max 3 buttons.
 - Not verified on device: image-picker option names (mediaTypes ["images"], base64), document-picker result shape.
+
+## 1.5.0 - richer alarm content
+- `shared/alarm-content.ts`: longer persona messages (5 personalities x 3 stages), public-domain/original poems, little songs, quotes, calm-breathing guides, mini stories, riddles, gratitude, proverbs. `assembleBank` builds a 10-item bank (persona slots 0,2,5,7,9; others are flavor pieces). No copyrighted lyrics: songs are original verses or traditional/public-domain.
+- Flavor toggles stored in kv (`lib/alarm-flavors.ts`), shown in the Alarms panel. First 3 persona slots are AI-written (about 40-60 words) when a provider answers within 9 s.
+- Native: three original melodies in `modules/diablo-alarm/android/src/main/res/raw/wake_melody_N.ogg`; AlarmService now cycles melody -> speech -> 11 s gap (TTS completion driven) instead of a fixed 26 s tick. Vibration pulse every 5 s unchanged.
+- `cleanSpokenLine` cap 700 chars. Kotlin not compiled locally; CI compiles.

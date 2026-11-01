@@ -108,3 +108,33 @@ describe("repeat times", () => {
     expect(nextRepeatTime(11, 0, "daily", fri).getDate()).toBe(6);
   });
 });
+
+import { assembleBank, DEFAULT_FLAVORS, FLAVORS, LONG_LINES, POEMS, SONGS } from "../shared/alarm-content";
+
+describe("alarm content bank", () => {
+  const base = { alarmId: "a1", time: "6:30 AM" };
+  it("builds ten distinct, fully filled items", () => {
+    for (let k = 0; k < 30; k++) {
+      const bank = assembleBank({ ...base, alarmId: `id${k}`, rand: Math.random });
+      expect(bank.length).toBe(10);
+      for (const t of bank) {
+        expect(t.includes("{time}")).toBe(false);
+        expect(t.length).toBeGreaterThan(20);
+      }
+      expect(new Set(bank).size).toBe(bank.length);
+    }
+  });
+  it("uses only persona lines when no flavors are on", () => {
+    const bank = assembleBank({ ...base, flavors: [] });
+    expect(bank.length).toBe(10);
+    expect(bank.every((t) => !POEMS.includes(t) && !SONGS.includes(t))).toBe(true);
+  });
+  it("can be limited to poems", () => {
+    const bank = assembleBank({ ...base, flavors: ["poems"] });
+    expect(bank.some((t) => POEMS.includes(t))).toBe(true);
+  });
+  it("long lines are longer than short ones and flavors are unique", () => {
+    expect(new Set(FLAVORS.map((f) => f.id)).size).toBe(DEFAULT_FLAVORS.length);
+    for (const p of Object.values(LONG_LINES)) for (const stage of p) for (const l of stage) expect(l.length).toBeGreaterThan(80);
+  });
+});

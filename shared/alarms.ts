@@ -199,7 +199,7 @@ export function aiLinePrompt(persona: Persona, ringCount: number, ctx: Ctx & { m
   const stage = stageFor(ringCount);
   const mood = ["a first wake-up", "a firmer second attempt", "an insistent final push"][stage];
   const lines = [
-    `Write ONE spoken alarm line (max 35 words) for ${mood}.`,
+    `Write ONE spoken alarm message of 2 to 4 sentences (about 40 to 60 words, long enough to be heard by someone half asleep) for ${mood}.`,
     `Personality: ${persona}. It is ${ctx.time}.`,
   ];
   if (ctx.label) lines.push(`The alarm is for: ${ctx.label}.`);
@@ -212,7 +212,7 @@ export function aiLinePrompt(persona: Persona, ringCount: number, ctx: Ctx & { m
 /** Clean an AI reply into something safe to speak. */
 export function cleanSpokenLine(text: string): string {
   const t = text.replace(/[*_`#>"“”]/g, "").replace(/\s+/g, " ").trim();
-  return t.length > 300 ? `${t.slice(0, 297).replace(/\s+\S*$/, "")}…` : t;
+  return t.length > 700 ? `${t.slice(0, 697).replace(/\s+\S*$/, "")}…` : t;
 }
 
 // ---------------------------------------------------------------------------

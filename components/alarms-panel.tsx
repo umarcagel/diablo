@@ -1,10 +1,12 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 
 import { cancelAlarms, createAlarm, loadAlarms } from "@/lib/alarm-store";
 import { alarmScheduler } from "@/lib/alarm-scheduler";
 import { nativeAlarm } from "@/lib/alarm-native";
+import { loadFlavors, saveFlavors } from "@/lib/alarm-flavors";
+import { FLAVORS, type Flavor } from "@/shared/alarm-content";
 import { kv } from "@/lib/storage";
 import { describeAlarm, type AlarmItem } from "@/shared/alarms";
 
@@ -18,6 +20,14 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
   const [note, setNote] = useState("");
   const refresh = useCallback(() => void loadAlarms(kv).then(setAlarms), []);
   useEffect(refresh, [refresh]);
+  const [flavors, setFlavors] = useState<Flavor[]>([]);
+  useEffect(() => void loadFlavors().then(setFlavors), []);
+  const toggleFlavor = (id: Flavor, on: boolean) => {
+    const next = on ? [...flavors, id] : flavors.filter((f) => f !== id);
+    setFlavors(next);
+    void saveFlavors(next);
+    setNote(next.length === 0 ? "Nothing selected: the alarm will use short built-in messages." : "Saved. New alarms use this mix; repeating alarms refresh when you next open the app.");
+  };
   const native = nativeAlarm();
   const readStatus = () => {
     try {
@@ -79,6 +89,18 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
               >
                 <MaterialIcons name="delete-outline" size={22} color="#B4233C" />
               </Pressable>
+            </View>
+          ))}
+
+          <Text style={styles.label}>What the alarm says</Text>
+          <Text style={styles.hint}>Longer pieces are easier to hear when you are asleep. Mixed together, in order, from gentle to firm. Songs and poems are classics in the public domain or written for Diablo AI.</Text>
+          {FLAVORS.map((f) => (
+            <View key={f.id} style={styles.row}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.value}>{f.label}</Text>
+                <Text style={styles.hint}>{f.hint}</Text>
+              </View>
+              <Switch value={flavors.includes(f.id)} onValueChange={(v) => toggleFlavor(f.id, v)} trackColor={{ true: "#B3202A", false: "#D9CFCF" }} />
             </View>
           ))}
 

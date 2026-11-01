@@ -21,6 +21,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -46,7 +47,7 @@ class AlarmService : Service() {
     const val ACTION_SNOOZE = "diablo.ai.alarm.SNOOZE"
     const val CHANNEL = "diablo_ai_alarm_ring"
     const val NOTIFICATION_ID = 7001
-    const val SPEAK_EVERY_MS = 26_000L
+    const val GAP_AFTER_SPEECH_MS = 11_000L
     const val PULSE_EVERY_MS = 5_000L
     const val MAX_RING_MS = 10 * 60_000L
     const val SNOOZE_MS = 10 * 60_000L
@@ -68,16 +69,7 @@ class AlarmService : Service() {
       handler.postDelayed(this, PULSE_EVERY_MS)
     }
   }
-  private val speakTick = object : Runnable {
-    override fun run() {
-      if (!ttsReady) {
-        handler.postDelayed(this, 1200)
-        return
-      }
-      speakNext()
-      handler.postDelayed(this, SPEAK_EVERY_MS)
-    }
-  }
+  private val cycleTick = Runnable { cycle() }
   private val timeout = Runnable { finishRinging(false) }
 
   override fun onBind(intent: Intent?): IBinder? = null
@@ -113,8 +105,7 @@ class AlarmService : Service() {
     startForegroundCompat(buildNotification(label))
     initTts()
     handler.post(pulseTick)
-    handler.postDelayed(speakTick, 1800)
-    playChime()
+    handler.postDelayed(cycleTick, 1500)
     handler.postDelayed(timeout, MAX_RING_MS)
     // Show the lock-screen page directly when the phone allows it.
     try {
@@ -193,11 +184,61 @@ class AlarmService : Service() {
           tts?.setAudioAttributes(
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
           )
+          tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+            override fun onDone(utteranceId: String?) { handler.post { scheduleNextCycle() } }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) { handler.post { scheduleNextCycle() } }
+          })
           ttsReady = true
         } catch (e: Exception) {
           ttsReady = false
         }
       }
+    }
+  }
+
+  private var melodyIndex = 0
+
+  /** One round: a short original melody, then the spoken piece; the next round starts after the speech ends. */
+  private fun cycle() {
+    if (!started) return
+    if (!ttsReady) {
+      handler.postDelayed(cycleTick, 1200)
+      return
+    }
+    if (!playMelody()) speakNext()
+  }
+
+  private fun scheduleNextCycle() {
+    if (!started) return
+    handler.removeCallbacks(cycleTick)
+    handler.postDelayed(cycleTick, GAP_AFTER_SPEECH_MS)
+  }
+
+  private fun playMelody(): Boolean {
+    return try {
+      val names = arrayOf("wake_melody_1", "wake_melody_2", "wake_melody_3")
+      val resId = resources.getIdentifier(names[melodyIndex % names.size], "raw", packageName)
+      melodyIndex += 1
+      if (resId == 0) return false
+      val afd = resources.openRawResourceFd(resId)
+      chime?.release()
+      val vol = minOf(0.8f, 0.35f + 0.05f * lineIndex)
+      chime = MediaPlayer().apply {
+        setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+        setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+        afd.close()
+        isLooping = false
+        setVolume(vol, vol)
+        setOnCompletionListener { handler.post { speakNext() } }
+        setOnErrorListener { _, _, _ -> handler.post { speakNext() }; true }
+        prepare()
+        start()
+      }
+      true
+    } catch (e: Exception) {
+      false
     }
   }
 
@@ -213,7 +254,6 @@ class AlarmService : Service() {
     val params = Bundle()
     params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume)
     params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM)
-    if (i > 0) playChime()
     try {
       tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, "diablo-line-$i")
     } catch (e: Exception) {

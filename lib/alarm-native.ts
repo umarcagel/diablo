@@ -36,26 +36,35 @@ export function setAlarmSettingsProvider(fn: () => DiabloSettings | null) {
   settingsProvider = fn;
 }
 
-const BANK_SIZE = 6;
+const BANK_SIZE = 10;
 const BANK_TIMEOUT_MS = 9000;
+/** Slots that hold a personality message (the rest are poems, songs and so on). The first few get AI-written text. */
+const AI_SLOTS = [0, 2, 5];
 
-/** Six lines for the six stages of ringing: AI-written when a provider is available, otherwise built in. */
+/** Ten spoken items: longer personality messages mixed with poems, songs and other pieces the user switched on. */
 export async function buildLineBank(alarm: AlarmItem): Promise<string[]> {
-  const { pickLine, personaFor, formatTime } = await import("../shared/alarms");
+  const { formatTime } = await import("../shared/alarms");
+  const { assembleBank } = await import("../shared/alarm-content");
+  const { loadFlavors } = await import("./alarm-flavors");
   const { nextAlarmLine } = await import("./alarm-ai"); // loaded lazily: it needs React Native storage
+  const flavors = await loadFlavors();
+  const lines = assembleBank({
+    alarmId: alarm.id,
+    time: formatTime(alarm.hour, alarm.minute),
+    label: alarm.label,
+    flavors,
+    size: BANK_SIZE,
+  });
   const settings = settingsProvider();
-  const fallback = (i: number) =>
-    pickLine(personaFor(alarm.id, i), i, { time: formatTime(alarm.hour, alarm.minute), label: alarm.label });
-  const lines = Array.from({ length: BANK_SIZE }, (_, i) => fallback(i));
   if (!settings) return lines;
   const timeout = new Promise<void>((r) => setTimeout(r, BANK_TIMEOUT_MS));
   const work = Promise.all(
-    lines.map(async (_, i) => {
+    AI_SLOTS.map(async (i) => {
       try {
         const r = await nextAlarmLine(alarm, i, settings, true);
         if (r.source === "ai") lines[i] = r.text;
       } catch {
-        /* keep the built-in line */
+        /* keep the built-in text */
       }
     }),
   );
