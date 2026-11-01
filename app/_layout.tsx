@@ -95,7 +95,7 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="oauth/callback" />
           </Stack>
-          <StatusBar style="light" />
+          <StatusBar style="dark" />
         </QueryClientProvider>
       </trpc.Provider>
     </GestureHandlerRootView>

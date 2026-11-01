@@ -93,7 +93,7 @@ export function ProvidersPanel({ settings, onSettingsChange, onKeysChanged, onCl
             <Text style={styles.title}>Keys & default</Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Close AI providers" onPress={onClose} style={styles.close}>
-            <MaterialIcons name="close" size={22} color="#C084FC" />
+            <MaterialIcons name="close" size={22} color="#B3202A" />
           </Pressable>
         </View>
 
@@ -137,7 +137,7 @@ export function ProvidersPanel({ settings, onSettingsChange, onKeysChanged, onCl
                   autoCorrect={false}
                   onChangeText={(t) => setDrafts((d) => ({ ...d, [id]: t }))}
                   placeholder={saved[id] ? "Key saved. Paste a new one to replace it" : info.keyPlaceholder}
-                  placeholderTextColor="#89779A"
+                  placeholderTextColor="#8C7A7D"
                   secureTextEntry
                   style={styles.input}
                   value={drafts[id] ?? ""}
@@ -167,7 +167,7 @@ export function ProvidersPanel({ settings, onSettingsChange, onKeysChanged, onCl
                       </Pressable>
                     ) : null}
                     <Pressable accessibilityRole="button" onPress={() => void remove(id)} style={styles.secondary}>
-                      <Text style={[styles.secondaryText, { color: "#F28BA4" }]}>Remove key</Text>
+                      <Text style={[styles.secondaryText, { color: "#B4233C" }]}>Remove key</Text>
                     </Pressable>
                   </View>
                 ) : null}
@@ -184,12 +184,12 @@ export function ProvidersPanel({ settings, onSettingsChange, onKeysChanged, onCl
                       defaultValue={settings.models[id] ?? ""}
                       onEndEditing={(e) => setModel(id, e.nativeEvent.text)}
                       placeholder={info.defaultModel}
-                      placeholderTextColor="#89779A"
+                      placeholderTextColor="#8C7A7D"
                       style={styles.input}
                     />
                   </>
                 )}
-                {n ? <Text style={[styles.note, { color: n.good ? "#86EFAC" : "#F4B4C4" }]}>{n.text}</Text> : null}
+                {n ? <Text style={[styles.note, { color: n.good ? "#2E9E5B" : "#B4233C" }]}>{n.text}</Text> : null}
               </View>
             );
           })}
@@ -212,27 +212,27 @@ export function ProvidersPanel({ settings, onSettingsChange, onKeysChanged, onCl
 
 const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
-  panel: { backgroundColor: "#15101D", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, maxHeight: "92%", padding: 22, paddingBottom: 12, position: "absolute", right: 0 },
+  panel: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, maxHeight: "92%", padding: 22, paddingBottom: 12, position: "absolute", right: 0 },
   header: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: 12 },
-  eyebrow: { color: "#A855F7", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
-  title: { color: "#F6EEFF", fontSize: 24, fontWeight: "700", marginTop: 2 },
-  close: { alignItems: "center", backgroundColor: "#0B0710", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
-  body: { color: "#B9A6C9", fontSize: 14, lineHeight: 21 },
+  eyebrow: { color: "#9B1C26", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
+  title: { color: "#231113", fontSize: 24, fontWeight: "700", marginTop: 2 },
+  close: { alignItems: "center", backgroundColor: "#FBF8F6", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
+  body: { color: "#7A6568", fontSize: 14, lineHeight: 21 },
   switchRow: { alignItems: "center", flexDirection: "row", gap: 12, marginBottom: 6, marginTop: 14 },
-  value: { color: "#F0E7FA", fontSize: 15 },
-  hint: { color: "#9A8AA9", fontSize: 12, lineHeight: 18, marginTop: 3 },
-  card: { backgroundColor: "#0B0710", borderColor: "#3B244A", borderRadius: 18, borderWidth: 1, marginTop: 14, padding: 14 },
-  cardDefault: { borderColor: "#A855F7" },
+  value: { color: "#2E1A1C", fontSize: 15 },
+  hint: { color: "#7A6568", fontSize: 12, lineHeight: 18, marginTop: 3 },
+  card: { backgroundColor: "#FBF8F6", borderColor: "#E6D3D3", borderRadius: 18, borderWidth: 1, marginTop: 14, padding: 14 },
+  cardDefault: { borderColor: "#9B1C26" },
   cardHeader: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
-  cardTitle: { color: "#F6EEFF", fontSize: 17, fontWeight: "700" },
-  badgeOk: { color: "#86EFAC", fontSize: 12, fontWeight: "700" },
-  badgeOff: { color: "#9A8AA9", fontSize: 12 },
-  input: { backgroundColor: "#15101D", borderColor: "#3B244A", borderRadius: 14, borderWidth: 1, color: "#F6EEFF", fontSize: 14, marginTop: 10, paddingHorizontal: 12, paddingVertical: 10 },
-  label: { color: "#C084FC", fontSize: 12, fontWeight: "700", marginTop: 12 },
+  cardTitle: { color: "#231113", fontSize: 17, fontWeight: "700" },
+  badgeOk: { color: "#2E9E5B", fontSize: 12, fontWeight: "700" },
+  badgeOff: { color: "#7A6568", fontSize: 12 },
+  input: { backgroundColor: "#FFFFFF", borderColor: "#E6D3D3", borderRadius: 14, borderWidth: 1, color: "#231113", fontSize: 14, marginTop: 10, paddingHorizontal: 12, paddingVertical: 10 },
+  label: { color: "#B3202A", fontSize: 12, fontWeight: "700", marginTop: 12 },
   row: { flexDirection: "row", gap: 8, marginTop: 10 },
-  primary: { alignItems: "center", backgroundColor: "#7C2D9E", borderRadius: 999, flex: 1, paddingVertical: 12 },
+  primary: { alignItems: "center", backgroundColor: "#A31621", borderRadius: 999, flex: 1, paddingVertical: 12 },
   primaryText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
-  secondary: { alignItems: "center", backgroundColor: "#15101D", borderColor: "#3B244A", borderRadius: 999, borderWidth: 1, flex: 1, paddingVertical: 12 },
-  secondaryText: { color: "#C084FC", fontSize: 14, fontWeight: "600" },
+  secondary: { alignItems: "center", backgroundColor: "#FFFFFF", borderColor: "#E6D3D3", borderRadius: 999, borderWidth: 1, flex: 1, paddingVertical: 12 },
+  secondaryText: { color: "#B3202A", fontSize: 14, fontWeight: "600" },
   note: { fontSize: 13, lineHeight: 19, marginTop: 10 },
 });

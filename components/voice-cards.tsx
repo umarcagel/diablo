@@ -23,7 +23,7 @@ export function TranscriptReview({
   return (
     <View style={styles.card}>
       <View style={styles.headerRow}>
-        <MaterialIcons name="hearing" size={16} color="#C084FC" />
+        <MaterialIcons name="hearing" size={16} color="#B3202A" />
         <Text style={styles.label}>I heard</Text>
         {secondsLeft !== null ? (
           <Text style={styles.countdown}>Sending in {secondsLeft}s</Text>
@@ -36,7 +36,7 @@ export function TranscriptReview({
         onFocus={onEditStart}
         style={styles.input}
         value={transcript}
-        placeholderTextColor="#89779A"
+        placeholderTextColor="#8C7A7D"
       />
       <View style={styles.actions}>
         <Pressable
@@ -86,8 +86,8 @@ export function VoiceErrorCard({
   return (
     <View style={[styles.card, styles.errorCard]}>
       <View style={styles.headerRow}>
-        <MaterialIcons name="error-outline" size={16} color="#F28BA4" />
-        <Text style={[styles.label, { color: "#F4B4C4" }]}>{title}</Text>
+        <MaterialIcons name="error-outline" size={16} color="#B4233C" />
+        <Text style={[styles.label, { color: "#B4233C" }]}>{title}</Text>
       </View>
       <Text style={styles.detail}>{detail}</Text>
       <Text style={styles.reassure}>Nothing was sent.</Text>
@@ -128,19 +128,19 @@ export function VoiceErrorCard({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: "#15101D",
-    borderColor: "#5B3A75",
+    backgroundColor: "#FFFFFF",
+    borderColor: "#D9C3C6",
     borderRadius: 20,
     borderWidth: 1,
     marginBottom: 10,
     padding: 14,
   },
-  errorCard: { borderColor: "#8F3F58" },
+  errorCard: { borderColor: "#C2475F" },
   headerRow: { alignItems: "center", flexDirection: "row", gap: 6, marginBottom: 6 },
-  label: { color: "#C084FC", flex: 1, fontSize: 13, fontWeight: "700", letterSpacing: 0.4 },
-  countdown: { color: "#9F8FB3", fontSize: 12 },
+  label: { color: "#B3202A", flex: 1, fontSize: 13, fontWeight: "700", letterSpacing: 0.4 },
+  countdown: { color: "#7A6568", fontSize: 12 },
   input: {
-    color: "#F6EEFF",
+    color: "#231113",
     fontSize: 16,
     lineHeight: 22,
     maxHeight: 110,
@@ -148,12 +148,12 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     textAlignVertical: "top",
   },
-  detail: { color: "#E8DAF2", fontSize: 14, lineHeight: 20 },
-  reassure: { color: "#9F8FB3", fontSize: 12, marginTop: 4 },
+  detail: { color: "#3A2325", fontSize: 14, lineHeight: 20 },
+  reassure: { color: "#7A6568", fontSize: 12, marginTop: 4 },
   actions: { flexDirection: "row", gap: 8, justifyContent: "flex-end", marginTop: 10 },
   button: { alignItems: "center", borderRadius: 999, justifyContent: "center", minHeight: 40, paddingHorizontal: 18 },
-  primary: { backgroundColor: "#7C2D9E" },
+  primary: { backgroundColor: "#A31621" },
   primaryText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
-  secondary: { backgroundColor: "#0B0710", borderColor: "#3B244A", borderWidth: 1 },
-  secondaryText: { color: "#C084FC", fontSize: 14, fontWeight: "600" },
+  secondary: { backgroundColor: "#FBF8F6", borderColor: "#E6D3D3", borderWidth: 1 },
+  secondaryText: { color: "#B3202A", fontSize: 14, fontWeight: "600" },
 });

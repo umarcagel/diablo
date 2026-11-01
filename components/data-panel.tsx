@@ -135,7 +135,7 @@ export function DataPanel({ onClose, onConversationChanged }: Props) {
             <Text style={styles.title}>Your data</Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Close data panel" onPress={onClose} style={styles.close}>
-            <MaterialIcons name="close" size={22} color="#C084FC" />
+            <MaterialIcons name="close" size={22} color="#B3202A" />
           </Pressable>
         </View>
 
@@ -163,7 +163,7 @@ export function DataPanel({ onClose, onConversationChanged }: Props) {
               setPending(null);
             }}
             placeholder="Paste a Diablo backup here"
-            placeholderTextColor="#89779A"
+            placeholderTextColor="#8C7A7D"
             style={styles.paste}
             value={importText}
           />
@@ -214,7 +214,7 @@ export function DataPanel({ onClose, onConversationChanged }: Props) {
                   onPress={() => forget(m)}
                   style={styles.forget}
                 >
-                  <MaterialIcons name="delete-outline" size={20} color="#F28BA4" />
+                  <MaterialIcons name="delete-outline" size={20} color="#B4233C" />
                 </Pressable>
               </View>
             ))
@@ -234,7 +234,7 @@ export function DataPanel({ onClose, onConversationChanged }: Props) {
 const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
   panel: {
-    backgroundColor: "#15101D",
+    backgroundColor: "#FFFFFF",
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     bottom: 0,
@@ -247,22 +247,22 @@ const styles = StyleSheet.create({
     right: 0,
   },
   header: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: 12 },
-  eyebrow: { color: "#A855F7", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
-  title: { color: "#F6EEFF", fontSize: 24, fontWeight: "700", marginTop: 2 },
-  close: { alignItems: "center", backgroundColor: "#0B0710", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
-  section: { color: "#C084FC", fontSize: 13, fontWeight: "700", letterSpacing: 1, marginBottom: 8, marginTop: 20, textTransform: "uppercase" },
-  body: { color: "#B9A6C9", fontSize: 14, lineHeight: 21 },
-  hint: { color: "#9A8AA9", fontSize: 12, lineHeight: 18, marginTop: 6 },
-  status: { color: "#86EFAC", fontSize: 13, lineHeight: 19, marginTop: 12 },
-  primary: { alignItems: "center", backgroundColor: "#7C2D9E", borderRadius: 999, marginTop: 8, paddingVertical: 14 },
+  eyebrow: { color: "#9B1C26", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
+  title: { color: "#231113", fontSize: 24, fontWeight: "700", marginTop: 2 },
+  close: { alignItems: "center", backgroundColor: "#FBF8F6", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
+  section: { color: "#B3202A", fontSize: 13, fontWeight: "700", letterSpacing: 1, marginBottom: 8, marginTop: 20, textTransform: "uppercase" },
+  body: { color: "#7A6568", fontSize: 14, lineHeight: 21 },
+  hint: { color: "#7A6568", fontSize: 12, lineHeight: 18, marginTop: 6 },
+  status: { color: "#2E9E5B", fontSize: 13, lineHeight: 19, marginTop: 12 },
+  primary: { alignItems: "center", backgroundColor: "#A31621", borderRadius: 999, marginTop: 8, paddingVertical: 14 },
   primaryText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
-  secondary: { alignItems: "center", backgroundColor: "#0B0710", borderColor: "#3B244A", borderRadius: 999, borderWidth: 1, marginTop: 8, paddingVertical: 13 },
-  secondaryText: { color: "#C084FC", fontSize: 14, fontWeight: "600" },
-  paste: { backgroundColor: "#0B0710", borderColor: "#3B244A", borderRadius: 16, borderWidth: 1, color: "#F6EEFF", fontSize: 13, maxHeight: 120, minHeight: 64, padding: 12, textAlignVertical: "top" },
-  preview: { backgroundColor: "#0B0710", borderRadius: 16, marginTop: 10, padding: 12 },
-  memory: { alignItems: "center", backgroundColor: "#0B0710", borderRadius: 16, flexDirection: "row", gap: 8, marginBottom: 8, padding: 12 },
-  memoryText: { color: "#F0E7FA", fontSize: 14, lineHeight: 20 },
+  secondary: { alignItems: "center", backgroundColor: "#FBF8F6", borderColor: "#E6D3D3", borderRadius: 999, borderWidth: 1, marginTop: 8, paddingVertical: 13 },
+  secondaryText: { color: "#B3202A", fontSize: 14, fontWeight: "600" },
+  paste: { backgroundColor: "#FBF8F6", borderColor: "#E6D3D3", borderRadius: 16, borderWidth: 1, color: "#231113", fontSize: 13, maxHeight: 120, minHeight: 64, padding: 12, textAlignVertical: "top" },
+  preview: { backgroundColor: "#FBF8F6", borderRadius: 16, marginTop: 10, padding: 12 },
+  memory: { alignItems: "center", backgroundColor: "#FBF8F6", borderRadius: 16, flexDirection: "row", gap: 8, marginBottom: 8, padding: 12 },
+  memoryText: { color: "#2E1A1C", fontSize: 14, lineHeight: 20 },
   forget: { alignItems: "center", height: 40, justifyContent: "center", width: 40 },
-  danger: { alignItems: "center", borderColor: "#8F3F58", borderRadius: 999, borderWidth: 1, paddingVertical: 13 },
-  dangerText: { color: "#F28BA4", fontSize: 14, fontWeight: "600" },
+  danger: { alignItems: "center", borderColor: "#C2475F", borderRadius: 999, borderWidth: 1, paddingVertical: 13 },
+  dangerText: { color: "#B4233C", fontSize: 14, fontWeight: "600" },
 });

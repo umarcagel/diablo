@@ -122,13 +122,13 @@ export function AlarmScreen({ alarm, settings, onDismiss, onSnooze }: Props) {
       </View>
 
       <Pressable accessibilityRole="button" accessibilityLabel="Talk to the alarm" onPress={micPress} style={[styles.mic, listening && styles.micOn]}>
-        <MaterialIcons name={listening ? "hearing" : "mic"} size={30} color="#FFFFFF" />
+        <MaterialIcons name={listening ? "hearing" : "mic"} size={30} color={listening ? "#FFFFFF" : "#A31621"} />
       </Pressable>
       <Text style={styles.hint}>{listening ? "Listening… say “I'm up” or “snooze 10 minutes”" : "Tap the mic, or use the buttons"}</Text>
 
       <View style={styles.buttons}>
         <Pressable accessibilityRole="button" accessibilityLabel="Snooze 10 minutes" onPress={() => { stopAll(); onSnooze(10); }} style={[styles.btn, styles.snooze]}>
-          <Text style={styles.btnText}>Snooze 10 min</Text>
+          <Text style={[styles.btnText, { color: "#A31621" }]}>Snooze 10 min</Text>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="I'm up, stop the alarm" onPress={() => { stopAll(); onDismiss(); }} style={[styles.btn, styles.up]}>
           <Text style={styles.btnText}>I'm up</Text>
@@ -139,19 +139,19 @@ export function AlarmScreen({ alarm, settings, onDismiss, onSnooze }: Props) {
 }
 
 const styles = StyleSheet.create({
-  root: { ...StyleSheet.absoluteFillObject, alignItems: "center", backgroundColor: "#0B0710", justifyContent: "center", padding: 24 },
-  eyebrow: { color: "#A855F7", fontSize: 13, fontWeight: "700", letterSpacing: 3 },
-  time: { color: "#F6EEFF", fontSize: 64, fontWeight: "700", marginTop: 8 },
-  meta: { color: "#C084FC", fontSize: 16, marginTop: 4 },
-  card: { backgroundColor: "#15101D", borderColor: "#3B244A", borderRadius: 24, borderWidth: 1, marginTop: 28, minHeight: 130, padding: 20, width: "100%" },
-  line: { color: "#F0E7FA", fontSize: 19, lineHeight: 28 },
-  heard: { color: "#9F8FB3", fontSize: 13, marginTop: 12 },
-  mic: { alignItems: "center", backgroundColor: "#3B244A", borderRadius: 999, height: 64, justifyContent: "center", marginTop: 28, width: 64 },
-  micOn: { backgroundColor: "#A855F7" },
-  hint: { color: "#9F8FB3", fontSize: 13, marginTop: 10, textAlign: "center" },
+  root: { ...StyleSheet.absoluteFillObject, alignItems: "center", backgroundColor: "#FBF8F6", justifyContent: "center", padding: 24 },
+  eyebrow: { color: "#9B1C26", fontSize: 13, fontWeight: "700", letterSpacing: 3 },
+  time: { color: "#231113", fontSize: 64, fontWeight: "700", marginTop: 8 },
+  meta: { color: "#B3202A", fontSize: 16, marginTop: 4 },
+  card: { backgroundColor: "#FFFFFF", borderColor: "#E6D3D3", borderRadius: 24, borderWidth: 1, marginTop: 28, minHeight: 130, padding: 20, width: "100%" },
+  line: { color: "#2E1A1C", fontSize: 19, lineHeight: 28 },
+  heard: { color: "#7A6568", fontSize: 13, marginTop: 12 },
+  mic: { alignItems: "center", backgroundColor: "#E6D3D3", borderRadius: 999, height: 64, justifyContent: "center", marginTop: 28, width: 64 },
+  micOn: { backgroundColor: "#9B1C26" },
+  hint: { color: "#7A6568", fontSize: 13, marginTop: 10, textAlign: "center" },
   buttons: { flexDirection: "row", gap: 12, marginTop: 28, width: "100%" },
   btn: { alignItems: "center", borderRadius: 18, flex: 1, paddingVertical: 16 },
-  snooze: { backgroundColor: "#2A1738" },
-  up: { backgroundColor: "#7C2D9E" },
+  snooze: { backgroundColor: "#F3E4E4" },
+  up: { backgroundColor: "#A31621" },
   btnText: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
 });

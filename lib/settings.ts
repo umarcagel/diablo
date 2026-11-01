@@ -17,6 +17,7 @@ export type DiabloSettings = {
   models: Partial<Record<ProviderId, string>>;
   /** Ids of the skills that are switched on. */
   enabledSkills: string[];
+  skillsVersion?: number;
 };
 
 export const defaultSettings: DiabloSettings = {
@@ -52,8 +53,13 @@ export async function loadSettings(kv: KV): Promise<DiabloSettings> {
       autoSwitch: parsed.autoSwitch !== false,
       models,
       enabledSkills: Array.isArray(parsed.enabledSkills)
-        ? parsed.enabledSkills.filter((id): id is string => typeof id === "string" && Boolean(getSkill(id)))
+        ? [
+            ...parsed.enabledSkills.filter((id): id is string => typeof id === "string" && Boolean(getSkill(id))),
+            // Skills added after a user saved their list are offered switched on once (skills v2: web).
+            ...(((parsed as { skillsVersion?: number }).skillsVersion ?? 1) < 2 && !parsed.enabledSkills.includes("web") ? ["web"] : []),
+          ]
         : [...DEFAULT_ENABLED_SKILLS],
+      skillsVersion: 2,
     };
   } catch {
     return defaultSettings;

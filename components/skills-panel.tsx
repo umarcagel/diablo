@@ -29,7 +29,7 @@ export function SkillsPanel({ settings, onSettingsChange, onClose }: Props) {
             <Text style={styles.title}>What Diablo can do</Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Close skills" onPress={onClose} style={styles.close}>
-            <MaterialIcons name="close" size={22} color="#C084FC" />
+            <MaterialIcons name="close" size={22} color="#B3202A" />
           </Pressable>
         </View>
         <ScrollView showsVerticalScrollIndicator={false}>
@@ -68,15 +68,15 @@ export function SkillsPanel({ settings, onSettingsChange, onClose }: Props) {
 
 const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
-  panel: { backgroundColor: "#15101D", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, maxHeight: "88%", padding: 22, paddingBottom: 12, position: "absolute", right: 0 },
+  panel: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, maxHeight: "88%", padding: 22, paddingBottom: 12, position: "absolute", right: 0 },
   header: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: 12 },
-  eyebrow: { color: "#A855F7", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
-  title: { color: "#F6EEFF", fontSize: 24, fontWeight: "700", marginTop: 2 },
-  close: { alignItems: "center", backgroundColor: "#0B0710", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
-  body: { color: "#B9A6C9", fontSize: 14, lineHeight: 21 },
-  card: { backgroundColor: "#0B0710", borderColor: "#3B244A", borderRadius: 18, borderWidth: 1, marginTop: 12, padding: 14 },
+  eyebrow: { color: "#9B1C26", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
+  title: { color: "#231113", fontSize: 24, fontWeight: "700", marginTop: 2 },
+  close: { alignItems: "center", backgroundColor: "#FBF8F6", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
+  body: { color: "#7A6568", fontSize: 14, lineHeight: 21 },
+  card: { backgroundColor: "#FBF8F6", borderColor: "#E6D3D3", borderRadius: 18, borderWidth: 1, marginTop: 12, padding: 14 },
   row: { alignItems: "center", flexDirection: "row", gap: 12 },
-  name: { color: "#F6EEFF", fontSize: 16, fontWeight: "700" },
-  hint: { color: "#B9A6C9", fontSize: 13, lineHeight: 19, marginTop: 2 },
-  meta: { color: "#9A8AA9", fontSize: 12, lineHeight: 18, marginTop: 8 },
+  name: { color: "#231113", fontSize: 16, fontWeight: "700" },
+  hint: { color: "#7A6568", fontSize: 13, lineHeight: 19, marginTop: 2 },
+  meta: { color: "#7A6568", fontSize: 12, lineHeight: 18, marginTop: 8 },
 });

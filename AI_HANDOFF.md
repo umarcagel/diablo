@@ -100,3 +100,10 @@ Reminders and schedules (Phase 5), web search/fetch, SQLite + full-text memory, 
 - Tools set_alarm / list_alarms / cancel_alarm are in BASE_TOOLS (always on). NOTE: Gemini path is text-only, so alarms set by voice need another default provider.
 - UI: components/alarm-screen.tsx (spoken lines, vibration, voice dismiss/snooze, buttons) and components/alarms-panel.tsx (list/delete, tests, Samsung reliability shortcuts). Menu > Alarms.
 - Not done yet: true lock-screen auto-launch (needs native full-screen-intent code), reschedule after reboot for one-offs is handled by expo-notifications only, morning briefing.
+
+## 1.2.0 — Diablo AI rebrand, web search, activity log
+- App name "Diablo AI" (appName; slug/package unchanged). Logo from the user: assets/images icon/splash/adaptive icons generated from it.
+- Theme: light crimson palette (user's mockups). All hard-coded hexes were remapped (see mapping used in commit); status bar dark. Splash stays dark (logo art).
+- Voice: auto-send countdown is 15 s (AUTO_SEND_SECONDS); tapping the mic again appends to the waiting transcript; Android recogniser asked to tolerate 3.5–4 s pauses (androidIntentOptions).
+- Web: server/agent/web-tools.ts (web_search via DuckDuckGo HTML with Wikipedia fallback; web_fetch https/public only, size/time caps, results marked untrusted). Skill "web"; settings skillsVersion 2 switches it on once for existing users.
+- Activity log: lib/activity.ts + components/activity-panel.tsx (Menu > Activity log), fed from tool traces.

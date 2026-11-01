@@ -34,7 +34,7 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
             <Text style={styles.title}>Talking alarms</Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Close alarms" onPress={onClose} style={styles.close}>
-            <MaterialIcons name="close" size={22} color="#C084FC" />
+            <MaterialIcons name="close" size={22} color="#B3202A" />
           </Pressable>
         </View>
         <ScrollView style={{ maxHeight: 460 }}>
@@ -59,7 +59,7 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
                   ])
                 }
               >
-                <MaterialIcons name="delete-outline" size={22} color="#F28BA4" />
+                <MaterialIcons name="delete-outline" size={22} color="#B4233C" />
               </Pressable>
             </View>
           ))}
@@ -92,15 +92,15 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
 
 const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
-  panel: { backgroundColor: "#15101D", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, padding: 22, paddingBottom: 32, position: "absolute", right: 0 },
+  panel: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, padding: 22, paddingBottom: 32, position: "absolute", right: 0 },
   header: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: 12 },
-  eyebrow: { color: "#A855F7", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
-  title: { color: "#F6EEFF", fontSize: 24, fontWeight: "700", marginTop: 2 },
-  close: { alignItems: "center", backgroundColor: "#0B0710", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
-  label: { color: "#C084FC", fontSize: 13, fontWeight: "700", letterSpacing: 1, marginBottom: 8, marginTop: 18, textTransform: "uppercase" },
+  eyebrow: { color: "#9B1C26", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
+  title: { color: "#231113", fontSize: 24, fontWeight: "700", marginTop: 2 },
+  close: { alignItems: "center", backgroundColor: "#FBF8F6", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
+  label: { color: "#B3202A", fontSize: 13, fontWeight: "700", letterSpacing: 1, marginBottom: 8, marginTop: 18, textTransform: "uppercase" },
   row: { alignItems: "center", flexDirection: "row", gap: 10, paddingVertical: 8 },
-  value: { color: "#F0E7FA", fontSize: 15 },
-  hint: { color: "#9A8AA9", fontSize: 12, lineHeight: 18 },
-  btn: { alignItems: "center", backgroundColor: "#2A1738", borderRadius: 14, paddingVertical: 13 },
-  btnText: { color: "#F0E7FA", fontSize: 14, fontWeight: "600" },
+  value: { color: "#2E1A1C", fontSize: 15 },
+  hint: { color: "#7A6568", fontSize: 12, lineHeight: 18 },
+  btn: { alignItems: "center", backgroundColor: "#F3E4E4", borderRadius: 14, paddingVertical: 13 },
+  btnText: { color: "#2E1A1C", fontSize: 14, fontWeight: "600" },
 });

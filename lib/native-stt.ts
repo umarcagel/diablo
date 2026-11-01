@@ -104,7 +104,16 @@ export async function startNativeStt(h: {
       else h.onError(friendlySttError("no-speech"), "no-speech");
     }),
   );
-  M.start({ lang: h.lang ?? "en-US", interimResults: true, continuous: false });
+  M.start({
+    lang: h.lang ?? "en-US",
+    interimResults: true,
+    continuous: false,
+    // Be patient with pauses so a short breath doesn't end the recording.
+    androidIntentOptions: {
+      EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 4000,
+      EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 3500,
+    },
+  });
   return {
     stop: () => M.stop(),
     abort: () => {

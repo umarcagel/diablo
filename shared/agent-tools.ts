@@ -65,6 +65,21 @@ export const TOOLS: readonly ToolSpec[] = [
     },
   },
   {
+    name: "web_search",
+    description:
+      "Search the web for current information (news, facts, prices, how-tos). Returns a few results with titles, links and snippets. Use web_fetch to read one result in full.",
+    where: "server",
+    confirm: "none",
+    params: { query: { type: "string", description: "Search words.", required: true, maxLength: 200 } },
+  },
+  {
+    name: "web_fetch",
+    description: "Read the text of one public https web page, for example a result from web_search.",
+    where: "server",
+    confirm: "none",
+    params: { url: { type: "string", description: "Full https:// address.", required: true, maxLength: 500 } },
+  },
+  {
     name: "add_note",
     description: "Save a short note on the user's phone when they ask you to note something down.",
     where: "device",

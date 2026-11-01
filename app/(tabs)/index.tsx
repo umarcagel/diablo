@@ -23,7 +23,9 @@ import {
 
 import { ChatList } from "@/components/chat-list";
 import { AlarmScreen } from "@/components/alarm-screen";
+import { ActivityPanel } from "@/components/activity-panel";
 import { AlarmsPanel } from "@/components/alarms-panel";
+import { recordActivity } from "@/lib/activity";
 import { DataPanel } from "@/components/data-panel";
 import { createAlarm, finishAlarm, loadAlarms, pruneOldAlarms } from "@/lib/alarm-store";
 import { ensureAlarmChannel, notificationScheduler, silenceAlarm } from "@/lib/alarm-scheduler";
@@ -54,10 +56,10 @@ import { chunkForSpeech, parseVoiceCommand } from "@/shared/voice-commands";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type VoiceState = "idle" | "listening" | "processing" | "speaking" | "error";
-type MenuItem = "workspace" | "model" | "skills" | "voice" | "alarms" | "data" | "about";
+type MenuItem = "workspace" | "model" | "skills" | "voice" | "alarms" | "activity" | "data" | "about";
 
 const MAX_RECORD_SECONDS = 60;
-const AUTO_SEND_SECONDS = 4;
+const AUTO_SEND_SECONDS = 15;
 
 const stateCopy: Record<VoiceState, { label: string; detail: string }> = {
   idle: { label: "Ready", detail: "Tap the microphone to start talking" },
@@ -76,15 +78,16 @@ const stateCopy: Record<VoiceState, { label: string; detail: string }> = {
 const menuItems: {
   id: MenuItem;
   label: string;
-  icon: "chat" | "tune" | "mic" | "storage" | "info" | "extension" | "alarm";
+  icon: "chat" | "tune" | "mic" | "storage" | "info" | "extension" | "alarm" | "history";
 }[] = [
   { id: "workspace", label: "Workspace", icon: "chat" },
   { id: "model", label: "AI providers", icon: "tune" },
   { id: "skills", label: "Skills", icon: "extension" },
   { id: "voice", label: "Voice settings", icon: "mic" },
   { id: "alarms", label: "Alarms", icon: "alarm" },
+  { id: "activity", label: "Activity log", icon: "history" },
   { id: "data", label: "Data & backup", icon: "storage" },
-  { id: "about", label: "About Diablo", icon: "info" },
+  { id: "about", label: "About Diablo AI", icon: "info" },
 ];
 
 function toWireHistory(list: StoredMessage[]): WireMessage[] {
@@ -144,6 +147,7 @@ export default function HomeScreen() {
   const [providersOpen, setProvidersOpen] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
   const [alarmsOpen, setAlarmsOpen] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false);
   const [ringing, setRinging] = useState<AlarmItem | null>(null);
   const ringingRef = useRef<AlarmItem | null>(null);
   ringingRef.current = ringing;
@@ -355,6 +359,7 @@ export default function HomeScreen() {
       const traceMessages = result.trace
         .filter((t) => t.summary)
         .map((t) => makeMessage("assistant", t.summary, "tool"));
+      void recordActivity(kv, result.trace);
       const reply = makeMessage("assistant", result.text, "text");
       setMessages((cur) => [...cur, ...traceMessages, reply]);
       speak(result.text);
@@ -484,6 +489,7 @@ export default function HomeScreen() {
   const startRecording = async () => {
     if (isBusy) return;
     stopSpeaking(); // speaking can always be interrupted by talking
+    const carry = pending?.text?.trim() ?? ""; // tapping the mic again adds to the waiting transcript
     setVoiceError(null);
     setPending(null);
     setCountdown(null);
@@ -499,7 +505,7 @@ export default function HomeScreen() {
               setRecordingSeconds(0);
               setProgress(null);
               logVoice({ stage: "transcribe", ok: true });
-              setPending({ text: t });
+              setPending({ text: carry ? `${carry} ${t}` : t });
               setCountdown(settingsRef.current.autoSendVoice ? AUTO_SEND_SECONDS : null);
               setVoiceState("idle");
             },
@@ -509,6 +515,7 @@ export default function HomeScreen() {
               setRecordingSeconds(0);
               setProgress(null);
               logVoice({ stage: "transcribe", ok: false, reason: code });
+              if (carry) setPending({ text: carry });
               showVoiceError("Couldn't hear you", message, false);
             },
           });
@@ -689,11 +696,13 @@ export default function HomeScreen() {
       setVoicePanelOpen(true);
     } else if (item === "alarms") {
       setAlarmsOpen(true);
+    } else if (item === "activity") {
+      setActivityOpen(true);
     } else if (item === "data") {
       setDataPanelOpen(true);
     } else if (item === "about") {
       Alert.alert(
-        "About Diablo",
+        "About Diablo AI",
         "A voice-first Android agent. Your conversation, notes, tasks and memories stay on this phone. Replies come from the AI providers you add (Gemini, Groq, Mistral, OpenRouter), and Diablo switches between them if one is rate limited.",
       );
     }
@@ -703,8 +712,8 @@ export default function HomeScreen() {
     return (
       <ScreenContainer
         edges={["top", "left", "right", "bottom"]}
-        safeAreaClassName="bg-[#0B0710]"
-        containerClassName="bg-[#0B0710]"
+        safeAreaClassName="bg-[#FBF8F6]"
+        containerClassName="bg-[#FBF8F6]"
       >
         <View className="flex-1" />
       </ScreenContainer>
@@ -715,41 +724,41 @@ export default function HomeScreen() {
     return (
       <ScreenContainer
         edges={["top", "left", "right", "bottom"]}
-        safeAreaClassName="bg-[#0B0710]"
-        containerClassName="bg-[#0B0710]"
+        safeAreaClassName="bg-[#FBF8F6]"
+        containerClassName="bg-[#FBF8F6]"
       >
         <View className="flex-1 justify-between px-6 pb-8 pt-12">
           <View>
             <View className="mb-10 flex-row items-center gap-3">
-              <View className="h-3 w-3 rounded-full bg-[#7C2D9E]" />
-              <Text className="text-sm font-semibold uppercase tracking-[2px] text-[#C084FC]">
-                Diablo
+              <View className="h-3 w-3 rounded-full bg-[#A31621]" />
+              <Text className="text-sm font-semibold uppercase tracking-[2px] text-[#B3202A]">
+                Diablo AI
               </Text>
             </View>
 
-            <Text className="max-w-sm text-5xl font-bold leading-[58px] text-[#F6EEFF]">
+            <Text className="max-w-sm text-5xl font-bold leading-[58px] text-[#231113]">
               Talk to your agent.
             </Text>
-            <Text className="mt-5 max-w-sm text-lg leading-7 text-[#B9A6C9]">
+            <Text className="mt-5 max-w-sm text-lg leading-7 text-[#7A6568]">
               A capable assistant designed around your voice, with text as a
               quiet backup.
             </Text>
           </View>
 
           <View>
-            <View className="mb-8 rounded-[28px] border border-[#3B244A] bg-[#15101D] p-5">
+            <View className="mb-8 rounded-[28px] border border-[#E6D3D3] bg-[#FFFFFF] p-5">
               <View className="mb-4 flex-row items-center justify-between">
-                <Text className="text-base font-semibold text-[#F6EEFF]">
+                <Text className="text-base font-semibold text-[#231113]">
                   Ready when you are
                 </Text>
                 <View className="flex-row items-center gap-2">
-                  <View className="h-2.5 w-2.5 rounded-full bg-[#64D28A]" />
-                  <Text className="text-sm font-medium text-[#4D7C0F]">
+                  <View className="h-2.5 w-2.5 rounded-full bg-[#2E9E5B]" />
+                  <Text className="text-sm font-medium text-[#2E9E5B]">
                     Online
                   </Text>
                 </View>
               </View>
-              <Text className="text-base leading-6 text-[#9F8FB3]">
+              <Text className="text-base leading-6 text-[#7A6568]">
                 Start the workspace to test the voice-first conversation flow.
               </Text>
             </View>
@@ -771,8 +780,8 @@ export default function HomeScreen() {
   return (
     <ScreenContainer
       edges={["top", "left", "right", "bottom"]}
-      safeAreaClassName="bg-[#0B0710]"
-      containerClassName="bg-[#0B0710]"
+      safeAreaClassName="bg-[#FBF8F6]"
+      containerClassName="bg-[#FBF8F6]"
     >
       <KeyboardAvoidingView
         className="flex-1"
@@ -788,13 +797,13 @@ export default function HomeScreen() {
                 onPress={() => setMenuOpen(true)}
                 style={styles.iconButton}
               >
-                <MaterialIcons name="menu" size={24} color="#C084FC" />
+                <MaterialIcons name="menu" size={24} color="#B3202A" />
               </Pressable>
               <View>
-                <Text className="text-sm font-semibold uppercase tracking-[2px] text-[#A855F7]">
-                  Diablo
+                <Text className="text-sm font-semibold uppercase tracking-[2px] text-[#9B1C26]">
+                  Diablo AI
                 </Text>
-                <Text className="text-lg font-bold text-[#F6EEFF]">
+                <Text className="text-lg font-bold text-[#231113]">
                   {isListening ? `Listening ${recordingSeconds}s` : isBusy ? "Thinking…" : voiceState === "speaking" ? "Speaking…" : "Ready"}
                 </Text>
               </View>
@@ -814,7 +823,7 @@ export default function HomeScreen() {
               <MaterialIcons
                 name={voiceState === "speaking" ? "stop" : "volume-up"}
                 size={22}
-                color="#C084FC"
+                color="#B3202A"
               />
             </Pressable>
           </View>
@@ -822,8 +831,8 @@ export default function HomeScreen() {
           <ChatList
             messages={messages}
             emptyState={
-              <View className="max-w-[88%] self-start rounded-3xl rounded-bl-md border border-[#3B244A] bg-[#15101D] px-4 py-3.5">
-                <Text className="text-base leading-6 text-[#F0E7FA]">
+              <View className="max-w-[88%] self-start rounded-3xl rounded-bl-md border border-[#E6D3D3] bg-[#FFFFFF] px-4 py-3.5">
+                <Text className="text-base leading-6 text-[#2E1A1C]">
                   {configured.length > 0 || HAS_BACKEND
                     ? "I’m ready when you are. Start with your voice, or type a message below."
                     : "Welcome. First, open the menu, choose AI providers and save a key (Gemini, Groq, Mistral or OpenRouter). Then talk to me or type below."}
@@ -833,13 +842,13 @@ export default function HomeScreen() {
           >
             {progress ? (
               <View className="self-start px-2">
-                <Text className="text-sm italic text-[#9F8FB3]">{progress}</Text>
+                <Text className="text-sm italic text-[#7A6568]">{progress}</Text>
               </View>
             ) : null}
           </ChatList>
 
           {saveFailed ? (
-            <Text className="mb-2 text-xs text-[#F4B4C4]">
+            <Text className="mb-2 text-xs text-[#B4233C]">
               Couldn’t save your conversation to this phone. Free up storage; I’ll keep trying.
             </Text>
           ) : null}
@@ -869,12 +878,12 @@ export default function HomeScreen() {
           ) : null}
 
           <View
-            className="mb-0 flex-row items-center gap-2 rounded-2xl border border-[#3B244A] bg-[#15101D] px-3 py-2"
+            className="mb-0 flex-row items-center gap-2 rounded-2xl border border-[#E6D3D3] bg-[#FFFFFF] px-3 py-2"
             style={{ marginBottom: Math.max(insets.bottom, 24) }}
           >
             <TextInput
               accessibilityLabel="Message"
-              className="min-h-11 flex-1 px-2 text-base text-[#F6EEFF]"
+              className="min-h-11 flex-1 px-2 text-base text-[#231113]"
               editable={!isBusy && !isListening}
               multiline
               onChangeText={setDraft}
@@ -886,7 +895,7 @@ export default function HomeScreen() {
                     ? (progress ?? "Working…")
                     : "Message or tap the mic"
               }
-              placeholderTextColor="#89779A"
+              placeholderTextColor="#8C7A7D"
               returnKeyType="send"
               style={{ maxHeight: 96, textAlignVertical: "top" }}
               value={draft}
@@ -897,7 +906,7 @@ export default function HomeScreen() {
               onPress={toggleListening}
               style={[styles.micButton, isListening && styles.micButtonListening]}
             >
-              <MaterialIcons name={isListening ? "stop" : "mic"} size={22} color="#FFFFFF" />
+              <MaterialIcons name={isListening ? "stop" : "mic"} size={22} color={isListening ? "#FFFFFF" : "#A31621"} />
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -922,10 +931,10 @@ export default function HomeScreen() {
             <View style={styles.menuPanel}>
               <View className="mb-8 flex-row items-center justify-between">
                 <View>
-                  <Text className="text-sm font-semibold uppercase tracking-[2px] text-[#A855F7]">
-                    Diablo
+                  <Text className="text-sm font-semibold uppercase tracking-[2px] text-[#9B1C26]">
+                    Diablo AI
                   </Text>
-                  <Text className="mt-1 text-2xl font-bold text-[#F6EEFF]">
+                  <Text className="mt-1 text-2xl font-bold text-[#231113]">
                     Menu
                   </Text>
                 </View>
@@ -935,7 +944,7 @@ export default function HomeScreen() {
                   onPress={() => setMenuOpen(false)}
                   style={styles.closeButton}
                 >
-                  <MaterialIcons name="close" size={22} color="#C084FC" />
+                  <MaterialIcons name="close" size={22} color="#B3202A" />
                 </Pressable>
               </View>
 
@@ -950,17 +959,17 @@ export default function HomeScreen() {
                     selectedMenu === item.id && styles.menuItemSelected,
                   ]}
                 >
-                  <MaterialIcons name={item.icon} size={22} color="#A855F7" />
-                  <Text className="ml-3 flex-1 text-base font-semibold text-[#F0E7FA]">
+                  <MaterialIcons name={item.icon} size={22} color="#9B1C26" />
+                  <Text className="ml-3 flex-1 text-base font-semibold text-[#2E1A1C]">
                     {item.label}
                   </Text>
                   {selectedMenu === item.id ? (
-                    <MaterialIcons name="check" size={20} color="#64D28A" />
+                    <MaterialIcons name="check" size={20} color="#2E9E5B" />
                   ) : null}
                 </Pressable>
               ))}
 
-              <Text className="mt-8 text-sm leading-5 text-[#9A8AA9]">
+              <Text className="mt-8 text-sm leading-5 text-[#7A6568]">
                 Use this menu to move between your workspace, model connection,
                 and voice controls as they are added.
               </Text>
@@ -984,6 +993,8 @@ export default function HomeScreen() {
             onClose={() => setSkillsOpen(false)}
           />
         ) : null}
+
+        {activityOpen ? <ActivityPanel onClose={() => setActivityOpen(false)} /> : null}
 
         {alarmsOpen ? (
           <AlarmsPanel
@@ -1038,15 +1049,15 @@ function makeMessage(role: MessageRole, text: string, kind: MessageKind): Stored
 const styles = StyleSheet.create({
   onboardingButton: {
     alignItems: "center",
-    backgroundColor: "#7C2D9E",
+    backgroundColor: "#A31621",
     borderRadius: 999,
     paddingHorizontal: 24,
     paddingVertical: 16,
   },
   iconButton: {
     alignItems: "center",
-    backgroundColor: "#15101D",
-    borderColor: "#3B244A",
+    backgroundColor: "#FFFFFF",
+    borderColor: "#E6D3D3",
     borderRadius: 999,
     borderWidth: 1,
     height: 44,
@@ -1055,7 +1066,7 @@ const styles = StyleSheet.create({
   },
   closeButton: {
     alignItems: "center",
-    backgroundColor: "#0B0710",
+    backgroundColor: "#FBF8F6",
     borderRadius: 999,
     height: 42,
     justifyContent: "center",
@@ -1063,35 +1074,35 @@ const styles = StyleSheet.create({
   },
   micButton: {
     alignItems: "center",
-    backgroundColor: "#3B244A",
+    backgroundColor: "#E6D3D3",
     borderRadius: 999,
     height: 44,
     justifyContent: "center",
     width: 44,
   },
   micButtonListening: {
-    backgroundColor: "#A855F7",
+    backgroundColor: "#9B1C26",
   },
   voiceButton: {
     alignItems: "center",
-    backgroundColor: "#7C2D9E",
-    borderColor: "#2A1738",
+    backgroundColor: "#A31621",
+    borderColor: "#F3E4E4",
     borderRadius: 999,
     borderWidth: 8,
     elevation: 2,
     height: 92,
     justifyContent: "center",
-    shadowColor: "#C084FC",
+    shadowColor: "#B3202A",
     shadowOpacity: 0.12,
     shadowRadius: 6,
     width: 92,
   },
   voiceButtonListening: {
-    backgroundColor: "#A855F7",
+    backgroundColor: "#9B1C26",
   },
   sendButton: {
     alignItems: "center",
-    backgroundColor: "#7C2D9E",
+    backgroundColor: "#A31621",
     borderRadius: 999,
     height: 44,
     justifyContent: "center",
@@ -1102,14 +1113,14 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(43, 33, 24, 0.34)",
   },
   menuPanel: {
-    backgroundColor: "#15101D",
+    backgroundColor: "#FFFFFF",
     borderBottomRightRadius: 28,
     borderTopRightRadius: 28,
     elevation: 12,
     height: "100%",
     paddingHorizontal: 22,
     paddingTop: 28,
-    shadowColor: "#F6EEFF",
+    shadowColor: "#231113",
     shadowOpacity: 0.18,
     shadowRadius: 18,
     width: "82%",
@@ -1123,6 +1134,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   menuItemSelected: {
-    backgroundColor: "#0B0710",
+    backgroundColor: "#FBF8F6",
   },
 });

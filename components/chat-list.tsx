@@ -133,7 +133,7 @@ export function ChatList({ messages, emptyState, children }: Props) {
           onPress={jumpToLatest}
           style={styles.jump}
         >
-          <MaterialIcons name="keyboard-arrow-down" size={26} color="#F6EEFF" />
+          <MaterialIcons name="keyboard-arrow-down" size={26} color="#231113" />
         </Pressable>
       ) : null}
     </View>
@@ -144,7 +144,7 @@ function Bubble({ message }: { message: StoredMessage }) {
   if (message.kind === "tool") {
     return (
       <View style={styles.toolRow}>
-        <MaterialIcons name="bolt" size={14} color="#A855F7" />
+        <MaterialIcons name="bolt" size={14} color="#9B1C26" />
         <Text style={styles.toolText}>{message.text}</Text>
       </View>
     );
@@ -161,7 +161,7 @@ function Bubble({ message }: { message: StoredMessage }) {
     >
       {message.kind === "voice" ? (
         <View style={styles.voiceTag}>
-          <MaterialIcons name="mic" size={13} color="#E9D5FF" />
+          <MaterialIcons name="mic" size={13} color="#3A2325" />
           <Text style={styles.voiceTagText}>Voice</Text>
         </View>
       ) : null}
@@ -177,26 +177,26 @@ const styles = StyleSheet.create({
   list: { flex: 1 },
   content: { gap: 12, paddingBottom: 18 },
   bubble: { borderRadius: 24, maxWidth: "88%", paddingHorizontal: 16, paddingVertical: 14 },
-  userBubble: { alignSelf: "flex-end", backgroundColor: "#7C2D9E", borderBottomRightRadius: 6 },
+  userBubble: { alignSelf: "flex-end", backgroundColor: "#A31621", borderBottomRightRadius: 6 },
   assistantBubble: {
     alignSelf: "flex-start",
-    backgroundColor: "#15101D",
+    backgroundColor: "#FFFFFF",
     borderBottomLeftRadius: 6,
-    borderColor: "#3B244A",
+    borderColor: "#E6D3D3",
     borderWidth: 1,
   },
-  errorBubble: { borderColor: "#B4536B" },
+  errorBubble: { borderColor: "#B4233C" },
   bubbleText: { fontSize: 16, lineHeight: 24 },
   userText: { color: "#FFFFFF" },
-  assistantText: { color: "#F0E7FA" },
+  assistantText: { color: "#2E1A1C" },
   voiceTag: { alignItems: "center", flexDirection: "row", gap: 4, marginBottom: 4 },
-  voiceTagText: { color: "#E9D5FF", fontSize: 11, fontWeight: "600", letterSpacing: 0.5 },
+  voiceTagText: { color: "#3A2325", fontSize: 11, fontWeight: "600", letterSpacing: 0.5 },
   toolRow: { alignItems: "center", alignSelf: "flex-start", flexDirection: "row", gap: 6, paddingHorizontal: 6 },
-  toolText: { color: "#9F8FB3", fontSize: 13, fontStyle: "italic" },
+  toolText: { color: "#7A6568", fontSize: 13, fontStyle: "italic" },
   jump: {
     alignItems: "center",
-    backgroundColor: "#7C2D9E",
-    borderColor: "#3B244A",
+    backgroundColor: "#A31621",
+    borderColor: "#E6D3D3",
     borderRadius: 999,
     borderWidth: 1,
     bottom: 10,

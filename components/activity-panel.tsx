@@ -1,0 +1,72 @@
+import { MaterialIcons } from "@expo/vector-icons";
+import { useEffect, useState } from "react";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+
+import { clearActivity, loadActivity, type ActivityEntry } from "@/lib/activity";
+import { kv } from "@/lib/storage";
+
+export function ActivityPanel({ onClose }: { onClose: () => void }) {
+  const [items, setItems] = useState<ActivityEntry[]>([]);
+  useEffect(() => {
+    void loadActivity(kv).then((l) => setItems([...l].reverse()));
+  }, []);
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Close activity" onPress={onClose} style={styles.backdrop} />
+      <View style={styles.panel}>
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.eyebrow}>TRUST & SAFETY</Text>
+            <Text style={styles.title}>Activity</Text>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close activity" onPress={onClose} style={styles.close}>
+            <MaterialIcons name="close" size={22} color="#B3202A" />
+          </Pressable>
+        </View>
+        <Text style={styles.hint}>Everything Diablo AI did with its tools (notes, alarms, web lookups, memory). It stays on this phone.</Text>
+        <ScrollView style={{ maxHeight: 420, marginTop: 10 }}>
+          {items.length === 0 ? <Text style={styles.hint}>Nothing yet.</Text> : null}
+          {items.map((e, i) => (
+            <View key={`${e.at}-${i}`} style={styles.row}>
+              <MaterialIcons name={e.ok ? "check-circle" : "error-outline"} size={18} color={e.ok ? "#2E9E5B" : "#D6455D"} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.value}>{e.summary}</Text>
+                <Text style={styles.hint}>
+                  {new Date(e.at).toLocaleString()} · {e.tool}
+                </Text>
+              </View>
+            </View>
+          ))}
+        </ScrollView>
+        {items.length > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() =>
+              Alert.alert("Clear the activity log?", "This only removes this list. Your chat, notes and memories are not touched.", [
+                { text: "Keep", style: "cancel" },
+                { text: "Clear log", style: "destructive", onPress: () => void clearActivity(kv).then(() => setItems([])) },
+              ])
+            }
+            style={styles.clear}
+          >
+            <Text style={styles.clearText}>Clear activity log…</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
+  panel: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, padding: 22, paddingBottom: 32, position: "absolute", right: 0 },
+  header: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: 8 },
+  eyebrow: { color: "#9B1C26", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
+  title: { color: "#231113", fontSize: 24, fontWeight: "700", marginTop: 2 },
+  close: { alignItems: "center", backgroundColor: "#FBF8F6", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
+  row: { flexDirection: "row", gap: 10, paddingVertical: 7 },
+  value: { color: "#2E1A1C", fontSize: 14 },
+  hint: { color: "#7A6568", fontSize: 12, lineHeight: 18 },
+  clear: { alignItems: "center", marginTop: 12, paddingVertical: 10 },
+  clearText: { color: "#B4233C", fontSize: 13, fontWeight: "600" },
+});
