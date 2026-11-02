@@ -154,6 +154,6 @@ const styles = StyleSheet.create({
   button: { alignItems: "center", borderRadius: 999, justifyContent: "center", minHeight: 40, paddingHorizontal: 18 },
   primary: { backgroundColor: "#A31621" },
   primaryText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
-  secondary: { backgroundColor: "#FBF8F6", borderColor: "#E6D3D3", borderWidth: 1 },
+  secondary: { backgroundColor: "#F9F8F5", borderColor: "#E6D3D3", borderWidth: 1 },
   secondaryText: { color: "#B3202A", fontSize: 14, fontWeight: "600" },
 });

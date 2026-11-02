@@ -54,7 +54,7 @@ export function friendlySttError(code: string, message?: string): string {
       return "I didn't hear anything. Tap the microphone and speak after it starts listening.";
     case "not-allowed":
     case "service-not-allowed":
-      return "Microphone or speech permission is blocked. Allow it in Android Settings > Apps > Diablo > Permissions.";
+      return "Microphone or speech permission is blocked. Allow it in Android Settings > Apps > Diablo AI > Permissions.";
     case "network":
       return "Android's speech service needs internet (or a downloaded offline language). Check your connection.";
     case "audio-capture":

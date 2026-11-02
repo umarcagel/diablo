@@ -19,6 +19,7 @@ import {
   type FollowState,
   type ScrollMetrics,
 } from "@/shared/scroll-follow";
+import { LOOK } from "@/constants/look";
 import type { StoredMessage } from "@/shared/backup";
 
 type Props = {
@@ -133,7 +134,7 @@ export function ChatList({ messages, emptyState, children }: Props) {
           onPress={jumpToLatest}
           style={styles.jump}
         >
-          <MaterialIcons name="keyboard-arrow-down" size={26} color="#231113" />
+          <MaterialIcons name="keyboard-arrow-down" size={24} color={LOOK.ink} />
         </Pressable>
       ) : null}
     </View>
@@ -144,7 +145,7 @@ function Bubble({ message }: { message: StoredMessage }) {
   if (message.kind === "tool") {
     return (
       <View style={styles.toolRow}>
-        <MaterialIcons name="bolt" size={14} color="#9B1C26" />
+        <MaterialIcons name="bolt" size={14} color={LOOK.muted} />
         <Text style={styles.toolText}>{message.text}</Text>
       </View>
     );
@@ -161,7 +162,7 @@ function Bubble({ message }: { message: StoredMessage }) {
     >
       {message.kind === "voice" ? (
         <View style={styles.voiceTag}>
-          <MaterialIcons name="mic" size={13} color="#3A2325" />
+          <MaterialIcons name="mic" size={13} color={LOOK.muted} />
           <Text style={styles.voiceTagText}>Voice</Text>
         </View>
       ) : null}
@@ -175,37 +176,39 @@ function Bubble({ message }: { message: StoredMessage }) {
 const styles = StyleSheet.create({
   wrap: { flex: 1 },
   list: { flex: 1 },
-  content: { gap: 12, paddingBottom: 18 },
-  bubble: { borderRadius: 24, maxWidth: "88%", paddingHorizontal: 16, paddingVertical: 14 },
-  userBubble: { alignSelf: "flex-end", backgroundColor: "#A31621", borderBottomRightRadius: 6 },
-  assistantBubble: {
-    alignSelf: "flex-start",
-    backgroundColor: "#FFFFFF",
-    borderBottomLeftRadius: 6,
-    borderColor: "#E6D3D3",
+  content: { gap: 18, paddingBottom: 18, paddingTop: 6 },
+  bubble: { maxWidth: "100%" },
+  userBubble: {
+    alignSelf: "flex-end",
+    backgroundColor: LOOK.bubble,
+    borderColor: LOOK.line,
+    borderRadius: 20,
     borderWidth: 1,
+    maxWidth: "86%",
+    paddingHorizontal: 16,
+    paddingVertical: 11,
   },
-  errorBubble: { borderColor: "#B4233C" },
+  assistantBubble: { alignSelf: "stretch", paddingHorizontal: 2 },
+  errorBubble: { borderLeftColor: LOOK.danger, borderLeftWidth: 2, paddingLeft: 12 },
   bubbleText: { fontSize: 16, lineHeight: 24 },
-  userText: { color: "#FFFFFF" },
-  assistantText: { color: "#2E1A1C" },
-  voiceTag: { alignItems: "center", flexDirection: "row", gap: 4, marginBottom: 4 },
-  voiceTagText: { color: "#3A2325", fontSize: 11, fontWeight: "600", letterSpacing: 0.5 },
-  toolRow: { alignItems: "center", alignSelf: "flex-start", flexDirection: "row", gap: 6, paddingHorizontal: 6 },
-  toolText: { color: "#7A6568", fontSize: 13, fontStyle: "italic" },
+  userText: { color: LOOK.ink },
+  assistantText: { color: LOOK.ink, fontFamily: LOOK.serif, fontSize: 18, lineHeight: 28 },
+  voiceTag: { alignItems: "center", flexDirection: "row", gap: 4, marginBottom: 3 },
+  voiceTagText: { color: LOOK.muted, fontSize: 11, fontWeight: "600", letterSpacing: 0.5 },
+  toolRow: { alignItems: "center", alignSelf: "flex-start", flexDirection: "row", gap: 6, paddingHorizontal: 2 },
+  toolText: { color: LOOK.muted, fontSize: 13 },
   jump: {
     alignItems: "center",
-    backgroundColor: "#A31621",
-    borderColor: "#E6D3D3",
+    backgroundColor: LOOK.card,
+    borderColor: LOOK.line,
     borderRadius: 999,
     borderWidth: 1,
     bottom: 10,
-    elevation: 4,
-    height: 40,
+    elevation: 3,
+    height: 38,
     justifyContent: "center",
-    opacity: 0.94,
     position: "absolute",
     right: 4,
-    width: 40,
+    width: 38,
   },
 });

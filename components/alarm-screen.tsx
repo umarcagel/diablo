@@ -139,7 +139,7 @@ export function AlarmScreen({ alarm, settings, onDismiss, onSnooze }: Props) {
 }
 
 const styles = StyleSheet.create({
-  root: { ...StyleSheet.absoluteFillObject, alignItems: "center", backgroundColor: "#FBF8F6", justifyContent: "center", padding: 24 },
+  root: { ...StyleSheet.absoluteFillObject, alignItems: "center", backgroundColor: "#F9F8F5", justifyContent: "center", padding: 24 },
   eyebrow: { color: "#9B1C26", fontSize: 13, fontWeight: "700", letterSpacing: 3 },
   time: { color: "#231113", fontSize: 64, fontWeight: "700", marginTop: 8 },
   meta: { color: "#B3202A", fontSize: 16, marginTop: 4 },

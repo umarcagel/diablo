@@ -1,0 +1,16 @@
+/** The app's look: warm paper background, quiet greys, one crimson accent, a serif voice for the assistant. */
+export const LOOK = {
+  bg: "#F9F8F5",
+  drawer: "#F4F3EF",
+  card: "#FFFFFF",
+  ink: "#1F1D1B",
+  soft: "#4A4743",
+  muted: "#85817B",
+  line: "#E7E4DE",
+  chip: "#F0EEE9",
+  bubble: "#EFEDE8",
+  accent: "#A31621",
+  danger: "#B4233C",
+  /** Android's own serif (Noto Serif); no font files to ship. */
+  serif: "serif",
+} as const;

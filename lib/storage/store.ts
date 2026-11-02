@@ -151,12 +151,6 @@ async function saveList<T>(kv: KV, kind: ListKind, items: T[]): Promise<void> {
   await kv.setItem(K[kind], JSON.stringify(items));
 }
 
-const tokens = (s: string) =>
-  s
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter((w) => w.length > 1);
-
 const score = relevance;
 
 // Memories ------------------------------------------------------------------

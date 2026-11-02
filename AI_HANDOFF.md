@@ -184,3 +184,7 @@ Reminders and schedules (Phase 5), web search/fetch, SQLite + full-text memory, 
 - Plain spoken commands ("call mum", "text Ada saying ...", "open WhatsApp", "navigate to ...") are parsed locally (parsePhone) and run through the same confirm flow when the skill is on; otherwise the AI can call the tools.
 - lib/phone-actions.ts imports react-native, so device-tools loads it lazily (keeps Node tests working).
 - Not verified on device: contacts query, app launch, sms/geo intents.
+
+## 1.12.0 - sleeker design and tidy-up
+- constants/look.ts: warm paper background (#F9F8F5), quiet greys, one crimson accent, Android serif (fontFamily "serif") for the assistant's voice, titles and the drawer heading. Main screen: plain header (menu, centred "Diablo AI" with status only while active, headset and speaker), assistant text without bubbles, user messages in soft grey bubbles, rounded composer with + / mic / send, drawer menu with plain rows. Panel titles use the serif too; backgrounds unified.
+- Tidy-up: permission texts say "Diablo AI", release body points to AI providers, About text updated, unused tokenizer removed.

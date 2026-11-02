@@ -69,5 +69,5 @@ jobs:
         with:
           tag_name: apk-${{ github.run_number }}
           name: Diablo APK build ${{ github.run_number }}
-          body: Install app-release.apk on your Android phone. Then open Menu > Model & API and save your OpenRouter key.
+          body: Install app-release.apk on your Android phone. Then open Menu > AI providers and save a key (Gemini, Groq, Mistral or OpenRouter).
           files: android/app/build/outputs/apk/release/*.apk
