@@ -165,6 +165,42 @@ export async function executeDeviceTool(
         await deleteMemory(ctx.kv, match.item.id);
         return ok({ id: match.item.id }, `Forgot: “${short(match.item.text)}”`);
       }
+      case "phone_call": {
+        const { openDialer, resolveRecipient } = await import("./phone-actions"); // loaded on demand: it needs React Native
+        const who = await resolveRecipient(String(a.to));
+        if (!who.ok) return fail(who.error, who.error);
+        const approved = await ctx.confirm(`Open the dialer to call ${who.label}${who.label !== who.number ? ` (${who.number})` : ""}?\n\nYou tap the call button yourself.`);
+        if (!approved) return fail("The user declined.", "You chose not to call");
+        await openDialer(who.number);
+        return ok({ opened: "dialer", contact: who.label }, `Opened the dialer for ${who.label}`);
+      }
+      case "phone_text": {
+        const { openMessage, resolveRecipient } = await import("./phone-actions"); // loaded on demand: it needs React Native
+        const who = await resolveRecipient(String(a.to));
+        if (!who.ok) return fail(who.error, who.error);
+        const body = String(a.message);
+        const approved = await ctx.confirm(`Open a text to ${who.label}${who.label !== who.number ? ` (${who.number})` : ""} with this message?\n\n“${short(body, 300)}”\n\nYou read it and tap send yourself.`);
+        if (!approved) return fail("The user declined.", "You chose not to text");
+        await openMessage(who.number, body);
+        return ok({ opened: "message composer", contact: who.label }, `Opened a text for ${who.label}`);
+      }
+      case "open_app": {
+        const { findApp, launchApp } = await import("./phone-actions"); // loaded on demand: it needs React Native
+        const app = await findApp(String(a.app));
+        if (!app) return fail(`No installed app matches “${String(a.app)}”.`, `Couldn't find the app “${short(String(a.app), 30)}”`);
+        const approved = await ctx.confirm(`Open ${app.label}?`);
+        if (!approved) return fail("The user declined.", "You chose not to open the app");
+        if (!launchApp(app.pkg)) return fail("The app could not be opened.", `Couldn't open ${app.label}`);
+        return ok({ opened: app.label }, `Opened ${app.label}`);
+      }
+      case "navigate_to": {
+        const { openMaps } = await import("./phone-actions"); // loaded on demand: it needs React Native
+        const place = String(a.place);
+        const approved = await ctx.confirm(`Open maps for “${short(place, 120)}”?`);
+        if (!approved) return fail("The user declined.", "You chose not to open maps");
+        await openMaps(place);
+        return ok({ opened: "maps" }, `Opened maps for ${short(place, 40)}`);
+      }
       case "set_alarm": {
         let hour: number | undefined;
         let minute: number | undefined;

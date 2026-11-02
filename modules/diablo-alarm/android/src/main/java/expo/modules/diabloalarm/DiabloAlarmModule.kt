@@ -4,9 +4,11 @@ import android.app.AlarmManager
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
+import android.provider.ContactsContract
 import android.provider.Settings
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -124,6 +126,58 @@ class DiabloAlarmModule : Module() {
         }
       }
       mutedStreams.clear()
+    }
+
+    // Phone actions. Contacts are looked up on the phone only; names and numbers are never sent to an AI provider.
+    Function("findContacts") { query: String ->
+      val c = ctx()
+      val out = JSONArray()
+      val q = query.trim()
+      if (q.isEmpty() || c.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+        return@Function out.toString()
+      }
+      val phone = ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+      val cursor = c.contentResolver.query(
+        phone,
+        arrayOf(
+          ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+          ContactsContract.CommonDataKinds.Phone.NUMBER,
+          ContactsContract.CommonDataKinds.Phone.TYPE,
+        ),
+        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " LIKE ?",
+        arrayOf("%" + q + "%"),
+        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC",
+      )
+      cursor?.use {
+        while (it.moveToNext() && out.length() < 12) {
+          out.put(JSONObject().put("name", it.getString(0) ?: "").put("number", it.getString(1) ?: "").put("type", it.getInt(2)))
+        }
+      }
+      return@Function out.toString()
+    }
+
+    Function("findApps") { query: String ->
+      val pm = ctx().packageManager
+      val q = query.trim().lowercase()
+      val out = JSONArray()
+      if (q.isEmpty()) return@Function out.toString()
+      val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+      for (ri in pm.queryIntentActivities(intent, 0)) {
+        val label = ri.loadLabel(pm).toString()
+        if (label.lowercase().contains(q)) {
+          out.put(JSONObject().put("label", label).put("pkg", ri.activityInfo.packageName))
+        }
+        if (out.length() >= 8) break
+      }
+      return@Function out.toString()
+    }
+
+    Function("launchApp") { pkg: String ->
+      val c = ctx()
+      val launch = c.packageManager.getLaunchIntentForPackage(pkg) ?: return@Function false
+      launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      c.startActivity(launch)
+      return@Function true
     }
 
     Function("isRinging") {

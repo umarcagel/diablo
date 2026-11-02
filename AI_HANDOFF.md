@@ -177,3 +177,10 @@ Reminders and schedules (Phase 5), web search/fetch, SQLite + full-text memory, 
 - Layer 4: lib/pending.ts. AI unreachable -> question saved (max 5, 24 h, 4 tries) and answered when isOnline() (checked on foreground and every 90 s); plain answers cached (50) and offered with date when offline.
 - Layer 5: native-stt retries once with requiresOnDeviceRecognition after a "network" error; Voice settings > Without internet: download offline speech pack (androidTriggerOfflineModelDownload), open speech settings, install offline TTS voice.
 - Not verified on device: speech pack download API, offline retry, SAF.
+
+## 1.11.0 - phone actions with permission prompts
+- New skill "phone" (shared/skills.ts, `defaultOff`, so it is OFF until the user enables it in Skills). Tools phone_call, phone_text, open_app, navigate_to (confirm:"ask"). They only open Android's own screens (dialer via tel:, composer via sms:?body=, maps via geo:, app launch) - the user taps call/send themselves. No CALL_PHONE or SEND_SMS permission.
+- Contacts: READ_CONTACTS requested at first name lookup via PermissionsAndroid; lookup is native (DiabloAlarmModule findContacts/findApps/launchApp, `<queries>` for launcher apps). Names/numbers never go to an AI provider; the model only sees "opened the dialer for <name>". Activity log gets the summary only.
+- Plain spoken commands ("call mum", "text Ada saying ...", "open WhatsApp", "navigate to ...") are parsed locally (parsePhone) and run through the same confirm flow when the skill is on; otherwise the AI can call the tools.
+- lib/phone-actions.ts imports react-native, so device-tools loads it lazily (keeps Node tests working).
+- Not verified on device: contacts query, app launch, sms/geo intents.

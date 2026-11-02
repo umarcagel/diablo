@@ -17,6 +17,8 @@ export type Skill = {
   /** Tools this skill may use (from the shared registry). */
   tools: readonly string[];
   confirmation: "none" | "ask-before-changes";
+  /** Sensitive skills start switched off; the user turns them on. */
+  defaultOff?: boolean;
   instructions: string;
 };
 
@@ -99,6 +101,19 @@ export const SKILLS: readonly Skill[] = [
       "Give short, numbered-by-voice steps for Android 14 on a Samsung Galaxy A06 (One UI). Say clearly that you cannot change settings yourself and that menu names can differ slightly. Keep each answer under five steps.",
   },
   {
+    id: "phone",
+    name: "Phone actions",
+    description: "Open the dialer or a text for a contact, open apps, start navigation. You approve every action.",
+    version: 1,
+    prerequisites:
+      "Asks permission to read contacts the first time you use a name. Contacts are looked up on the phone and are never sent to an AI service. Diablo AI only opens the dialer or message screen; you tap call or send yourself.",
+    tools: ["phone_call", "phone_text", "open_app", "navigate_to"],
+    confirmation: "ask-before-changes",
+    defaultOff: true,
+    instructions:
+      "For phone actions call phone_call, phone_text, open_app or navigate_to with the user's own words (a contact name or number, message text, app name, place). The app shows the user exactly what will happen and asks for approval, and the user taps the final button themselves. Never claim a call was made or a text was sent: say you opened the dialer or message screen. Never put PINs, one-time codes or private login details into a text.",
+  },
+  {
     id: "memory",
     name: "Memory",
     description: "Remember, recall and forget things you ask it to.",
@@ -114,7 +129,7 @@ export const SKILLS: readonly Skill[] = [
 /** Tools that are always available because they are harmless and general. */
 export const BASE_TOOLS: readonly string[] = ["get_current_time", "calculate", "set_alarm", "list_alarms", "cancel_alarm"];
 
-export const DEFAULT_ENABLED_SKILLS: readonly string[] = SKILLS.map((s) => s.id);
+export const DEFAULT_ENABLED_SKILLS: readonly string[] = SKILLS.filter((s) => !s.defaultOff).map((s) => s.id);
 
 export function getSkill(id: string): Skill | undefined {
   return SKILLS.find((s) => s.id === id);

@@ -24,12 +24,12 @@ import {
 
 import { ChatList } from "@/components/chat-list";
 import { AlarmScreen } from "@/components/alarm-screen";
-import { runOffline, OFFLINE_HINT } from "@/lib/offline-agent";
+import { runOffline, runPhone, OFFLINE_HINT } from "@/lib/offline-agent";
 import { recordLearning, tryShortcut } from "@/lib/learned";
 import { cacheAnswer, cachedAnswer, enqueueQuestion, isOnline, pendingCount, restorePending, takePending } from "@/lib/pending";
 import { refreshRates } from "@/lib/currency";
 import { ShortcutsPanel } from "@/components/shortcuts-panel";
-import { LOCAL_FIRST, parseOffline } from "@/shared/offline";
+import { LOCAL_FIRST, parseOffline, parsePhone } from "@/shared/offline";
 import { buildHistory } from "@/shared/history";
 import { attachmentNote, type Attachment } from "@/shared/attachments";
 import { pickDocument, pickImage, PickError } from "@/lib/attachments-pick";
@@ -360,6 +360,23 @@ export default function HomeScreen() {
     setProgress("Thinking…");
     // Plain alarm, timer and clock commands run right here: instant, free, and they work without internet.
     if (atts.length === 0) {
+      if (settingsRef.current.enabledSkills.includes("phone")) {
+        const phone = parsePhone(text);
+        if (phone) {
+          try {
+            const reply = await runPhone(phone, { kv, confirm: confirmWithUser, originMessageId: userMessage.id }, allowedToolsFor(settingsRef.current.enabledSkills));
+            if (reply) {
+              setMessages((cur) => [...cur, makeMessage("assistant", reply, "text")]);
+              speak(reply);
+              setAgentBusy(false);
+              setProgress(null);
+              return;
+            }
+          } catch {
+            /* fall through to the AI */
+          }
+        }
+      }
       const local = parseOffline(text);
       if (LOCAL_FIRST.includes(local.kind)) {
         try {

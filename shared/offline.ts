@@ -173,3 +173,25 @@ export function parseOffline(input: string, now: Date = new Date()): OfflineComm
   }
   return { kind: "none" };
 }
+
+export type PhoneCommand =
+  | { kind: "phone_call"; to: string }
+  | { kind: "phone_text"; to: string; message: string }
+  | { kind: "open_app"; app: string }
+  | { kind: "navigate_to"; place: string };
+
+/** Phone actions spoken plainly: "call mum", "text Ada I'm late", "open WhatsApp", "navigate to the airport". */
+export function parsePhone(input: string): PhoneCommand | null {
+  const t = clean(input, false);
+  let m = /^(?:call|phone|ring|dial)\s+(.+)$/i.exec(t);
+  if (m && !/\b(back|later|me)\b$/i.test(m[1])) return { kind: "phone_call", to: m[1].trim() };
+  m = /^(?:text|sms|message)\s+(.+?)\s+(?:saying|that says|and say|to say|telling (?:him|her|them) that|that)\s+(.+)$/i.exec(t) ?? /^(?:text|sms|message)\s+([^:]+?)\s*:\s*(.+)$/i.exec(t);
+  if (m) return { kind: "phone_text", to: m[1].trim(), message: m[2].trim() };
+  m = /^(?:send (?:a )?(?:text|message|sms) to)\s+(.+?)\s*(?:\s(?:saying|that says|and say|to say)\s|:\s*)(.+)$/i.exec(t);
+  if (m) return { kind: "phone_text", to: m[1].trim(), message: m[2].trim() };
+  m = /^(?:open|launch|start)\s+(?:the\s+)?(.+?)(?:\s+app)?$/i.exec(t);
+  if (m && m[1].split(/\s+/).length <= 3) return { kind: "open_app", app: m[1].trim() };
+  m = /^(?:navigate|take me|directions?|drive me|get me directions?)\s+(?:to|home to)?\s*(.+)$/i.exec(t);
+  if (m) return { kind: "navigate_to", place: m[1].replace(/^to\s+/i, "").trim() };
+  return null;
+}

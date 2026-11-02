@@ -4,6 +4,9 @@ import { evaluate, formatResult } from "../shared/calc";
 import { convertUnits, dayInFuture, daysUntil, whatDayIs } from "../shared/convert";
 import { convertWithSavedRates } from "./currency";
 import type { OfflineCommand } from "../shared/offline";
+import { executeDeviceTool } from "./device-tools";
+import type { PhoneCommand } from "../shared/offline";
+import { recordActivity } from "./activity";
 import { cancelAlarms, createAlarm, loadAlarms } from "./alarm-store";
 import { alarmScheduler } from "./alarm-scheduler";
 import { addMemory, addNote, addTask, type KV } from "./storage/store";
@@ -80,3 +83,12 @@ export async function runOffline(cmd: OfflineCommand, ctx: OfflineContext, now =
 
 export const OFFLINE_HINT =
   "I can't reach an AI service right now. Without it I can still set alarms and timers (“wake me at 6:30”, “timer for 20 minutes”), tell the time, and add tasks, notes and memories.";
+
+/** Runs a spoken phone action through the same confirmation flow the AI uses. Returns null to let the AI try instead. */
+export async function runPhone(cmd: PhoneCommand, ctx: OfflineContext, allowedTools: string[]): Promise<string | null> {
+  const { kind, ...args } = cmd;
+  const out = await executeDeviceTool({ id: "local", name: kind, arguments: JSON.stringify(args) }, { kv: ctx.kv, confirm: ctx.confirm, originMessageId: ctx.originMessageId, allowedTools });
+  void recordActivity(ctx.kv, [out.trace]);
+  if (!out.trace.ok && kind === "open_app" && /couldn't find/i.test(out.trace.summary)) return null;
+  return out.trace.ok ? `${out.trace.summary}. You take it from here.` : out.trace.summary;
+}

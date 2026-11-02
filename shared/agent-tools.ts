@@ -82,6 +82,39 @@ export const TOOLS: readonly ToolSpec[] = [
     params: { url: { type: "string", description: "Full https:// address.", required: true, maxLength: 500 } },
   },
   {
+    name: "phone_call",
+    description:
+      "Open the phone's dialer ready to call a contact or number. The user confirms, and taps the call button themselves. Pass the name or number exactly as the user said it; the phone looks up contacts itself.",
+    where: "device",
+    confirm: "ask",
+    params: { to: { type: "string", description: "A contact name or a phone number.", required: true, maxLength: 80 } },
+  },
+  {
+    name: "phone_text",
+    description:
+      "Open the message composer with a text ready for a contact or number. The user confirms, reads it, and taps send themselves. Never include secrets in the message.",
+    where: "device",
+    confirm: "ask",
+    params: {
+      to: { type: "string", description: "A contact name or a phone number.", required: true, maxLength: 80 },
+      message: { type: "string", description: "The text to prefill.", required: true, maxLength: 500 },
+    },
+  },
+  {
+    name: "open_app",
+    description: "Open an app installed on the phone by its name, after the user confirms.",
+    where: "device",
+    confirm: "ask",
+    params: { app: { type: "string", description: "The app's name, e.g. WhatsApp.", required: true, maxLength: 60 } },
+  },
+  {
+    name: "navigate_to",
+    description: "Open a map search or directions for a place, after the user confirms.",
+    where: "device",
+    confirm: "ask",
+    params: { place: { type: "string", description: "A place name or address.", required: true, maxLength: 160 } },
+  },
+  {
     name: "add_note",
     description: "Save a short note on the user's phone when they ask you to note something down.",
     where: "device",
