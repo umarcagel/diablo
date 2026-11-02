@@ -2,6 +2,8 @@ package expo.modules.diabloalarm
 
 import android.app.AlarmManager
 import android.app.NotificationManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -126,6 +128,12 @@ class DiabloAlarmModule : Module() {
         }
       }
       mutedStreams.clear()
+    }
+
+    Function("copyText") { text: String ->
+      val cm = ctx().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+      cm.setPrimaryClip(ClipData.newPlainText("Diablo AI", text))
+      return@Function true
     }
 
     // Phone actions. Contacts are looked up on the phone only; names and numbers are never sent to an AI provider.

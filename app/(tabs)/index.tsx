@@ -31,6 +31,7 @@ import { refreshRates } from "@/lib/currency";
 import { ShortcutsPanel } from "@/components/shortcuts-panel";
 import { LOCAL_FIRST, parseOffline, parsePhone } from "@/shared/offline";
 import { LOOK } from "@/constants/look";
+import { chatFolder, saveToday } from "@/lib/chat-folder";
 import { buildHistory } from "@/shared/history";
 import { attachmentNote, type Attachment } from "@/shared/attachments";
 import { pickDocument, pickImage, PickError } from "@/lib/attachments-pick";
@@ -524,6 +525,17 @@ export default function HomeScreen() {
       clearTimeout(first);
     };
   }, []);
+
+  // The chat library: keep today's file in the user's chosen folder up to date (quietly, a few seconds after changes).
+  useEffect(() => {
+    if (!hydrated || messages.length === 0) return;
+    const t = setTimeout(() => {
+      void chatFolder().then((dir) => {
+        if (dir) void saveToday(messages);
+      });
+    }, 5000);
+    return () => clearTimeout(t);
+  }, [messages, hydrated]);
 
   const sendCurrentInput = () => {
     const clean = draft.trim();

@@ -188,3 +188,9 @@ Reminders and schedules (Phase 5), web search/fetch, SQLite + full-text memory, 
 ## 1.12.0 - sleeker design and tidy-up
 - constants/look.ts: warm paper background (#F9F8F5), quiet greys, one crimson accent, Android serif (fontFamily "serif") for the assistant's voice, titles and the drawer heading. Main screen: plain header (menu, centred "Diablo AI" with status only while active, headset and speaker), assistant text without bubbles, user messages in soft grey bubbles, rounded composer with + / mic / send, drawer menu with plain rows. Panel titles use the serif too; backgrounds unified.
 - Tidy-up: permission texts say "Diablo AI", release body points to AI providers, About text updated, unused tokenizer removed.
+
+## 1.13.0 - copy any message, chat library folder
+- PERMANENT REQUIREMENTS (user, 2026-11-02): every message (user, assistant, old history) must be individually copyable; all chats are kept in a user-chosen folder from the very first chat. Keep both in every future change.
+- Copy: components/chat-list.tsx - a "Copy" row under every message and long-press on the message; native clipboard via DiabloAlarmModule `copyText` (lib/clipboard.ts, falls back to share sheet).
+- Chat library: lib/chat-folder.ts + shared/chat-export.ts. SAF folder chosen in Data & backup > Chat library; one readable `YYYY-MM-DD.txt` per day; today's file is rewritten ~5 s after messages change (live + archives merged so nothing is lost); "Save all chats now" backfills every day stored on the phone. Deleting conversation history in the app never touches the folder.
+- Unverified on device: that Android keeps the folder permission across app restarts (if writing fails the app asks the user to choose the folder again).

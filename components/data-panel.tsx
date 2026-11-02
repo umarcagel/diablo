@@ -3,6 +3,7 @@ import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View 
 import { MaterialIcons } from "@expo/vector-icons";
 
 import { readBackupFile, saveBackupFile } from "@/lib/backup-file";
+import { chatFolder, chooseChatFolder, lastSaved, saveEverything, stopSaving } from "@/lib/chat-folder";
 import { relevance } from "@/shared/search";
 import { parseBackupText, type BackupFile, type MemoryItem } from "@/shared/backup";
 import {
@@ -35,6 +36,33 @@ export function DataPanel({ onClose, onConversationChanged }: Props) {
   const [pending, setPending] = useState<{ backup: BackupFile; summary: ImportSummary } | null>(null);
   const [status, setStatus] = useState("");
   const [undoable, setUndoable] = useState(false);
+  const [folderSet, setFolderSet] = useState(false);
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const reloadFolder = useCallback(async () => {
+    setFolderSet(Boolean(await chatFolder()));
+    setSavedAt(await lastSaved());
+  }, []);
+  useEffect(() => {
+    void reloadFolder();
+  }, [reloadFolder]);
+  const pickFolder = async () => {
+    try {
+      if (!(await chooseChatFolder())) {
+        setStatus("No folder was chosen.");
+        return;
+      }
+      const r = await saveEverything();
+      setStatus(r.ok ? `Chat folder set. Saved ${r.days} day${r.days === 1 ? "" : "s"} of chats. New chats are added automatically.` : r.reason);
+      await reloadFolder();
+    } catch {
+      setStatus("Couldn't use that folder. Try another one.");
+    }
+  };
+  const saveAllNow = async () => {
+    const r = await saveEverything();
+    setStatus(r.ok ? `Saved ${r.days} day${r.days === 1 ? "" : "s"} of chats to your folder.` : r.reason);
+    await reloadFolder();
+  };
 
   const refresh = useCallback(async () => {
     setMemories(
@@ -192,6 +220,36 @@ export function DataPanel({ onClose, onConversationChanged }: Props) {
           <Pressable android_disableSound accessibilityRole="button" onPress={() => void exportBackup()} style={[styles.secondary, { marginTop: 10 }]}>
             <Text style={styles.secondaryText}>Share backup as text</Text>
           </Pressable>
+
+          <Text style={styles.section}>Chat library</Text>
+          <Text style={styles.hint}>
+            Keep every chat, from the very first one, as readable text files (one per day) in a folder you choose, such as Documents. They stay safe even if the app is reinstalled, and you can copy or share the folder.
+          </Text>
+          {folderSet ? (
+            <>
+              <Text style={[styles.hint, { marginTop: 8 }]}>
+                Folder is set{savedAt ? ` · last saved ${savedAt.slice(0, 16).replace("T", " ")}` : ""}. New messages are added automatically.
+              </Text>
+              <Pressable android_disableSound accessibilityRole="button" onPress={() => void saveAllNow()} style={[styles.primary, { marginTop: 10 }]}>
+                <Text style={styles.primaryText}>Save all chats now</Text>
+              </Pressable>
+              <Pressable android_disableSound accessibilityRole="button" onPress={() => void pickFolder()} style={[styles.secondary, { marginTop: 10 }]}>
+                <Text style={styles.secondaryText}>Choose a different folder</Text>
+              </Pressable>
+              <Pressable
+                android_disableSound
+                accessibilityRole="button"
+                onPress={() => void stopSaving().then(reloadFolder).then(() => setStatus("Stopped saving to the folder. Files already there are kept."))}
+                style={[styles.secondary, { marginTop: 10 }]}
+              >
+                <Text style={styles.secondaryText}>Stop saving to the folder</Text>
+              </Pressable>
+            </>
+          ) : (
+            <Pressable android_disableSound accessibilityRole="button" onPress={() => void pickFolder()} style={[styles.primary, { marginTop: 10 }]}>
+              <Text style={styles.primaryText}>Choose a folder for my chats</Text>
+            </Pressable>
+          )}
 
           <Text style={styles.section}>Restore</Text>
           <Pressable android_disableSound accessibilityRole="button" onPress={() => void chooseFile()} style={styles.primary}>

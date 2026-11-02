@@ -19,6 +19,7 @@ import {
   type FollowState,
   type ScrollMetrics,
 } from "@/shared/scroll-follow";
+import { copyText } from "@/lib/clipboard";
 import { LOOK } from "@/constants/look";
 import type { StoredMessage } from "@/shared/backup";
 
@@ -142,6 +143,14 @@ export function ChatList({ messages, emptyState, children }: Props) {
 }
 
 function Bubble({ message }: { message: StoredMessage }) {
+  const [copied, setCopied] = useState(false);
+  const doCopy = async () => {
+    const ok = await copyText(message.text);
+    if (ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    }
+  };
   if (message.kind === "tool") {
     return (
       <View style={styles.toolRow}>
@@ -153,22 +162,35 @@ function Bubble({ message }: { message: StoredMessage }) {
   const isUser = message.role === "user";
   const isError = message.kind === "error";
   return (
-    <View
-      style={[
-        styles.bubble,
-        isUser ? styles.userBubble : styles.assistantBubble,
-        isError && styles.errorBubble,
-      ]}
-    >
-      {message.kind === "voice" ? (
-        <View style={styles.voiceTag}>
-          <MaterialIcons name="mic" size={13} color={LOOK.muted} />
-          <Text style={styles.voiceTagText}>Voice</Text>
-        </View>
-      ) : null}
-      <Text style={[styles.bubbleText, isUser ? styles.userText : styles.assistantText]}>
-        {message.text}
-      </Text>
+    <View style={{ alignItems: isUser ? "flex-end" : "flex-start" }}>
+      <Pressable
+        android_disableSound
+        accessibilityHint="Long press to copy this message"
+        onLongPress={() => void doCopy()}
+        delayLongPress={350}
+        style={[styles.bubble, isUser ? styles.userBubble : styles.assistantBubble, isError && styles.errorBubble]}
+      >
+        {message.kind === "voice" ? (
+          <View style={styles.voiceTag}>
+            <MaterialIcons name="mic" size={13} color={LOOK.muted} />
+            <Text style={styles.voiceTagText}>Voice</Text>
+          </View>
+        ) : null}
+        <Text style={[styles.bubbleText, isUser ? styles.userText : styles.assistantText]}>
+          {message.text}
+        </Text>
+      </Pressable>
+      <Pressable
+        android_disableSound
+        accessibilityRole="button"
+        accessibilityLabel={copied ? "Copied" : "Copy this message"}
+        hitSlop={10}
+        onPress={() => void doCopy()}
+        style={styles.copyRow}
+      >
+        <MaterialIcons name={copied ? "check" : "content-copy"} size={15} color={copied ? LOOK.accent : LOOK.muted} />
+        <Text style={[styles.copyText, copied && { color: LOOK.accent }]}>{copied ? "Copied" : "Copy"}</Text>
+      </Pressable>
     </View>
   );
 }
@@ -193,6 +215,8 @@ const styles = StyleSheet.create({
   bubbleText: { fontSize: 16, lineHeight: 24 },
   userText: { color: LOOK.ink },
   assistantText: { color: LOOK.ink, fontFamily: LOOK.serif, fontSize: 18, lineHeight: 28 },
+  copyRow: { alignItems: "center", flexDirection: "row", gap: 4, marginTop: 4, paddingHorizontal: 6, paddingVertical: 2 },
+  copyText: { color: LOOK.muted, fontSize: 12 },
   voiceTag: { alignItems: "center", flexDirection: "row", gap: 4, marginBottom: 3 },
   voiceTagText: { color: LOOK.muted, fontSize: 11, fontWeight: "600", letterSpacing: 0.5 },
   toolRow: { alignItems: "center", alignSelf: "flex-start", flexDirection: "row", gap: 6, paddingHorizontal: 2 },
