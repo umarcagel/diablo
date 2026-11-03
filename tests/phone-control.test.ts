@@ -93,3 +93,26 @@ describe("file manager helpers", () => {
     expect(getTool("cleanup_group")?.confirm).toBe("ask");
   });
 });
+
+import { describeIndex, describeHits, labelFromWord } from "../shared/phone-format";
+
+describe("smart index helpers", () => {
+  it("parses smart search and index commands", () => {
+    expect(JSON.stringify(parsePhone("find my receipts"))).toBe('{"kind":"smart_find","label":"receipt"}');
+    expect(JSON.stringify(parsePhone("find my passport photo"))).toBe('{"kind":"smart_find","query":"passport","filetype":"image"}');
+    expect(JSON.stringify(parsePhone("find the tenancy pdf"))).toBe('{"kind":"smart_find","query":"tenancy","filetype":"document"}');
+    expect(JSON.stringify(parsePhone("update file index"))).toBe('{"kind":"file_index","action":"refresh"}');
+    expect(JSON.stringify(parsePhone("index status"))).toBe('{"kind":"file_index","action":"status"}');
+    expect(labelFromWord("CVs")).toBe("cv");
+  });
+  it("describes the index and hits", () => {
+    expect(describeIndex({ files: 200, read: 100 })).toBe("200 files are indexed and 50% have been read inside (documents, PDFs and photos).");
+    expect(describeIndex({ files: 0 }).includes("update file index")).toBe(true);
+    expect(describeHits([{ path: "a/b.jpg", name: "b.jpg", dir: false, size: 1, modified: 1, label: "id", snippet: "passport no" }]).includes("[id]")).toBe(true);
+  });
+  it("gates the new tools behind the files skill", () => {
+    expect(allowedToolsFor(["web"]).includes("smart_find")).toBe(false);
+    expect(allowedToolsFor(["files"]).includes("file_index")).toBe(true);
+    expect(getTool("smart_find")?.confirm).toBe("none");
+  });
+});

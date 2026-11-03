@@ -88,6 +88,10 @@ export const OFFLINE_HINT =
 export async function runPhone(cmd: PhoneCommand, ctx: OfflineContext, allowedTools: string[]): Promise<string | null> {
   const { kind, ...rest } = cmd as PhoneCommand & Record<string, unknown>;
   const args: Record<string, unknown> = { ...rest };
+  if (kind === "smart_find" && args.filetype) {
+    args.kind = args.filetype;
+    delete args.filetype;
+  }
   if (kind === "set_volume") {
     args.kind = args.stream;
     delete args.stream;
@@ -95,7 +99,7 @@ export async function runPhone(cmd: PhoneCommand, ctx: OfflineContext, allowedTo
   const out = await executeDeviceTool({ id: "local", name: kind, arguments: JSON.stringify(args) }, { kv: ctx.kv, confirm: ctx.confirm, originMessageId: ctx.originMessageId, allowedTools });
   void recordActivity(ctx.kv, [out.trace]);
   if (!out.trace.ok && kind === "open_app" && /couldn't find/i.test(out.trace.summary)) return null;
-  if (["phone_status", "find_files", "find_duplicates", "list_recycle", "space_report", "search_inside_files", "cleanup_group", "tidy_downloads", "undo_tidy"].includes(kind)) {
+  if (["phone_status", "find_files", "find_duplicates", "list_recycle", "space_report", "search_inside_files", "cleanup_group", "tidy_downloads", "undo_tidy", "smart_find", "file_index"].includes(kind)) {
     try {
       const body = (JSON.parse(out.content) as { text?: string }).text;
       if (out.trace.ok && body) return `${out.trace.summary}\n\n${body}`;

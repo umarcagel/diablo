@@ -205,3 +205,7 @@ Reminders and schedules (Phase 5), web search/fetch, SQLite + full-text memory, 
 
 ## 1.15.1 — Permissions fix
 - User could not find "All files access". Now declared in app.config.ts too (MANAGE_EXTERNAL_STORAGE, WRITE_SETTINGS, ACCESS_NOTIFICATION_POLICY); native openers try several intents then fall back to App info; Skills panel has a Permissions card with Allow buttons and live status; CI step runs `aapt2 dump permissions` and fails if any is missing.
+
+## 1.16.0 — Smart file index
+- `FileIndex.kt`: private SQLite index (files dir). Pass 1 lists files; pass 2 reads inside text/.docx, photos (ML Kit text recognition + image labeling, bundled models) and first 3 PDF pages (PdfRenderer → OCR), in batches of 600, 4 min cap, only when charging or battery ≥ 30%. Rule-based labels (receipt, invoice, id, cv, statement, ticket, screenshot, whatsapp, installer). Gradle deps in module build.gradle (mlkit text-recognition 16.0.1, image-labeling 17.0.9 — versions unverified offline; if CI fails on them, check versions).
+- JS: tools `smart_find`, `file_index`; `search_inside_files` uses the index first; commands "find my receipts", "find my passport photo", "find the tenancy pdf", "update file index", "index status"; starts at app launch (`startIndexIfAllowed`); toggle + status in Skills → Smart file index. Stale rows removed on search. Not verified on a device.

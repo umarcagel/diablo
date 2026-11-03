@@ -66,3 +66,41 @@ export function purgeOldRecycle(): void {
     /* best effort */
   }
 }
+
+const INDEX_OFF_KEY = "diablo.index.off";
+
+/** Builds or updates the private file index in the background, if file access is allowed and the user has not turned it off. */
+export async function startIndexIfAllowed(): Promise<void> {
+  try {
+    if (!native() || !nativeBool("hasAllFiles")) return;
+    const { default: AsyncStorage } = await import("@react-native-async-storage/async-storage");
+    if ((await AsyncStorage.getItem(INDEX_OFF_KEY)) === "1") return;
+    call("indexRefresh", true);
+  } catch {
+    /* best effort */
+  }
+}
+
+export async function setIndexEnabled(on: boolean): Promise<void> {
+  const { default: AsyncStorage } = await import("@react-native-async-storage/async-storage");
+  if (on) {
+    await AsyncStorage.removeItem(INDEX_OFF_KEY);
+    await startIndexIfAllowed();
+  } else {
+    await AsyncStorage.setItem(INDEX_OFF_KEY, "1");
+    try {
+      call("indexClear");
+    } catch {
+      /* nothing to clear */
+    }
+  }
+}
+
+export async function isIndexEnabled(): Promise<boolean> {
+  try {
+    const { default: AsyncStorage } = await import("@react-native-async-storage/async-storage");
+    return (await AsyncStorage.getItem(INDEX_OFF_KEY)) !== "1";
+  } catch {
+    return true;
+  }
+}

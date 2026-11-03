@@ -219,6 +219,13 @@ class DiabloAlarmModule : Module() {
     Function("spaceReport") { return@Function PhoneControl.spaceReport() }
     Function("searchContent") { q: String, folder: String, limit: Int -> return@Function PhoneControl.searchContent(q, folder, limit) }
 
+    Function("indexRefresh") { deep: Boolean -> return@Function if (PhoneControl.hasAllFiles()) FileIndex.refresh(ctx(), deep) else "{\"error\":\"needs_all_files\"}" }
+    Function("indexStatus") { return@Function FileIndex.status(ctx()) }
+    Function("indexSearch") { q: String, kind: String, label: String, minBytes: Double, sinceDays: Int, limit: Int ->
+      return@Function if (PhoneControl.hasAllFiles()) FileIndex.search(ctx(), q, kind, label, minBytes.toLong(), sinceDays, limit) else "{\"error\":\"needs_all_files\"}"
+    }
+    Function("indexClear") { FileIndex.clear(ctx()) }
+
     Function("isRinging") {
       return@Function AlarmState.ringing
     }

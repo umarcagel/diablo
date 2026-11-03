@@ -930,7 +930,10 @@ export default function HomeScreen() {
       });
       void ensureAlarmChannel().catch(() => undefined);
       void pruneOldAlarms(kv);
-      void import("@/lib/phone-control").then((m) => m.purgeOldRecycle()).catch(() => undefined);
+      void import("@/lib/phone-control").then((m) => {
+        m.purgeOldRecycle();
+        return m.startIndexIfAllowed();
+      }).catch(() => undefined);
       setAlarmSettingsProvider(() => settingsRef.current);
       void loadAlarms(kv).then((list) => refreshNativeLines(list));
       const ring = async (data: unknown) => {

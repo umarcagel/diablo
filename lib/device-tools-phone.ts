@@ -12,6 +12,8 @@ import {
   planTidy,
   type ContentHit,
   type FileEntry,
+  type IndexStatus,
+  describeIndex,
   type PhoneStatus,
   type SpaceReport,
   type TidyMove,
@@ -102,6 +104,8 @@ export async function runPhoneControlTool(name: string, a: Args, confirm: Confir
     case "undo_tidy":
     case "search_inside_files":
     case "share_best_match":
+    case "smart_find":
+    case "file_index":
       return runFileExtras(name, a, confirm);
   }
   switch (name) {
@@ -191,6 +195,22 @@ export async function runPhoneControlTool(name: string, a: Args, confirm: Confir
 
 export { nativeVoid };
 
+/** Searches the private index. Returns null if the index has nothing yet (callers then fall back to walking the folders). */
+function viaIndex(query: string, kind: string, label: string, minMb: number, days: number): { items: ContentHit[]; total: number } | null {
+  try {
+    const st = nativeJson("indexStatus");
+    if (!st.ok || !Number((st.data as IndexStatus).files)) {
+      nativeJson("indexRefresh", true);
+      return null;
+    }
+    const r = nativeJson("indexSearch", query, kind, label, Math.round(minMb * 1024 * 1024), days, 30);
+    if (!r.ok) return null;
+    return { items: (r.data?.items ?? []) as ContentHit[], total: Number(r.data?.totalMatches ?? 0) };
+  } catch {
+    return null;
+  }
+}
+
 async function runFileExtras(name: string, a: Args, confirm: Confirm): Promise<PhoneToolOutcome> {
   if (!nativeBool("hasAllFiles")) return needPermission("all_files", confirm);
   const fail = (e: string): PhoneToolOutcome => ({ ok: false, error: e, summary: e });
@@ -255,7 +275,22 @@ async function runFileExtras(name: string, a: Args, confirm: Confirm): Promise<P
       await saveTidy([]);
       return { ok: true, summary: `Put ${n} files back`, result: { moved: n } };
     }
+    case "file_index": {
+      if (a.action === "refresh") nativeJson("indexRefresh", true);
+      const st = nativeJson("indexStatus");
+      const text = describeIndex((st.data ?? {}) as IndexStatus);
+      return { ok: true, summary: a.action === "refresh" ? "Updating the file index" : "File index status", result: { text: a.action === "refresh" ? `Updating the file index in the background. ${text}` : text } };
+    }
+    case "smart_find": {
+      const hit = viaIndex(String(a.query ?? ""), String(a.kind ?? "any"), String(a.label ?? ""), 0, Number(a.days ?? 0));
+      if (!hit) return { ok: true, summary: "Still building the file index", result: { text: "I am still building the file index for the first time. Try again in a minute or two." } };
+      return { ok: true, summary: `Found ${hit.total} file${hit.total === 1 ? "" : "s"}`, result: { items: hit.items, totalMatches: hit.total, text: describeHits(hit.items) } };
+    }
     case "search_inside_files": {
+      const viaIdx = viaIndex(String(a.query), "any", "", 0, 0);
+      if (viaIdx && !a.folder) {
+        return { ok: true, summary: `Found ${viaIdx.total} file${viaIdx.total === 1 ? "" : "s"} containing that`, result: { items: viaIdx.items, text: describeHits(viaIdx.items) } };
+      }
       const r = nativeJson("searchContent", String(a.query), String(a.folder ?? ""), 15);
       if (!r.ok) return fail(r.error ?? "Search failed.");
       const items = (r.data?.items ?? []) as ContentHit[];

@@ -1,0 +1,308 @@
+package expo.modules.diabloalarm
+
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.database.sqlite.SQLiteDatabase
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.pdf.PdfRenderer
+import android.os.BatteryManager
+import android.os.Environment
+import android.os.ParcelFileDescriptor
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.label.ImageLabeling
+import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * A private index of the phone's files, kept in this app's own database.
+ * Pass 1 lists every file (fast). Pass 2 reads inside files in small batches: text files, Word documents,
+ * photos (text in the picture plus what it shows) and the first pages of PDFs. All reading happens on the phone.
+ */
+object FileIndex {
+  private val root: File get() = Environment.getExternalStorageDirectory()
+  @Volatile private var running = false
+  @Volatile private var phase = "idle"
+  @Volatile private var lastRun = 0L
+
+  private fun open(c: Context): SQLiteDatabase {
+    val db = SQLiteDatabase.openOrCreateDatabase(File(c.filesDir, "diablo_index.db"), null)
+    db.execSQL("CREATE TABLE IF NOT EXISTS files (path TEXT PRIMARY KEY, name TEXT, kind TEXT, size INTEGER, modified INTEGER, label TEXT, text TEXT, deep INTEGER DEFAULT 0)")
+    db.execSQL("CREATE INDEX IF NOT EXISTS idx_files_kind ON files(kind)")
+    return db
+  }
+
+  private fun kindOf(name: String): String {
+    return when (name.substringAfterLast('.', "").lowercase()) {
+      "jpg", "jpeg", "png", "gif", "webp", "heic", "bmp" -> "image"
+      "mp4", "mkv", "3gp", "mov", "avi", "webm" -> "video"
+      "mp3", "m4a", "wav", "ogg", "aac", "flac", "opus" -> "audio"
+      "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "odt", "csv", "rtf" -> "document"
+      "zip", "rar", "7z", "tar", "gz" -> "archive"
+      "apk" -> "apk"
+      else -> "other"
+    }
+  }
+
+  /** Simple, explainable rules. The more text we have read, the better the label. */
+  fun labelFor(rel: String, name: String, kind: String, text: String): String {
+    val p = rel.lowercase()
+    val n = name.lowercase()
+    val t = text.take(4000).lowercase()
+    if (kind == "apk") return "installer"
+    if (p.contains("screenshots") || n.startsWith("screenshot")) return "screenshot"
+    if (Regex("passport|national identity|identity card|driver'?s licen[cs]e|voter'?s card").containsMatchIn(t)) return "id"
+    if (Regex("boarding pass|e-ticket|itinerary").containsMatchIn(t)) return "ticket"
+    if (Regex("bank statement|account statement|statement of account").containsMatchIn(t)) return "statement"
+    if (t.contains("receipt")) return "receipt"
+    if (Regex("invoice|amount due|subtotal|vat ").containsMatchIn(t) || n.contains("invoice")) return "invoice"
+    if (Regex("curriculum vitae|\\bresume\\b|work experience").containsMatchIn(t) || Regex("(^|[^a-z])cv([^a-z]|$)").containsMatchIn(n)) return "cv"
+    if (p.contains("whatsapp")) return "whatsapp"
+    return kind
+  }
+
+  private fun charging(c: Context): Boolean {
+    val b = c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return false
+    val st = b.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+    return st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL
+  }
+
+  private fun batteryPct(c: Context): Int {
+    val b = c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return 100
+    val l = b.getIntExtra(BatteryManager.EXTRA_LEVEL, 100)
+    val s = b.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+    return if (s > 0) l * 100 / s else 100
+  }
+
+  fun refresh(c: Context, deep: Boolean): String {
+    if (running) return JSONObject().put("started", false).put("running", true).toString()
+    running = true
+    Thread {
+      try {
+        val app = c.applicationContext
+        val db = open(app)
+        try {
+          scan(db)
+          if (deep && (charging(app) || batteryPct(app) >= 30)) deepPass(app, db)
+        } finally {
+          db.close()
+        }
+      } catch (e: Throwable) {
+        // best effort: the next run continues where this one stopped
+      } finally {
+        phase = "idle"
+        lastRun = System.currentTimeMillis()
+        running = false
+      }
+    }.start()
+    return JSONObject().put("started", true).toString()
+  }
+
+  private fun scan(db: SQLiteDatabase) {
+    phase = "listing"
+    val known = HashMap<String, Pair<Long, Long>>()
+    db.rawQuery("SELECT path, size, modified FROM files", null).use { cur ->
+      while (cur.moveToNext()) known[cur.getString(0)] = Pair(cur.getLong(1), cur.getLong(2))
+    }
+    val seen = HashSet<String>()
+    val rootPath = root.path + "/"
+    val stack = ArrayDeque<File>()
+    stack.add(root)
+    var visited = 0
+    db.beginTransaction()
+    try {
+      while (stack.isNotEmpty() && visited < 400000) {
+        val d = stack.removeLast()
+        for (f in d.listFiles() ?: continue) {
+          visited++
+          if (f.name.startsWith(".")) continue
+          val rel = f.path.removePrefix(rootPath)
+          if (f.isDirectory) {
+            if (rel == "Android" || rel == "Diablo recycle") continue
+            stack.add(f)
+            continue
+          }
+          seen.add(rel)
+          val old = known[rel]
+          if (old != null && old.first == f.length() && old.second == f.lastModified()) continue
+          val kind = kindOf(f.name)
+          db.execSQL(
+            "INSERT OR REPLACE INTO files (path, name, kind, size, modified, label, text, deep) VALUES (?,?,?,?,?,?,?,0)",
+            arrayOf<Any>(rel, f.name, kind, f.length(), f.lastModified(), labelFor(rel, f.name, kind, ""), "")
+          )
+        }
+      }
+      for (p in known.keys) if (p !in seen) db.execSQL("DELETE FROM files WHERE path = ?", arrayOf<Any>(p))
+      db.setTransactionSuccessful()
+    } finally {
+      db.endTransaction()
+    }
+  }
+
+  private val textExts = setOf("txt", "md", "csv", "json", "log", "html", "xml", "rtf", "vcf", "ics", "docx")
+
+  private fun deepPass(c: Context, db: SQLiteDatabase) {
+    phase = "reading"
+    val deadline = System.currentTimeMillis() + 4 * 60 * 1000L
+    val pending = ArrayList<Triple<String, String, String>>() // path, name, kind
+    db.rawQuery("SELECT path, name, kind FROM files WHERE deep = 0 ORDER BY modified DESC LIMIT 600", null).use { cur ->
+      while (cur.moveToNext()) pending.add(Triple(cur.getString(0), cur.getString(1), cur.getString(2)))
+    }
+    val ocr = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    val labeler = ImageLabeling.getClient(ImageLabelerOptions.Builder().setConfidenceThreshold(0.7f).build())
+    try {
+      for ((rel, name, kind) in pending) {
+        if (System.currentTimeMillis() > deadline) break
+        val f = File(root, rel)
+        val ext = name.substringAfterLast('.', "").lowercase()
+        var text = ""
+        var done = 1
+        try {
+          if (!f.exists()) {
+            db.execSQL("DELETE FROM files WHERE path = ?", arrayOf<Any>(rel))
+            continue
+          }
+          if (ext in textExts && f.length() <= 5L * 1024 * 1024) {
+            text = if (ext == "docx") readDocx(f) else f.readText()
+          } else if (kind == "image" && f.length() <= 15L * 1024 * 1024) {
+            val bmp = decode(f)
+            if (bmp != null) {
+              val img = InputImage.fromBitmap(bmp, 0)
+              val words = Tasks.await(ocr.process(img)).text
+              val tags = Tasks.await(labeler.process(img)).joinToString(" ") { it.text }
+              text = (if (tags.isNotBlank()) "shows: $tags\n" else "") + words
+              bmp.recycle()
+            }
+          } else if (ext == "pdf" && f.length() <= 30L * 1024 * 1024) {
+            text = readPdf(f, ocr)
+          } else {
+            done = 1
+          }
+        } catch (e: Throwable) {
+          done = 2 // could not be read; do not retry forever
+        }
+        text = text.replace(Regex("\\s+"), " ").trim().take(20000)
+        db.execSQL(
+          "UPDATE files SET text = ?, deep = ?, label = ? WHERE path = ?",
+          arrayOf<Any>(text, done, labelFor(rel, name, kind, text), rel)
+        )
+      }
+    } finally {
+      ocr.close()
+      labeler.close()
+    }
+  }
+
+  private fun decode(f: File): Bitmap? {
+    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(f.path, o)
+    var s = 1
+    while (o.outWidth / s > 1800 || o.outHeight / s > 1800) s *= 2
+    return BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = s })
+  }
+
+  private fun readPdf(f: File, ocr: com.google.mlkit.vision.text.TextRecognizer): String {
+    val sb = StringBuilder()
+    ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+      val r = PdfRenderer(fd)
+      try {
+        for (i in 0 until minOf(3, r.pageCount)) {
+          val page = r.openPage(i)
+          try {
+            val w = 1400
+            val h = maxOf(1, page.height * w / maxOf(1, page.width))
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            Canvas(bmp).drawColor(-1)
+            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            sb.append(Tasks.await(ocr.process(InputImage.fromBitmap(bmp, 0))).text).append(' ')
+            bmp.recycle()
+          } finally {
+            page.close()
+          }
+        }
+      } finally {
+        r.close()
+      }
+    }
+    return sb.toString()
+  }
+
+  private fun readDocx(f: File): String {
+    java.util.zip.ZipFile(f).use { z ->
+      val e = z.getEntry("word/document.xml") ?: return ""
+      return z.getInputStream(e).bufferedReader().readText().replace("</w:p>", "\n").replace(Regex("<[^>]+>"), " ")
+    }
+  }
+
+  fun status(c: Context): String {
+    val db = open(c)
+    try {
+      var total = 0L
+      var read = 0L
+      db.rawQuery("SELECT COUNT(*), SUM(CASE WHEN deep > 0 THEN 1 ELSE 0 END) FROM files", null).use { cur ->
+        if (cur.moveToFirst()) {
+          total = cur.getLong(0)
+          read = cur.getLong(1)
+        }
+      }
+      return JSONObject().put("files", total).put("read", read).put("running", running).put("phase", phase).put("lastRun", lastRun).toString()
+    } finally {
+      db.close()
+    }
+  }
+
+  /** Every word must appear in the name, label or the text read from inside the file. */
+  fun search(c: Context, query: String, kind: String, label: String, minBytes: Long, sinceDays: Int, limit: Int): String {
+    val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.length >= 2 }.take(6)
+    val db = open(c)
+    try {
+      val where = StringBuilder("1=1")
+      val args = ArrayList<String>()
+      for (w in words) {
+        where.append(" AND (lower(name) LIKE ? OR lower(label) LIKE ? OR lower(text) LIKE ?)")
+        val like = "%" + w.replace("%", "").replace("_", "") + "%"
+        args.add(like); args.add(like); args.add(like)
+      }
+      if (kind.isNotEmpty() && kind != "any") { where.append(" AND kind = ?"); args.add(kind) }
+      if (label.isNotEmpty()) { where.append(" AND label = ?"); args.add(label.lowercase()) }
+      if (minBytes > 0) where.append(" AND size >= $minBytes")
+      if (sinceDays > 0) where.append(" AND modified >= ${System.currentTimeMillis() - sinceDays * 86400000L}")
+      val first = if (words.isNotEmpty()) "(lower(name) LIKE '%" + words[0].replace("'", "") + "%') DESC, " else ""
+      val order = if (minBytes > 0) "size DESC" else "modified DESC"
+      val items = JSONArray()
+      var total = 0
+      val stale = ArrayList<String>()
+      db.rawQuery("SELECT path, name, kind, size, modified, label, text FROM files WHERE $where ORDER BY $first$order LIMIT ${limit.coerceIn(1, 60) * 2}", args.toTypedArray()).use { cur ->
+        while (cur.moveToNext()) {
+          val path = cur.getString(0)
+          if (!File(root, path).exists()) { stale.add(path); continue }
+          total++
+          if (items.length() >= limit.coerceIn(1, 60)) continue
+          val text = cur.getString(6) ?: ""
+          var snippet = ""
+          if (words.isNotEmpty() && text.isNotEmpty()) {
+            val idx = text.lowercase().indexOf(words[0])
+            if (idx >= 0) snippet = text.substring(maxOf(0, idx - 40), minOf(text.length, idx + words[0].length + 60))
+          }
+          items.put(JSONObject().put("path", path).put("name", cur.getString(1)).put("dir", false).put("size", cur.getLong(3)).put("modified", cur.getLong(4)).put("label", cur.getString(5) ?: "").put("snippet", snippet))
+        }
+      }
+      for (p in stale) db.execSQL("DELETE FROM files WHERE path = ?", arrayOf<Any>(p))
+      return JSONObject().put("items", items).put("totalMatches", total).toString()
+    } finally {
+      db.close()
+    }
+  }
+
+  fun clear(c: Context) {
+    val db = open(c)
+    try { db.execSQL("DELETE FROM files") } finally { db.close() }
+  }
+}

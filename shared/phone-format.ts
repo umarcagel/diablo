@@ -153,8 +153,26 @@ export function describeSpace(r: SpaceReport, dupBytes: number, dupCount: number
   return lines.join("\n");
 }
 
-export type ContentHit = FileEntry & { snippet?: string };
+export type ContentHit = FileEntry & { snippet?: string; label?: string };
 export function describeHits(items: ContentHit[]): string {
   if (!items.length) return "Nothing found.";
-  return items.map((f) => `${f.path}${f.snippet ? `\n   “…${f.snippet}…”` : ""}`).join("\n");
+  return items
+    .map((f) => `${f.path}${f.label && f.label !== kindOfName(f.name) ? ` [${f.label}]` : ""}${f.snippet ? `\n   “…${f.snippet}…”` : ""}`)
+    .join("\n");
+}
+
+export type IndexStatus = { files?: number; read?: number; running?: boolean; phase?: string; lastRun?: number };
+
+export function describeIndex(s: IndexStatus): string {
+  if (!s.files) return s.running ? "I am listing your files for the first time. Try again in a minute." : "The file index is empty. Say “update file index” to build it.";
+  const pct = Math.round(((s.read ?? 0) / s.files) * 100);
+  return `${s.files} files are indexed and ${pct}% have been read inside (documents, PDFs and photos)${s.running ? ". Still working in the background" : ""}.`;
+}
+
+const LABEL_WORDS: Record<string, string> = {
+  receipt: "receipt", receipts: "receipt", invoice: "invoice", invoices: "invoice", id: "id", ids: "id", cv: "cv", cvs: "cv", resume: "cv", resumes: "cv",
+  statement: "statement", statements: "statement", ticket: "ticket", tickets: "ticket", screenshot: "screenshot", screenshots: "screenshot", installer: "installer", installers: "installer",
+};
+export function labelFromWord(w: string): string | null {
+  return LABEL_WORDS[w.toLowerCase()] ?? null;
 }

@@ -4,6 +4,8 @@ import { AppState, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 
 
 import type { DiabloSettings } from "@/lib/settings";
 import { nativeAlarm } from "@/lib/alarm-native";
+import { isIndexEnabled, setIndexEnabled } from "@/lib/phone-control";
+import { describeIndex } from "@/shared/phone-format";
 import { SKILLS } from "@/shared/skills";
 
 type PermNative = {
@@ -59,6 +61,22 @@ export function SkillsPanel({ settings, onSettingsChange, onClose }: Props) {
   };
 
   const perms = usePerms();
+  const [indexOn, setIndexOn] = useState(true);
+  const [indexText, setIndexText] = useState("");
+  useEffect(() => {
+    void isIndexEnabled().then(setIndexOn);
+    const read = () => {
+      try {
+        const n = nativeAlarm() as unknown as { indexStatus?: () => string } | null;
+        if (n?.indexStatus) setIndexText(describeIndex(JSON.parse(n.indexStatus())));
+      } catch {
+        /* status is a nicety */
+      }
+    };
+    read();
+    const t = setInterval(read, 5000);
+    return () => clearInterval(t);
+  }, []);
   const openPerm = (open: keyof PermNative) => {
     try {
       const n = nativeAlarm() as unknown as PermNative | null;
@@ -126,6 +144,23 @@ export function SkillsPanel({ settings, onSettingsChange, onClose }: Props) {
                 )}
               </View>
             ))}
+          </View>
+          <View style={styles.card}>
+            <View style={styles.row}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.name}>Smart file index</Text>
+                <Text style={styles.hint}>Lets Diablo find files by what is written inside documents, PDFs and photos. Everything is read on this phone and never sent anywhere. Pauses when the battery is low.</Text>
+              </View>
+              <Switch
+                accessibilityLabel="Smart file index"
+                value={indexOn}
+                onValueChange={(v) => {
+                  setIndexOn(v);
+                  void setIndexEnabled(v);
+                }}
+              />
+            </View>
+            {indexOn && indexText ? <Text style={styles.meta}>{indexText}</Text> : null}
           </View>
           <View style={{ height: 24 }} />
         </ScrollView>
