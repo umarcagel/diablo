@@ -1,0 +1,68 @@
+/**
+ * Phone settings, phone status and file manager, on top of the native DiabloAlarm module.
+ * Every change is confirmed by the caller first. Missing one-time Android permissions are explained and the
+ * right settings screen is opened; nothing is changed until the user has granted them.
+ */
+import { nativeAlarm } from "./alarm-native";
+
+type Native = Record<string, (...args: never[]) => unknown>;
+const native = (): Native | null => nativeAlarm() as unknown as Native | null;
+const call = (name: string, ...args: unknown[]): unknown => {
+  const n = native();
+  const fn = n?.[name] as ((...a: unknown[]) => unknown) | undefined;
+  if (!fn) throw new Error("This build of the app cannot do that yet.");
+  return fn.apply(n, args);
+};
+
+export type NativeResult = { ok: boolean; data?: Record<string, unknown>; error?: string; needs?: "write_settings" | "dnd" | "all_files" };
+
+export function parseNative(raw: unknown): NativeResult {
+  try {
+    const o = JSON.parse(String(raw)) as Record<string, unknown>;
+    if (typeof o.error === "string") {
+      if (o.error === "needs_write_settings") return { ok: false, needs: "write_settings", error: "Android needs your one-time permission to modify system settings." };
+      if (o.error === "needs_dnd_access") return { ok: false, needs: "dnd", error: "Android needs your one-time “Do not disturb access” permission." };
+      if (o.error === "needs_all_files") return { ok: false, needs: "all_files", error: "Android needs your one-time “All files access” permission." };
+      return { ok: false, error: o.error };
+    }
+    return { ok: true, data: o };
+  } catch {
+    return { ok: false, error: "The phone returned something unexpected." };
+  }
+}
+
+export const hasModule = () => native() !== null;
+
+export function openPermissionScreen(needs: "write_settings" | "dnd" | "all_files") {
+  if (needs === "write_settings") call("openWriteSettings");
+  else if (needs === "dnd") call("openDndAccess");
+  else call("openAllFilesSettings");
+}
+
+export const NEEDS_TEXT: Record<"write_settings" | "dnd" | "all_files", string> = {
+  write_settings: "To change brightness or the screen timeout, Android needs you to switch on “Allow modifying system settings” for Diablo AI. Open that screen now?",
+  dnd: "To change the ringer volume or do not disturb, Android needs you to switch on “Do not disturb access” for Diablo AI. Open that screen now?",
+  all_files: "To work with your files, Android needs you to switch on “Allow access to manage all files” for Diablo AI. It can never see other apps' private data. Open that screen now?",
+};
+
+/** Calls a native function that returns JSON text. */
+export function nativeJson(name: string, ...args: unknown[]): NativeResult {
+  return parseNative(call(name, ...args));
+}
+
+export function nativeBool(name: string, ...args: unknown[]): boolean {
+  return Boolean(call(name, ...args));
+}
+
+export function nativeVoid(name: string, ...args: unknown[]): void {
+  call(name, ...args);
+}
+
+/** Quietly empties recycle items older than 30 days (only if file access was granted). */
+export function purgeOldRecycle(): void {
+  try {
+    if (native() && nativeBool("hasAllFiles")) call("purgeRecycle", 30);
+  } catch {
+    /* best effort */
+  }
+}

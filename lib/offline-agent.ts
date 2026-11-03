@@ -86,9 +86,23 @@ export const OFFLINE_HINT =
 
 /** Runs a spoken phone action through the same confirmation flow the AI uses. Returns null to let the AI try instead. */
 export async function runPhone(cmd: PhoneCommand, ctx: OfflineContext, allowedTools: string[]): Promise<string | null> {
-  const { kind, ...args } = cmd;
+  const { kind, ...rest } = cmd as PhoneCommand & Record<string, unknown>;
+  const args: Record<string, unknown> = { ...rest };
+  if (kind === "set_volume") {
+    args.kind = args.stream;
+    delete args.stream;
+  }
   const out = await executeDeviceTool({ id: "local", name: kind, arguments: JSON.stringify(args) }, { kv: ctx.kv, confirm: ctx.confirm, originMessageId: ctx.originMessageId, allowedTools });
   void recordActivity(ctx.kv, [out.trace]);
   if (!out.trace.ok && kind === "open_app" && /couldn't find/i.test(out.trace.summary)) return null;
-  return out.trace.ok ? `${out.trace.summary}. You take it from here.` : out.trace.summary;
+  if (kind === "phone_status" || kind === "find_files" || kind === "find_duplicates" || kind === "list_recycle") {
+    try {
+      const body = (JSON.parse(out.content) as { text?: string }).text;
+      if (out.trace.ok && body) return `${out.trace.summary}\n\n${body}`;
+    } catch {
+      /* fall through */
+    }
+  }
+  if (!out.trace.ok) return out.trace.summary;
+  return ["phone_call", "phone_text", "open_app", "navigate_to"].includes(kind) ? `${out.trace.summary}. You take it from here.` : `${out.trace.summary}.`;
 }

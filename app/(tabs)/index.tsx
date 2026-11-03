@@ -362,9 +362,9 @@ export default function HomeScreen() {
     setProgress("Thinking…");
     // Plain alarm, timer and clock commands run right here: instant, free, and they work without internet.
     if (atts.length === 0) {
-      if (settingsRef.current.enabledSkills.includes("phone")) {
+      {
         const phone = parsePhone(text);
-        if (phone) {
+        if (phone && allowedToolsFor(settingsRef.current.enabledSkills).includes(phone.kind)) {
           try {
             const reply = await runPhone(phone, { kv, confirm: confirmWithUser, originMessageId: userMessage.id }, allowedToolsFor(settingsRef.current.enabledSkills));
             if (reply) {
@@ -930,6 +930,7 @@ export default function HomeScreen() {
       });
       void ensureAlarmChannel().catch(() => undefined);
       void pruneOldAlarms(kv);
+      void import("@/lib/phone-control").then((m) => m.purgeOldRecycle()).catch(() => undefined);
       setAlarmSettingsProvider(() => settingsRef.current);
       void loadAlarms(kv).then((list) => refreshNativeLines(list));
       const ring = async (data: unknown) => {

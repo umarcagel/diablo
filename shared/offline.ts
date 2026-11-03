@@ -174,15 +174,28 @@ export function parseOffline(input: string, now: Date = new Date()): OfflineComm
   return { kind: "none" };
 }
 
+import { screenFromWords } from "./phone-format";
+
 export type PhoneCommand =
   | { kind: "phone_call"; to: string }
   | { kind: "phone_text"; to: string; message: string }
   | { kind: "open_app"; app: string }
-  | { kind: "navigate_to"; place: string };
+  | { kind: "navigate_to"; place: string }
+  | { kind: "phone_status" }
+  | { kind: "set_brightness"; percent: number }
+  | { kind: "set_volume"; stream: "media" | "ring" | "alarm"; percent: number }
+  | { kind: "set_do_not_disturb"; on: boolean }
+  | { kind: "set_flashlight"; on: boolean }
+  | { kind: "open_settings_screen"; screen: string }
+  | { kind: "find_files"; query?: string; min_mb?: number }
+  | { kind: "find_duplicates" }
+  | { kind: "list_recycle" };
 
 /** Phone actions spoken plainly: "call mum", "text Ada I'm late", "open WhatsApp", "navigate to the airport". */
 export function parsePhone(input: string): PhoneCommand | null {
   const t = clean(input, false);
+  const ctrl = parsePhoneControl(t);
+  if (ctrl) return ctrl;
   let m = /^(?:call|phone|ring|dial)\s+(.+)$/i.exec(t);
   if (m && !/\b(back|later|me)\b$/i.test(m[1])) return { kind: "phone_call", to: m[1].trim() };
   m = /^(?:text|sms|message)\s+(.+?)\s+(?:saying|that says|and say|to say|telling (?:him|her|them) that|that)\s+(.+)$/i.exec(t) ?? /^(?:text|sms|message)\s+([^:]+?)\s*:\s*(.+)$/i.exec(t);
@@ -193,5 +206,35 @@ export function parsePhone(input: string): PhoneCommand | null {
   if (m && m[1].split(/\s+/).length <= 3) return { kind: "open_app", app: m[1].trim() };
   m = /^(?:navigate|take me|directions?|drive me|get me directions?)\s+(?:to|home to)?\s*(.+)$/i.exec(t);
   if (m) return { kind: "navigate_to", place: m[1].replace(/^to\s+/i, "").trim() };
+  return null;
+}
+
+const clampPct = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
+
+/** Settings, status and file commands in plain words. Returns null when the sentence is not one of these. */
+export function parsePhoneControl(raw: string): PhoneCommand | null {
+  const t = raw.trim().replace(/[?.!]+$/, "").toLowerCase();
+  if (/^(?:phone status|status of (?:my )?phone|how(?:'s| is) my phone|battery(?: level| status)?|how much battery(?: do i have| is left)?(?: left)?|what(?:'s| is) my battery(?: level)?|storage(?: left| space)?|how much (?:storage|space)(?: do i have)?(?: left| free)?)$/.test(t)) return { kind: "phone_status" };
+  let m = /^(?:set |change |turn )?(?:the )?(?:screen )?brightness(?: up| down)?(?: to| at)?\s*(\d{1,3})\s*(?:%|percent)?$/.exec(t);
+  if (m) return { kind: "set_brightness", percent: Math.max(1, clampPct(Number(m[1]))) };
+  m = /^(?:set |change |turn )?(?:the )?(media |ring |ringer |alarm )?volume(?: up| down)?(?: to| at)?\s*(\d{1,3})\s*(?:%|percent)?$/.exec(t);
+  if (m) {
+    const w = (m[1] ?? "media").trim();
+    return { kind: "set_volume", stream: w.startsWith("ring") ? "ring" : w === "alarm" ? "alarm" : "media", percent: clampPct(Number(m[2])) };
+  }
+  m = /^(?:turn |switch )?(on|off)(?: the)? (?:flashlight|torch)$/.exec(t) ?? /^(?:flashlight|torch)\s+(on|off)$/.exec(t);
+  if (m) return { kind: "set_flashlight", on: m[1] === "on" };
+  m = /^(?:turn |switch )?(on|off)(?: the)? (?:do not disturb|dnd)$/.exec(t) ?? /^(?:do not disturb|dnd)\s+(on|off)$/.exec(t);
+  if (m) return { kind: "set_do_not_disturb", on: m[1] === "on" };
+  m = /^(?:open|show|go to)\s+(?:the\s+)?(.+?)\s+settings$/.exec(t);
+  if (m) {
+    const screen = screenFromWords(m[1]);
+    if (screen) return { kind: "open_settings_screen", screen };
+  }
+  if (/^(?:find|show|list)\s+(?:me\s+)?(?:my\s+)?(?:the\s+)?(?:large|big|biggest|largest)\s+files$/.test(t)) return { kind: "find_files", min_mb: 100 };
+  if (/^(?:find|show|list)\s+(?:me\s+)?(?:my\s+)?(?:the\s+)?duplicate(?:s| files)$/.test(t)) return { kind: "find_duplicates" };
+  if (/^(?:show|list|open)\s+(?:the\s+)?(?:recycle(?: folder| bin)?|diablo recycle)$/.test(t)) return { kind: "list_recycle" };
+  m = /^(?:find|search for)\s+files?\s+(?:named|called|with)\s+(.{1,60})$/.exec(t);
+  if (m) return { kind: "find_files", query: m[1].trim() };
   return null;
 }

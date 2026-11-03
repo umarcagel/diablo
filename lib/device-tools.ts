@@ -201,6 +201,34 @@ export async function executeDeviceTool(
         await openMaps(place);
         return ok({ opened: "maps" }, `Opened maps for ${short(place, 40)}`);
       }
+      case "phone_status":
+      case "set_brightness":
+      case "set_volume":
+      case "set_do_not_disturb":
+      case "set_flashlight":
+      case "set_screen_timeout":
+      case "open_settings_screen":
+      case "list_folder":
+      case "find_files":
+      case "find_duplicates":
+      case "list_recycle":
+      case "move_file":
+      case "rename_file":
+      case "delete_file":
+      case "restore_file":
+      case "zip_file":
+      case "open_file":
+      case "share_file": {
+        const { runPhoneControlTool } = await import("./device-tools-phone"); // loaded on demand: it needs React Native
+        let out;
+        try {
+          out = await runPhoneControlTool(call.name, a, ctx.confirm);
+        } catch (e) {
+          return fail(e instanceof Error ? e.message : "That did not work.", "That did not work on this phone");
+        }
+        if (!out) return fail("Unsupported.", "Unsupported action");
+        return out.ok ? ok(out.result ?? {}, out.summary) : fail(out.error ?? out.summary, out.summary);
+      }
       case "set_alarm": {
         let hour: number | undefined;
         let minute: number | undefined;

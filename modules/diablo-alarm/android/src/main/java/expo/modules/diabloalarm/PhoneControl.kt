@@ -1,0 +1,463 @@
+package expo.modules.diabloalarm
+
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.camera2.CameraManager
+import android.media.AudioManager
+import android.net.Uri
+import android.net.wifi.WifiManager
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Environment
+import android.os.StatFs
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/** Phone settings, phone status and file helpers. Every function returns plain values or a JSON string; errors come back as {"error": "..."}. */
+object PhoneControl {
+  private fun err(msg: String) = JSONObject().put("error", msg).toString()
+
+  // ---------- status ----------
+  fun status(c: Context): String {
+    val o = JSONObject()
+    val b = c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+    if (b != null) {
+      val level = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+      val scale = b.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+      if (level >= 0 && scale > 0) o.put("batteryPercent", level * 100 / scale)
+      val st = b.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+      o.put("charging", st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL)
+    }
+    try {
+      val s = StatFs(Environment.getExternalStorageDirectory().path)
+      o.put("storageFreeBytes", s.availableBytes)
+      o.put("storageTotalBytes", s.totalBytes)
+    } catch (e: Exception) {}
+    try {
+      val w = c.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+      o.put("wifiOn", w.isWifiEnabled)
+    } catch (e: Exception) {}
+    try {
+      val a = c.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+      fun pct(stream: Int): Int {
+        val max = a.getStreamMaxVolume(stream)
+        return if (max > 0) a.getStreamVolume(stream) * 100 / max else 0
+      }
+      o.put("mediaVolumePercent", pct(AudioManager.STREAM_MUSIC))
+      o.put("ringVolumePercent", pct(AudioManager.STREAM_RING))
+      o.put("alarmVolumePercent", pct(AudioManager.STREAM_ALARM))
+    } catch (e: Exception) {}
+    try {
+      val v = Settings.System.getInt(c.contentResolver, Settings.System.SCREEN_BRIGHTNESS)
+      o.put("brightnessPercent", v * 100 / 255)
+      o.put("screenTimeoutSeconds", Settings.System.getInt(c.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT) / 1000)
+    } catch (e: Exception) {}
+    try {
+      val n = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      o.put("doNotDisturbOn", n.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL)
+    } catch (e: Exception) {}
+    return o.toString()
+  }
+
+  // ---------- settings ----------
+  fun canWriteSettings(c: Context) = Settings.System.canWrite(c)
+
+  fun openWriteSettings(c: Context) {
+    val i = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + c.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    c.startActivity(i)
+  }
+
+  fun hasDndAccess(c: Context): Boolean = (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).isNotificationPolicyAccessGranted
+
+  fun openDndAccess(c: Context) {
+    c.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+  }
+
+  fun setBrightness(c: Context, percent: Int): String {
+    if (!Settings.System.canWrite(c)) return err("needs_write_settings")
+    val p = percent.coerceIn(1, 100)
+    Settings.System.putInt(c.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+    Settings.System.putInt(c.contentResolver, Settings.System.SCREEN_BRIGHTNESS, p * 255 / 100)
+    return JSONObject().put("ok", true).toString()
+  }
+
+  fun setScreenTimeout(c: Context, seconds: Int): String {
+    if (!Settings.System.canWrite(c)) return err("needs_write_settings")
+    Settings.System.putInt(c.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, seconds.coerceIn(15, 1800) * 1000)
+    return JSONObject().put("ok", true).toString()
+  }
+
+  fun setVolume(c: Context, kind: String, percent: Int): String {
+    val a = c.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    val stream = when (kind) {
+      "ring" -> AudioManager.STREAM_RING
+      "alarm" -> AudioManager.STREAM_ALARM
+      else -> AudioManager.STREAM_MUSIC
+    }
+    if (stream == AudioManager.STREAM_RING) {
+      val n = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      if (!n.isNotificationPolicyAccessGranted) return err("needs_dnd_access")
+    }
+    val max = a.getStreamMaxVolume(stream)
+    a.setStreamVolume(stream, (percent.coerceIn(0, 100) * max + 50) / 100, 0)
+    return JSONObject().put("ok", true).toString()
+  }
+
+  fun setDnd(c: Context, on: Boolean): String {
+    val n = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (!n.isNotificationPolicyAccessGranted) return err("needs_dnd_access")
+    n.setInterruptionFilter(if (on) NotificationManager.INTERRUPTION_FILTER_PRIORITY else NotificationManager.INTERRUPTION_FILTER_ALL)
+    return JSONObject().put("ok", true).toString()
+  }
+
+  fun setFlashlight(c: Context, on: Boolean): String {
+    return try {
+      val m = c.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+      val id = m.cameraIdList.firstOrNull { id ->
+        val ch = m.getCameraCharacteristics(id)
+        ch.get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+      } ?: return err("This phone has no flashlight.")
+      m.setTorchMode(id, on)
+      JSONObject().put("ok", true).toString()
+    } catch (e: Exception) {
+      err("The flashlight could not be changed.")
+    }
+  }
+
+  fun openScreen(c: Context, name: String): Boolean {
+    val action = when (name) {
+      "wifi" -> Settings.ACTION_WIFI_SETTINGS
+      "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
+      "airplane" -> Settings.ACTION_AIRPLANE_MODE_SETTINGS
+      "display" -> Settings.ACTION_DISPLAY_SETTINGS
+      "sound" -> Settings.ACTION_SOUND_SETTINGS
+      "battery" -> Intent.ACTION_POWER_USAGE_SUMMARY
+      "storage" -> Settings.ACTION_INTERNAL_STORAGE_SETTINGS
+      "apps" -> Settings.ACTION_APPLICATION_SETTINGS
+      "location" -> Settings.ACTION_LOCATION_SOURCE_SETTINGS
+      "accessibility" -> Settings.ACTION_ACCESSIBILITY_SETTINGS
+      "mobile_data" -> Settings.ACTION_DATA_ROAMING_SETTINGS
+      "notifications" -> Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS
+      "date" -> Settings.ACTION_DATE_SETTINGS
+      "language" -> Settings.ACTION_LOCALE_SETTINGS
+      else -> Settings.ACTION_SETTINGS
+    }
+    return try {
+      c.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      true
+    } catch (e: Exception) {
+      try {
+        c.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+      } catch (e2: Exception) {
+        false
+      }
+    }
+  }
+
+  // ---------- files ----------
+  private val root: File get() = Environment.getExternalStorageDirectory()
+  private val recycle: File get() = File(root, "Diablo recycle")
+
+  fun hasAllFiles(): Boolean = if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager() else true
+
+  fun openAllFilesSettings(c: Context) {
+    val i = try {
+      Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + c.packageName))
+    } catch (e: Exception) {
+      Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+    }
+    c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+  }
+
+  /** Resolves a user path inside shared storage. Other apps' private folders and Diablo's own recycle folder are off limits unless allowed. */
+  private fun safe(path: String, allowRecycle: Boolean = false): File? {
+    val raw = path.trim()
+    val f = if (raw.startsWith("/")) File(raw) else File(root, raw)
+    val canon = try { f.canonicalFile } catch (e: Exception) { return null }
+    val rootCanon = root.canonicalFile
+    val p = canon.path
+    if (p != rootCanon.path && !p.startsWith(rootCanon.path + "/")) return null
+    val rel = p.removePrefix(rootCanon.path).trimStart('/')
+    if (rel == "Android" || rel.startsWith("Android/")) return null
+    if (!allowRecycle && (rel == "Diablo recycle" || rel.startsWith("Diablo recycle/"))) return null
+    return canon
+  }
+
+  private fun kindOf(name: String): String {
+    val e = name.substringAfterLast('.', "").lowercase()
+    return when (e) {
+      "jpg", "jpeg", "png", "gif", "webp", "heic", "bmp" -> "image"
+      "mp4", "mkv", "3gp", "mov", "avi", "webm" -> "video"
+      "mp3", "m4a", "wav", "ogg", "aac", "flac", "opus" -> "audio"
+      "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "odt", "csv", "rtf" -> "document"
+      "zip", "rar", "7z", "tar", "gz" -> "archive"
+      "apk" -> "apk"
+      else -> "other"
+    }
+  }
+
+  private fun entry(f: File): JSONObject = JSONObject()
+    .put("path", f.path.removePrefix(root.path + "/"))
+    .put("name", f.name)
+    .put("dir", f.isDirectory)
+    .put("size", if (f.isDirectory) 0 else f.length())
+    .put("modified", f.lastModified())
+
+  private fun needAccess(): String? = if (hasAllFiles()) null else err("needs_all_files")
+
+  fun list(path: String, limit: Int): String {
+    needAccess()?.let { return it }
+    val d = safe(if (path.isBlank()) "." else path) ?: return err("That folder is not available to Diablo AI.")
+    if (!d.isDirectory) return err("That is not a folder.")
+    val items = (d.listFiles() ?: emptyArray()).filter { !it.name.startsWith(".") }.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() })).take(limit.coerceIn(1, 200))
+    val arr = JSONArray()
+    items.forEach { arr.put(entry(it)) }
+    return JSONObject().put("items", arr).toString()
+  }
+
+  /** Walks shared storage (skipping Android/, hidden folders and the recycle folder) and collects matches. */
+  fun search(query: String, kind: String, minBytes: Long, sinceDays: Int, folder: String, limit: Int): String {
+    needAccess()?.let { return it }
+    val start = safe(if (folder.isBlank()) "." else folder) ?: return err("That folder is not available to Diablo AI.")
+    val q = query.trim().lowercase()
+    val since = if (sinceDays > 0) System.currentTimeMillis() - sinceDays * 86400000L else 0L
+    val hits = ArrayList<File>()
+    var visited = 0
+    val stack = ArrayDeque<File>()
+    stack.add(start)
+    while (stack.isNotEmpty() && visited < 200000) {
+      val d = stack.removeLast()
+      val kids = d.listFiles() ?: continue
+      for (f in kids) {
+        visited++
+        if (f.name.startsWith(".")) continue
+        if (f.isDirectory) {
+          val rel = f.path.removePrefix(root.path + "/")
+          if (rel == "Android" || rel == "Diablo recycle") continue
+          stack.add(f)
+          continue
+        }
+        if (q.isNotEmpty() && !f.name.lowercase().contains(q)) continue
+        if (kind.isNotEmpty() && kind != "any" && kindOf(f.name) != kind) continue
+        if (minBytes > 0 && f.length() < minBytes) continue
+        if (since > 0 && f.lastModified() < since) continue
+        hits.add(f)
+      }
+    }
+    val sorted = if (minBytes > 0) hits.sortedByDescending { it.length() } else hits.sortedByDescending { it.lastModified() }
+    val arr = JSONArray()
+    sorted.take(limit.coerceIn(1, 100)).forEach { arr.put(entry(it)) }
+    return JSONObject().put("items", arr).put("totalMatches", hits.size).toString()
+  }
+
+  fun duplicates(limit: Int): String {
+    needAccess()?.let { return it }
+    val bySize = HashMap<Long, MutableList<File>>()
+    val stack = ArrayDeque<File>()
+    stack.add(root)
+    var visited = 0
+    while (stack.isNotEmpty() && visited < 200000) {
+      val d = stack.removeLast()
+      for (f in d.listFiles() ?: continue) {
+        visited++
+        if (f.name.startsWith(".")) continue
+        if (f.isDirectory) {
+          val rel = f.path.removePrefix(root.path + "/")
+          if (rel == "Android" || rel == "Diablo recycle") continue
+          stack.add(f)
+        } else if (f.length() > 100 * 1024) {
+          bySize.getOrPut(f.length()) { ArrayList() }.add(f)
+        }
+      }
+    }
+    val groups = JSONArray()
+    var found = 0
+    for ((size, files) in bySize.entries.sortedByDescending { it.key }) {
+      if (files.size < 2) continue
+      val byHash = HashMap<String, MutableList<File>>()
+      for (f in files) {
+        val h = try { quickHash(f) } catch (e: Exception) { continue }
+        byHash.getOrPut(h) { ArrayList() }.add(f)
+      }
+      for (g in byHash.values) {
+        if (g.size < 2) continue
+        val ga = JSONArray()
+        g.forEach { ga.put(entry(it)) }
+        groups.put(JSONObject().put("size", size).put("files", ga))
+        found++
+        if (found >= limit.coerceIn(1, 30)) return JSONObject().put("groups", groups).toString()
+      }
+    }
+    return JSONObject().put("groups", groups).toString()
+  }
+
+  private fun quickHash(f: File): String {
+    val md = MessageDigest.getInstance("SHA-256")
+    FileInputStream(f).use { s ->
+      val buf = ByteArray(65536)
+      var total = 0L
+      while (total < 4L * 1024 * 1024) {
+        val n = s.read(buf)
+        if (n <= 0) break
+        md.update(buf, 0, n)
+        total += n
+      }
+    }
+    return md.digest().joinToString("") { "%02x".format(it) }
+  }
+
+  private fun uniqueTarget(dir: File, name: String): File {
+    var t = File(dir, name)
+    if (!t.exists()) return t
+    val base = name.substringBeforeLast('.', name)
+    val ext = if (name.contains('.')) "." + name.substringAfterLast('.') else ""
+    var i = 1
+    while (t.exists()) {
+      t = File(dir, "$base ($i)$ext")
+      i++
+    }
+    return t
+  }
+
+  fun move(from: String, toFolder: String): String {
+    needAccess()?.let { return it }
+    val src = safe(from) ?: return err("That file is not available to Diablo AI.")
+    val dest = safe(toFolder) ?: return err("That destination is not available to Diablo AI.")
+    if (!src.exists()) return err("That file does not exist.")
+    if (!dest.exists()) dest.mkdirs()
+    if (!dest.isDirectory) return err("The destination is not a folder.")
+    val target = uniqueTarget(dest, src.name)
+    if (!src.renameTo(target)) {
+      if (src.isFile) {
+        src.copyTo(target)
+        src.delete()
+      } else return err("The folder could not be moved.")
+    }
+    return JSONObject().put("ok", true).put("path", target.path.removePrefix(root.path + "/")).toString()
+  }
+
+  fun rename(path: String, newName: String): String {
+    needAccess()?.let { return it }
+    val src = safe(path) ?: return err("That file is not available to Diablo AI.")
+    val name = newName.trim()
+    if (name.isEmpty() || name.contains('/') || name.startsWith(".")) return err("That name is not allowed.")
+    val target = File(src.parentFile, name)
+    if (target.exists()) return err("A file with that name already exists.")
+    if (!src.renameTo(target)) return err("The file could not be renamed.")
+    return JSONObject().put("ok", true).put("path", target.path.removePrefix(root.path + "/")).toString()
+  }
+
+  /** "Deleting" moves into the Diablo recycle folder, stamped with the date, so it can be restored for 30 days. */
+  fun trash(path: String): String {
+    needAccess()?.let { return it }
+    val src = safe(path) ?: return err("That file is not available to Diablo AI.")
+    if (!src.exists()) return err("That file does not exist.")
+    recycle.mkdirs()
+    val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+    val target = uniqueTarget(recycle, "${stamp}_${src.name}")
+    // Remember where it came from so it can be put back.
+    File(recycle, ".origins").mkdirs()
+    File(File(recycle, ".origins"), target.name + ".txt").writeText(src.path.removePrefix(root.path + "/"))
+    if (!src.renameTo(target)) {
+      if (src.isFile) {
+        src.copyTo(target)
+        src.delete()
+      } else return err("The folder could not be moved to the recycle folder.")
+    }
+    return JSONObject().put("ok", true).put("recycled", target.name).toString()
+  }
+
+  fun listRecycle(): String {
+    needAccess()?.let { return it }
+    val arr = JSONArray()
+    (recycle.listFiles() ?: emptyArray()).filter { !it.name.startsWith(".") }.sortedByDescending { it.lastModified() }.take(100).forEach {
+      arr.put(JSONObject().put("name", it.name).put("size", if (it.isDirectory) 0 else it.length()).put("modified", it.lastModified()))
+    }
+    return JSONObject().put("items", arr).toString()
+  }
+
+  fun restore(name: String): String {
+    needAccess()?.let { return it }
+    val f = safe("Diablo recycle/" + name.trim().substringAfterLast('/'), true) ?: return err("Not found in the recycle folder.")
+    if (!f.exists()) return err("Not found in the recycle folder.")
+    val o = File(File(recycle, ".origins"), f.name + ".txt")
+    val origin = if (o.exists()) o.readText().trim() else "Download/" + f.name
+    val dest = safe(origin)?.parentFile ?: safe("Download") ?: return err("The original place is not available.")
+    dest.mkdirs()
+    val target = uniqueTarget(dest, origin.substringAfterLast('/'))
+    if (!f.renameTo(target)) return err("It could not be restored.")
+    o.delete()
+    return JSONObject().put("ok", true).put("path", target.path.removePrefix(root.path + "/")).toString()
+  }
+
+  /** Permanently clears recycle items older than the given number of days. Called quietly when the app starts. */
+  fun purgeRecycle(days: Int): Int {
+    if (!hasAllFiles()) return 0
+    val cutoff = System.currentTimeMillis() - days * 86400000L
+    var n = 0
+    (recycle.listFiles() ?: emptyArray()).filter { !it.name.startsWith(".") && it.lastModified() < cutoff }.forEach {
+      if (it.deleteRecursively()) {
+        File(File(recycle, ".origins"), it.name + ".txt").delete()
+        n++
+      }
+    }
+    return n
+  }
+
+  fun zip(path: String): String {
+    needAccess()?.let { return it }
+    val src = safe(path) ?: return err("That file is not available to Diablo AI.")
+    if (!src.exists()) return err("That does not exist.")
+    val out = uniqueTarget(src.parentFile ?: root, src.name + ".zip")
+    ZipOutputStream(FileOutputStream(out)).use { z ->
+      fun add(f: File, prefix: String) {
+        if (f.isDirectory) {
+          for (k in f.listFiles() ?: emptyArray()) add(k, prefix + f.name + "/")
+        } else {
+          z.putNextEntry(ZipEntry(prefix + f.name))
+          FileInputStream(f).use { it.copyTo(z) }
+          z.closeEntry()
+        }
+      }
+      add(src, "")
+    }
+    return JSONObject().put("ok", true).put("path", out.path.removePrefix(root.path + "/")).toString()
+  }
+
+  private fun mimeOf(f: File): String {
+    val ext = f.extension.lowercase()
+    return android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
+  }
+
+  fun openFile(c: Context, path: String, share: Boolean): String {
+    needAccess()?.let { return it }
+    val f = safe(path) ?: return err("That file is not available to Diablo AI.")
+    if (!f.isFile) return err("That is not a file.")
+    return try {
+      val uri = FileProvider.getUriForFile(c, c.packageName + ".diablofiles", f)
+      val i = if (share) {
+        Intent.createChooser(
+          Intent(Intent.ACTION_SEND).setType(mimeOf(f)).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+          "Share " + f.name
+        )
+      } else {
+        Intent(Intent.ACTION_VIEW).setDataAndType(uri, mimeOf(f)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
+      c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
+      JSONObject().put("ok", true).toString()
+    } catch (e: Exception) {
+      err("No app on this phone can open that kind of file.")
+    }
+  }
+}

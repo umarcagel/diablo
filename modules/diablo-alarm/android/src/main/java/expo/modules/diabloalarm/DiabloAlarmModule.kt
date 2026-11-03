@@ -188,6 +188,34 @@ class DiabloAlarmModule : Module() {
       return@Function true
     }
 
+    Function("phoneStatus") { return@Function PhoneControl.status(ctx()) }
+    Function("canWriteSettings") { return@Function PhoneControl.canWriteSettings(ctx()) }
+    Function("openWriteSettings") { PhoneControl.openWriteSettings(ctx()) }
+    Function("hasDndAccess") { return@Function PhoneControl.hasDndAccess(ctx()) }
+    Function("openDndAccess") { PhoneControl.openDndAccess(ctx()) }
+    Function("setBrightness") { p: Int -> return@Function PhoneControl.setBrightness(ctx(), p) }
+    Function("setScreenTimeout") { s: Int -> return@Function PhoneControl.setScreenTimeout(ctx(), s) }
+    Function("setVolume") { kind: String, p: Int -> return@Function PhoneControl.setVolume(ctx(), kind, p) }
+    Function("setDnd") { on: Boolean -> return@Function PhoneControl.setDnd(ctx(), on) }
+    Function("setFlashlight") { on: Boolean -> return@Function PhoneControl.setFlashlight(ctx(), on) }
+    Function("openScreen") { name: String -> return@Function PhoneControl.openScreen(ctx(), name) }
+
+    Function("hasAllFiles") { return@Function PhoneControl.hasAllFiles() }
+    Function("openAllFilesSettings") { PhoneControl.openAllFilesSettings(ctx()) }
+    Function("listFiles") { path: String, limit: Int -> return@Function PhoneControl.list(path, limit) }
+    Function("searchFiles") { q: String, kind: String, minBytes: Double, sinceDays: Int, folder: String, limit: Int ->
+      return@Function PhoneControl.search(q, kind, minBytes.toLong(), sinceDays, folder, limit)
+    }
+    Function("findDuplicates") { limit: Int -> return@Function PhoneControl.duplicates(limit) }
+    Function("moveFile") { from: String, to: String -> return@Function PhoneControl.move(from, to) }
+    Function("renameFile") { path: String, name: String -> return@Function PhoneControl.rename(path, name) }
+    Function("trashFile") { path: String -> return@Function PhoneControl.trash(path) }
+    Function("listRecycle") { return@Function PhoneControl.listRecycle() }
+    Function("restoreFile") { name: String -> return@Function PhoneControl.restore(name) }
+    Function("purgeRecycle") { days: Int -> return@Function PhoneControl.purgeRecycle(days) }
+    Function("zipPath") { path: String -> return@Function PhoneControl.zip(path) }
+    Function("openFile") { path: String, share: Boolean -> return@Function PhoneControl.openFile(ctx(), path, share) }
+
     Function("isRinging") {
       return@Function AlarmState.ringing
     }
