@@ -75,3 +75,86 @@ export function screenFromWords(words: string): string | null {
   for (const [re, name] of table) if (re.test(w)) return name;
   return null;
 }
+
+// ---------- file manager helpers (pure, tested) ----------
+const EXT_KIND: Record<string, string> = {};
+for (const [kind, list] of Object.entries({
+  image: "jpg jpeg png gif webp heic bmp",
+  video: "mp4 mkv 3gp mov avi webm",
+  audio: "mp3 m4a wav ogg aac flac opus",
+  document: "pdf doc docx xls xlsx ppt pptx txt odt csv rtf",
+  archive: "zip rar 7z tar gz",
+  apk: "apk",
+})) for (const e of list.split(" ")) EXT_KIND[e] = kind;
+
+export function kindOfName(name: string): string {
+  const i = name.lastIndexOf(".");
+  return i < 0 ? "other" : (EXT_KIND[name.slice(i + 1).toLowerCase()] ?? "other");
+}
+
+const TIDY_FOLDER: Record<string, string> = { image: "Images", video: "Videos", audio: "Audio", document: "Documents", archive: "Archives", apk: "APKs" };
+export type TidyMove = { from: string; to: string; name: string; size: number };
+
+/** Plans which loose files in Download go to which subfolder. Folders, hidden files and unknown types stay put. */
+export function planTidy(entries: FileEntry[], base = "Download"): TidyMove[] {
+  const moves: TidyMove[] = [];
+  for (const e of entries) {
+    if (e.dir || e.name.startsWith(".")) continue;
+    const folder = TIDY_FOLDER[kindOfName(e.name)];
+    if (!folder) continue;
+    moves.push({ from: e.path, to: `${base}/${folder}`, name: e.name, size: e.size });
+  }
+  return moves;
+}
+
+export function describeTidy(moves: TidyMove[]): string {
+  const per = new Map<string, number>();
+  for (const m of moves) per.set(m.to, (per.get(m.to) ?? 0) + 1);
+  const lines = [...per.entries()].map(([to, n]) => `${n} → ${to.split("/").pop()}`);
+  const sample = moves.slice(0, 5).map((m) => `• ${m.name}`);
+  return `${moves.length} files will be sorted:\n${lines.join("\n")}\n\nFor example:\n${sample.join("\n")}${moves.length > 5 ? "\n…and more" : ""}`;
+}
+
+/** For each group of identical files, keeps the oldest (probably the original) and returns the rest. */
+export function duplicatesToRemove(groups: { size: number; files: FileEntry[] }[]): FileEntry[] {
+  const out: FileEntry[] = [];
+  for (const g of groups) {
+    const sorted = [...g.files].sort((a, b) => a.modified - b.modified || a.path.length - b.path.length);
+    out.push(...sorted.slice(1));
+  }
+  return out;
+}
+
+/** Loose files in Download that nobody has touched for a while. */
+export function oldDownloads(entries: FileEntry[], now: number, days = 90): FileEntry[] {
+  const cutoff = now - days * 86400000;
+  return entries.filter((e) => !e.dir && !e.name.startsWith(".") && e.modified > 0 && e.modified < cutoff);
+}
+
+export function describeRemoval(items: FileEntry[]): string {
+  const total = items.reduce((n, f) => n + f.size, 0);
+  const list = items.slice(0, 8).map((f) => `• ${f.path} (${formatBytes(f.size)})`);
+  return `${items.length} files, ${formatBytes(total)} in all:\n${list.join("\n")}${items.length > 8 ? `\n…and ${items.length - 8} more` : ""}`;
+}
+
+export type SpaceReport = {
+  categories?: Record<string, { count: number; bytes: number }>;
+  largest?: FileEntry[];
+};
+
+export function describeSpace(r: SpaceReport, dupBytes: number, dupCount: number, apkBytes: number, apkCount: number): string {
+  const cats = Object.entries(r.categories ?? {}).sort((a, b) => b[1].bytes - a[1].bytes);
+  const lines = ["What is using your space:", ...cats.map(([k, v]) => `• ${k}: ${formatBytes(v.bytes)} (${v.count} files)`)];
+  if (r.largest?.length) lines.push("", "Biggest files:", ...r.largest.slice(0, 6).map((f) => `• ${f.path} (${formatBytes(f.size)})`));
+  const tips: string[] = [];
+  if (dupCount) tips.push(`${dupCount} duplicate copies you could remove (about ${formatBytes(dupBytes)})`);
+  if (apkCount) tips.push(`${apkCount} installer files (APKs), ${formatBytes(apkBytes)}`);
+  if (tips.length) lines.push("", "Easy wins:", ...tips.map((t) => `• ${t}`), "Say “remove duplicates” or “remove old installers” and I will show the list first.");
+  return lines.join("\n");
+}
+
+export type ContentHit = FileEntry & { snippet?: string };
+export function describeHits(items: ContentHit[]): string {
+  if (!items.length) return "Nothing found.";
+  return items.map((f) => `${f.path}${f.snippet ? `\n   “…${f.snippet}…”` : ""}`).join("\n");
+}

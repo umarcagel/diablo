@@ -95,7 +95,7 @@ export async function runPhone(cmd: PhoneCommand, ctx: OfflineContext, allowedTo
   const out = await executeDeviceTool({ id: "local", name: kind, arguments: JSON.stringify(args) }, { kv: ctx.kv, confirm: ctx.confirm, originMessageId: ctx.originMessageId, allowedTools });
   void recordActivity(ctx.kv, [out.trace]);
   if (!out.trace.ok && kind === "open_app" && /couldn't find/i.test(out.trace.summary)) return null;
-  if (kind === "phone_status" || kind === "find_files" || kind === "find_duplicates" || kind === "list_recycle") {
+  if (["phone_status", "find_files", "find_duplicates", "list_recycle", "space_report", "search_inside_files", "cleanup_group", "tidy_downloads", "undo_tidy"].includes(kind)) {
     try {
       const body = (JSON.parse(out.content) as { text?: string }).text;
       if (out.trace.ok && body) return `${out.trace.summary}\n\n${body}`;

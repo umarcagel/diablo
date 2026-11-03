@@ -218,7 +218,13 @@ export async function executeDeviceTool(
       case "restore_file":
       case "zip_file":
       case "open_file":
-      case "share_file": {
+      case "share_file":
+      case "space_report":
+      case "cleanup_group":
+      case "tidy_downloads":
+      case "undo_tidy":
+      case "search_inside_files":
+      case "share_best_match": {
         const { runPhoneControlTool } = await import("./device-tools-phone"); // loaded on demand: it needs React Native
         let out;
         try {

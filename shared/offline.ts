@@ -189,7 +189,13 @@ export type PhoneCommand =
   | { kind: "open_settings_screen"; screen: string }
   | { kind: "find_files"; query?: string; min_mb?: number }
   | { kind: "find_duplicates" }
-  | { kind: "list_recycle" };
+  | { kind: "list_recycle" }
+  | { kind: "space_report" }
+  | { kind: "cleanup_group"; group: "duplicates" | "installers" | "old_downloads" }
+  | { kind: "tidy_downloads" }
+  | { kind: "undo_tidy" }
+  | { kind: "search_inside_files"; query: string }
+  | { kind: "share_best_match"; query: string };
 
 /** Phone actions spoken plainly: "call mum", "text Ada I'm late", "open WhatsApp", "navigate to the airport". */
 export function parsePhone(input: string): PhoneCommand | null {
@@ -234,6 +240,16 @@ export function parsePhoneControl(raw: string): PhoneCommand | null {
   if (/^(?:find|show|list)\s+(?:me\s+)?(?:my\s+)?(?:the\s+)?(?:large|big|biggest|largest)\s+files$/.test(t)) return { kind: "find_files", min_mb: 100 };
   if (/^(?:find|show|list)\s+(?:me\s+)?(?:my\s+)?(?:the\s+)?duplicate(?:s| files)$/.test(t)) return { kind: "find_duplicates" };
   if (/^(?:show|list|open)\s+(?:the\s+)?(?:recycle(?: folder| bin)?|diablo recycle)$/.test(t)) return { kind: "list_recycle" };
+  if (/^(?:free up (?:some )?(?:space|storage)|what(?:'s| is) (?:using|taking) (?:up )?(?:my )?(?:space|storage)|storage report|space report|clean up my (?:phone|storage))$/.test(t)) return { kind: "space_report" };
+  if (/^(?:remove|delete|clear|clean up) (?:my |the )?(?:duplicates?|duplicate files)$/.test(t)) return { kind: "cleanup_group", group: "duplicates" };
+  if (/^(?:remove|delete|clear|clean up) (?:my |the )?(?:old )?(?:installers?|apks?|apk files)$/.test(t)) return { kind: "cleanup_group", group: "installers" };
+  if (/^(?:remove|delete|clear|clean up) (?:my |the )?old downloads$/.test(t)) return { kind: "cleanup_group", group: "old_downloads" };
+  if (/^(?:tidy|sort|organi[sz]e|clean up)(?: up)? (?:my |the )?downloads(?: folder)?$/.test(t)) return { kind: "tidy_downloads" };
+  if (/^undo (?:the )?(?:tidy|sort)(?:ing)?$/.test(t)) return { kind: "undo_tidy" };
+  m = /^(?:search (?:my )?files for|find files (?:containing|mentioning|that mention)|search inside (?:my )?files for)\s+(.{2,80})$/.exec(t);
+  if (m) return { kind: "search_inside_files", query: m[1].trim() };
+  m = /^(?:share|send)\s+(?:me\s+)?(?:my |the )?(?:latest |newest |last )?(.{2,60}?)\s+(?:file|document|pdf|photo|picture)$/.exec(t);
+  if (m && !/\b(text|message|sms)\b/.test(m[1])) return { kind: "share_best_match", query: m[1].trim() };
   m = /^(?:find|search for)\s+files?\s+(?:named|called|with)\s+(.{1,60})$/.exec(t);
   if (m) return { kind: "find_files", query: m[1].trim() };
   return null;

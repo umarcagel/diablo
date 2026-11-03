@@ -54,3 +54,42 @@ describe("phone control tools", () => {
     expect(validateArgs(spec, '{"percent":50}').ok).toBe(true);
   });
 });
+
+import { describeTidy, duplicatesToRemove, kindOfName, oldDownloads, planTidy } from "../shared/phone-format";
+
+const f = (path: string, modified: number, size = 1000) => ({ path, name: path.split("/").pop()!, dir: false, size, modified });
+
+describe("file manager helpers", () => {
+  it("parses the four file features", () => {
+    expect(parsePhone("free up space")?.kind).toBe("space_report");
+    expect(JSON.stringify(parsePhone("remove duplicates"))).toBe('{"kind":"cleanup_group","group":"duplicates"}');
+    expect(JSON.stringify(parsePhone("clear old installers"))).toBe('{"kind":"cleanup_group","group":"installers"}');
+    expect(parsePhone("tidy my downloads")?.kind).toBe("tidy_downloads");
+    expect(parsePhone("undo tidy")?.kind).toBe("undo_tidy");
+    expect(JSON.stringify(parsePhone("search my files for rent receipt"))).toBe('{"kind":"search_inside_files","query":"rent receipt"}');
+    expect(JSON.stringify(parsePhone("share the invoice pdf"))).toBe('{"kind":"share_best_match","query":"invoice"}');
+    expect(parsePhone("send mum a text file")?.kind).not.toBe("share_best_match");
+  });
+  it("classifies and plans a tidy without touching folders or unknown types", () => {
+    expect(kindOfName("a.JPG")).toBe("image");
+    const items = [f("Download/a.jpg", 1), f("Download/b.pdf", 1), f("Download/c.xyz", 1), { ...f("Download/Old", 1), dir: true }];
+    const moves = planTidy(items);
+    expect(moves.length).toBe(2);
+    expect(moves[0].to).toBe("Download/Images");
+    expect(describeTidy(moves).includes("2 files")).toBe(true);
+  });
+  it("keeps the oldest duplicate and finds old downloads", () => {
+    const rem = duplicatesToRemove([{ size: 5, files: [f("x/new.jpg", 200), f("x/orig.jpg", 100)] }]);
+    expect(rem.length).toBe(1);
+    expect(rem[0].path).toBe("x/new.jpg");
+    const now = 1000 * 86400000;
+    expect(oldDownloads([f("Download/a", now - 100 * 86400000), f("Download/b", now - 5 * 86400000)], now).length).toBe(1);
+  });
+  it("new tools are gated behind the files skill", () => {
+    for (const n of ["space_report", "cleanup_group", "tidy_downloads", "undo_tidy", "search_inside_files", "share_best_match"]) {
+      expect(allowedToolsFor(["web"]).includes(n)).toBe(false);
+      expect(allowedToolsFor(["files"]).includes(n)).toBe(true);
+    }
+    expect(getTool("cleanup_group")?.confirm).toBe("ask");
+  });
+});

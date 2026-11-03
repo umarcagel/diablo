@@ -216,6 +216,9 @@ class DiabloAlarmModule : Module() {
     Function("zipPath") { path: String -> return@Function PhoneControl.zip(path) }
     Function("openFile") { path: String, share: Boolean -> return@Function PhoneControl.openFile(ctx(), path, share) }
 
+    Function("spaceReport") { return@Function PhoneControl.spaceReport() }
+    Function("searchContent") { q: String, folder: String, limit: Int -> return@Function PhoneControl.searchContent(q, folder, limit) }
+
     Function("isRinging") {
       return@Function AlarmState.ringing
     }

@@ -129,11 +129,11 @@ export const SKILLS: readonly Skill[] = [
   {
     id: "files",
     name: "File manager",
-    description: "Find, open, share, rename, move and zip files; find large files and duplicates. Deleted files wait 30 days in a recycle folder.",
+    description: "Find, share, rename, move and zip files; free up space, tidy Downloads, search inside documents. Deleted files wait 30 days in a recycle folder.",
     version: 1,
     prerequisites:
       "Needs Android's “All files access” switch for Diablo AI (the app opens that screen). It cannot see other apps' private data. File names stay on the phone unless you ask the AI about them.",
-    tools: ["list_folder", "find_files", "find_duplicates", "list_recycle", "move_file", "rename_file", "delete_file", "restore_file", "zip_file", "open_file", "share_file"],
+    tools: ["list_folder", "find_files", "find_duplicates", "list_recycle", "move_file", "rename_file", "delete_file", "restore_file", "zip_file", "open_file", "share_file", "space_report", "cleanup_group", "tidy_downloads", "undo_tidy", "search_inside_files", "share_best_match"],
     confirmation: "ask-before-changes",
     defaultOff: true,
     instructions:

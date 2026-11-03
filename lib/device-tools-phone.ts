@@ -1,5 +1,21 @@
 /** Executes the phone settings/status and file tools. Loaded on demand by device-tools. */
-import { describeFiles, describeStatus, formatBytes, type FileEntry, type PhoneStatus } from "../shared/phone-format";
+import {
+  describeFiles,
+  describeHits,
+  describeRemoval,
+  describeSpace,
+  describeStatus,
+  describeTidy,
+  duplicatesToRemove,
+  formatBytes,
+  oldDownloads,
+  planTidy,
+  type ContentHit,
+  type FileEntry,
+  type PhoneStatus,
+  type SpaceReport,
+  type TidyMove,
+} from "../shared/phone-format";
 import { NEEDS_TEXT, nativeBool, nativeJson, nativeVoid, openPermissionScreen, type NativeResult } from "./phone-control";
 
 export type PhoneToolOutcome = { ok: boolean; summary: string; result?: Record<string, unknown>; error?: string };
@@ -49,7 +65,45 @@ async function files(confirm: Confirm, run: () => NativeResult): Promise<NativeR
 }
 const isOutcome = (x: NativeResult | PhoneToolOutcome): x is PhoneToolOutcome => "summary" in x;
 
+const TIDY_LOG_KEY = "diablo.tidy.last";
+const mem: { tidy: TidyMove[] } = { tidy: [] };
+
+async function loadTidy(): Promise<TidyMove[]> {
+  if (mem.tidy.length) return mem.tidy;
+  try {
+    const { default: AsyncStorage } = await import("@react-native-async-storage/async-storage");
+    const raw = await AsyncStorage.getItem(TIDY_LOG_KEY);
+    return raw ? (JSON.parse(raw) as TidyMove[]) : [];
+  } catch {
+    return [];
+  }
+}
+async function saveTidy(moves: TidyMove[]) {
+  mem.tidy = moves;
+  try {
+    const { default: AsyncStorage } = await import("@react-native-async-storage/async-storage");
+    await AsyncStorage.setItem(TIDY_LOG_KEY, JSON.stringify(moves));
+  } catch {
+    /* the in-memory copy still allows an undo during this session */
+  }
+}
+
+async function recycleAll(items: FileEntry[]): Promise<number> {
+  let n = 0;
+  for (const f of items) if (nativeJson("trashFile", f.path).ok) n++;
+  return n;
+}
+
 export async function runPhoneControlTool(name: string, a: Args, confirm: Confirm): Promise<PhoneToolOutcome | null> {
+  switch (name) {
+    case "space_report":
+    case "cleanup_group":
+    case "tidy_downloads":
+    case "undo_tidy":
+    case "search_inside_files":
+    case "share_best_match":
+      return runFileExtras(name, a, confirm);
+  }
   switch (name) {
     case "phone_status": {
       const r = nativeJson("phoneStatus");
@@ -136,3 +190,87 @@ export async function runPhoneControlTool(name: string, a: Args, confirm: Confir
 }
 
 export { nativeVoid };
+
+async function runFileExtras(name: string, a: Args, confirm: Confirm): Promise<PhoneToolOutcome> {
+  if (!nativeBool("hasAllFiles")) return needPermission("all_files", confirm);
+  const fail = (e: string): PhoneToolOutcome => ({ ok: false, error: e, summary: e });
+  switch (name) {
+    case "space_report": {
+      const r = nativeJson("spaceReport");
+      if (!r.ok) return fail(r.error ?? "Could not read storage.");
+      const dup = nativeJson("findDuplicates", 30);
+      const groups = (dup.ok ? ((dup.data?.groups ?? []) as { size: number; files: FileEntry[] }[]) : []);
+      const extra = duplicatesToRemove(groups);
+      const dupBytes = extra.reduce((n, f) => n + f.size, 0);
+      const apks = nativeJson("searchFiles", "", "apk", 0, 0, "", 100);
+      const apkItems = apks.ok ? ((apks.data?.items ?? []) as FileEntry[]) : [];
+      const apkBytes = apkItems.reduce((n, f) => n + f.size, 0);
+      const text = describeSpace(r.data as SpaceReport, dupBytes, extra.length, apkBytes, apkItems.length);
+      return { ok: true, summary: "Storage report ready", result: { text } };
+    }
+    case "cleanup_group": {
+      let items: FileEntry[] = [];
+      let label = "";
+      if (a.group === "duplicates") {
+        const dup = nativeJson("findDuplicates", 30);
+        items = duplicatesToRemove(dup.ok ? ((dup.data?.groups ?? []) as { size: number; files: FileEntry[] }[]) : []);
+        label = "duplicate copies (the oldest copy of each is kept)";
+      } else if (a.group === "installers") {
+        const r = nativeJson("searchFiles", "", "apk", 0, 0, "", 100);
+        items = r.ok ? ((r.data?.items ?? []) as FileEntry[]) : [];
+        label = "installer files (APKs)";
+      } else {
+        const r = nativeJson("listFiles", "Download", 200);
+        items = oldDownloads(r.ok ? ((r.data?.items ?? []) as FileEntry[]) : [], Date.now());
+        label = "downloads not touched for 90 days";
+      }
+      if (!items.length) return { ok: true, summary: `No ${label.split(" (")[0]} to remove`, result: { text: "Nothing to remove." } };
+      if (!(await confirm(`Move these ${label} to the Diablo recycle folder? You can restore them for 30 days.\n\n${describeRemoval(items)}`))) return declined("clean up");
+      const n = await recycleAll(items);
+      return { ok: true, summary: `Moved ${n} files to the recycle folder (kept 30 days)`, result: { moved: n } };
+    }
+    case "tidy_downloads": {
+      const r = nativeJson("listFiles", "Download", 200);
+      if (!r.ok) return fail(r.error ?? "Could not read Downloads.");
+      const moves = planTidy((r.data?.items ?? []) as FileEntry[]);
+      if (!moves.length) return { ok: true, summary: "Downloads is already tidy", result: { text: "Nothing to sort." } };
+      if (!(await confirm(`Sort your Downloads folder?\n\n${describeTidy(moves)}\n\nYou can undo this.`))) return declined("tidy Downloads");
+      const done: TidyMove[] = [];
+      for (const m of moves) {
+        const mv = nativeJson("moveFile", m.from, m.to);
+        if (mv.ok) done.push({ ...m, from: m.from, to: String(mv.data?.path ?? `${m.to}/${m.name}`) });
+      }
+      await saveTidy(done);
+      return { ok: true, summary: `Sorted ${done.length} files in Downloads (say “undo tidy” to reverse)`, result: { moved: done.length } };
+    }
+    case "undo_tidy": {
+      const log = await loadTidy();
+      if (!log.length) return { ok: true, summary: "Nothing to undo", result: { text: "There is no tidy to undo." } };
+      if (!(await confirm(`Put ${log.length} files back into Downloads?`))) return declined("undo the tidy");
+      let n = 0;
+      for (const m of log) {
+        const back = m.from.includes("/") ? m.from.slice(0, m.from.lastIndexOf("/")) : "Download";
+        if (nativeJson("moveFile", m.to, back).ok) n++;
+      }
+      await saveTidy([]);
+      return { ok: true, summary: `Put ${n} files back`, result: { moved: n } };
+    }
+    case "search_inside_files": {
+      const r = nativeJson("searchContent", String(a.query), String(a.folder ?? ""), 15);
+      if (!r.ok) return fail(r.error ?? "Search failed.");
+      const items = (r.data?.items ?? []) as ContentHit[];
+      const note = r.data?.timedOut ? "\n\n(I stopped after 25 seconds; narrow it to a folder to search deeper.)" : "\n\n(Looks inside text files and Word documents, not PDFs or photos.)";
+      return { ok: true, summary: `Found ${items.length} file${items.length === 1 ? "" : "s"} containing that`, result: { items, text: describeHits(items) + note } };
+    }
+    default: {
+      const r = nativeJson("searchFiles", String(a.query), String(a.kind ?? "any"), 0, 0, "", 1);
+      const hit = r.ok ? ((r.data?.items ?? []) as FileEntry[])[0] : undefined;
+      if (!hit) return fail(`No file matches “${short(String(a.query), 40)}”.`);
+      const date = hit.modified ? new Date(hit.modified).toISOString().slice(0, 10) : "";
+      if (!(await confirm(`Share this file?\n\n${hit.path} (${formatBytes(hit.size)}, ${date})\n\nYou choose where it goes.`))) return declined("share the file");
+      const o = nativeJson("openFile", hit.path, true);
+      if (!o.ok) return fail(o.error ?? "Could not share it.");
+      return { ok: true, summary: `Opened the share sheet for ${short(hit.name, 40)}`, result: { shared: hit.path } };
+    }
+  }
+}

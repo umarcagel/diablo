@@ -460,4 +460,90 @@ object PhoneControl {
       err("No app on this phone can open that kind of file.")
     }
   }
+
+  /** Totals per file type, the biggest files, and APK leftovers, for the "free up space" report. */
+  fun spaceReport(): String {
+    needAccess()?.let { return it }
+    val counts = HashMap<String, Long>()
+    val bytes = HashMap<String, Long>()
+    val big = ArrayList<File>()
+    val stack = ArrayDeque<File>()
+    stack.add(root)
+    var visited = 0
+    while (stack.isNotEmpty() && visited < 300000) {
+      val d = stack.removeLast()
+      for (f in d.listFiles() ?: continue) {
+        visited++
+        if (f.name.startsWith(".")) continue
+        if (f.isDirectory) {
+          val rel = f.path.removePrefix(root.path + "/")
+          if (rel == "Android" || rel == "Diablo recycle") continue
+          stack.add(f)
+          continue
+        }
+        val k = kindOf(f.name)
+        counts[k] = (counts[k] ?: 0L) + 1
+        bytes[k] = (bytes[k] ?: 0L) + f.length()
+        if (f.length() > 20L * 1024 * 1024) big.add(f)
+      }
+    }
+    val cats = JSONObject()
+    for (k in counts.keys) cats.put(k, JSONObject().put("count", counts[k]).put("bytes", bytes[k] ?: 0L))
+    val arr = JSONArray()
+    big.sortedByDescending { it.length() }.take(12).forEach { arr.put(entry(it)) }
+    return JSONObject().put("categories", cats).put("largest", arr).toString()
+  }
+
+  private fun readDocx(f: File): String {
+    java.util.zip.ZipFile(f).use { z ->
+      val e = z.getEntry("word/document.xml") ?: return ""
+      val xml = z.getInputStream(e).bufferedReader().readText()
+      return xml.replace("</w:p>", "\n").replace(Regex("<[^>]+>"), " ")
+    }
+  }
+
+  /** Looks inside text-like files and Word documents (not PDFs) for the words, with a short snippet around each hit. */
+  fun searchContent(query: String, folder: String, limit: Int): String {
+    needAccess()?.let { return it }
+    val q = query.trim().lowercase()
+    if (q.length < 2) return err("Give at least two letters to look for.")
+    val start = safe(if (folder.isBlank()) "." else folder) ?: return err("That folder is not available to Diablo AI.")
+    val exts = setOf("txt", "md", "csv", "json", "log", "html", "xml", "rtf", "vcf", "ics", "docx")
+    val deadline = System.currentTimeMillis() + 25000
+    val hits = JSONArray()
+    var scanned = 0
+    var timedOut = false
+    val stack = ArrayDeque<File>()
+    stack.add(start)
+    outer@ while (stack.isNotEmpty()) {
+      val d = stack.removeLast()
+      for (f in d.listFiles() ?: continue) {
+        if (System.currentTimeMillis() > deadline) {
+          timedOut = true
+          break@outer
+        }
+        if (f.name.startsWith(".")) continue
+        if (f.isDirectory) {
+          val rel = f.path.removePrefix(root.path + "/")
+          if (rel == "Android" || rel == "Diablo recycle") continue
+          stack.add(f)
+          continue
+        }
+        if (f.extension.lowercase() !in exts || f.length() > 5L * 1024 * 1024) continue
+        scanned++
+        val text = try {
+          if (f.extension.lowercase() == "docx") readDocx(f) else f.readText()
+        } catch (e: Exception) {
+          continue
+        }
+        val idx = text.lowercase().indexOf(q)
+        if (idx < 0) continue
+        val snippet = text.substring(maxOf(0, idx - 40), minOf(text.length, idx + q.length + 60)).replace(Regex("\\s+"), " ").trim()
+        hits.put(entry(f).put("snippet", snippet))
+        if (hits.length() >= limit.coerceIn(1, 30)) break@outer
+      }
+    }
+    return JSONObject().put("items", hits).put("scanned", scanned).put("timedOut", timedOut).toString()
+  }
 }
+
