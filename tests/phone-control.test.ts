@@ -116,3 +116,18 @@ describe("smart index helpers", () => {
     expect(getTool("smart_find")?.confirm).toBe("none");
   });
 });
+
+describe("pdf tools", () => {
+  it("parses pdf commands", () => {
+    expect(JSON.stringify(parsePhone("add page numbers to the tenancy agreement"))).toBe('{"kind":"pdf_add_page_numbers","path":"tenancy agreement"}');
+    expect(JSON.stringify(parsePhone("convert report to images"))).toBe('{"kind":"pdf_to_images","path":"report"}');
+    expect(JSON.stringify(parsePhone("make a pdf from my last 3 photos"))).toBe('{"kind":"images_to_pdf","latest_images":3}');
+  });
+  it("gates pdf tools behind the pdf skill and asks first", () => {
+    for (const n of ["pdf_add_page_numbers", "images_to_pdf", "pdf_to_images", "text_to_pdf"]) {
+      expect(allowedToolsFor(["web"]).includes(n)).toBe(false);
+      expect(allowedToolsFor(["pdf"]).includes(n)).toBe(true);
+      expect(getTool(n)?.confirm).toBe("ask");
+    }
+  });
+});

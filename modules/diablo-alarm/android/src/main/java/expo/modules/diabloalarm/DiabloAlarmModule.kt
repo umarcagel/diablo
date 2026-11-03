@@ -226,6 +226,11 @@ class DiabloAlarmModule : Module() {
     }
     Function("indexClear") { FileIndex.clear(ctx()) }
 
+    Function("pdfAddPageNumbers") { path: String, position: String, start: Int, style: String -> return@Function PdfTools.addPageNumbers(ctx(), path, position, start, style) }
+    Function("pdfImagesToPdf") { pathsJson: String, name: String -> return@Function PdfTools.imagesToPdf(pathsJson, name) }
+    Function("pdfTextToPdf") { text: String, title: String -> return@Function PdfTools.textToPdf(text, title) }
+    Function("pdfToImages") { path: String, format: String -> return@Function PdfTools.pdfToImages(path, format) }
+
     Function("isRinging") {
       return@Function AlarmState.ringing
     }

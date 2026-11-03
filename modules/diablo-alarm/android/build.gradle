@@ -22,4 +22,6 @@ dependencies {
   // On-device reading of photos and scanned PDFs (models are bundled in the app; nothing is sent anywhere).
   implementation "com.google.mlkit:text-recognition:16.0.1"
   implementation "com.google.mlkit:image-labeling:17.0.9"
+  // Edits existing PDFs (page numbers) without flattening them to pictures.
+  implementation "com.tom-roush:pdfbox-android:2.0.27.0"
 }

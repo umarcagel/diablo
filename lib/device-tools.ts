@@ -226,7 +226,11 @@ export async function executeDeviceTool(
       case "search_inside_files":
       case "share_best_match":
       case "smart_find":
-      case "file_index": {
+      case "file_index":
+      case "pdf_add_page_numbers":
+      case "images_to_pdf":
+      case "pdf_to_images":
+      case "text_to_pdf": {
         const { runPhoneControlTool } = await import("./device-tools-phone"); // loaded on demand: it needs React Native
         let out;
         try {

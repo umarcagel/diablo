@@ -178,7 +178,7 @@ object PhoneControl {
   }
 
   // ---------- files ----------
-  private val root: File get() = Environment.getExternalStorageDirectory()
+  internal val root: File get() = Environment.getExternalStorageDirectory()
   private val recycle: File get() = File(root, "Diablo recycle")
 
   fun hasAllFiles(): Boolean = if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager() else true
@@ -195,7 +195,7 @@ object PhoneControl {
   }
 
   /** Resolves a user path inside shared storage. Other apps' private folders and Diablo's own recycle folder are off limits unless allowed. */
-  private fun safe(path: String, allowRecycle: Boolean = false): File? {
+  internal fun safe(path: String, allowRecycle: Boolean = false): File? {
     val raw = path.trim()
     val f = if (raw.startsWith("/")) File(raw) else File(root, raw)
     val canon = try { f.canonicalFile } catch (e: Exception) { return null }
@@ -331,7 +331,7 @@ object PhoneControl {
     return md.digest().joinToString("") { "%02x".format(it) }
   }
 
-  private fun uniqueTarget(dir: File, name: String): File {
+  internal fun uniqueTarget(dir: File, name: String): File {
     var t = File(dir, name)
     if (!t.exists()) return t
     val base = name.substringBeforeLast('.', name)

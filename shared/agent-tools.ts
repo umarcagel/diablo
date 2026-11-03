@@ -387,6 +387,53 @@ export const TOOLS: readonly ToolSpec[] = [
     },
   },
   {
+    name: "pdf_add_page_numbers",
+    description:
+      "Add page numbers to a PDF. Creates a new file next to it; the original is untouched. Works offline.",
+    where: "device",
+    confirm: "ask",
+    params: {
+      path: { type: "string", description: "The PDF's path or part of its name.", required: true, maxLength: 300 },
+      position: { type: "string", description: "Where on the page.", maxLength: 16, enum: ["bottom_center", "bottom_right", "bottom_left", "top_center", "top_right"] },
+      start: { type: "integer", description: "First page number. Default 1.", min: 0, max: 9999 },
+      style: { type: "string", description: "Number only, or Page N of M.", maxLength: 10, enum: ["number", "page_of"] }
+    },
+  },
+  {
+    name: "images_to_pdf",
+    description:
+      "Make one PDF from pictures, one picture per page. Give either exact paths (one per line) or latest_images to use the newest pictures. Creates a new file in Documents/Diablo PDFs. Works offline.",
+    where: "device",
+    confirm: "ask",
+    params: {
+      paths: { type: "string", description: "Picture paths or names, one per line, in page order.", maxLength: 2000 },
+      latest_images: { type: "integer", description: "Use the newest N pictures instead (oldest first).", min: 1, max: 30 },
+      name: { type: "string", description: "Name for the PDF.", maxLength: 60 }
+    },
+  },
+  {
+    name: "pdf_to_images",
+    description:
+      "Save every page of a PDF (up to 100) as pictures in a new folder next to it. Works offline.",
+    where: "device",
+    confirm: "ask",
+    params: {
+      path: { type: "string", description: "The PDF's path or part of its name.", required: true, maxLength: 300 },
+      format: { type: "string", description: "Picture format.", maxLength: 4, enum: ["png", "jpg"] }
+    },
+  },
+  {
+    name: "text_to_pdf",
+    description:
+      "Create a PDF from text, for example an answer or a note. Creates a new file in Documents/Diablo PDFs. Works offline.",
+    where: "device",
+    confirm: "ask",
+    params: {
+      text: { type: "string", description: "The text to put in the PDF.", required: true, maxLength: 20000 },
+      title: { type: "string", description: "Title and file name.", maxLength: 60 }
+    },
+  },
+  {
     name: "add_note",
     description: "Save a short note on the user's phone when they ask you to note something down.",
     where: "device",

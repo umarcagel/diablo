@@ -197,7 +197,10 @@ export type PhoneCommand =
   | { kind: "search_inside_files"; query: string }
   | { kind: "share_best_match"; query: string }
   | { kind: "smart_find"; query?: string; label?: string; filetype?: "image" | "document" }
-  | { kind: "file_index"; action: "refresh" | "status" };
+  | { kind: "file_index"; action: "refresh" | "status" }
+  | { kind: "pdf_add_page_numbers"; path: string }
+  | { kind: "pdf_to_images"; path: string }
+  | { kind: "images_to_pdf"; latest_images: number };
 
 /** Phone actions spoken plainly: "call mum", "text Ada I'm late", "open WhatsApp", "navigate to the airport". */
 export function parsePhone(input: string): PhoneCommand | null {
@@ -252,6 +255,12 @@ export function parsePhoneControl(raw: string): PhoneCommand | null {
   if (m) return { kind: "search_inside_files", query: m[1].trim() };
   m = /^(?:share|send)\s+(?:me\s+)?(?:my |the )?(?:latest |newest |last )?(.{2,60}?)\s+(?:file|document|pdf|photo|picture)$/.exec(t);
   if (m && !/\b(text|message|sms)\b/.test(m[1])) return { kind: "share_best_match", query: m[1].trim() };
+  m = /^add page numbers to (?:the |my )?(.{2,80}?)$/.exec(t);
+  if (m) return { kind: "pdf_add_page_numbers", path: m[1].trim() };
+  m = /^(?:convert|turn|export|save) (?:the |my )?(.{2,80}?) (?:pdf )?(?:into|to|as) (?:images?|pictures?|photos?|pngs?|jpe?gs?)$/.exec(t);
+  if (m) return { kind: "pdf_to_images", path: m[1].trim() };
+  m = /^(?:make|create|turn) (?:a )?pdf (?:from|of|out of) (?:my |the )?(?:last|latest|newest) (\d{1,2}) (?:photos?|pictures?|images?|screenshots?)$/.exec(t);
+  if (m) return { kind: "images_to_pdf", latest_images: Math.max(1, Math.min(30, Number(m[1]))) };
   if (/^(?:update|refresh|rebuild) (?:the |my )?file index$|^index my files$/.test(t)) return { kind: "file_index", action: "refresh" };
   if (/^(?:file )?index status$|^how many files are indexed$/.test(t)) return { kind: "file_index", action: "status" };
   m = /^(?:find|show|list|where are)\s+(?:me\s+)?(?:all\s+)?(?:my|the)\s+(receipts?|invoices?|ids?|cvs?|resumes?|statements?|tickets?|screenshots?|installers?)$/.exec(t);

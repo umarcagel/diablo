@@ -107,6 +107,11 @@ export async function runPhoneControlTool(name: string, a: Args, confirm: Confir
     case "smart_find":
     case "file_index":
       return runFileExtras(name, a, confirm);
+    case "pdf_add_page_numbers":
+    case "images_to_pdf":
+    case "pdf_to_images":
+    case "text_to_pdf":
+      return runPdf(name, a, confirm);
   }
   switch (name) {
     case "phone_status": {
@@ -306,6 +311,59 @@ async function runFileExtras(name: string, a: Args, confirm: Confirm): Promise<P
       const o = nativeJson("openFile", hit.path, true);
       if (!o.ok) return fail(o.error ?? "Could not share it.");
       return { ok: true, summary: `Opened the share sheet for ${short(hit.name, 40)}`, result: { shared: hit.path } };
+    }
+  }
+}
+
+/** A path with a folder in it is used as is; anything else is looked up by name (newest match). */
+function resolveFile(spec: string, kind: string): string | null {
+  const s = spec.trim();
+  if (s.includes("/")) return s;
+  const r = nativeJson("searchFiles", s.replace(/\.[a-z0-9]{2,4}$/i, ""), kind, 0, 0, "", 1);
+  const hit = r.ok ? ((r.data?.items ?? []) as FileEntry[])[0] : undefined;
+  return hit ? hit.path : null;
+}
+
+async function runPdf(name: string, a: Args, confirm: Confirm): Promise<PhoneToolOutcome> {
+  if (!nativeBool("hasAllFiles")) return needPermission("all_files", confirm);
+  const fail = (e: string): PhoneToolOutcome => ({ ok: false, error: e, summary: e });
+  const finish = (r: NativeResult, what: string, withPages = true): PhoneToolOutcome => {
+    if (!r.ok) return fail(r.error ?? "That did not work.");
+    const pages = Number(r.data?.pages ?? 0);
+    return { ok: true, summary: `${what}: ${String(r.data?.path)}${withPages && pages ? ` (${pages} page${pages === 1 ? "" : "s"})` : ""}`, result: { path: r.data?.path, pages } };
+  };
+  switch (name) {
+    case "pdf_add_page_numbers": {
+      const path = resolveFile(String(a.path), "document");
+      if (!path || !/\.pdf$/i.test(path)) return fail(`I could not find a PDF matching “${short(String(a.path), 40)}”.`);
+      if (!(await confirm(`Add page numbers to “${short(path, 80)}”?\n\nA new copy is made; the original stays as it is.`))) return declined("number the pages");
+      return finish(nativeJson("pdfAddPageNumbers", path, String(a.position ?? "bottom_center"), Number(a.start ?? 1), String(a.style ?? "number")), "Numbered copy saved");
+    }
+    case "pdf_to_images": {
+      const path = resolveFile(String(a.path), "document");
+      if (!path || !/\.pdf$/i.test(path)) return fail(`I could not find a PDF matching “${short(String(a.path), 40)}”.`);
+      if (!(await confirm(`Save each page of “${short(path, 80)}” as a picture in a new folder next to it?`))) return declined("convert the PDF");
+      return finish(nativeJson("pdfToImages", path, String(a.format ?? "png")), "Pictures saved in");
+    }
+    case "images_to_pdf": {
+      let paths: string[] = [];
+      if (typeof a.latest_images === "number") {
+        const r = nativeJson("searchFiles", "", "image", 0, 0, "", Number(a.latest_images));
+        paths = ((r.ok ? r.data?.items : []) as FileEntry[]).map((f) => f.path).reverse();
+      } else {
+        for (const line of String(a.paths ?? "").split("\n").map((l) => l.trim()).filter(Boolean)) {
+          const p = resolveFile(line, "image");
+          if (p) paths.push(p);
+        }
+      }
+      if (!paths.length) return fail("I could not find those pictures.");
+      if (!(await confirm(`Make one PDF from ${paths.length} picture${paths.length === 1 ? "" : "s"}?\n\n${paths.slice(0, 6).map((p) => `• ${short(p, 70)}`).join("\n")}${paths.length > 6 ? `\n…and ${paths.length - 6} more` : ""}`))) return declined("make the PDF");
+      return finish(nativeJson("pdfImagesToPdf", JSON.stringify(paths), String(a.name ?? "Pictures")), "PDF saved");
+    }
+    default: {
+      const text = String(a.text ?? "");
+      if (!(await confirm(`Save this text as a PDF?\n\n“${short(text, 160)}”`))) return declined("make the PDF");
+      return finish(nativeJson("pdfTextToPdf", text, String(a.title ?? "")), "PDF saved");
     }
   }
 }
