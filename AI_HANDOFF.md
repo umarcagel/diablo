@@ -202,3 +202,6 @@ Reminders and schedules (Phase 5), web search/fetch, SQLite + full-text memory, 
 
 ## 1.15.0 — File manager extras
 - `space_report` (types, biggest files, duplicates, APKs), `cleanup_group` (duplicates keep the oldest / installers / downloads older than 90 days; full list approved first, goes to recycle), `tidy_downloads` + `undo_tidy` (plan from `planTidy`, log in AsyncStorage), `search_inside_files` (Kotlin `searchContent`: text-like files and .docx, 25 s cap, no PDFs), `share_best_match` (newest name match → share sheet). All gated by the `files` skill, confirm "ask". Plain commands: "free up space", "remove duplicates", "tidy my downloads", "undo tidy", "search my files for X", "share the invoice pdf". Not verified on a device.
+
+## 1.15.1 — Permissions fix
+- User could not find "All files access". Now declared in app.config.ts too (MANAGE_EXTERNAL_STORAGE, WRITE_SETTINGS, ACCESS_NOTIFICATION_POLICY); native openers try several intents then fall back to App info; Skills panel has a Permissions card with Allow buttons and live status; CI step runs `aapt2 dump permissions` and fails if any is missing.

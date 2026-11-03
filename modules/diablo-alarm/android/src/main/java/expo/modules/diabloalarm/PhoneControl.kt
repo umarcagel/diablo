@@ -72,15 +72,27 @@ object PhoneControl {
   // ---------- settings ----------
   fun canWriteSettings(c: Context) = Settings.System.canWrite(c)
 
+  /** Tries each intent in turn and ends on the app's own info page, so the user is never left with nothing. */
+  private fun launchFirst(c: Context, intents: List<Intent>) {
+    for (i in intents) {
+      try {
+        c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return
+      } catch (e: Exception) {
+        // try the next one
+      }
+    }
+    c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + c.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+  }
+
   fun openWriteSettings(c: Context) {
-    val i = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + c.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    c.startActivity(i)
+    launchFirst(c, listOf(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + c.packageName)), Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS)))
   }
 
   fun hasDndAccess(c: Context): Boolean = (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).isNotificationPolicyAccessGranted
 
   fun openDndAccess(c: Context) {
-    c.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    launchFirst(c, listOf(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)))
   }
 
   fun setBrightness(c: Context, percent: Int): String {
@@ -172,12 +184,14 @@ object PhoneControl {
   fun hasAllFiles(): Boolean = if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager() else true
 
   fun openAllFilesSettings(c: Context) {
-    val i = try {
-      Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + c.packageName))
-    } catch (e: Exception) {
-      Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+    if (Build.VERSION.SDK_INT >= 30) {
+      launchFirst(c, listOf(
+        Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + c.packageName)),
+        Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+      ))
+    } else {
+      launchFirst(c, emptyList())
     }
-    c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
   }
 
   /** Resolves a user path inside shared storage. Other apps' private folders and Diablo's own recycle folder are off limits unless allowed. */

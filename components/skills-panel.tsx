@@ -1,8 +1,47 @@
 import { MaterialIcons } from "@expo/vector-icons";
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import { AppState, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 
 import type { DiabloSettings } from "@/lib/settings";
+import { nativeAlarm } from "@/lib/alarm-native";
 import { SKILLS } from "@/shared/skills";
+
+type PermNative = {
+  hasAllFiles?(): boolean;
+  openAllFilesSettings?(): void;
+  canWriteSettings?(): boolean;
+  openWriteSettings?(): void;
+  hasDndAccess?(): boolean;
+  openDndAccess?(): void;
+};
+
+const PERMS: { key: string; label: string; why: string; has: keyof PermNative; open: keyof PermNative }[] = [
+  { key: "files", label: "File access", why: "Lets Diablo find and organise your files. On Samsung it is under “All files access”.", has: "hasAllFiles", open: "openAllFilesSettings" },
+  { key: "write", label: "Change settings", why: "Lets Diablo change brightness and the screen timeout.", has: "canWriteSettings", open: "openWriteSettings" },
+  { key: "dnd", label: "Do not disturb control", why: "Lets Diablo change do not disturb and the ringer volume.", has: "hasDndAccess", open: "openDndAccess" },
+];
+
+function usePerms() {
+  const [state, setState] = useState<Record<string, boolean | null>>({});
+  const refresh = useCallback(() => {
+    const n = nativeAlarm() as unknown as PermNative | null;
+    const next: Record<string, boolean | null> = {};
+    for (const p of PERMS) {
+      try {
+        next[p.key] = n?.[p.has] ? Boolean((n[p.has] as () => boolean)()) : null;
+      } catch {
+        next[p.key] = null;
+      }
+    }
+    setState(next);
+  }, []);
+  useEffect(() => {
+    refresh();
+    const sub = AppState.addEventListener("change", (s) => s === "active" && refresh());
+    return () => sub.remove();
+  }, [refresh]);
+  return state;
+}
 
 type Props = {
   settings: DiabloSettings;
@@ -17,6 +56,16 @@ export function SkillsPanel({ settings, onSettingsChange, onClose }: Props) {
     if (on) set.add(id);
     else set.delete(id);
     onSettingsChange({ ...settings, enabledSkills: [...set] });
+  };
+
+  const perms = usePerms();
+  const openPerm = (open: keyof PermNative) => {
+    try {
+      const n = nativeAlarm() as unknown as PermNative | null;
+      (n?.[open] as (() => void) | undefined)?.call(n);
+    } catch {
+      /* nothing more to do: the card text explains where to look */
+    }
   };
 
   return (
@@ -59,6 +108,25 @@ export function SkillsPanel({ settings, onSettingsChange, onClose }: Props) {
               </View>
             );
           })}
+          <View style={styles.card}>
+            <Text style={styles.name}>Permissions</Text>
+            <Text style={styles.hint}>Android keeps these in a special list, not in the normal permission screen. Tap to open the right page, switch Diablo AI on, then come back.</Text>
+            {PERMS.map((p) => (
+              <View key={p.key} style={[styles.row, { marginTop: 12 }]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.name}>{p.label}{perms[p.key] ? "  ✓" : ""}</Text>
+                  <Text style={styles.hint}>{p.why}</Text>
+                </View>
+                {perms[p.key] ? (
+                  <Text style={styles.hint}>Allowed</Text>
+                ) : (
+                  <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={`Allow ${p.label}`} onPress={() => openPerm(p.open)} style={styles.allow}>
+                    <Text style={styles.allowText}>Allow</Text>
+                  </Pressable>
+                )}
+              </View>
+            ))}
+          </View>
           <View style={{ height: 24 }} />
         </ScrollView>
       </View>
@@ -78,5 +146,7 @@ const styles = StyleSheet.create({
   row: { alignItems: "center", flexDirection: "row", gap: 12 },
   name: { color: "#231113", fontSize: 16, fontWeight: "700" },
   hint: { color: "#7A6568", fontSize: 13, lineHeight: 19, marginTop: 2 },
+  allow: { backgroundColor: "#A31621", borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8 },
+  allowText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
   meta: { color: "#7A6568", fontSize: 12, lineHeight: 18, marginTop: 8 },
 });

@@ -57,6 +57,14 @@ jobs:
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon
 
+      - name: Check the special permissions are in the APK
+        run: |
+          AAPT=$(ls ${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/*/aapt2 | sort | tail -1)
+          "$AAPT" dump permissions android/app/build/outputs/apk/release/app-release.apk | tee perms.txt
+          for p in MANAGE_EXTERNAL_STORAGE WRITE_SETTINGS ACCESS_NOTIFICATION_POLICY RECORD_AUDIO; do
+            grep -q "android.permission.$p" perms.txt || { echo "MISSING $p"; exit 1; }
+          done
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
