@@ -202,7 +202,12 @@ export type PhoneCommand =
   | { kind: "pdf_to_images"; path: string }
   | { kind: "images_to_pdf"; latest_images: number }
   | { kind: "google_backup_now" }
-  | { kind: "google_search"; query: string };
+  | { kind: "google_search"; query: string }
+  | { kind: "monitor_add"; source: "web" | "youtube" | "telegram"; target: string }
+  | { kind: "monitor_list" }
+  | { kind: "monitor_remove"; which: string }
+  | { kind: "monitor_run_now" }
+  | { kind: "monitor_latest_report" };
 
 /** Phone actions spoken plainly: "call mum", "text Ada I'm late", "open WhatsApp", "navigate to the airport". */
 export function parsePhone(input: string): PhoneCommand | null {
@@ -226,7 +231,10 @@ const clampPct = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
 
 /** Settings, status and file commands in plain words. Returns null when the sentence is not one of these. */
 export function parsePhoneControl(raw: string): PhoneCommand | null {
-  const t = raw.trim().replace(/[?.!]+$/, "").toLowerCase();
+  const orig = raw.trim().replace(/[?.!]+$/, "");
+  const t = orig.toLowerCase();
+  const mon = parseMonitor(orig);
+  if (mon) return mon;
   if (/^(?:phone status|status of (?:my )?phone|how(?:'s| is) my phone|battery(?: level| status)?|how much battery(?: do i have| is left)?(?: left)?|what(?:'s| is) my battery(?: level)?|storage(?: left| space)?|how much (?:storage|space)(?: do i have)?(?: left| free)?)$/.test(t)) return { kind: "phone_status" };
   let m = /^(?:set |change |turn )?(?:the )?(?:screen )?brightness(?: up| down)?(?: to| at)?\s*(\d{1,3})\s*(?:%|percent)?$/.exec(t);
   if (m) return { kind: "set_brightness", percent: Math.max(1, clampPct(Number(m[1]))) };
@@ -279,5 +287,21 @@ export function parsePhoneControl(raw: string): PhoneCommand | null {
   if (m) return { kind: "smart_find", query: m[1].trim(), filetype: "document" };
   m = /^(?:find|search for)\s+files?\s+(?:named|called|with)\s+(.{1,60})$/.exec(t);
   if (m) return { kind: "find_files", query: m[1].trim() };
+  return null;
+}
+
+/** Watch-list commands. These keep the original capital letters because web paths and channel ids are case sensitive. */
+function parseMonitor(t: string): PhoneCommand | null {
+  let m = /^(?:watch|monitor|track)\s+telegram(?: channel)?\s+(\S+)$/i.exec(t);
+  if (m) return { kind: "monitor_add", source: "telegram", target: m[1] };
+  m = /^(?:watch|monitor|track)\s+youtube(?: channel)?\s+(\S+)$/i.exec(t);
+  if (m) return { kind: "monitor_add", source: "youtube", target: m[1] };
+  m = /^(?:watch|monitor|track)\s+(?:the\s+)?(?:website\s+|site\s+|page\s+)?(\S+\.[A-Za-z]{2,}\S*)$/i.exec(t);
+  if (m) return { kind: "monitor_add", source: "web", target: m[1] };
+  m = /^(?:stop watching|stop monitoring|stop tracking|unwatch)\s+(.{2,80})$/i.exec(t);
+  if (m) return { kind: "monitor_remove", which: m[1].trim() };
+  if (/^(?:list|show) (?:my )?(?:watches|watchlist|watch list|monitors)$|^what am i (?:watching|monitoring)$/i.test(t)) return { kind: "monitor_list" };
+  if (/^(?:run|check|do) (?:my )?(?:daily report|watches|watchlist|monitors|prices)(?: now)?$|^check (?:my )?(?:watches|prices) now$/i.test(t)) return { kind: "monitor_run_now" };
+  if (/^(?:show|read) (?:me )?(?:the )?(?:latest|last) (?:price )?report$/i.test(t)) return { kind: "monitor_latest_report" };
   return null;
 }
