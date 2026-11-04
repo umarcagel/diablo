@@ -79,6 +79,8 @@ export async function startNativeStt(h: {
   onFinal: (text: string) => void;
   onError: (message: string, code: string) => void;
   lang?: string;
+  /** Wait this long in real silence before finishing. Keeps listening across Android's own early stops. */
+  patientMs?: number;
 }): Promise<NativeSession | null> {
   const mod = load();
   if (!mod) return null;
@@ -91,18 +93,30 @@ export async function startNativeStt(h: {
   let best = "";
   let done = false;
   let triedOffline = false;
+  const patient = h.patientMs && h.patientMs > 0 ? h.patientMs : 0;
+  // Patient mode: words from finished segments are kept here, the segment being spoken is in `best`.
+  let committed = "";
+  let manualStop = false;
+  let lastActivity = Date.now();
+  let restarts = 0;
+  const startedAt = Date.now();
+  const all = () => [committed, best].filter(Boolean).join(" ").trim();
+  const silenceMs = patient ? Math.min(patient, 60_000) : 4000;
   const startOptions: Record<string, unknown> = {
     lang: h.lang ?? "en-US",
     interimResults: true,
-    continuous: false,
-    // Be patient with pauses so a short breath doesn't end the recording.
+    continuous: patient > 0,
+    // Be patient with pauses so a short breath doesn't end the recording (some phones ignore these, hence patient mode).
     androidIntentOptions: {
-      EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 4000,
-      EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 3500,
+      EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: silenceMs,
+      EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: Math.max(3500, silenceMs - 500),
     },
   };
+  let watchdog: ReturnType<typeof setInterval> | null = null;
   const subs: Array<{ remove(): void }> = [];
   const finish = () => {
+    if (watchdog) clearInterval(watchdog);
+    watchdog = null;
     subs.forEach((s) => s.remove());
     subs.length = 0;
     beeps(false);
@@ -110,13 +124,22 @@ export async function startNativeStt(h: {
   subs.push(
     M.addListener("result", (e) => {
       const text = String(e?.results?.[0]?.transcript ?? "").trim();
-      if (text) best = text;
-      if (!e?.isFinal) h.onPartial(best);
+      if (text) {
+        best = text;
+        lastActivity = Date.now();
+      }
+      if (patient && e?.isFinal && best) {
+        committed = all();
+        best = "";
+      }
+      if (!e?.isFinal || patient) h.onPartial(patient ? all() : best);
     }),
     M.addListener("error", (e) => {
       if (done) return;
       const code = String(e?.error ?? "unknown");
       if (code === "aborted") return;
+      // Patient mode: Android gives up on silence early; keep waiting (the end handler restarts it).
+      if (patient && (code === "no-speech" || code === "speech-timeout") && !manualStop) return;
       // No internet: try once more using the phone's own offline speech pack, if it has one.
       if (code === "network" && !best && !triedOffline && M.supportsOnDeviceRecognition?.()) {
         triedOffline = true;
@@ -128,25 +151,70 @@ export async function startNativeStt(h: {
         }
       }
       // A "no-speech" error after some words were heard is still a usable result.
-      if (best) return;
+      if (all()) {
+        if (patient) {
+          // Something went wrong mid-way, but the words so far are still worth keeping.
+          done = true;
+          finish();
+          h.onFinal(all());
+        }
+        return;
+      }
       done = true;
       finish();
       h.onError(friendlySttError(code, e?.message), code);
     }),
     M.addListener("end", () => {
       if (done) return;
+      if (patient && !manualStop && Date.now() - lastActivity < patient && Date.now() - startedAt < 5 * 60_000 && restarts < 300) {
+        // Android stopped on its own but the user may still be talking: start listening again, quietly.
+        committed = all();
+        best = "";
+        restarts += 1;
+        setTimeout(() => {
+          if (done || manualStop) return;
+          try {
+            M.start(startOptions);
+          } catch {
+            done = true;
+            finish();
+            if (committed) h.onFinal(committed);
+            else h.onError(friendlySttError("no-speech"), "no-speech");
+          }
+        }, 250);
+        return;
+      }
       done = true;
       finish();
-      if (best) h.onFinal(best);
+      const text = patient ? all() : best;
+      if (text) h.onFinal(text);
       else h.onError(friendlySttError("no-speech"), "no-speech");
     }),
   );
   beeps(true);
-  setTimeout(() => beeps(false), 75_000); // safety: never leave the phone muted
+  setTimeout(() => beeps(false), patient ? 330_000 : 75_000); // safety: never leave the phone muted
   M.start(startOptions);
+  if (patient) {
+    // Our own silence clock: finish after `patient` ms with no new words (also if nothing was said at all).
+    watchdog = setInterval(() => {
+      if (done || manualStop) return;
+      if (Date.now() - lastActivity >= patient) {
+        manualStop = true;
+        try {
+          M.stop();
+        } catch {
+          /* the end handler or abort will clean up */
+        }
+      }
+    }, 500);
+  }
   return {
-    stop: () => M.stop(),
+    stop: () => {
+      manualStop = true;
+      M.stop();
+    },
     abort: () => {
+      manualStop = true;
       done = true;
       finish();
       M.abort();

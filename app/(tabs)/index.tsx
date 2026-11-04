@@ -687,6 +687,7 @@ export default function HomeScreen() {
         try {
           setLivePartial("");
           const session = await startNativeStt({
+            patientMs: conversationRef.current ? undefined : settingsRef.current.voiceSilenceSeconds * 1000,
             onPartial: (t) => setLivePartial(t),
             onFinal: (t) => {
               nativeSession.current = null;
@@ -936,6 +937,9 @@ export default function HomeScreen() {
       });
       void ensureAlarmChannel().catch(() => undefined);
       void pruneOldAlarms(kv);
+      void import("@/lib/suggest").then((m) => m.maybeSuggest()).then((tip) => {
+        if (tip) setMessages((cur) => [...cur, makeMessage("assistant", tip, "text")]);
+      }).catch(() => undefined);
       void import("@/lib/monitor").then((m) => m.maybeDailyRun()).then((report) => {
         if (report) setMessages((cur) => [...cur, makeMessage("assistant", report, "text")]);
       }).catch(() => undefined);

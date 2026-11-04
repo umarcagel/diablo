@@ -87,6 +87,26 @@ export function VoicePanel({ directMode, directLabel, settings, onChange, onClos
           <Switch value={settings.autoSendVoice} onValueChange={(v) => onChange({ ...settings, autoSendVoice: v })} />
         </View>
 
+        <Text style={[styles.value, { marginTop: 14 }]}>Wait for a pause of</Text>
+        <Text style={styles.hint}>How long you can stay silent while dictating before Diablo treats your message as finished. You can always tap stop to finish sooner.</Text>
+        <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
+          {[5, 10, 15, 30].map((sec) => {
+            const on = settings.voiceSilenceSeconds === sec;
+            return (
+              <Pressable
+                key={sec}
+                android_disableSound
+                accessibilityRole="button"
+                accessibilityLabel={`${sec} seconds`}
+                onPress={() => onChange({ ...settings, voiceSilenceSeconds: sec })}
+                style={{ backgroundColor: on ? "#A31621" : "#F0EEE9", borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9 }}
+              >
+                <Text style={{ color: on ? "#FFFFFF" : "#1F1D1B", fontSize: 14, fontWeight: "600" }}>{sec} s</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
         <View style={styles.switchRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.value}>Speak replies aloud</Text>

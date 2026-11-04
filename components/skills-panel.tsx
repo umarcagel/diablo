@@ -5,6 +5,7 @@ import { AppState, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 
 import type { DiabloSettings } from "@/lib/settings";
 import { nativeAlarm } from "@/lib/alarm-native";
 import { isIndexEnabled, setIndexEnabled } from "@/lib/phone-control";
+import { setSuggestions, suggestionsOn } from "@/lib/suggest";
 import { describeIndex } from "@/shared/phone-format";
 import { SKILLS } from "@/shared/skills";
 
@@ -63,8 +64,10 @@ export function SkillsPanel({ settings, onSettingsChange, onClose }: Props) {
   const perms = usePerms();
   const [indexOn, setIndexOn] = useState(true);
   const [indexText, setIndexText] = useState("");
+  const [tipsOn, setTipsOn] = useState(true);
   useEffect(() => {
     void isIndexEnabled().then(setIndexOn);
+    void suggestionsOn().then(setTipsOn);
     const read = () => {
       try {
         const n = nativeAlarm() as unknown as { indexStatus?: () => string } | null;
@@ -161,6 +164,15 @@ export function SkillsPanel({ settings, onSettingsChange, onClose }: Props) {
               />
             </View>
             {indexOn && indexText ? <Text style={styles.meta}>{indexText}</Text> : null}
+          </View>
+          <View style={styles.card}>
+            <View style={styles.row}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.name}>Gentle suggestions</Text>
+                <Text style={styles.hint}>A rare message when storage is almost full or Downloads is full of old files. It only suggests; nothing is ever removed without your approval.</Text>
+              </View>
+              <Switch accessibilityLabel="Gentle suggestions" value={tipsOn} onValueChange={(v) => { setTipsOn(v); void setSuggestions(v); }} />
+            </View>
           </View>
           <View style={{ height: 24 }} />
         </ScrollView>
