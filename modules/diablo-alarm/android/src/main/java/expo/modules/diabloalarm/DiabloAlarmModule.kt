@@ -231,6 +231,20 @@ class DiabloAlarmModule : Module() {
     Function("pdfTextToPdf") { text: String, title: String -> return@Function PdfTools.textToPdf(text, title) }
     Function("pdfToImages") { path: String, format: String -> return@Function PdfTools.pdfToImages(path, format) }
 
+    Function("guardianScan") { limit: Int -> return@Function Guardian.scan(ctx(), limit) }
+    Function("guardianCheckApp") { q: String -> return@Function Guardian.checkApp(ctx(), q) }
+    Function("guardianWatch") { return@Function Guardian.watchState(ctx()) }
+    Function("guardianHealth") { return@Function Guardian.health(ctx()) }
+    Function("guardianHeavy") { days: Int -> return@Function Guardian.heavyApps(ctx(), days) }
+    Function("guardianStorage") { limit: Int -> return@Function Guardian.storageApps(ctx(), limit) }
+    Function("guardianHistory") { days: Int -> return@Function Guardian.history(ctx(), days) }
+    Function("guardianStart") { return@Function Guardian.start(ctx()) }
+    Function("guardianStop") { return@Function Guardian.stop(ctx()) }
+    Function("guardianMonitoring") { return@Function Guardian.monitoring(ctx()) }
+    Function("hasUsageAccess") { return@Function Guardian.hasUsageAccess(ctx()) }
+    Function("openUsageAccess") { Guardian.openUsageAccess(ctx()) }
+    Function("openAppSettings") { pkg: String -> return@Function Guardian.openAppSettings(ctx(), pkg) }
+
     Function("isRinging") {
       return@Function AlarmState.ringing
     }

@@ -607,6 +607,96 @@ export const TOOLS: readonly ToolSpec[] = [
     },
   },
   {
+    name: "guardian_scan_apps",
+    description:
+      "Score the apps the user installed for risk (permissions, install source, hidden icons, accessibility and admin powers) and list the riskiest with reasons. Offline and read-only. Scores are hints, not verdicts.",
+    where: "device",
+    confirm: "none",
+    params: {
+
+    },
+  },
+  {
+    name: "guardian_check_app",
+    description:
+      "Check one installed app's risk score and reasons by name. Offline and read-only.",
+    where: "device",
+    confirm: "none",
+    params: {
+      app: { type: "string", description: "App name or package.", required: true, maxLength: 80 }
+    },
+  },
+  {
+    name: "guardian_watch_status",
+    description:
+      "List which apps have accessibility services, device administrator rights or notification access switched on. Offline and read-only.",
+    where: "device",
+    confirm: "none",
+    params: {
+
+    },
+  },
+  {
+    name: "guardian_phone_health",
+    description:
+      "Report memory, battery level and temperature, heat level, power saver, storage and uptime. Offline and read-only.",
+    where: "device",
+    confirm: "none",
+    params: {
+
+    },
+  },
+  {
+    name: "guardian_heavy_apps",
+    description:
+      "Rank apps by screen time over the last 1 to 30 days. Needs Usage access. Offline and read-only.",
+    where: "device",
+    confirm: "none",
+    params: {
+      days: { type: "integer", description: "Days to look back, default 1.", min: 1, max: 30 }
+    },
+  },
+  {
+    name: "guardian_storage_apps",
+    description:
+      "Rank apps by the storage they use, with caches. Needs Usage access. Offline and read-only.",
+    where: "device",
+    confirm: "none",
+    params: {
+
+    },
+  },
+  {
+    name: "guardian_history",
+    description:
+      "Summarise saved readings (battery temperature, free memory, free storage) over the last days. Offline and read-only.",
+    where: "device",
+    confirm: "none",
+    params: {
+      days: { type: "integer", description: "Days to look back, default 7.", min: 1, max: 30 }
+    },
+  },
+  {
+    name: "guardian_setup",
+    description:
+      "Switch the Device Guardian's background watch on or off (checks every 6 hours and alerts about risky new apps and new accessibility or admin access), or open the Usage access screen. The user approves first.",
+    where: "device",
+    confirm: "ask",
+    params: {
+      action: { type: "string", description: "What to do.", required: true, maxLength: 16, enum: ["start", "stop", "usage_access"] }
+    },
+  },
+  {
+    name: "guardian_open_app_settings",
+    description:
+      "Open Android's App info screen for an app so the user can review permissions, clear its cache, stop or uninstall it themselves. The user approves first.",
+    where: "device",
+    confirm: "ask",
+    params: {
+      app: { type: "string", description: "App name or package.", required: true, maxLength: 80 }
+    },
+  },
+  {
     name: "add_note",
     description: "Save a short note on the user's phone when they ask you to note something down.",
     where: "device",

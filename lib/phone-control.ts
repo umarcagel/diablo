@@ -14,7 +14,7 @@ const call = (name: string, ...args: unknown[]): unknown => {
   return fn.apply(n, args);
 };
 
-export type NativeResult = { ok: boolean; data?: Record<string, unknown>; error?: string; needs?: "write_settings" | "dnd" | "all_files" };
+export type NativeResult = { ok: boolean; data?: Record<string, unknown>; error?: string; needs?: "write_settings" | "dnd" | "all_files" | "usage_access" };
 
 export function parseNative(raw: unknown): NativeResult {
   try {
@@ -22,6 +22,7 @@ export function parseNative(raw: unknown): NativeResult {
     if (typeof o.error === "string") {
       if (o.error === "needs_write_settings") return { ok: false, needs: "write_settings", error: "Android needs your one-time permission to modify system settings." };
       if (o.error === "needs_dnd_access") return { ok: false, needs: "dnd", error: "Android needs your one-time “Do not disturb access” permission." };
+      if (o.error === "needs_usage_access") return { ok: false, needs: "usage_access", error: "Android needs your one-time “Usage access” permission." };
       if (o.error === "needs_all_files") return { ok: false, needs: "all_files", error: "Android needs your one-time “All files access” permission." };
       return { ok: false, error: o.error };
     }

@@ -207,7 +207,15 @@ export type PhoneCommand =
   | { kind: "monitor_list" }
   | { kind: "monitor_remove"; which: string }
   | { kind: "monitor_run_now" }
-  | { kind: "monitor_latest_report" };
+  | { kind: "monitor_latest_report" }
+  | { kind: "guardian_scan_apps" }
+  | { kind: "guardian_check_app"; app: string }
+  | { kind: "guardian_watch_status" }
+  | { kind: "guardian_phone_health" }
+  | { kind: "guardian_heavy_apps"; days?: number }
+  | { kind: "guardian_storage_apps" }
+  | { kind: "guardian_history"; days?: number }
+  | { kind: "guardian_setup"; action: "start" | "stop" | "usage_access" };
 
 /** Phone actions spoken plainly: "call mum", "text Ada I'm late", "open WhatsApp", "navigate to the airport". */
 export function parsePhone(input: string): PhoneCommand | null {
@@ -268,6 +276,16 @@ export function parsePhoneControl(raw: string): PhoneCommand | null {
   if (/^(?:back ?up|save)(?: my)?(?: chats?| everything| data)?(?: now)? to (?:google )?drive$|^back ?up now$/.test(t)) return { kind: "google_backup_now" };
   m = /^(?:search|find|look)(?: for)?(?: files?| something)? (?:in|on) (?:my )?(?:google )?drive(?: for)? ?(.{0,60})$/.exec(t) ?? /^search (?:my )?(?:google )?drive for (.{1,60})$/.exec(t);
   if (m) return { kind: "google_search", query: (m[1] ?? "").trim() };
+  if (/^(?:scan|check) (?:my )?(?:apps|installed apps)(?: for (?:risk|safety|malware|viruses))?$|^(?:are|is) (?:any of )?my apps (?:safe|risky)$|^which apps (?:are|look) (?:risky|dangerous|suspicious)$/.test(t)) return { kind: "guardian_scan_apps" };
+  m = /^is (.{2,50}?) (?:safe|risky|dangerous|a virus|malware)$/.exec(t);
+  if (m && !/\b(it|this|that|my phone)\b/.test(m[1])) return { kind: "guardian_check_app", app: m[1].replace(/^the /, "").replace(/ app$/, "").trim() };
+  if (/^(?:which|what) apps (?:have|has) accessibility(?: access| services?)?(?: on)?$|^(?:what|which) (?:accessibility|device admin)(?: services?| apps?)?(?: are on| are enabled)?$|^who has accessibility(?: access)?$/.test(t)) return { kind: "guardian_watch_status" };
+  if (/^phone health$|^(?:check|show) (?:my )?(?:phone'?s? )?health$|^(?:memory|ram) (?:status|usage)$|^how(?:'s| is) my (?:memory|ram|battery health)$|^is my phone (?:hot|overheating)$/.test(t)) return { kind: "guardian_phone_health" };
+  if (/^(?:which|what) apps (?:use|used|are using|drain|drains)(?: the)? most (?:battery|time|screen time)$|^screen time$|^(?:which|what) apps (?:drain|are draining) (?:my )?battery$/.test(t)) return { kind: "guardian_heavy_apps", days: 1 };
+  if (/^(?:which|what) apps (?:use|used|are using|take|takes)(?: up)?(?: the)? most (?:storage|space)$|^biggest apps$|^(?:which|what) apps are (?:the )?biggest$/.test(t)) return { kind: "guardian_storage_apps" };
+  if (/^(?:show )?(?:my )?phone history$|^phone health history$/.test(t)) return { kind: "guardian_history", days: 7 };
+  if (/^(?:start|turn on|switch on|enable) (?:the )?(?:device )?guardian$|^(?:start|turn on|switch on) phone monitoring$/.test(t)) return { kind: "guardian_setup", action: "start" };
+  if (/^(?:stop|turn off|switch off|disable) (?:the )?(?:device )?guardian$/.test(t)) return { kind: "guardian_setup", action: "stop" };
   m = /^add page numbers to (?:the |my )?(.{2,80}?)$/.exec(t);
   if (m) return { kind: "pdf_add_page_numbers", path: m[1].trim() };
   m = /^(?:convert|turn|export|save) (?:the |my )?(.{2,80}?) (?:pdf )?(?:into|to|as) (?:images?|pictures?|photos?|pngs?|jpe?gs?)$/.exec(t);

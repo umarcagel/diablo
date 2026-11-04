@@ -61,7 +61,7 @@ jobs:
         run: |
           AAPT=$(ls ${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/*/aapt2 | sort | tail -1)
           "$AAPT" dump permissions android/app/build/outputs/apk/release/app-release.apk | tee perms.txt
-          for p in MANAGE_EXTERNAL_STORAGE WRITE_SETTINGS ACCESS_NOTIFICATION_POLICY RECORD_AUDIO; do
+          for p in MANAGE_EXTERNAL_STORAGE WRITE_SETTINGS ACCESS_NOTIFICATION_POLICY RECORD_AUDIO QUERY_ALL_PACKAGES PACKAGE_USAGE_STATS; do
             grep -q "android.permission.$p" perms.txt || { echo "MISSING $p"; exit 1; }
           done
 

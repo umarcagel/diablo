@@ -277,6 +277,25 @@ export async function executeDeviceTool(
         }
         return out.ok ? ok(out.result ?? {}, out.summary) : fail(out.error ?? out.summary, out.summary);
       }
+      case "guardian_scan_apps":
+      case "guardian_check_app":
+      case "guardian_watch_status":
+      case "guardian_phone_health":
+      case "guardian_heavy_apps":
+      case "guardian_storage_apps":
+      case "guardian_history":
+      case "guardian_setup":
+      case "guardian_open_app_settings":
+      {
+        const { runGuardianTool } = await import("./device-tools-guardian"); // loaded on demand
+        let out;
+        try {
+          out = await runGuardianTool(call.name, a, ctx.confirm);
+        } catch (e) {
+          return fail(e instanceof Error ? e.message : "That did not work.", "That did not work");
+        }
+        return out.ok ? ok(out.result ?? {}, out.summary) : fail(out.error ?? out.summary, out.summary);
+      }
       case "set_alarm": {
         let hour: number | undefined;
         let minute: number | undefined;

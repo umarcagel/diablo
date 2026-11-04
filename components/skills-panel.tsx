@@ -14,6 +14,8 @@ type PermNative = {
   openAllFilesSettings?(): void;
   canWriteSettings?(): boolean;
   openWriteSettings?(): void;
+  hasUsageAccess?(): boolean;
+  openUsageAccess?(): void;
   hasDndAccess?(): boolean;
   openDndAccess?(): void;
 };
@@ -21,6 +23,7 @@ type PermNative = {
 const PERMS: { key: string; label: string; why: string; has: keyof PermNative; open: keyof PermNative }[] = [
   { key: "files", label: "File access", why: "Lets Diablo find and organise your files. On Samsung it is under “All files access”.", has: "hasAllFiles", open: "openAllFilesSettings" },
   { key: "write", label: "Change settings", why: "Lets Diablo change brightness and the screen timeout.", has: "canWriteSettings", open: "openWriteSettings" },
+  { key: "usage", label: "Usage access", why: "Lets the Device Guardian see screen time and storage per app.", has: "hasUsageAccess", open: "openUsageAccess" },
   { key: "dnd", label: "Do not disturb control", why: "Lets Diablo change do not disturb and the ringer volume.", has: "hasDndAccess", open: "openDndAccess" },
 ];
 
