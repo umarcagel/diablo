@@ -54,6 +54,7 @@ import { configuredProviders } from "@/lib/providers-store";
 import { PROVIDERS, type ProviderId } from "@/shared/providers";
 import { ProvidersPanel } from "@/components/providers-panel";
 import { SkillsPanel } from "@/components/skills-panel";
+import { GooglePanel } from "@/components/google-panel";
 import { allowedToolsFor, skillPrompt } from "@/shared/skills";
 import { defaultSettings, loadSettings, saveSettings, type DiabloSettings } from "@/lib/settings";
 import { kv, loadMessages, saveMessages, selectMemoryLines } from "@/lib/storage";
@@ -69,7 +70,7 @@ import { chunkForSpeech, parseVoiceCommand } from "@/shared/voice-commands";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type VoiceState = "idle" | "listening" | "processing" | "speaking" | "error";
-type MenuItem = "workspace" | "model" | "skills" | "voice" | "alarms" | "activity" | "shortcuts" | "data" | "about";
+type MenuItem = "workspace" | "model" | "skills" | "google" | "voice" | "alarms" | "activity" | "shortcuts" | "data" | "about";
 
 const MAX_RECORD_SECONDS = 60;
 const AUTO_SEND_SECONDS = 15;
@@ -93,11 +94,12 @@ const PRIMARY_MENU: MenuItem[] = ["workspace", "alarms", "model"];
 const menuItems: {
   id: MenuItem;
   label: string;
-  icon: "chat" | "tune" | "mic" | "storage" | "info" | "extension" | "alarm" | "history" | "auto-awesome";
+  icon: "chat" | "tune" | "mic" | "storage" | "info" | "extension" | "alarm" | "history" | "auto-awesome" | "cloud";
 }[] = [
   { id: "workspace", label: "Workspace", icon: "chat" },
   { id: "model", label: "AI providers", icon: "tune" },
   { id: "skills", label: "Skills", icon: "extension" },
+  { id: "google", label: "Google & backups", icon: "cloud" },
   { id: "voice", label: "Voice settings", icon: "mic" },
   { id: "alarms", label: "Alarms", icon: "alarm" },
   { id: "activity", label: "Activity log", icon: "history" },
@@ -156,6 +158,7 @@ export default function HomeScreen() {
   const [saveFailed, setSaveFailed] = useState(false);
   const [providersOpen, setProvidersOpen] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
+  const [googleOpen, setGoogleOpen] = useState(false);
   const [alarmsOpen, setAlarmsOpen] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const attachmentsRef = useRef<Attachment[]>([]);
@@ -870,7 +873,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!conversation) return;
-    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || shortcutsOpen) return;
+    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || googleOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || shortcutsOpen) return;
     // Give the speaker a moment to release the audio so the recogniser can start cleanly.
     const t = setTimeout(() => {
       if (conversationRef.current) {
@@ -880,7 +883,7 @@ export default function HomeScreen() {
     }, missedTurns.current > 0 ? 1500 : 900);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, shortcutsOpen]);
+  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, googleOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, shortcutsOpen]);
 
   useEffect(() => {
     if (!pending || countdown === null) return;
@@ -932,6 +935,7 @@ export default function HomeScreen() {
       void pruneOldAlarms(kv);
       void import("@/lib/phone-control").then((m) => {
         m.purgeOldRecycle();
+        void import("@/lib/google-backup").then((g) => g.maybeAutoBackup()).catch(() => undefined);
         return m.startIndexIfAllowed();
       }).catch(() => undefined);
       setAlarmSettingsProvider(() => settingsRef.current);
@@ -990,6 +994,8 @@ export default function HomeScreen() {
       setProvidersOpen(true);
     } else if (item === "skills") {
       setSkillsOpen(true);
+    } else if (item === "google") {
+      setGoogleOpen(true);
     } else if (item === "voice") {
       setVoicePanelOpen(true);
     } else if (item === "alarms") {
@@ -1340,6 +1346,7 @@ export default function HomeScreen() {
           />
         ) : null}
 
+        {googleOpen ? <GooglePanel onClose={() => setGoogleOpen(false)} /> : null}
         {activityOpen ? <ActivityPanel onClose={() => setActivityOpen(false)} /> : null}
         {shortcutsOpen ? <ShortcutsPanel onClose={() => setShortcutsOpen(false)} /> : null}
 

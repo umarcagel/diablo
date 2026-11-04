@@ -118,3 +118,41 @@ export async function saveToday(live: StoredMessage[]): Promise<SaveResult> {
   const b = await buildBackup(kv);
   return saveToFolder([...b.conversation.archives.flat(), ...b.conversation.messages, ...live], dayKey(new Date().toISOString()));
 }
+
+/** Writes one named file (README, index...) into the chat folder, replacing an earlier copy. */
+async function writeNamed(dir: string, name: string, mime: string, text: string): Promise<void> {
+  const SAF = FileSystem.StorageAccessFramework;
+  const map = await fileMap();
+  const key = `named:${name}`;
+  const known = map[key];
+  if (known) {
+    try {
+      await FileSystem.writeAsStringAsync(known, text, { encoding: FileSystem.EncodingType.UTF8 });
+      return;
+    } catch {
+      delete map[key];
+    }
+  }
+  const uri = await SAF.createFileAsync(dir, name.replace(/\.[^.]+$/, ""), mime);
+  await FileSystem.writeAsStringAsync(uri, text, { encoding: FileSystem.EncodingType.UTF8 });
+  map[key] = uri;
+  await kv.setItem(FILES_KEY, JSON.stringify(map));
+}
+
+/** Saves the hand-off pack (README, index, chats.jsonl, memory) into the chat folder. */
+export async function saveHandoffToFolder(): Promise<{ ok: true; messages: number } | { ok: false; reason: string }> {
+  const dir = await chatFolder();
+  if (!dir) return { ok: false, reason: "Choose a chat folder first (Data & backup → Chat library)." };
+  try {
+    const { buildHandoff } = await import("../shared/handoff");
+    const b = await buildBackup(kv);
+    const pack = buildHandoff({ messages: [...b.conversation.archives.flat(), ...b.conversation.messages], memories: b.memories, notes: b.notes, tasks: b.tasks });
+    await writeNamed(dir, "HANDOFF-README.md", "text/markdown", pack.readme);
+    await writeNamed(dir, "chats-index.md", "text/markdown", pack.index);
+    await writeNamed(dir, "chats.jsonl", "application/json", pack.jsonl || "\n");
+    await writeNamed(dir, "memory.md", "text/markdown", pack.memory);
+    return { ok: true, messages: pack.messages };
+  } catch (e) {
+    return { ok: false, reason: `Couldn't write to the folder${e instanceof Error && e.message ? ` (${e.message.slice(0, 80)})` : ""}.` };
+  }
+}

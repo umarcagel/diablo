@@ -241,6 +241,27 @@ export async function executeDeviceTool(
         if (!out) return fail("Unsupported.", "Unsupported action");
         return out.ok ? ok(out.result ?? {}, out.summary) : fail(out.error ?? out.summary, out.summary);
       }
+      case "google_search":
+      case "google_read":
+      case "google_doc_create":
+      case "google_doc_append":
+      case "google_doc_replace":
+      case "google_sheet_create":
+      case "google_sheet_write":
+      case "google_sheet_append":
+      case "google_upload":
+      case "google_trash":
+      case "google_backup_now":
+      {
+        const { runGoogleTool } = await import("./device-tools-google"); // loaded on demand
+        let out;
+        try {
+          out = await runGoogleTool(call.name, a, ctx.confirm);
+        } catch (e) {
+          return fail(e instanceof Error ? e.message : "That did not work.", "That did not work");
+        }
+        return out.ok ? ok(out.result ?? {}, out.summary) : fail(out.error ?? out.summary, out.summary);
+      }
       case "set_alarm": {
         let hour: number | undefined;
         let minute: number | undefined;

@@ -200,7 +200,9 @@ export type PhoneCommand =
   | { kind: "file_index"; action: "refresh" | "status" }
   | { kind: "pdf_add_page_numbers"; path: string }
   | { kind: "pdf_to_images"; path: string }
-  | { kind: "images_to_pdf"; latest_images: number };
+  | { kind: "images_to_pdf"; latest_images: number }
+  | { kind: "google_backup_now" }
+  | { kind: "google_search"; query: string };
 
 /** Phone actions spoken plainly: "call mum", "text Ada I'm late", "open WhatsApp", "navigate to the airport". */
 export function parsePhone(input: string): PhoneCommand | null {
@@ -255,6 +257,9 @@ export function parsePhoneControl(raw: string): PhoneCommand | null {
   if (m) return { kind: "search_inside_files", query: m[1].trim() };
   m = /^(?:share|send)\s+(?:me\s+)?(?:my |the )?(?:latest |newest |last )?(.{2,60}?)\s+(?:file|document|pdf|photo|picture)$/.exec(t);
   if (m && !/\b(text|message|sms)\b/.test(m[1])) return { kind: "share_best_match", query: m[1].trim() };
+  if (/^(?:back ?up|save)(?: my)?(?: chats?| everything| data)?(?: now)? to (?:google )?drive$|^back ?up now$/.test(t)) return { kind: "google_backup_now" };
+  m = /^(?:search|find|look)(?: for)?(?: files?| something)? (?:in|on) (?:my )?(?:google )?drive(?: for)? ?(.{0,60})$/.exec(t) ?? /^search (?:my )?(?:google )?drive for (.{1,60})$/.exec(t);
+  if (m) return { kind: "google_search", query: (m[1] ?? "").trim() };
   m = /^add page numbers to (?:the |my )?(.{2,80}?)$/.exec(t);
   if (m) return { kind: "pdf_add_page_numbers", path: m[1].trim() };
   m = /^(?:convert|turn|export|save) (?:the |my )?(.{2,80}?) (?:pdf )?(?:into|to|as) (?:images?|pictures?|photos?|pngs?|jpe?gs?)$/.exec(t);

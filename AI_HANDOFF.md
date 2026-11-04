@@ -212,3 +212,8 @@ Reminders and schedules (Phase 5), web search/fetch, SQLite + full-text memory, 
 
 ## 1.17.0 — PDF tools (offline)
 - `PdfTools.kt`: page numbers via pdfbox-android 2.0.27.0 (keeps text; new "(numbered)" copy), images→PDF and text→PDF via android.graphics.pdf.PdfDocument (outputs in Documents/Diablo PDFs), PDF→images via PdfRenderer (folder "<name> (pages)"). Tools `pdf_add_page_numbers`, `images_to_pdf`, `pdf_to_images`, `text_to_pdf` in skill `pdf` (defaultOff). Commands: "add page numbers to X", "convert X to images", "make a pdf from my last 3 photos". Names are resolved by `resolveFile` (newest match). Unverified on device; pdfbox version unverified offline.
+
+## 1.18.0 — Google bridge, hand-off pack, Drive backups
+- Google: user pastes an Apps Script (`shared/google-api.ts` SCRIPT_TEMPLATE, secret token made on the phone, kept in SecureStore with the web app URL) deployed as Web app (me / Anyone). No Cloud project or OAuth. `lib/google.ts` posts JSON; actions: drive.search/read/upload/trash, docs.create/append/replace, sheets.create/write/append. Tools `google_*` (skill `google`, defaultOff, changes confirm; trash only goes to Drive trash). Untrusted-data note in tool text and skill.
+- Hand-off pack (`shared/handoff.ts`): README, chats-index.md, chats.jsonl, memory.md. Saved to the chat folder (`saveHandoffToFolder`) and uploaded to Drive folder "Diablo backups" with diablo-backup.json (`lib/google-backup.ts`, auto once/20 h when switched on).
+- UI: Menu → Google & backups (`components/google-panel.tsx`). Commands: "back up to google drive", "search my google drive for X". Unverified on a device.
