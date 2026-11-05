@@ -74,6 +74,19 @@ class DiabloAlarmModule : Module() {
       return@AsyncFunction true
     }
 
+    Function("keepAliveEnabled") { return@Function KeepAliveService.enabled(ctx()) }
+    Function("setKeepAlive") { on: Boolean -> KeepAliveService.set(ctx(), on) }
+    Function("lastExit") { return@Function KeepAliveService.lastExit(ctx()) }
+    Function("rearmAlarms") { AlarmScheduler.rearmAll(ctx()) }
+    Function("isIgnoringBattery") {
+      val pm = ctx().getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+      return@Function pm.isIgnoringBatteryOptimizations(ctx().packageName)
+    }
+    Function("setAlarmStyle") { intensity: Int, melody: Int -> AlarmStyle.set(ctx(), intensity, melody) }
+    Function("getAlarmStyle") { return@Function "" + AlarmStyle.intensity(ctx()) + "," + AlarmStyle.melody(ctx()) }
+    Function("previewMelody") { n: Int -> return@Function AlarmPreview.play(ctx(), n) }
+    Function("stopPreview") { AlarmPreview.stop() }
+
     AsyncFunction("cancel") { id: String ->
       val c = ctx()
       AlarmScheduler.cancel(c, id)

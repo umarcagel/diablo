@@ -7,6 +7,8 @@ import { alarmScheduler } from "@/lib/alarm-scheduler";
 import { nativeAlarm } from "@/lib/alarm-native";
 import { loadBriefingOn, loadFlavors, saveBriefingOn, saveFlavors } from "@/lib/alarm-flavors";
 import { FLAVORS, type Flavor } from "@/shared/alarm-content";
+import { loadStyle, saveStyle, type AlarmStyle } from "@/lib/alarm-style";
+import { DEFAULT_INTENSITY, INTENSITIES, MELODIES } from "@/shared/alarm-style";
 import { kv } from "@/lib/storage";
 import { describeAlarm, formatTime, type AlarmItem, type Repeat } from "@/shared/alarms";
 
@@ -43,6 +45,35 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
     setNote(next.length === 0 ? "Nothing selected: the alarm will use short built-in messages." : "Saved. New alarms use this mix; repeating alarms refresh when you next open the app.");
   };
   const native = nativeAlarm();
+  const [style, setStyle] = useState<AlarmStyle>({ intensity: DEFAULT_INTENSITY, melody: 0 });
+  const [keepReady, setKeepReady] = useState(false);
+  useEffect(() => void loadStyle().then(setStyle), []);
+  useEffect(() => {
+    try {
+      setKeepReady(native?.keepAliveEnabled() ?? false);
+    } catch {
+      /* older build */
+    }
+    return () => {
+      try {
+        native?.stopPreview();
+      } catch {
+        /* ignore */
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const changeStyle = (next: AlarmStyle) => {
+    setStyle(next);
+    void saveStyle(next);
+  };
+  const preview = (n: number) => {
+    try {
+      if (!native?.previewMelody(n)) setNote("A preview can't play while an alarm is ringing, or on this build.");
+    } catch {
+      setNote("This build can't preview melodies yet.");
+    }
+  };
   const readStatus = () => {
     try {
       return { exact: native?.canScheduleExact() ?? null, full: native?.canUseFullScreen() ?? null };
@@ -172,6 +203,37 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
             </View>
           ))}
 
+          <Text style={styles.label}>How hard it rings</Text>
+          <Text style={styles.hint}>{INTENSITIES.find((x) => x.id === style.intensity)?.hint} The soft vibration stays the same at every level. Applies to every alarm, including ones already set.</Text>
+          <View style={[styles.row, { gap: 8 }]}>
+            {INTENSITIES.map((x) => (
+              <Pressable android_disableSound key={x.id} accessibilityRole="button" accessibilityState={{ selected: style.intensity === x.id }} onPress={() => changeStyle({ ...style, intensity: x.id })} style={[styles.chipBtn, style.intensity === x.id && styles.chipOn]}>
+                <Text style={[styles.btnText, style.intensity === x.id && { color: "#FFFFFF" }]}>{x.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+
+          <Text style={styles.label}>Melody</Text>
+          <Text style={styles.hint}>“Mix” starts with the ones that fit your level and moves to more urgent ones the longer the alarm rings. Tap the speaker to hear one.</Text>
+          <Pressable android_disableSound accessibilityRole="button" accessibilityState={{ selected: style.melody === 0 }} onPress={() => changeStyle({ ...style, melody: 0 })} style={[styles.row, { paddingVertical: 10 }]}>
+            <MaterialIcons name={style.melody === 0 ? "radio-button-checked" : "radio-button-unchecked"} size={22} color="#B3202A" />
+            <Text style={[styles.value, { flex: 1 }]}>Mix (recommended)</Text>
+          </Pressable>
+          {MELODIES.map((m) => (
+            <View key={m.n} style={styles.row}>
+              <Pressable android_disableSound accessibilityRole="button" accessibilityState={{ selected: style.melody === m.n }} onPress={() => changeStyle({ ...style, melody: m.n })} style={{ alignItems: "center", flex: 1, flexDirection: "row", gap: 10 }}>
+                <MaterialIcons name={style.melody === m.n ? "radio-button-checked" : "radio-button-unchecked"} size={22} color="#B3202A" />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.value}>{m.name}</Text>
+                  <Text style={styles.hint}>{m.group === "gentle" ? "Gentle" : m.group === "bright" ? "Bright" : "Urgent"}</Text>
+                </View>
+              </Pressable>
+              <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={`Hear ${m.name}`} hitSlop={8} onPress={() => preview(m.n)} style={styles.close}>
+                <MaterialIcons name="volume-up" size={20} color="#B3202A" />
+              </Pressable>
+            </View>
+          ))}
+
           <Text style={styles.label}>Try it</Text>
           <Pressable android_disableSound accessibilityRole="button" onPress={onTestNow} style={styles.btn}>
             <Text style={styles.btnText}>Ring a test alarm now</Text>
@@ -195,6 +257,28 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
           <Pressable android_disableSound accessibilityRole="button" onPress={() => void Linking.openSettings()} style={[styles.btn, { marginTop: 8 }]}>
             <Text style={styles.btnText}>4. Notifications: allow</Text>
           </Pressable>
+          <Text style={styles.label}>Keep Diablo ready</Text>
+          <View style={styles.row}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.value}>Keep Diablo AI awake in the background</Text>
+              <Text style={styles.hint}>Shows one small silent notification and does no work, so it uses almost no battery. It helps phones that put apps to sleep. Your alarms ring without it, and it cannot survive Android's Force stop.</Text>
+            </View>
+            <Switch
+              value={keepReady}
+              onValueChange={(v) => {
+                try {
+                  native?.setKeepAlive(v);
+                  setKeepReady(v);
+                } catch {
+                  setNote("This build can't do that yet.");
+                }
+              }}
+              trackColor={{ true: "#B3202A", false: "#D9CFCF" }}
+            />
+          </View>
+          <Text style={[styles.hint, { marginTop: 6 }]}>
+            On Samsung phones also open Settings, then Battery, then Background usage limits, and add Diablo AI to “Never sleeping apps”. Never use Force stop on Diablo AI: close it by swiping it away from recent apps instead.
+          </Text>
           {!native ? <Text style={[styles.hint, { marginTop: 8 }]}>This build is using simple notification alarms. The lock-screen alarm needs the newest Diablo AI.</Text> : null}
         </ScrollView>
       </View>

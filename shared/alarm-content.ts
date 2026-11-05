@@ -7,6 +7,9 @@
  * lyrics are used. Spoken by the phone's voice, so "songs" are verses read in rhythm.
  */
 import { personaFor, pickLine, stageFor, type Persona } from "./alarms";
+import { MORE_LONG_LINES } from "./alarm-content-long";
+import { MORE_POEMS, MORE_QUOTES, MORE_SONGS } from "./alarm-content-more-a";
+import { MORE_GRATITUDE, MORE_MINDFUL, MORE_PROVERBS, MORE_RIDDLES, MORE_STORIES } from "./alarm-content-more-b";
 
 export type Flavor = "long" | "poems" | "songs" | "quotes" | "mindful" | "stories" | "riddles" | "gratitude" | "proverbs";
 
@@ -27,7 +30,7 @@ export const DEFAULT_FLAVORS: Flavor[] = FLAVORS.map((f) => f.id);
 // ---------------------------------------------------------------------------
 // Longer persona messages ({time} is filled in). Index 0..2 = stage of ringing.
 
-export const LONG_LINES: Record<Persona, [string[], string[], string[]]> = {
+const BASE_LONG_LINES: Record<Persona, [string[], string[], string[]]> = {
   gentle: [
     [
       "Good morning. It's {time}. Before you do anything else, take one slow breath in, and let it go. Notice that you are warm, you are safe, and a new day is quietly waiting for you. Whenever you're ready, we'll begin together.",
@@ -133,7 +136,7 @@ export const LONG_LINES: Record<Persona, [string[], string[], string[]]> = {
 // ---------------------------------------------------------------------------
 // Poems. Public-domain classics (author named) and a few written for Diablo AI.
 
-export const POEMS: string[] = [
+const BASE_POEMS: string[] = [
   "Here is a little poem to start your day. From Robert Browning, Pippa Passes. The year's at the spring, and day's at the morn. Morning's at seven. The hill-side's dew-pearled. The lark's on the wing. The snail's on the thorn. God's in his heaven. All's right with the world.",
   "A morning song from Shakespeare. Hark, hark, the lark at heaven's gate sings, and Phoebus begins to rise. His horses drink at the springs, on the flowers that hold the dew. And the marigolds begin to open their golden eyes. With everything that's pretty, my lady sweet, arise. Arise, arise.",
   "A few lines from Emily Dickinson. Will there really be a morning? Is there such a thing as day? Could I see it from the mountains, if I were as tall as they? There is, and you can see it, simply by getting up.",
@@ -155,7 +158,7 @@ export const POEMS: string[] = [
 // ---------------------------------------------------------------------------
 // Little songs: original verses and old traditional ones. Read slowly, with rhythm.
 
-export const SONGS: string[] = [
+const BASE_SONGS: string[] = [
   "Here is a little wake-up song, written for you. Slow sun, slow sun, climbing up the hill. The world is soft, the air is still. Open one eye, then open two. The morning has a gift for you. Slow sun, slow sun, shining on the floor. Come on, come on, there's so much more.",
   "A morning song. Wake up, wake up, the day is new. The sky is putting on its blue. The clock is ticking, tick, tick, tock. The sunshine's knocking, knock, knock, knock. Wake up, wake up, it's time to rise. Stretch your arms up to the skies.",
   "An old song, passed down through the years. Are you sleeping? Are you sleeping? Brother John, Brother John? Morning bells are ringing. Morning bells are ringing. Ding, ding, dong. Ding, ding, dong. Ding, ding, dong. Time to wake up now.",
@@ -168,7 +171,7 @@ export const SONGS: string[] = [
 
 // ---------------------------------------------------------------------------
 
-export const QUOTES: string[] = [
+const BASE_QUOTES: string[] = [
   "A thought from Ralph Waldo Emerson. Write it on your heart that every day is the best day in the year. Today is the day. Let's begin.",
   "A thought from Henry David Thoreau. Morning is when I am awake and there is a dawn in me. Let the dawn in you wake up now.",
   "A thought from Benjamin Franklin. Early to bed and early to rise makes a man healthy, wealthy, and wise. Well, we can at least manage the second half.",
@@ -181,7 +184,7 @@ export const QUOTES: string[] = [
   "A thought from Mark Twain. The secret of getting ahead is getting started. You have already started by hearing this. Keep going.",
 ];
 
-export const MINDFUL: string[] = [
+const BASE_MINDFUL: string[] = [
   "Let's wake up slowly together. Breathe in through your nose for four counts. One, two, three, four. Hold gently for four. One, two, three, four. Now breathe out slowly for six. One, two, three, four, five, six. Wonderful. Once more, and this time, wiggle your fingers and toes as you breathe.",
   "A gentle stretch to begin. Reach both arms above your head, and take a deep breath in. Stretch tall, like a tree reaching for the light. Now breathe out, and let your arms fall softly. Roll your shoulders back, twice. Roll your neck slowly to the left, and to the right. Your body is waking up.",
   "Here is a small morning scan. Notice your feet. Notice your legs. Notice your belly rising and falling. Notice your hands, and your shoulders. Notice that you are here, awake, and ready. Take one deep breath, and sit up when you're ready.",
@@ -189,7 +192,7 @@ export const MINDFUL: string[] = [
   "Let's do a tiny wake up routine. Open your eyes wide, then close them softly. Open again. Smile, even a small one. It tells your brain that the day is good. Stretch your jaw. Take a deep breath, and say good morning to yourself, out loud.",
 ];
 
-export const STORIES: string[] = [
+const BASE_STORIES: string[] = [
   "A very short story. A small bird sat on the edge of the nest, afraid to fly. Every morning she looked down and thought, tomorrow. But one morning the sun was so warm on her wings that she forgot to be afraid, and she simply stepped forward. And the air held her. That was the whole secret. The morning always holds you, once you step.",
   "A very short story. There was once a lighthouse keeper who was never tired, because every morning he said the same thing to the sea. Good morning, old friend, what shall we do today? And the sea, who could not answer, always seemed to smile. Good morning, friend. What shall we do today?",
   "A very short story. A little cloud woke up late, and felt silly, and tried to hide behind the mountain. But the sun said, you're right on time. Everyone arrives in their own good time, and the sky has room for you. So the cloud floated out, and made a lovely shadow on the hill. You too are on time.",
@@ -198,7 +201,7 @@ export const STORIES: string[] = [
   "A very short story. The moon met the sun at the edge of the sky, and said, your turn. The sun smiled, and said, thank you for keeping watch. And so the night passed the day to the morning, and the morning passes it to you. Take the day. It's yours now.",
 ];
 
-export const RIDDLES: string[] = [
+const BASE_RIDDLES: string[] = [
   "Here is a gentle riddle to wake your brain. What has hands but cannot clap? Think about it for a moment. The answer is, a clock. Which, as you can see, is the reason you're awake.",
   "A morning riddle. What gets bigger the more you take away from it? Take a moment. The answer is, a hole. Now let's fill your day with something better.",
   "A riddle for sleepy minds. What goes up but never comes down? Think about it. The answer is, your age. And yours is going up, one wonderful day at a time.",
@@ -209,7 +212,7 @@ export const RIDDLES: string[] = [
   "A riddle. Forward I am heavy, but backward I am not. What am I? The answer is, the word ton. Which is the weight your blanket is carrying right now. Let it go.",
 ];
 
-export const GRATITUDE: string[] = [
+const BASE_GRATITUDE: string[] = [
   "A small gratitude moment. Before you get up, think of one thing you're thankful for. It can be tiny. A warm blanket, a good friend, a cup of something hot. Hold that thought, and smile a little. That is a great way to begin.",
   "Let's start with thanks. Think of one person who made your life easier recently. Send them a quiet thank you in your mind. Now think of one thing about yourself that you appreciate. Take a breath, and begin your day with that warmth.",
   "A gentle question for this morning. What is one thing you're looking forward to today, even if it's small? A meal, a message, a walk. Think of it now, and let it pull you softly out of bed.",
@@ -217,7 +220,7 @@ export const GRATITUDE: string[] = [
   "Here's a simple practice. Name three good things you can hear, see, or feel right now. The light, the quiet, the softness of the bed. Notice them. That is how a good day starts.",
 ];
 
-export const PROVERBS: string[] = [
+const BASE_PROVERBS: string[] = [
   "An old saying. The early bird catches the worm. But the second mouse gets the cheese. So there's no need to panic, only to rise gently.",
   "A proverb to wake up to. A journey of a thousand miles begins beneath one's feet. Put yours on the floor.",
   "An old saying says, well begun is half done. You've already begun by waking up. Now stand, and the rest is easier.",
@@ -225,6 +228,20 @@ export const PROVERBS: string[] = [
   "An old saying. The sun does not shine for a few trees and flowers, but for the wide world's joy. Your morning isn't only for you either. Rise, and share your light.",
   "A proverb from many places. Today is the first day of the rest of your life. A fresh page. Pick up the pen.",
 ];
+
+export const POEMS: string[] = [...BASE_POEMS, ...MORE_POEMS];
+export const SONGS: string[] = [...BASE_SONGS, ...MORE_SONGS];
+export const QUOTES: string[] = [...BASE_QUOTES, ...MORE_QUOTES];
+export const MINDFUL: string[] = [...BASE_MINDFUL, ...MORE_MINDFUL];
+export const STORIES: string[] = [...BASE_STORIES, ...MORE_STORIES];
+export const RIDDLES: string[] = [...BASE_RIDDLES, ...MORE_RIDDLES];
+export const GRATITUDE: string[] = [...BASE_GRATITUDE, ...MORE_GRATITUDE];
+export const PROVERBS: string[] = [...BASE_PROVERBS, ...MORE_PROVERBS];
+
+/** Every longer persona message: the original ones plus the larger library. */
+export const LONG_LINES: Record<Persona, [string[], string[], string[]]> = Object.fromEntries(
+  (Object.keys(BASE_LONG_LINES) as Persona[]).map((p) => [p, [0, 1, 2].map((i) => [...BASE_LONG_LINES[p][i], ...MORE_LONG_LINES[p][i]])]),
+) as Record<Persona, [string[], string[], string[]]>;
 
 // ---------------------------------------------------------------------------
 // Assembling one alarm's bank of spoken items.
@@ -303,7 +320,7 @@ export function assembleBank(opts: BankOptions): string[] {
   }
 
   // Slots: 0 persona(stage0), 1 piece, 2 persona(stage1), 3 piece, 4 piece, 5 persona(stage2), 6 piece, 7 persona, 8 piece, 9 persona
-  const personaSlots = new Set([0, 2, 5, 7, 9]);
+  const personaSlots = new Set([0, 2, 5, 7, 9, 11, 13]);
   const bank: string[] = [];
   let p = 0;
   for (let i = 0; i < size; i++) {

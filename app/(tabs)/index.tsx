@@ -957,6 +957,9 @@ export default function HomeScreen() {
         return m.startIndexIfAllowed();
       }).catch(() => undefined);
       setAlarmSettingsProvider(() => settingsRef.current);
+      void import("@/lib/alarm-style").then((m) => m.alarmStartupCheck()).then((notice) => {
+        if (notice) setMessages((cur) => [...cur, makeMessage("assistant", notice, "text")]);
+      }).catch(() => undefined);
       void loadAlarms(kv).then((list) => refreshNativeLines(list));
       const ring = async (data: unknown) => {
         const id = (data as { alarmId?: string } | null)?.alarmId;

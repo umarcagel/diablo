@@ -104,3 +104,43 @@ object AlarmScheduler {
     }
   }
 }
+
+/** How hard the alarm rings (0 calm, 1 firm, 2 aggressive) and which melody (0 = a changing mix, 1..12 = that one). */
+object AlarmStyle {
+  private fun prefs(c: Context) = c.getSharedPreferences("diablo_ai_alarm_style", Context.MODE_PRIVATE)
+  fun intensity(c: Context): Int = prefs(c).getInt("intensity", 1).coerceIn(0, 2)
+  fun melody(c: Context): Int = prefs(c).getInt("melody", 0).coerceIn(0, 12)
+  fun set(c: Context, intensity: Int, melody: Int) {
+    prefs(c).edit().putInt("intensity", intensity.coerceIn(0, 2)).putInt("melody", melody.coerceIn(0, 12)).apply()
+  }
+}
+
+/** Plays one melody once so the user can choose, at a moderate volume. Not used while an alarm is ringing. */
+object AlarmPreview {
+  private var player: android.media.MediaPlayer? = null
+
+  fun play(c: Context, n: Int): Boolean {
+    stop()
+    if (AlarmState.ringing) return false
+    return try {
+      val id = c.resources.getIdentifier("wake_melody_$n", "raw", c.packageName)
+      if (id == 0) return false
+      val afd = c.resources.openRawResourceFd(id)
+      player = android.media.MediaPlayer().apply {
+        setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build())
+        setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+        afd.close()
+        setVolume(0.7f, 0.7f)
+        setOnCompletionListener { stop() }
+        prepare()
+        start()
+      }
+      true
+    } catch (e: Exception) { false }
+  }
+
+  fun stop() {
+    try { player?.release() } catch (e: Exception) { /* ignore */ }
+    player = null
+  }
+}

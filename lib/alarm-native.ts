@@ -18,6 +18,15 @@ type Native = {
   updateLines(id: string, linesJson: string): Promise<boolean>;
   stopRinging(): void;
   isRinging(): boolean;
+  setAlarmStyle(intensity: number, melody: number): void;
+  getAlarmStyle(): string;
+  previewMelody(n: number): boolean;
+  stopPreview(): void;
+  keepAliveEnabled(): boolean;
+  setKeepAlive(on: boolean): void;
+  lastExit(): string;
+  rearmAlarms(): void;
+  isIgnoringBattery(): boolean;
   muteBeeps(): void;
   unmuteBeeps(): void;
 };
@@ -36,7 +45,7 @@ export function setAlarmSettingsProvider(fn: () => DiabloSettings | null) {
   settingsProvider = fn;
 }
 
-const BANK_SIZE = 10;
+const BANK_SIZE = 14;
 const BANK_TIMEOUT_MS = 9000;
 /** Slots that hold a personality message (the rest are poems, songs and so on). The first few get AI-written text. */
 const AI_SLOTS = [0, 2, 5];

@@ -44,8 +44,9 @@ object AlarmState {
 }
 
 /**
- * A soothing alarm: a soft chime and a calm, gradually louder spoken line, with one gentle
- * vibration pulse every five seconds. No looping siren.
+ * A talking alarm: a short melody, then a spoken line, getting louder and firmer each round.
+ * The user picks the level (calm, firm, aggressive) and melody; one soft vibration pulse every
+ * five seconds at every level. No looping siren.
  */
 class AlarmService : Service() {
   companion object {
@@ -117,6 +118,9 @@ class AlarmService : Service() {
     briefingText = alarm?.optString("briefing", "")?.trim() ?: ""
     briefingMode = false
     lineIndex = 0
+    intensity = AlarmStyle.intensity(this)
+    melodyChoice = AlarmStyle.melody(this)
+    melodyIndex = 0
     AlarmState.id = id
     AlarmState.label = label
     AlarmState.line = ""
@@ -219,6 +223,26 @@ class AlarmService : Service() {
   }
 
   private var melodyIndex = 0
+  private var intensity = 1
+  private var melodyChoice = 0
+
+  // Per-level settings: calm keeps the original soft behaviour; firm and aggressive start louder, rise faster and leave shorter gaps.
+  private fun gapMs() = when (intensity) { 0 -> GAP_AFTER_SPEECH_MS; 1 -> 5_000L; else -> 3_500L }
+  private fun speechVolume(i: Int) = when (intensity) { 0 -> minOf(1.0f, 0.55f + 0.12f * i); 1 -> minOf(1.0f, 0.8f + 0.07f * i); else -> 1.0f }
+  private fun melodyVolume(i: Int) = when (intensity) { 0 -> minOf(0.85f, 0.45f + 0.06f * i); 1 -> minOf(1.0f, 0.7f + 0.08f * i); else -> 1.0f }
+  private fun speechRate(i: Int) = when (intensity) { 0 -> 0.95f; 1 -> minOf(1.1f, 1.0f + 0.02f * i); else -> minOf(1.3f, 1.05f + 0.04f * i) }
+  private fun speechPitch(i: Int) = when (intensity) { 0 -> 0.95f; 1 -> 1.0f; else -> minOf(1.1f, 1.0f + 0.02f * i) }
+
+  /** Gentle melodies 1-4, bright 5-8, urgent 9-12. A chosen melody always wins; the mix moves toward urgent as the ring goes on. */
+  private fun melodyNumber(): Int {
+    if (melodyChoice in 1..12) return melodyChoice
+    val order = when (intensity) {
+      0 -> intArrayOf(1, 2, 3, 4, 5, 8, 7)
+      1 -> intArrayOf(5, 7, 8, 6, 9, 12, 10, 6, 9, 11)
+      else -> intArrayOf(9, 12, 10, 11, 6, 9, 12, 10)
+    }
+    return order[melodyIndex % order.size]
+  }
 
   /** One round: a short original melody, then the spoken piece; the next round starts after the speech ends. */
   private fun cycle() {
@@ -227,6 +251,7 @@ class AlarmService : Service() {
       handler.postDelayed(cycleTick, 1200)
       return
     }
+    if (listening) stopListening() // the next round has begun
     if (!playMelody()) speakNext()
   }
 
@@ -239,8 +264,8 @@ class AlarmService : Service() {
     if (briefingMode) return
     // Listen for "I'm up" / "snooze" in the quiet moment after the voice, then carry on.
     handler.removeCallbacks(cycleTick)
-    handler.postDelayed({ startListening() }, 1200)
-    handler.postDelayed(cycleTick, GAP_AFTER_SPEECH_MS)
+    handler.postDelayed({ startListening() }, if (intensity == 0) 1200L else 700L)
+    handler.postDelayed(cycleTick, gapMs())
   }
 
   private fun muteBeeps() {
@@ -366,13 +391,12 @@ class AlarmService : Service() {
 
   private fun playMelody(): Boolean {
     return try {
-      val names = arrayOf("wake_melody_1", "wake_melody_2", "wake_melody_3")
-      val resId = resources.getIdentifier(names[melodyIndex % names.size], "raw", packageName)
+      val resId = resources.getIdentifier("wake_melody_" + melodyNumber(), "raw", packageName)
       melodyIndex += 1
       if (resId == 0) return false
       val afd = resources.openRawResourceFd(resId)
       chime?.release()
-      val vol = minOf(0.85f, 0.45f + 0.06f * lineIndex)
+      val vol = melodyVolume(lineIndex)
       chime = MediaPlayer().apply {
         setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
         setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
@@ -398,7 +422,8 @@ class AlarmService : Service() {
     lineIndex += 1
     AlarmState.line = text
     // Starts quiet and rises a little each time, so waking is gradual.
-    val volume = minOf(1.0f, 0.55f + 0.12f * i)
+    val volume = speechVolume(i)
+    try { tts?.setSpeechRate(speechRate(i)); tts?.setPitch(speechPitch(i)) } catch (e: Exception) { /* keep the current voice */ }
     val params = Bundle()
     params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume)
     params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM)
