@@ -183,8 +183,8 @@ export const SKILLS: readonly Skill[] = [
     description: "Check your apps for risk, watch for new risky apps and accessibility access, and report memory, battery, heat, storage and screen time. Works offline.",
     version: 1,
     prerequisites:
-      "Screen time and storage per app need Android's “Usage access” switch for Diablo AI (the app opens that screen). The background watch checks every hour. Data use, notification counts and the network monitor each need their own Android switch (Usage access, Notification access, VPN) and the app opens the right screen. Nothing leaves your phone, and Diablo only opens Android's own screens for any change.",
-    tools: ["guardian_scan_apps", "guardian_check_app", "guardian_watch_status", "guardian_phone_health", "guardian_heavy_apps", "guardian_storage_apps", "guardian_history", "guardian_setup", "guardian_open_app_settings", "guardian_data_usage", "guardian_notifications", "guardian_vpn", "guardian_anomalies", "guardian_routines_list", "guardian_routine_set", "guardian_device_report"],
+      "Screen time and storage per app need Android's “Usage access” switch for Diablo AI (the app opens that screen). The background watch checks every hour. Data use, notification counts and the network monitor each need their own Android switch (Usage access, VPN) and the app opens the right screen. Nothing leaves your phone, and Diablo only opens Android's own screens for any change.",
+    tools: ["guardian_scan_apps", "guardian_check_app", "guardian_watch_status", "guardian_phone_health", "guardian_heavy_apps", "guardian_storage_apps", "guardian_history", "guardian_setup", "guardian_open_app_settings", "guardian_data_usage", "guardian_vpn", "guardian_anomalies", "guardian_routines_list", "guardian_routine_set", "guardian_device_report"],
     confirmation: "ask-before-changes",
     defaultOff: true,
     instructions:

@@ -287,7 +287,6 @@ export async function executeDeviceTool(
       case "guardian_setup":
       case "guardian_open_app_settings":
       case "guardian_data_usage":
-      case "guardian_notifications":
       case "guardian_vpn":
       case "guardian_anomalies":
       case "guardian_routines_list":

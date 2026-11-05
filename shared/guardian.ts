@@ -89,14 +89,6 @@ export function describeData(apps: DataApp[], days: number, mobileTotal = 0, wif
   return `Data used over the last ${days === 1 ? "24 hours" : `${days} days`}:\n${lines.join("\n")}\n\nTotal: Wi-Fi ${f(wifiTotal)}, mobile ${f(mobileTotal)}.`;
 }
 
-export type NotifApp = { name: string; count: number; perDay: number; spammy: boolean };
-export function describeNotifications(apps: NotifApp[], days: number, listening: boolean): string {
-  if (!listening) return "Notification counting is off. Switch on Notification access for Diablo AI so I can count them (I never read what they say).";
-  if (!apps.length) return "No notifications counted yet. Counting starts when access is switched on, so check again later.";
-  const lines = apps.slice(0, 10).map((a, i) => `${i + 1}. ${a.name}: ${a.count} (about ${Math.round(a.perDay)} a day)${a.spammy ? " - very chatty" : ""}`);
-  return `Notifications over the last ${days === 1 ? "24 hours" : `${days} days`}:\n${lines.join("\n")}\n\nOnly counts are kept, never what a notification says. To quiet an app, open its App info screen and switch its notifications off.`;
-}
-
 export type DnsReport = { hosts: { host: string; count: number; blocked: number; app: string }[]; apps: { name: string; hosts: number; lookups: number }[]; lookups: number; blocked: number; running: boolean; blocking: boolean };
 export function describeDns(r: DnsReport): string {
   const state = r.running ? `Network monitor is on${r.blocking ? " and blocking known trackers" : ""}.` : "Network monitor is off.";

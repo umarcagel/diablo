@@ -4,11 +4,9 @@ import {
   describeApp,
   describeData,
   describeDns,
-  describeNotifications,
   describeRoutines,
   type DataApp,
   type DnsReport,
-  type NotifApp,
   type Routine,
   describeHealth,
   describeHeavy,
@@ -42,18 +40,6 @@ async function needUsage(confirm: Confirm): Promise<GuardianOutcome> {
   return { ok: false, error: "A one-time Android permission (Usage access) is needed first. The user was shown the screen; ask them to try again after switching it on.", summary: yes ? "Opened Usage access: switch it on, then ask me again" : "Usage access not granted yet" };
 }
 
-async function needNotif(confirm: Confirm): Promise<GuardianOutcome> {
-  const yes = await confirm("To count notifications, Android needs you to switch on “Notification access” for Diablo AI. Diablo only counts them per app and never reads what they say. Open that screen now? (If the switch is greyed out: Settings > Apps > Diablo AI > ⋮ > Allow restricted settings.)");
-  if (yes) {
-    try {
-      nativeVoid("openNotificationAccess");
-    } catch {
-      /* the screen may be missing */
-    }
-  }
-  return { ok: false, error: "A one-time Android permission (Notification access) is needed first. The user was shown the screen; ask them to try again after switching it on.", summary: yes ? "Opened Notification access: switch it on, then ask me again" : "Notification access not granted yet" };
-}
-
 const safe = async <T,>(f: () => Promise<T> | T): Promise<T | undefined> => {
   try {
     return await f();
@@ -84,10 +70,6 @@ async function report(): Promise<GuardianOutcome> {
     const du = nativeJson("guardianData", 7);
     if (du.ok) { const d = du.data as { apps?: DataApp[]; totalWifiMb?: number; totalMobileMb?: number }; sec("Data use (7 days)", describeData((d.apps ?? []).slice(0, 3), 7, d.totalMobileMb ?? 0, d.totalWifiMb ?? 0)); }
   } else sec("Usage", "Switch on Usage access to include screen time, storage and data use.");
-  if (nativeBool("hasNotificationAccess")) {
-    const n = nativeJson("guardianNotifications", 1);
-    if (n.ok) { const d = n.data as { apps?: NotifApp[] }; sec("Notifications today", describeNotifications((d.apps ?? []).slice(0, 3), 1, true)); }
-  }
   if (nativeBool("guardianVpnRunning")) {
     const d = nativeJson("guardianDns", 1);
     if (d.ok) sec("Network monitor", describeDns(d.data as unknown as DnsReport));
@@ -154,14 +136,6 @@ export async function runGuardianTool(name: string, a: Args, confirm: Confirm): 
       const d = r.data as { apps?: DataApp[]; totalWifiMb?: number; totalMobileMb?: number };
       return { ok: true, summary: `Ranked ${d.apps?.length ?? 0} apps by data`, result: { text: describeData(d.apps ?? [], days, d.totalMobileMb ?? 0, d.totalWifiMb ?? 0) } };
     }
-    case "guardian_notifications": {
-      const days = Number(a.days ?? 1);
-      if (!nativeBool("hasNotificationAccess")) return needNotif(confirm);
-      const r = nativeJson("guardianNotifications", days);
-      if (!r.ok) return fail(r.error ?? "Could not read the counts.");
-      const d = r.data as { apps?: NotifApp[]; listening?: boolean };
-      return { ok: true, summary: `Counted notifications for ${d.apps?.length ?? 0} apps`, result: { text: describeNotifications(d.apps ?? [], days, d.listening !== false) } };
-    }
     case "guardian_vpn": {
       const act = String(a.action);
       if (act === "status") {
@@ -208,11 +182,6 @@ export async function runGuardianTool(name: string, a: Args, confirm: Confirm): 
     case "guardian_device_report":
       return (await safe(report)) ?? fail("The report could not be built.");
     case "guardian_setup": {
-      if (a.action === "notification_access") {
-        if (!(await confirm("Open Android's Notification access screen so you can switch it on for Diablo AI? Diablo only counts notifications, it never reads them."))) return fail("You chose not to open it");
-        nativeVoid("openNotificationAccess");
-        return { ok: true, summary: "Opened the Notification access screen", result: { opened: true } };
-      }
       if (a.action === "usage_access") {
         if (!(await confirm("Open Android's Usage access screen so you can switch it on for Diablo AI?"))) return fail("You chose not to open it");
         nativeVoid("openUsageAccess");

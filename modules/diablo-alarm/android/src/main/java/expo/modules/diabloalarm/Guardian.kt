@@ -54,7 +54,6 @@ object Guardian {
     d.execSQL("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)")
     d.execSQL("CREATE TABLE IF NOT EXISTS scores (pkg TEXT PRIMARY KEY, score INTEGER, updated INTEGER)")
     d.execSQL("CREATE TABLE IF NOT EXISTS data_usage (day TEXT, pkg TEXT, wifi INTEGER, mobile INTEGER, PRIMARY KEY(day, pkg))")
-    d.execSQL("CREATE TABLE IF NOT EXISTS notif_counts (day TEXT, pkg TEXT, n INTEGER, PRIMARY KEY(day, pkg))")
     d.execSQL("CREATE TABLE IF NOT EXISTS dns_log (day TEXT, host TEXT, pkg TEXT, n INTEGER, blocked INTEGER, PRIMARY KEY(day, host, pkg))")
     return d
   }
@@ -431,7 +430,6 @@ object Guardian {
     val cutDay = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(cutoff))
     d.execSQL("DELETE FROM app_usage WHERE day < ?", arrayOf<Any>(cutDay))
     d.execSQL("DELETE FROM data_usage WHERE day < ?", arrayOf<Any>(cutDay))
-    d.execSQL("DELETE FROM notif_counts WHERE day < ?", arrayOf<Any>(cutDay))
     val dnsCut = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis() - 7 * 86400000L))
     d.execSQL("DELETE FROM dns_log WHERE day < ?", arrayOf<Any>(dnsCut))
   }
@@ -553,47 +551,6 @@ object Guardian {
     for ((p, v) in byPkg) if (v[0] + v[1] > 1048576) d.execSQL("INSERT OR REPLACE INTO data_usage (day, pkg, wifi, mobile) VALUES (?,?,?,?)", arrayOf<Any>(day, p, v[0], v[1]))
   }
 
-  fun hasNotificationAccess(c: Context): Boolean = enabledListeners(c).contains(c.packageName)
-
-  fun openNotificationAccess(c: Context) {
-    try {
-      c.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (e: Exception) {
-      c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + c.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
-  }
-
-  private val countLock = Any()
-
-  /** Counts one notification for an app. Only the app name and the count are kept, never the content. */
-  fun countNotification(c: Context, pkg: String) {
-    synchronized(countLock) {
-      val d = db(c)
-      try {
-        val day = today()
-        d.execSQL("INSERT OR IGNORE INTO notif_counts (day, pkg, n) VALUES (?, ?, 0)", arrayOf<Any>(day, pkg))
-        d.execSQL("UPDATE notif_counts SET n = n + 1 WHERE day = ? AND pkg = ?", arrayOf<Any>(day, pkg))
-      } finally { d.close() }
-    }
-  }
-
-  fun notifications(c: Context, days: Int): String {
-    val d = db(c)
-    try {
-      val pm = c.packageManager
-      val since = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis() - (days.coerceIn(1, 30) - 1) * 86400000L))
-      val arr = JSONArray()
-      d.rawQuery("SELECT pkg, SUM(n) AS total, COUNT(DISTINCT day) AS ds FROM notif_counts WHERE day >= ? GROUP BY pkg ORDER BY total DESC LIMIT 12", arrayOf(since)).use { cur ->
-        while (cur.moveToNext()) {
-          val total = cur.getLong(1)
-          val perDay = total.toDouble() / maxOf(1, days.coerceIn(1, 30))
-          arr.put(JSONObject().put("pkg", cur.getString(0)).put("name", labelOf(pm, cur.getString(0))).put("count", total).put("perDay", perDay).put("spammy", perDay >= 25))
-        }
-      }
-      return JSONObject().put("apps", arr).put("days", days).put("listening", hasNotificationAccess(c)).toString()
-    } finally { d.close() }
-  }
-
   // ---- DNS log (written by the local VPN) ----
   private val dnsLock = Any()
 
@@ -670,7 +627,6 @@ object Guardian {
       }
       load("screenMinutes", "SELECT day, pkg, fg_ms FROM app_usage WHERE day >= ?", 60000)
       load("dataMb", "SELECT day, pkg, wifi + mobile FROM data_usage WHERE day >= ?", 1048576)
-      load("notifications", "SELECT day, pkg, n FROM notif_counts WHERE day >= ?", 1)
       return out.put("names", names).put("today", today()).toString()
     } finally { d.close() }
   }

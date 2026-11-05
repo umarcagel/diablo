@@ -679,11 +679,11 @@ export const TOOLS: readonly ToolSpec[] = [
   {
     name: "guardian_setup",
     description:
-      "Switch the Device Guardian's background watch on or off (checks every hour and alerts about risky new apps and new accessibility or admin access), or open the Usage access or Notification access screen. The user approves first.",
+      "Switch the Device Guardian's background watch on or off (checks every hour and alerts about risky new apps and new accessibility or admin access), or open the Usage access screen. The user approves first.",
     where: "device",
     confirm: "ask",
     params: {
-      action: { type: "string", description: "What to do.", required: true, maxLength: 16, enum: ["start", "stop", "usage_access", "notification_access"] }
+      action: { type: "string", description: "What to do.", required: true, maxLength: 16, enum: ["start", "stop", "usage_access"] }
     },
   },
   {
@@ -692,13 +692,6 @@ export const TOOLS: readonly ToolSpec[] = [
     where: "device",
     confirm: "none",
     params: { days: { type: "integer", description: "Days to look back, default 7.", min: 1, max: 30 } },
-  },
-  {
-    name: "guardian_notifications",
-    description: "Show which apps send the most notifications (counts only, never the content) and flag very chatty ones. Needs Notification access.",
-    where: "device",
-    confirm: "none",
-    params: { days: { type: "integer", description: "Days to look back, default 1.", min: 1, max: 30 } },
   },
   {
     name: "guardian_vpn",
