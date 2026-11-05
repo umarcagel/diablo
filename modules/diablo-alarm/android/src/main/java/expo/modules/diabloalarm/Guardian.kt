@@ -47,12 +47,15 @@ object Guardian {
   private fun err(msg: String) = JSONObject().put("error", msg).toString()
 
   // ---------------- storage ----------------
-  private fun db(c: Context): SQLiteDatabase {
+  internal fun db(c: Context): SQLiteDatabase {
     val d = SQLiteDatabase.openOrCreateDatabase(File(c.filesDir, "diablo_guardian.db"), null)
     d.execSQL("CREATE TABLE IF NOT EXISTS snapshots (ts INTEGER PRIMARY KEY, battery INTEGER, charging INTEGER, temp REAL, memAvailMb INTEGER, storageFreeMb INTEGER, thermal INTEGER)")
     d.execSQL("CREATE TABLE IF NOT EXISTS app_usage (day TEXT, pkg TEXT, fg_ms INTEGER, PRIMARY KEY(day, pkg))")
     d.execSQL("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)")
     d.execSQL("CREATE TABLE IF NOT EXISTS scores (pkg TEXT PRIMARY KEY, score INTEGER, updated INTEGER)")
+    d.execSQL("CREATE TABLE IF NOT EXISTS data_usage (day TEXT, pkg TEXT, wifi INTEGER, mobile INTEGER, PRIMARY KEY(day, pkg))")
+    d.execSQL("CREATE TABLE IF NOT EXISTS notif_counts (day TEXT, pkg TEXT, n INTEGER, PRIMARY KEY(day, pkg))")
+    d.execSQL("CREATE TABLE IF NOT EXISTS dns_log (day TEXT, host TEXT, pkg TEXT, n INTEGER, blocked INTEGER, PRIMARY KEY(day, host, pkg))")
     return d
   }
 
@@ -427,6 +430,10 @@ object Guardian {
     d.execSQL("DELETE FROM snapshots WHERE ts < ?", arrayOf<Any>(cutoff))
     val cutDay = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(cutoff))
     d.execSQL("DELETE FROM app_usage WHERE day < ?", arrayOf<Any>(cutDay))
+    d.execSQL("DELETE FROM data_usage WHERE day < ?", arrayOf<Any>(cutDay))
+    d.execSQL("DELETE FROM notif_counts WHERE day < ?", arrayOf<Any>(cutDay))
+    val dnsCut = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis() - 7 * 86400000L))
+    d.execSQL("DELETE FROM dns_log WHERE day < ?", arrayOf<Any>(dnsCut))
   }
 
   fun history(c: Context, days: Int): String {
@@ -450,7 +457,9 @@ object Guardian {
     val d = db(c)
     try {
       snapshot(c, d)
+      recordData(c, d)
       checkWatch(c, d)
+      runRoutines(c, d)
     } catch (e: Throwable) {
       // try again at the next run
     } finally { d.close() }
@@ -461,7 +470,7 @@ object Guardian {
     try { setKv(d, "monitor", "1") } finally { d.close() }
     val js = c.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
     val job = JobInfo.Builder(JOB_ID, ComponentName(c, GuardianJobService::class.java))
-      .setPeriodic(6 * 3600 * 1000L).setPersisted(true).setRequiresBatteryNotLow(true).build()
+      .setPeriodic(3600 * 1000L).setPersisted(true).build()
     js.schedule(job)
     Thread { runPeriodic(c.applicationContext) }.start() // baseline now, so only later changes raise alerts
     return JSONObject().put("ok", true).toString()
@@ -477,5 +486,252 @@ object Guardian {
   fun monitoring(c: Context): Boolean {
     val js = c.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
     return isMonitoring(c) && js.allPendingJobs.any { it.id == JOB_ID }
+  }
+
+  // ---------------- phase 3: data usage, notifications, DNS log ----------------
+  private fun today(): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+
+  private fun startOfToday(): Long {
+    val cal = java.util.Calendar.getInstance()
+    cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0); cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0)
+    return cal.timeInMillis
+  }
+
+  /** Bytes per uid over a time range: index 0 = Wi-Fi, 1 = mobile. */
+  private fun bytesByUid(c: Context, start: Long, end: Long): Map<Int, LongArray> {
+    val nsm = c.getSystemService(Context.NETWORK_STATS_SERVICE) as android.app.usage.NetworkStatsManager
+    val map = HashMap<Int, LongArray>()
+    fun collect(type: Int, idx: Int) {
+      try {
+        val st = nsm.querySummary(type, null, start, end)
+        val b = android.app.usage.NetworkStats.Bucket()
+        while (st.hasNextBucket()) {
+          st.getNextBucket(b)
+          map.getOrPut(b.uid) { LongArray(2) }[idx] += b.rxBytes + b.txBytes
+        }
+        st.close()
+      } catch (e: Exception) {
+        // this network type is not readable on this phone
+      }
+    }
+    collect(android.net.ConnectivityManager.TYPE_WIFI, 0)
+    collect(android.net.ConnectivityManager.TYPE_MOBILE, 1)
+    return map
+  }
+
+  private fun pkgOfUid(pm: PackageManager, uid: Int): String =
+    if (uid < 10000) "android.system" else (pm.getPackagesForUid(uid)?.firstOrNull() ?: "uid.$uid")
+
+  fun dataUsage(c: Context, days: Int): String {
+    if (!hasUsageAccess(c)) return err("needs_usage_access")
+    return try {
+      val pm = c.packageManager
+      val end = System.currentTimeMillis()
+      val byPkg = HashMap<String, LongArray>()
+      for ((uid, v) in bytesByUid(c, end - days.coerceIn(1, 30) * 86400000L, end)) {
+        val a = byPkg.getOrPut(pkgOfUid(pm, uid)) { LongArray(2) }
+        a[0] += v[0]; a[1] += v[1]
+      }
+      val arr = JSONArray()
+      byPkg.entries.sortedByDescending { it.value[0] + it.value[1] }.take(12).forEach { (p, v) ->
+        arr.put(JSONObject().put("pkg", p).put("name", if (p == "android.system") "Android system" else labelOf(pm, p)).put("wifiMb", v[0] / 1048576).put("mobileMb", v[1] / 1048576))
+      }
+      JSONObject().put("apps", arr).put("days", days).put("totalWifiMb", byPkg.values.sumOf { it[0] } / 1048576).put("totalMobileMb", byPkg.values.sumOf { it[1] } / 1048576).toString()
+    } catch (e: Throwable) { err("Data use could not be read.") }
+  }
+
+  /** Stores today's per-app data use so baselines can be built over time. */
+  private fun recordData(c: Context, d: SQLiteDatabase) {
+    if (!hasUsageAccess(c)) return
+    val pm = c.packageManager
+    val byPkg = HashMap<String, LongArray>()
+    for ((uid, v) in bytesByUid(c, startOfToday(), System.currentTimeMillis())) {
+      val a = byPkg.getOrPut(pkgOfUid(pm, uid)) { LongArray(2) }
+      a[0] += v[0]; a[1] += v[1]
+    }
+    val day = today()
+    for ((p, v) in byPkg) if (v[0] + v[1] > 1048576) d.execSQL("INSERT OR REPLACE INTO data_usage (day, pkg, wifi, mobile) VALUES (?,?,?,?)", arrayOf<Any>(day, p, v[0], v[1]))
+  }
+
+  fun hasNotificationAccess(c: Context): Boolean = enabledListeners(c).contains(c.packageName)
+
+  fun openNotificationAccess(c: Context) {
+    try {
+      c.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: Exception) {
+      c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + c.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+  }
+
+  private val countLock = Any()
+
+  /** Counts one notification for an app. Only the app name and the count are kept, never the content. */
+  fun countNotification(c: Context, pkg: String) {
+    synchronized(countLock) {
+      val d = db(c)
+      try {
+        val day = today()
+        d.execSQL("INSERT OR IGNORE INTO notif_counts (day, pkg, n) VALUES (?, ?, 0)", arrayOf<Any>(day, pkg))
+        d.execSQL("UPDATE notif_counts SET n = n + 1 WHERE day = ? AND pkg = ?", arrayOf<Any>(day, pkg))
+      } finally { d.close() }
+    }
+  }
+
+  fun notifications(c: Context, days: Int): String {
+    val d = db(c)
+    try {
+      val pm = c.packageManager
+      val since = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis() - (days.coerceIn(1, 30) - 1) * 86400000L))
+      val arr = JSONArray()
+      d.rawQuery("SELECT pkg, SUM(n) AS total, COUNT(DISTINCT day) AS ds FROM notif_counts WHERE day >= ? GROUP BY pkg ORDER BY total DESC LIMIT 12", arrayOf(since)).use { cur ->
+        while (cur.moveToNext()) {
+          val total = cur.getLong(1)
+          val perDay = total.toDouble() / maxOf(1, days.coerceIn(1, 30))
+          arr.put(JSONObject().put("pkg", cur.getString(0)).put("name", labelOf(pm, cur.getString(0))).put("count", total).put("perDay", perDay).put("spammy", perDay >= 25))
+        }
+      }
+      return JSONObject().put("apps", arr).put("days", days).put("listening", hasNotificationAccess(c)).toString()
+    } finally { d.close() }
+  }
+
+  // ---- DNS log (written by the local VPN) ----
+  private val dnsLock = Any()
+
+  fun logDns(d: SQLiteDatabase, host: String, pkg: String, blocked: Boolean) {
+    synchronized(dnsLock) {
+      val day = today()
+      d.execSQL("INSERT OR IGNORE INTO dns_log (day, host, pkg, n, blocked) VALUES (?,?,?,0,0)", arrayOf<Any>(day, host, pkg))
+      d.execSQL("UPDATE dns_log SET n = n + 1, blocked = blocked + ? WHERE day = ? AND host = ? AND pkg = ?", arrayOf<Any>(if (blocked) 1 else 0, day, host, pkg))
+    }
+  }
+
+  fun dnsReport(c: Context, days: Int): String {
+    val d = db(c)
+    try {
+      val pm = c.packageManager
+      val since = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis() - (days.coerceIn(1, 7) - 1) * 86400000L))
+      val hosts = JSONArray()
+      d.rawQuery("SELECT host, SUM(n) AS t, SUM(blocked) AS b, MAX(pkg) FROM dns_log WHERE day >= ? GROUP BY host ORDER BY t DESC LIMIT 15", arrayOf(since)).use { cur ->
+        while (cur.moveToNext()) {
+          val p = cur.getString(3) ?: ""
+          hosts.put(JSONObject().put("host", cur.getString(0)).put("count", cur.getLong(1)).put("blocked", cur.getLong(2)).put("app", if (p.isEmpty()) "" else labelOf(pm, p)))
+        }
+      }
+      val apps = JSONArray()
+      d.rawQuery("SELECT pkg, COUNT(DISTINCT host) AS h, SUM(n) AS t FROM dns_log WHERE day >= ? AND pkg != '' GROUP BY pkg ORDER BY t DESC LIMIT 8", arrayOf(since)).use { cur ->
+        while (cur.moveToNext()) apps.put(JSONObject().put("name", labelOf(pm, cur.getString(0))).put("hosts", cur.getInt(1)).put("lookups", cur.getLong(2)))
+      }
+      var total = 0L; var blocked = 0L
+      d.rawQuery("SELECT COALESCE(SUM(n),0), COALESCE(SUM(blocked),0) FROM dns_log WHERE day >= ?", arrayOf(since)).use { if (it.moveToFirst()) { total = it.getLong(0); blocked = it.getLong(1) } }
+      return JSONObject().put("hosts", hosts).put("apps", apps).put("lookups", total).put("blocked", blocked).put("running", GuardianVpnService.running).put("blocking", getKv(d, "vpn_block") == "1").toString()
+    } finally { d.close() }
+  }
+
+  fun vpnStart(c: Context): String {
+    val i = Intent(c, VpnPrepareActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    c.startActivity(i)
+    return JSONObject().put("ok", true).toString()
+  }
+
+  fun vpnStop(c: Context) {
+    c.startService(Intent(c, GuardianVpnService::class.java).setAction(GuardianVpnService.ACTION_STOP))
+  }
+
+  fun setBlocking(c: Context, on: Boolean) {
+    val d = db(c)
+    try { setKv(d, "vpn_block", if (on) "1" else "0") } finally { d.close() }
+  }
+
+  fun isBlocking(c: Context): Boolean {
+    val d = db(c)
+    try { return getKv(d, "vpn_block") == "1" } finally { d.close() }
+  }
+
+  // ---------------- phase 4: series for baselines, routines ----------------
+  /** Raw daily numbers per app (minutes on screen, MB of data, notifications) for the baseline maths done in JS. */
+  fun series(c: Context, days: Int): String {
+    val d = db(c)
+    try {
+      val pm = c.packageManager
+      val since = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis() - days.coerceIn(2, 30) * 86400000L))
+      val out = JSONObject()
+      val names = JSONObject()
+      fun load(key: String, sql: String, scale: Long) {
+        val m = JSONObject()
+        d.rawQuery(sql, arrayOf(since)).use { cur ->
+          while (cur.moveToNext()) {
+            val pkg = cur.getString(1)
+            val per = m.optJSONObject(pkg) ?: JSONObject().also { m.put(pkg, it) }
+            per.put(cur.getString(0), cur.getLong(2) / scale)
+            if (!names.has(pkg)) names.put(pkg, if (pkg == "android.system") "Android system" else labelOf(pm, pkg))
+          }
+        }
+        out.put(key, m)
+      }
+      load("screenMinutes", "SELECT day, pkg, fg_ms FROM app_usage WHERE day >= ?", 60000)
+      load("dataMb", "SELECT day, pkg, wifi + mobile FROM data_usage WHERE day >= ?", 1048576)
+      load("notifications", "SELECT day, pkg, n FROM notif_counts WHERE day >= ?", 1)
+      return out.put("names", names).put("today", today()).toString()
+    } finally { d.close() }
+  }
+
+  private val ROUTINE_TYPES = setOf("battery_below", "storage_below", "memory_below", "temp_above")
+
+  fun routines(c: Context): String {
+    val d = db(c)
+    try { return getKv(d, "routines") ?: "[]" } finally { d.close() }
+  }
+
+  fun setRoutine(c: Context, type: String, value: Int, on: Boolean): String {
+    if (type !in ROUTINE_TYPES) return err("Unknown routine type.")
+    val ok = when (type) { "battery_below" -> value in 5..50; "storage_below" -> value in 3..40; "memory_below" -> value in 100..1500; else -> value in 35..55 }
+    if (!ok) return err("That value is out of range for this routine.")
+    val d = db(c)
+    try {
+      val arr = JSONArray(getKv(d, "routines") ?: "[]")
+      val next = JSONArray()
+      for (i in 0 until arr.length()) if (arr.getJSONObject(i).optString("type") != type) next.put(arr.getJSONObject(i))
+      if (on) next.put(JSONObject().put("type", type).put("value", value).put("last", 0))
+      setKv(d, "routines", next.toString())
+      return JSONObject().put("ok", true).toString()
+    } finally { d.close() }
+  }
+
+  /** Checks the user's routines. Each fires at most once every 12 hours and tells the user the top apps by screen time. */
+  private fun runRoutines(c: Context, d: SQLiteDatabase) {
+    val arr = JSONArray(getKv(d, "routines") ?: "[]")
+    if (arr.length() == 0) return
+    val h = JSONObject(health(c))
+    val now = System.currentTimeMillis()
+    var changed = false
+    for (i in 0 until arr.length()) {
+      val r = arr.getJSONObject(i)
+      if (now - r.optLong("last", 0) < 12 * 3600 * 1000L) continue
+      val v = r.optInt("value")
+      val charging = h.optBoolean("charging")
+      val hit = when (r.optString("type")) {
+        "battery_below" -> !charging && h.optInt("batteryPercent", 100) < v
+        "storage_below" -> h.optLong("storageTotalMb", 0) > 0 && h.optLong("storageFreeMb", 0) * 100 / h.optLong("storageTotalMb", 1) < v
+        "memory_below" -> h.optLong("memAvailMb", 99999) < v
+        "temp_above" -> h.optDouble("batteryTempC", 0.0) > v
+        else -> false
+      }
+      if (!hit) continue
+      val what = when (r.optString("type")) {
+        "battery_below" -> "Battery is at ${h.optInt("batteryPercent")}% and not charging"
+        "storage_below" -> "Free storage is below $v%"
+        "memory_below" -> "Free memory is down to ${h.optLong("memAvailMb")} MB"
+        else -> "The battery is hot (${h.optDouble("batteryTempC")}°C)"
+      }
+      var tail = ""
+      if (hasUsageAccess(c)) {
+        val top = usageToday(c, 1).filterKeys { it != c.packageName }.entries.sortedByDescending { it.value }.take(3)
+        if (top.isNotEmpty()) tail = " Top apps today: " + top.joinToString(", ") { "${labelOf(c.packageManager, it.key)} ${it.value / 60000} min" } + "."
+      }
+      alert(c, 7800 + i, "Diablo routine", "$what.$tail")
+      r.put("last", now)
+      changed = true
+    }
+    if (changed) setKv(d, "routines", arr.toString())
   }
 }

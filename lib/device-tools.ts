@@ -286,6 +286,13 @@ export async function executeDeviceTool(
       case "guardian_history":
       case "guardian_setup":
       case "guardian_open_app_settings":
+      case "guardian_data_usage":
+      case "guardian_notifications":
+      case "guardian_vpn":
+      case "guardian_anomalies":
+      case "guardian_routines_list":
+      case "guardian_routine_set":
+      case "guardian_device_report":
       {
         const { runGuardianTool } = await import("./device-tools-guardian"); // loaded on demand
         let out;

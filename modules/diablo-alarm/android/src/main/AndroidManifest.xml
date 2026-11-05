@@ -41,6 +41,17 @@
         <data android:scheme="package" />
       </intent-filter>
     </receiver>
+    <service android:name="expo.modules.diabloalarm.GuardianVpnService" android:permission="android.permission.BIND_VPN_SERVICE" android:exported="false">
+      <intent-filter>
+        <action android:name="android.net.VpnService" />
+      </intent-filter>
+    </service>
+    <service android:name="expo.modules.diabloalarm.GuardianNotificationService" android:label="Diablo AI notification audit" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">
+      <intent-filter>
+        <action android:name="android.service.notification.NotificationListenerService" />
+      </intent-filter>
+    </service>
+    <activity android:name="expo.modules.diabloalarm.VpnPrepareActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" />
     <service android:name="expo.modules.diabloalarm.GuardianJobService" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />
     <receiver android:name="expo.modules.diabloalarm.AlarmReceiver" android:exported="false" />
     <receiver android:name="expo.modules.diabloalarm.BootReceiver" android:exported="true">

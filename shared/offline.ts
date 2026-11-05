@@ -215,7 +215,14 @@ export type PhoneCommand =
   | { kind: "guardian_heavy_apps"; days?: number }
   | { kind: "guardian_storage_apps" }
   | { kind: "guardian_history"; days?: number }
-  | { kind: "guardian_setup"; action: "start" | "stop" | "usage_access" };
+  | { kind: "guardian_setup"; action: "start" | "stop" | "usage_access" | "notification_access" }
+  | { kind: "guardian_data_usage"; days?: number }
+  | { kind: "guardian_notifications"; days?: number }
+  | { kind: "guardian_vpn"; action: "status" | "start" | "stop" | "block_on" | "block_off" }
+  | { kind: "guardian_anomalies" }
+  | { kind: "guardian_routines_list" }
+  | { kind: "guardian_routine_set"; type: "battery_below" | "storage_below" | "memory_below" | "temp_above"; value: number; enabled: boolean }
+  | { kind: "guardian_device_report" };
 
 /** Phone actions spoken plainly: "call mum", "text Ada I'm late", "open WhatsApp", "navigate to the airport". */
 export function parsePhone(input: string): PhoneCommand | null {
@@ -284,6 +291,26 @@ export function parsePhoneControl(raw: string): PhoneCommand | null {
   if (/^(?:which|what) apps (?:use|used|are using|drain|drains)(?: the)? most (?:battery|time|screen time)$|^screen time$|^(?:which|what) apps (?:drain|are draining) (?:my )?battery$/.test(t)) return { kind: "guardian_heavy_apps", days: 1 };
   if (/^(?:which|what) apps (?:use|used|are using|take|takes)(?: up)?(?: the)? most (?:storage|space)$|^biggest apps$|^(?:which|what) apps are (?:the )?biggest$/.test(t)) return { kind: "guardian_storage_apps" };
   if (/^(?:show )?(?:my )?phone history$|^phone health history$/.test(t)) return { kind: "guardian_history", days: 7 };
+  if (/^(?:which|what) apps (?:use|used|are using|eat|eats)(?: up)?(?: the)? most (?:data|internet|mobile data|wifi|wi-fi)$|^data usage$|^(?:show )?(?:my )?data (?:use|usage) per app$/.test(t)) return { kind: "guardian_data_usage", days: 7 };
+  if (/^(?:which|what) apps (?:send|sends|show|spam)(?: me)?(?: the)? (?:most|too many) notifications$|^(?:which|what) apps (?:are )?(?:spamming|spam) (?:me|my notifications)$|^notification audit$|^who (?:sends|spams) (?:me )?(?:the most )?notifications$/.test(t)) return { kind: "guardian_notifications", days: 1 };
+  if (/^(?:start|turn on|switch on|enable) (?:the )?(?:network|privacy) monitor$|^monitor my network$/.test(t)) return { kind: "guardian_vpn", action: "start" };
+  if (/^(?:stop|turn off|switch off|disable) (?:the )?(?:network|privacy) monitor$/.test(t)) return { kind: "guardian_vpn", action: "stop" };
+  if (/^(?:network|privacy) monitor(?: status)?$|^(?:which|what) (?:sites|websites|hosts) (?:are|do) my apps (?:contacting|contact|connecting to|connect to|using)$|^which app connects to what$/.test(t)) return { kind: "guardian_vpn", action: "status" };
+  if (/^(?:turn on|switch on|enable|start) (?:the )?tracker blocking$|^block trackers(?: on)?$/.test(t)) return { kind: "guardian_vpn", action: "block_on" };
+  if (/^(?:turn off|switch off|disable|stop) (?:the )?tracker blocking$|^block trackers off$/.test(t)) return { kind: "guardian_vpn", action: "block_off" };
+  if (/^(?:what'?s|what is|anything) (?:unusual|odd|strange|abnormal)(?: on my phone| today)?\??$|^(?:any )?(?:unusual|abnormal) (?:app )?(?:activity|usage)$|^check for anomalies$/.test(t)) return { kind: "guardian_anomalies" };
+  if (/^(?:list|show) (?:my )?routines$|^my routines$/.test(t)) return { kind: "guardian_routines_list" };
+  m = /^(?:alert|tell|notify|warn) me (?:when|if) (?:my )?(battery|storage|memory|ram|temperature|temp|phone temperature) (?:is |gets |goes )?(below|under|less than|above|over|hotter than|more than)(?: than)? (\d{1,4})(?: ?(?:%|percent|mb|°c|c|degrees))?$/.exec(t);
+  if (m) {
+    const w = m[1];
+    const low = /below|under|less/.test(m[2]);
+    const type = w === "battery" && low ? "battery_below" : w === "storage" && low ? "storage_below" : (w === "memory" || w === "ram") && low ? "memory_below" : /temp/.test(w) && !low ? "temp_above" : null;
+    if (type) return { kind: "guardian_routine_set", type, value: Number(m[3]), enabled: true };
+  }
+  m = /^(?:remove|delete|stop) (?:my )?(battery|storage|memory|temperature) routine$/.exec(t);
+  if (m) return { kind: "guardian_routine_set", type: m[1] === "battery" ? "battery_below" : m[1] === "storage" ? "storage_below" : m[1] === "memory" ? "memory_below" : "temp_above", value: m[1] === "battery" ? 20 : m[1] === "storage" ? 10 : m[1] === "memory" ? 300 : 42, enabled: false };
+  if (/^(?:device|phone) report$|^(?:give me |show me |make )?(?:a |my )?(?:full )?(?:device|phone) (?:report|checkup|check-up)$|^full (?:phone )?checkup$/.test(t)) return { kind: "guardian_device_report" };
+  if (/^(?:turn on|switch on|enable|open) notification access$/.test(t)) return { kind: "guardian_setup", action: "notification_access" };
   if (/^(?:start|turn on|switch on|enable) (?:the )?(?:device )?guardian$|^(?:start|turn on|switch on) phone monitoring$/.test(t)) return { kind: "guardian_setup", action: "start" };
   if (/^(?:stop|turn off|switch off|disable) (?:the )?(?:device )?guardian$/.test(t)) return { kind: "guardian_setup", action: "stop" };
   m = /^add page numbers to (?:the |my )?(.{2,80}?)$/.exec(t);

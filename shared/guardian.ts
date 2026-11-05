@@ -79,3 +79,43 @@ export function describeHistory(rows: HistoryRow[]): string {
   if (hot) lines.push(`The phone ran hot in ${hot} of ${rows.length} readings`);
   return lines.join("\n");
 }
+
+// ---------------- phases 3 and 4 ----------------
+export type DataApp = { name: string; wifiMb: number; mobileMb: number };
+export function describeData(apps: DataApp[], days: number, mobileTotal = 0, wifiTotal = 0): string {
+  if (!apps.length) return "No data use was recorded for that period. Some phones do not share per-app data figures.";
+  const f = (mb: number) => formatBytes(mb * 1048576);
+  const lines = apps.slice(0, 10).map((a, i) => `${i + 1}. ${a.name}: ${f(a.wifiMb + a.mobileMb)} (Wi-Fi ${f(a.wifiMb)}, mobile ${f(a.mobileMb)})`);
+  return `Data used over the last ${days === 1 ? "24 hours" : `${days} days`}:\n${lines.join("\n")}\n\nTotal: Wi-Fi ${f(wifiTotal)}, mobile ${f(mobileTotal)}.`;
+}
+
+export type NotifApp = { name: string; count: number; perDay: number; spammy: boolean };
+export function describeNotifications(apps: NotifApp[], days: number, listening: boolean): string {
+  if (!listening) return "Notification counting is off. Switch on Notification access for Diablo AI so I can count them (I never read what they say).";
+  if (!apps.length) return "No notifications counted yet. Counting starts when access is switched on, so check again later.";
+  const lines = apps.slice(0, 10).map((a, i) => `${i + 1}. ${a.name}: ${a.count} (about ${Math.round(a.perDay)} a day)${a.spammy ? " - very chatty" : ""}`);
+  return `Notifications over the last ${days === 1 ? "24 hours" : `${days} days`}:\n${lines.join("\n")}\n\nOnly counts are kept, never what a notification says. To quiet an app, open its App info screen and switch its notifications off.`;
+}
+
+export type DnsReport = { hosts: { host: string; count: number; blocked: number; app: string }[]; apps: { name: string; hosts: number; lookups: number }[]; lookups: number; blocked: number; running: boolean; blocking: boolean };
+export function describeDns(r: DnsReport): string {
+  const state = r.running ? `Network monitor is on${r.blocking ? " and blocking known trackers" : ""}.` : "Network monitor is off.";
+  if (!r.lookups) return `${state} Nothing recorded yet.`;
+  const lines = [state, `${r.lookups} look-ups in the last day${r.blocked ? `, ${r.blocked} blocked` : ""}.`, "", "Most contacted sites:"];
+  r.hosts.slice(0, 8).forEach((h, i) => lines.push(`${i + 1}. ${h.host} (${h.count}${h.blocked ? `, blocked` : ""}${h.app ? `, ${h.app}` : ""})`));
+  if (r.apps.length) { lines.push("", "Apps seen:"); r.apps.slice(0, 5).forEach((a) => lines.push(`- ${a.name}: ${a.hosts} sites, ${a.lookups} look-ups`)); }
+  lines.push("", "This shows site names only. Android often hides which app asked, so the app may be blank. Apps that use private DNS or direct addresses are not seen.");
+  return lines.join("\n");
+}
+
+export type Routine = { type: string; value: number };
+const ROUTINE_TEXT: Record<string, (v: number) => string> = {
+  battery_below: (v) => `battery below ${v}% and not charging`,
+  storage_below: (v) => `free storage below ${v}%`,
+  memory_below: (v) => `free memory below ${v} MB`,
+  temp_above: (v) => `battery hotter than ${v}°C`,
+};
+export function describeRoutines(list: Routine[]): string {
+  if (!list.length) return "You have no routines. Try “alert me when battery is below 20”.";
+  return `Your routines (each alerts you at most twice a day and shows your top 3 apps by screen time):\n${list.map((r) => `- When ${ROUTINE_TEXT[r.type]?.(r.value) ?? r.type}`).join("\n")}`;
+}

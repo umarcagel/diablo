@@ -183,12 +183,12 @@ export const SKILLS: readonly Skill[] = [
     description: "Check your apps for risk, watch for new risky apps and accessibility access, and report memory, battery, heat, storage and screen time. Works offline.",
     version: 1,
     prerequisites:
-      "Screen time and storage per app need Android's “Usage access” switch for Diablo AI (the app opens that screen). The background watch checks every 6 hours. Nothing leaves your phone, and Diablo only opens Android's own screens for any change.",
-    tools: ["guardian_scan_apps", "guardian_check_app", "guardian_watch_status", "guardian_phone_health", "guardian_heavy_apps", "guardian_storage_apps", "guardian_history", "guardian_setup", "guardian_open_app_settings"],
+      "Screen time and storage per app need Android's “Usage access” switch for Diablo AI (the app opens that screen). The background watch checks every hour. Data use, notification counts and the network monitor each need their own Android switch (Usage access, Notification access, VPN) and the app opens the right screen. Nothing leaves your phone, and Diablo only opens Android's own screens for any change.",
+    tools: ["guardian_scan_apps", "guardian_check_app", "guardian_watch_status", "guardian_phone_health", "guardian_heavy_apps", "guardian_storage_apps", "guardian_history", "guardian_setup", "guardian_open_app_settings", "guardian_data_usage", "guardian_notifications", "guardian_vpn", "guardian_anomalies", "guardian_routines_list", "guardian_routine_set", "guardian_device_report"],
     confirmation: "ask-before-changes",
     defaultOff: true,
     instructions:
-      "Use the guardian tools for questions about app safety, what is slowing or draining the phone, storage, heat and history. Risk scores are hints based on permissions, not proof: say so, explain the reasons in plain words, and never call an app malware. Diablo cannot remove, disable or stop other apps itself: offer guardian_open_app_settings so the user can do it in Android. Report only what the tools returned.",
+      "Use the guardian tools for questions about app safety, what is slowing or draining the phone, storage, heat and history. Risk scores are hints based on permissions, not proof: say so, explain the reasons in plain words, and never call an app malware. Diablo cannot remove, disable or stop other apps itself: offer guardian_open_app_settings so the user can do it in Android. Use guardian_device_report for a whole-phone overview and guardian_anomalies for what is unusual. The network monitor shows site names only and cannot always tell which app asked: say so. Report only what the tools returned.",
   },
   {
     id: "memory",

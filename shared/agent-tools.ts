@@ -679,12 +679,65 @@ export const TOOLS: readonly ToolSpec[] = [
   {
     name: "guardian_setup",
     description:
-      "Switch the Device Guardian's background watch on or off (checks every 6 hours and alerts about risky new apps and new accessibility or admin access), or open the Usage access screen. The user approves first.",
+      "Switch the Device Guardian's background watch on or off (checks every hour and alerts about risky new apps and new accessibility or admin access), or open the Usage access or Notification access screen. The user approves first.",
     where: "device",
     confirm: "ask",
     params: {
-      action: { type: "string", description: "What to do.", required: true, maxLength: 16, enum: ["start", "stop", "usage_access"] }
+      action: { type: "string", description: "What to do.", required: true, maxLength: 16, enum: ["start", "stop", "usage_access", "notification_access"] }
     },
+  },
+  {
+    name: "guardian_data_usage",
+    description: "Show which apps used the most mobile and Wi-Fi data. Needs Usage access.",
+    where: "device",
+    confirm: "none",
+    params: { days: { type: "integer", description: "Days to look back, default 7.", min: 1, max: 30 } },
+  },
+  {
+    name: "guardian_notifications",
+    description: "Show which apps send the most notifications (counts only, never the content) and flag very chatty ones. Needs Notification access.",
+    where: "device",
+    confirm: "none",
+    params: { days: { type: "integer", description: "Days to look back, default 1.", min: 1, max: 30 } },
+  },
+  {
+    name: "guardian_vpn",
+    description: "The local network monitor (a DNS-only VPN that never carries normal traffic). Show which sites apps look up, start or stop it, or switch tracker blocking on or off. The user approves changes first.",
+    where: "device",
+    confirm: "ask",
+    params: { action: { type: "string", description: "What to do.", required: true, maxLength: 12, enum: ["status", "start", "stop", "block_on", "block_off"] } },
+  },
+  {
+    name: "guardian_anomalies",
+    description: "Compare today with each app's own normal (data, screen time, notifications) and report what is unusual.",
+    where: "device",
+    confirm: "none",
+    params: {},
+  },
+  {
+    name: "guardian_routines_list",
+    description: "List the user's Guardian routines (rules like battery below 20%).",
+    where: "device",
+    confirm: "none",
+    params: {},
+  },
+  {
+    name: "guardian_routine_set",
+    description: "Add, change or remove a routine that alerts the user and lists the top 3 apps by screen time. The user approves first.",
+    where: "device",
+    confirm: "ask",
+    params: {
+      type: { type: "string", description: "Rule type.", required: true, maxLength: 16, enum: ["battery_below", "storage_below", "memory_below", "temp_above"] },
+      value: { type: "integer", description: "Threshold: battery % 5-50, storage % 3-40, memory MB 100-1500, temperature C 35-55.", required: true, min: 3, max: 1500 },
+      enabled: { type: "boolean", description: "true to add or change, false to remove.", required: true }
+    },
+  },
+  {
+    name: "guardian_device_report",
+    description: "One combined phone report: risky apps, accessibility access, health, screen time, storage, data, notifications, network monitor, unusual activity and routines.",
+    where: "device",
+    confirm: "none",
+    params: {},
   },
   {
     name: "guardian_open_app_settings",

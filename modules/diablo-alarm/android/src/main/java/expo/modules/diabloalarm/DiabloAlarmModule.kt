@@ -245,6 +245,20 @@ class DiabloAlarmModule : Module() {
     Function("openUsageAccess") { Guardian.openUsageAccess(ctx()) }
     Function("openAppSettings") { pkg: String -> return@Function Guardian.openAppSettings(ctx(), pkg) }
 
+    Function("guardianData") { days: Int -> return@Function Guardian.dataUsage(ctx(), days) }
+    Function("hasNotificationAccess") { return@Function Guardian.hasNotificationAccess(ctx()) }
+    Function("openNotificationAccess") { Guardian.openNotificationAccess(ctx()) }
+    Function("guardianNotifications") { days: Int -> return@Function Guardian.notifications(ctx(), days) }
+    Function("guardianDns") { days: Int -> return@Function Guardian.dnsReport(ctx(), days) }
+    Function("guardianVpnStart") { return@Function Guardian.vpnStart(ctx()) }
+    Function("guardianVpnStop") { Guardian.vpnStop(ctx()) }
+    Function("guardianVpnRunning") { return@Function GuardianVpnService.running }
+    Function("guardianSetBlocking") { on: Boolean -> Guardian.setBlocking(ctx(), on) }
+    Function("guardianBlocking") { return@Function Guardian.isBlocking(ctx()) }
+    Function("guardianSeries") { days: Int -> return@Function Guardian.series(ctx(), days) }
+    Function("guardianRoutines") { return@Function Guardian.routines(ctx()) }
+    Function("guardianSetRoutine") { type: String, value: Int, on: Boolean -> return@Function Guardian.setRoutine(ctx(), type, value, on) }
+
     Function("isRinging") {
       return@Function AlarmState.ringing
     }

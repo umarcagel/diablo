@@ -23,7 +23,8 @@ type PermNative = {
 const PERMS: { key: string; label: string; why: string; has: keyof PermNative; open: keyof PermNative }[] = [
   { key: "files", label: "File access", why: "Lets Diablo find and organise your files. On Samsung it is under “All files access”.", has: "hasAllFiles", open: "openAllFilesSettings" },
   { key: "write", label: "Change settings", why: "Lets Diablo change brightness and the screen timeout.", has: "canWriteSettings", open: "openWriteSettings" },
-  { key: "usage", label: "Usage access", why: "Lets the Device Guardian see screen time and storage per app.", has: "hasUsageAccess", open: "openUsageAccess" },
+  { key: "usage", label: "Usage access", why: "Lets the Device Guardian see screen time, storage and data use per app.", has: "hasUsageAccess", open: "openUsageAccess" },
+  { key: "notif", label: "Notification access", why: "Lets the Device Guardian count notifications per app. It never reads what they say. If greyed out: App info > ⋮ > Allow restricted settings.", has: "hasNotificationAccess", open: "openNotificationAccess" },
   { key: "dnd", label: "Do not disturb control", why: "Lets Diablo change do not disturb and the ringer volume.", has: "hasDndAccess", open: "openDndAccess" },
 ];
 
