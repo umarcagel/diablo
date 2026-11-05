@@ -242,3 +242,11 @@ Reminders and schedules (Phase 5), web search/fetch, SQLite + full-text memory, 
 
 ## 1.22.1 — removed notification audit
 - Google Play Protect blocked 1.22.0 ("app can request access to sensitive data") on the user's phone, most likely because of the new BIND_NOTIFICATION_LISTENER_SERVICE. Removed `GuardianNotificationService`, its manifest entry, module functions, `guardian_notifications` tool, command, Permissions row, report section and tests. Goal: installs cleanly on everyone's phone. Do NOT re-add a notification listener, accessibility service or similar "sensitive" service without checking the Play Protect risk with the user. The VPN service and QUERY_ALL_PACKAGES remain; if Play Protect still blocks, those are the next suspects.
+
+## 1.23.0 — alpha-testing polish
+- `components/key-links.tsx`: buttons to https://aistudio.google.com/apikey and https://openrouter.ai/keys, shown in the first-run card, the empty chat when no key is saved, and per provider in the AI providers panel. `NEED_KEY_MESSAGE` includes both URLs; chat bubbles now linkify URLs (tap to open).
+- Composer: height follows content (44–180 px) and scrolls inside beyond that (`onContentSizeChange`, `scrollEnabled`). Not verified on a device.
+- Voice: live transcript shows in italics above the message box (scrolls to newest words); the box itself only says "Listening… Ns".
+- Chat copy button is icon-only (long-press still copies).
+- About now shows the version and a "Copy tester info" button (version, Android, skills, provider, last voice failures; no keys/chats/files).
+- Removed hard-coded green "Online" label from the first-run card.

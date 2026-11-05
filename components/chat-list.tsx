@@ -19,6 +19,7 @@ import {
   type FollowState,
   type ScrollMetrics,
 } from "@/shared/scroll-follow";
+import { openLink } from "@/components/key-links";
 import { copyText } from "@/lib/clipboard";
 import { LOOK } from "@/constants/look";
 import type { StoredMessage } from "@/shared/backup";
@@ -142,6 +143,20 @@ export function ChatList({ messages, emptyState, children }: Props) {
   );
 }
 
+/** Splits text into plain parts and web links so links can be tapped. */
+function linkify(text: string): { text: string; url?: string }[] {
+  const out: { text: string; url?: string }[] = [];
+  const re = /https?:\/\/[^\s)]+[^\s).,;:!?]/g;
+  let last = 0;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    if (m.index > last) out.push({ text: text.slice(last, m.index) });
+    out.push({ text: m[0], url: m[0] });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push({ text: text.slice(last) });
+  return out.length ? out : [{ text }];
+}
+
 function Bubble({ message }: { message: StoredMessage }) {
   const [copied, setCopied] = useState(false);
   const doCopy = async () => {
@@ -177,7 +192,15 @@ function Bubble({ message }: { message: StoredMessage }) {
           </View>
         ) : null}
         <Text style={[styles.bubbleText, isUser ? styles.userText : styles.assistantText]}>
-          {message.text}
+          {linkify(message.text).map((part, i) =>
+            part.url ? (
+              <Text key={i} onPress={() => openLink(part.url as string)} style={{ color: LOOK.accent, textDecorationLine: "underline" }}>
+                {part.text}
+              </Text>
+            ) : (
+              part.text
+            ),
+          )}
         </Text>
       </Pressable>
       <Pressable
@@ -188,8 +211,7 @@ function Bubble({ message }: { message: StoredMessage }) {
         onPress={() => void doCopy()}
         style={styles.copyRow}
       >
-        <MaterialIcons name={copied ? "check" : "content-copy"} size={15} color={copied ? LOOK.accent : LOOK.muted} />
-        <Text style={[styles.copyText, copied && { color: LOOK.accent }]}>{copied ? "Copied" : "Copy"}</Text>
+        <MaterialIcons name={copied ? "check" : "content-copy"} size={17} color={copied ? LOOK.accent : LOOK.muted} />
       </Pressable>
     </View>
   );
@@ -215,7 +237,7 @@ const styles = StyleSheet.create({
   bubbleText: { fontSize: 16, lineHeight: 24 },
   userText: { color: LOOK.ink },
   assistantText: { color: LOOK.ink, fontFamily: LOOK.serif, fontSize: 18, lineHeight: 28 },
-  copyRow: { alignItems: "center", flexDirection: "row", gap: 4, marginTop: 4, paddingHorizontal: 6, paddingVertical: 2 },
+  copyRow: { alignItems: "center", flexDirection: "row", gap: 4, marginTop: 4, paddingHorizontal: 8, paddingVertical: 4 },
   copyText: { color: LOOK.muted, fontSize: 12 },
   voiceTag: { alignItems: "center", flexDirection: "row", gap: 4, marginBottom: 3 },
   voiceTagText: { color: LOOK.muted, fontSize: 11, fontWeight: "600", letterSpacing: 0.5 },

@@ -16,6 +16,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -23,6 +24,10 @@ import {
 } from "react-native";
 
 import { ChatList } from "@/components/chat-list";
+import { KeyLinks } from "@/components/key-links";
+import Constants from "expo-constants";
+import { copyText } from "@/lib/clipboard";
+import { recentVoiceDiagnostics } from "@/lib/voice/diagnostics";
 import { AlarmScreen } from "@/components/alarm-screen";
 import { runOffline, runPhone, OFFLINE_HINT } from "@/lib/offline-agent";
 import { recordLearning, tryShortcut } from "@/lib/learned";
@@ -73,6 +78,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 type VoiceState = "idle" | "listening" | "processing" | "speaking" | "error";
 type MenuItem = "workspace" | "model" | "skills" | "google" | "monitor" | "voice" | "alarms" | "activity" | "shortcuts" | "data" | "about";
 
+const COMPOSER_MAX = 180;
 const MAX_RECORD_SECONDS = 60;
 const AUTO_SEND_SECONDS = 15;
 
@@ -188,6 +194,8 @@ export default function HomeScreen() {
   const stoppingRef = useRef(false);
   const nativeSession = useRef<NativeSession | null>(null);
   const [livePartial, setLivePartial] = useState("");
+  const [inputHeight, setInputHeight] = useState(44);
+  const liveScroll = useRef<ScrollView>(null);
   const speakToken = useRef(0);
   const playerRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
 
@@ -1019,9 +1027,24 @@ export default function HomeScreen() {
     } else if (item === "data") {
       setDataPanelOpen(true);
     } else if (item === "about") {
+      const version = Constants.expoConfig?.version ?? "unknown";
+      const info = () => {
+        const fails = recentVoiceDiagnostics().filter((d) => !d.ok).slice(0, 5).map((d) => `${d.stage}: ${d.reason ?? "failed"}`);
+        return [
+          `Diablo AI ${version}`,
+          `Android ${String(Platform.Version)}`,
+          `Skills on: ${settingsRef.current.enabledSkills.join(", ") || "none"}`,
+          `Provider: ${settingsRef.current.defaultProvider}`,
+          `Recent voice problems: ${fails.length ? fails.join(" | ") : "none"}`,
+        ].join("\n");
+      };
       Alert.alert(
-        "About Diablo AI",
-        "A voice-first Android assistant. Your conversation, notes, tasks, memories and alarms stay on this phone. Replies come from the AI providers you add (Gemini, Groq, Mistral, OpenRouter), and Diablo AI switches between them if one is rate limited. Alarms, timers, conversions and simple commands work without internet.",
+        `About Diablo AI ${version}`,
+        "A voice-first Android assistant. Your conversation, notes, tasks, memories and alarms stay on this phone. Replies come from the AI providers you add (Gemini, Groq, Mistral, OpenRouter), and Diablo AI switches between them if one is rate limited. Alarms, timers, conversions and simple commands work without internet.\n\nTesting? Tap “Copy tester info” and paste it when you report a problem. It contains no keys, chats or files.",
+        [
+          { text: "Copy tester info", onPress: () => void copyText(info()) },
+          { text: "Close", style: "cancel" },
+        ],
       );
     }
   };
@@ -1069,16 +1092,11 @@ export default function HomeScreen() {
                 <Text className="text-base font-semibold text-[#231113]">
                   Ready when you are
                 </Text>
-                <View className="flex-row items-center gap-2">
-                  <View className="h-2.5 w-2.5 rounded-full bg-[#2E9E5B]" />
-                  <Text className="text-sm font-medium text-[#2E9E5B]">
-                    Online
-                  </Text>
-                </View>
               </View>
               <Text className="text-base leading-6 text-[#7A6568]">
-                Start the workspace to test the voice-first conversation flow.
+                Diablo needs a free AI key to think. After you tap Get Started, create one with these buttons, then paste it in the menu under AI providers.
               </Text>
+              <KeyLinks />
             </View>
 
             <Pressable android_disableSound
@@ -1183,8 +1201,9 @@ export default function HomeScreen() {
                 <Text style={{ color: LOOK.muted, fontSize: 15, lineHeight: 22, marginTop: 10 }}>
                   {configured.length > 0 || HAS_BACKEND
                     ? "Talk to me with the microphone, or type below. Try “wake me at 6:30” or “what's on my tasks”."
-                    : "First, open the menu, choose AI providers and save a key (Gemini, Groq, Mistral or OpenRouter). Then talk to me or type below."}
+                    : "First you need a free AI key. Create one with a button below, then open the menu, choose AI providers, paste it and tap Save."}
                 </Text>
+                {configured.length > 0 || HAS_BACKEND ? null : <KeyLinks />}
               </View>
             }
           >
@@ -1244,23 +1263,33 @@ export default function HomeScreen() {
             </View>
           ) : null}
 
+          {isListening ? (
+            <View style={styles.liveBox}>
+              <ScrollView style={{ maxHeight: 150 }} ref={liveScroll} onContentSizeChange={() => liveScroll.current?.scrollToEnd({ animated: false })} showsVerticalScrollIndicator={false}>
+                <Text style={[styles.liveText, !livePartial && { color: LOOK.muted }]}>{livePartial || "Listening…"}</Text>
+              </ScrollView>
+            </View>
+          ) : null}
+
           <View style={[styles.composer, { marginBottom: Math.max(insets.bottom, 16) }]}>
             <TextInput
               accessibilityLabel="Message"
               editable={!isBusy && !isListening}
               multiline
               onChangeText={setDraft}
+              onContentSizeChange={(e) => setInputHeight(Math.min(COMPOSER_MAX, Math.max(44, Math.ceil(e.nativeEvent.contentSize.height) + 14)))}
+              scrollEnabled={inputHeight >= COMPOSER_MAX}
               onSubmitEditing={sendCurrentInput}
               placeholder={
                 isListening
-                  ? livePartial || `Listening… ${recordingSeconds}s`
+                  ? `Listening… ${recordingSeconds}s`
                   : isBusy
                     ? (progress ?? "Working…")
                     : "Message Diablo AI"
               }
               placeholderTextColor={LOOK.muted}
               returnKeyType="send"
-              style={styles.composerInput}
+              style={[styles.composerInput, { height: inputHeight }]}
               value={draft}
             />
             <View style={styles.composerRow}>
@@ -1436,7 +1465,9 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.05,
     shadowRadius: 8,
   },
-  composerInput: { color: LOOK.ink, fontSize: 17, maxHeight: 120, minHeight: 44, paddingHorizontal: 4, paddingTop: 10, textAlignVertical: "top" },
+  composerInput: { color: LOOK.ink, fontSize: 17, maxHeight: 180, minHeight: 44, paddingHorizontal: 4, paddingTop: 10, textAlignVertical: "top" },
+  liveBox: { paddingHorizontal: 10, paddingBottom: 10 },
+  liveText: { color: LOOK.ink, fontSize: 18, fontStyle: "italic", lineHeight: 26 },
   composerRow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginTop: 4 },
   roundChip: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
   onboardingButton: {

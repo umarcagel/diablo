@@ -1,6 +1,7 @@
 import { usageToday, usageWeekTotal } from "@/lib/usage";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useState } from "react";
+import { openLink } from "@/components/key-links";
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 
 import { testProvider } from "@/lib/direct";
@@ -135,9 +136,12 @@ export function ProvidersPanel({ settings, onSettingsChange, onKeysChanged, onCl
                   )}
                 </View>
                 <Text style={styles.hint}>
-                  Get a key at {info.keyHelp}
-                  {info.stt ? " · can transcribe voice" : " · chat only (no voice transcription)"}
+                  {info.stt ? "Can transcribe voice" : "Chat only (no voice transcription)"}
                 </Text>
+                <Pressable android_disableSound accessibilityRole="link" accessibilityLabel={`Get a ${info.name} key`} onPress={() => openLink(`https://${info.keyHelp}`)} style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 6 }}>
+                  <MaterialIcons name="open-in-new" size={15} color="#A31621" />
+                  <Text style={{ color: "#A31621", fontSize: 14, fontWeight: "600" }}>Get a key at {info.keyHelp}</Text>
+                </Pressable>
 
                 <TextInput
                   accessibilityLabel={`${info.name} API key`}

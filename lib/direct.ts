@@ -17,7 +17,7 @@ import { recordRequest } from "./usage";
 export const HAS_BACKEND = Boolean(API_BASE_URL);
 
 export const NEED_KEY_MESSAGE =
-  "Add an AI provider key first: open the menu, choose AI providers, paste a key and tap Save.";
+  "Add an AI provider key first: open the menu, choose AI providers, paste a key and tap Save. Free keys: https://aistudio.google.com/apikey (Gemini) or https://openrouter.ai/keys (OpenRouter).";
 
 /** Run one agent step on the phone. Returns null when no provider key is saved. */
 export async function directStep(
