@@ -55,6 +55,8 @@ export type AgentContext = {
   allowedTools?: string[];
   /** Instructions of the enabled skills. */
   skillLines?: string[];
+  /** Personality instructions (empty or missing when the personality is off). */
+  personaLines?: string[];
 };
 
 export type AgentStepInput = {
@@ -114,6 +116,9 @@ export function buildSystemPrompt(context: AgentContext | undefined, now: Date):
     "",
     `The user's time zone is ${tz}. Approximate current time (UTC): ${now.toISOString()}.`,
   ];
+  if (context?.personaLines?.length) {
+    lines.push("", ...context.personaLines.map((l) => l.slice(0, 900)));
+  }
   if (context?.skillLines?.length) {
     lines.push("", "Enabled skills (only use the tools they allow):", ...context.skillLines.map((l) => `- ${l.slice(0, 700)}`));
   }

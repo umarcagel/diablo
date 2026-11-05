@@ -21,6 +21,7 @@ export type StepFn = (input: {
     memoryLines?: string[];
     allowedTools?: string[];
     skillLines?: string[];
+    personaLines?: string[];
   };
 }) => Promise<AgentStepResult>;
 
@@ -76,6 +77,7 @@ export async function runAgentTurn(opts: {
   memoryLines?: string[];
   allowedTools?: string[];
   skillLines?: string[];
+  personaLines?: string[];
   onProgress?: (p: AgentProgress) => void;
   isCancelled?: () => boolean;
 }): Promise<AgentTurnResult> {
@@ -87,6 +89,7 @@ export async function runAgentTurn(opts: {
     memoryLines: opts.memoryLines,
     allowedTools: opts.allowedTools,
     skillLines: opts.skillLines,
+    personaLines: opts.personaLines,
   };
   const deviceContext = { ...opts.deviceContext, allowedTools: opts.allowedTools };
 

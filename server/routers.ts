@@ -59,6 +59,7 @@ const agentStepInput = z.object({
       memoryLines: z.array(z.string().max(300)).max(12).optional(),
       allowedTools: z.array(z.string().max(64)).max(40).optional(),
       skillLines: z.array(z.string().max(800)).max(12).optional(),
+      personaLines: z.array(z.string().max(900)).max(4).optional(),
     })
     .optional(),
 });

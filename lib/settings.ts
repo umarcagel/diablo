@@ -1,4 +1,5 @@
 import { DEFAULT_ENABLED_SKILLS, getSkill } from "../shared/skills";
+import { DEFAULT_ADDRESS, DEFAULT_STYLE, cleanAddress, isPersonaStyle, type PersonaStyle } from "../shared/persona";
 import { isProviderId, type ProviderId } from "../shared/providers";
 import type { KV } from "./storage/store";
 
@@ -9,6 +10,12 @@ export type DiabloSettings = {
   /** How long a pause (in seconds) must last before dictation counts as finished. */
   voiceSilenceSeconds: number;
   speakReplies: boolean;
+  /** Diablo's personality: full, light or off. */
+  personaStyle: PersonaStyle;
+  /** What Diablo calls you. */
+  personaAddress: string;
+  /** Slower, lower voice (applies in Full mode). */
+  deeperVoice: boolean;
   /** "device" uses Android's built-in speech recognition (free); "cloud" records and uploads to a provider. */
   voiceInput: "device" | "cloud";
   /** Provider tried first. */
@@ -27,6 +34,9 @@ export const defaultSettings: DiabloSettings = {
   autoSendVoice: true,
   voiceSilenceSeconds: 15,
   speakReplies: true,
+  personaStyle: DEFAULT_STYLE,
+  personaAddress: DEFAULT_ADDRESS,
+  deeperVoice: true,
   voiceInput: "device",
   defaultProvider: "openrouter",
   autoSwitch: true,
@@ -52,6 +62,9 @@ export async function loadSettings(kv: KV): Promise<DiabloSettings> {
       autoSendVoice: parsed.autoSendVoice !== false,
       voiceSilenceSeconds: [5, 10, 15, 30].includes(Number(parsed.voiceSilenceSeconds)) ? Number(parsed.voiceSilenceSeconds) : 15,
       speakReplies: parsed.speakReplies !== false,
+      personaStyle: isPersonaStyle(parsed.personaStyle) ? parsed.personaStyle : DEFAULT_STYLE,
+      personaAddress: cleanAddress(parsed.personaAddress),
+      deeperVoice: parsed.deeperVoice !== false,
       voiceInput: parsed.voiceInput === "cloud" ? "cloud" : "device",
       defaultProvider: isProviderId(parsed.defaultProvider) ? parsed.defaultProvider : "openrouter",
       autoSwitch: parsed.autoSwitch !== false,

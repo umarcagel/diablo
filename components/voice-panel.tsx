@@ -1,10 +1,11 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { useState } from "react";
-import { Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 
 import { downloadOfflineSpeech, offlineSpeechSupported } from "@/lib/native-stt";
 
 import { trpc } from "@/lib/trpc";
+import { PERSONA_STYLES, cleanAddress } from "@/shared/persona";
 import type { DiabloSettings } from "@/lib/settings";
 import { recentVoiceDiagnostics } from "@/lib/voice/diagnostics";
 
@@ -113,6 +114,45 @@ export function VoicePanel({ directMode, directLabel, settings, onChange, onClos
             <Text style={styles.hint}>Say “stop” or “repeat that” at any time. Recordings stop after 60 seconds.</Text>
           </View>
           <Switch value={settings.speakReplies} onValueChange={(v) => onChange({ ...settings, speakReplies: v })} />
+        </View>
+
+        <Text style={styles.label}>Personality</Text>
+        <Text style={styles.hint}>
+          {PERSONA_STYLES.find((p) => p.id === settings.personaStyle)?.hint} You can also say “drop the act” or “be dramatic again”. Errors, warnings and anything that needs your confirmation are always stated plainly.
+        </Text>
+        <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
+          {PERSONA_STYLES.map((p) => {
+            const on = settings.personaStyle === p.id;
+            return (
+              <Pressable
+                key={p.id}
+                android_disableSound
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                onPress={() => onChange({ ...settings, personaStyle: p.id })}
+                style={{ alignItems: "center", backgroundColor: on ? "#A31621" : "#F0EEE9", borderRadius: 999, flex: 1, paddingVertical: 10 }}
+              >
+                <Text style={{ color: on ? "#FFFFFF" : "#1F1D1B", fontSize: 14, fontWeight: "600" }}>{p.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Text style={[styles.hint, { marginTop: 12 }]}>What Diablo calls you</Text>
+        <TextInput
+          accessibilityLabel="What Diablo calls you"
+          defaultValue={settings.personaAddress}
+          maxLength={30}
+          onEndEditing={(e) => onChange({ ...settings, personaAddress: cleanAddress(e.nativeEvent.text) })}
+          placeholder="my lord"
+          placeholderTextColor="#9A8F8F"
+          style={{ backgroundColor: "#FFFFFF", borderColor: "#E6D3D3", borderRadius: 12, borderWidth: 1, color: "#231113", fontSize: 15, marginTop: 6, paddingHorizontal: 12, paddingVertical: 8 }}
+        />
+        <View style={styles.switchRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.value}>Deeper, slower voice</Text>
+            <Text style={styles.hint}>Lowers the pitch of the phone's own voice. Only used in Full mode.</Text>
+          </View>
+          <Switch value={settings.deeperVoice} onValueChange={(v) => onChange({ ...settings, deeperVoice: v })} />
         </View>
 
         <Text style={styles.label}>Without internet</Text>

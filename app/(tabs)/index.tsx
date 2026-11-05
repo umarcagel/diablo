@@ -73,6 +73,7 @@ import {
 import type { AgentStepResult, WireMessage } from "@/shared/agent-tools";
 import { newId, type MessageKind, type MessageRole, type StoredMessage } from "@/shared/backup";
 import { chunkForSpeech, parseVoiceCommand } from "@/shared/voice-commands";
+import { dress, greeting, parseStyleCommand, personaPromptLines, styleConfirmation, voiceSettings, waitingLine } from "@/shared/persona";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type VoiceState = "idle" | "listening" | "processing" | "speaking" | "error";
@@ -187,6 +188,7 @@ export default function HomeScreen() {
   const messagesRef = useRef<StoredMessage[]>([]);
   messagesRef.current = messages;
   const settingsRef = useRef(settings);
+  const greetingText = useMemo(() => greeting(settings.personaStyle, settings.personaAddress) ?? "How can I help?", [settings.personaStyle, settings.personaAddress]);
   settingsRef.current = settings;
   const lastSaved = useRef("[]");
   const lastRecordingUri = useRef<string | null>(null);
@@ -315,10 +317,11 @@ export default function HomeScreen() {
         setVoiceState("idle");
         return;
       }
+      const voice = voiceSettings(settingsRef.current.personaStyle, settingsRef.current.deeperVoice);
       Speech.speak(chunks[i], {
         language: "en-US",
-        rate: 0.95,
-        pitch: 1.0,
+        rate: voice.rate,
+        pitch: voice.pitch,
         onDone: () => next(i + 1),
         onError: () => next(i + 1),
       });
@@ -364,6 +367,9 @@ export default function HomeScreen() {
   })();
 
   // --- The agent turn -------------------------------------------------------------
+  /** Adds the personality to a reply the phone wrote itself. Facts, errors and warnings stay plain and first. */
+  const dressLocal = (text: string) => dress(text, settingsRef.current.personaStyle, settingsRef.current.personaAddress);
+
   const runTurn = async (text: string, kind: "text" | "voice") => {
     stopSpeaking();
     const atts = attachmentsRef.current;
@@ -371,9 +377,20 @@ export default function HomeScreen() {
     const shown = text || (atts.length ? "Please look at the attached file and tell me what matters." : text);
     const userMessage = addMessage("user", atts.length ? `${shown}\n${attachmentNote(atts)}` : shown, kind);
     setDraft("");
+    if (atts.length === 0) {
+      const wanted = parseStyleCommand(text);
+      if (wanted) {
+        updateSettings({ ...settingsRef.current, personaStyle: wanted });
+        const said = styleConfirmation(wanted, settingsRef.current.personaAddress);
+        setMessages((cur) => [...cur, makeMessage("assistant", said, "text")]);
+        speak(said);
+        setVoiceState("idle");
+        return;
+      }
+    }
     setAgentBusy(true);
     setVoiceState("processing");
-    setProgress("Thinking…");
+    setProgress(waitingLine(settingsRef.current.personaStyle, settingsRef.current.personaAddress));
     // Plain alarm, timer and clock commands run right here: instant, free, and they work without internet.
     if (atts.length === 0) {
       {
@@ -382,8 +399,9 @@ export default function HomeScreen() {
           try {
             const reply = await runPhone(phone, { kv, confirm: confirmWithUser, originMessageId: userMessage.id }, allowedToolsFor(settingsRef.current.enabledSkills));
             if (reply) {
-              setMessages((cur) => [...cur, makeMessage("assistant", reply, "text")]);
-              speak(reply);
+              const said = dressLocal(reply);
+            setMessages((cur) => [...cur, makeMessage("assistant", said, "text")]);
+              speak(said);
               setAgentBusy(false);
               setProgress(null);
               return;
@@ -398,8 +416,9 @@ export default function HomeScreen() {
         try {
           const reply = await runOffline(local, { kv, confirm: confirmWithUser, originMessageId: userMessage.id });
           if (reply) {
-            setMessages((cur) => [...cur, makeMessage("assistant", reply, "text")]);
-            speak(reply);
+            const said = dressLocal(reply);
+            setMessages((cur) => [...cur, makeMessage("assistant", said, "text")]);
+            speak(said);
             setAgentBusy(false);
             setProgress(null);
             return;
@@ -411,8 +430,9 @@ export default function HomeScreen() {
       // Phrases it learned from earlier AI answers are handled here too.
       const learnedReply = await tryShortcut(text, { kv, confirm: confirmWithUser, originMessageId: userMessage.id });
       if (learnedReply) {
-        setMessages((cur) => [...cur, makeMessage("assistant", learnedReply, "text")]);
-        speak(learnedReply);
+        const saidLearned = dressLocal(learnedReply);
+        setMessages((cur) => [...cur, makeMessage("assistant", saidLearned, "text")]);
+        speak(saidLearned);
         setAgentBusy(false);
         setProgress(null);
         return;
@@ -439,7 +459,8 @@ export default function HomeScreen() {
         memoryLines,
         allowedTools: allowedToolsFor(settingsRef.current.enabledSkills),
         skillLines: skillPrompt(settingsRef.current.enabledSkills),
-        onProgress: (p) => setProgress(p.phase === "tool" ? `${p.label}…` : "Thinking…"),
+        personaLines: personaPromptLines(settingsRef.current.personaStyle, settingsRef.current.personaAddress, lastAssistantReply()),
+        onProgress: (p) => setProgress(p.phase === "tool" ? `${p.label}…` : waitingLine(settingsRef.current.personaStyle, settingsRef.current.personaAddress)),
       });
       const traceMessages = result.trace
         .filter((t) => t.summary)
@@ -459,8 +480,9 @@ export default function HomeScreen() {
         try {
           const reply = await runOffline(parseOffline(text), { kv, confirm: confirmWithUser, originMessageId: userMessage.id });
           if (reply) {
-            setMessages((cur) => [...cur, makeMessage("assistant", reply, "text")]);
-            speak(reply);
+            const said = dressLocal(reply);
+            setMessages((cur) => [...cur, makeMessage("assistant", said, "text")]);
+            speak(said);
             handled = true;
           }
         } catch {
@@ -474,8 +496,9 @@ export default function HomeScreen() {
           const earlier = await cachedAnswer(text).catch(() => null);
           if (earlier) {
             const reply = `I can't reach the AI right now, but when you asked this before (${earlier.date}), I said:\n\n${earlier.answer}`;
-            setMessages((cur) => [...cur, makeMessage("assistant", reply, "text")]);
-            speak(reply);
+            const said = dressLocal(reply);
+            setMessages((cur) => [...cur, makeMessage("assistant", said, "text")]);
+            speak(said);
           } else {
             const retrying = Boolean(retryMeta.current);
             const saved = await enqueueQuestion(text, retryMeta.current).catch(() => "full" as const);
@@ -1199,7 +1222,7 @@ export default function HomeScreen() {
             emptyState={
               <View style={{ paddingHorizontal: 2, paddingTop: 36 }}>
                 <Text style={{ color: LOOK.ink, fontFamily: LOOK.serif, fontSize: 28, lineHeight: 36 }}>
-                  {configured.length > 0 || HAS_BACKEND ? "How can I help?" : "Welcome to Diablo AI"}
+                  {configured.length > 0 || HAS_BACKEND ? greetingText : "Welcome to Diablo AI"}
                 </Text>
                 <Text style={{ color: LOOK.muted, fontSize: 15, lineHeight: 22, marginTop: 10 }}>
                   {configured.length > 0 || HAS_BACKEND
