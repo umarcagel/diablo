@@ -60,6 +60,9 @@ import { PROVIDERS, type ProviderId } from "@/shared/providers";
 import { ProvidersPanel } from "@/components/providers-panel";
 import { SkillsPanel } from "@/components/skills-panel";
 import { GooglePanel } from "@/components/google-panel";
+import { BrowserPanel } from "@/components/browser-panel";
+import { browser } from "@/lib/browser/controller";
+import { HOME_URL } from "@/shared/browser";
 import { MonitorPanel } from "@/components/monitor-panel";
 import { allowedToolsFor, skillPrompt } from "@/shared/skills";
 import { defaultSettings, loadSettings, saveSettings, type DiabloSettings } from "@/lib/settings";
@@ -77,7 +80,7 @@ import { dress, greeting, parseStyleCommand, personaPromptLines, styleConfirmati
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type VoiceState = "idle" | "listening" | "processing" | "speaking" | "error";
-type MenuItem = "workspace" | "model" | "skills" | "google" | "monitor" | "voice" | "alarms" | "activity" | "shortcuts" | "data" | "about";
+type MenuItem = "workspace" | "model" | "skills" | "browser" | "google" | "monitor" | "voice" | "alarms" | "activity" | "shortcuts" | "data" | "about";
 
 const COMPOSER_MAX = 180;
 const MAX_RECORD_SECONDS = 60;
@@ -102,12 +105,13 @@ const PRIMARY_MENU: MenuItem[] = ["workspace", "alarms", "model"];
 const menuItems: {
   id: MenuItem;
   label: string;
-  icon: "chat" | "tune" | "mic" | "storage" | "info" | "extension" | "alarm" | "history" | "auto-awesome" | "cloud" | "visibility";
+  icon: "chat" | "tune" | "mic" | "storage" | "info" | "extension" | "alarm" | "history" | "auto-awesome" | "cloud" | "visibility" | "public";
 }[] = [
   { id: "workspace", label: "Workspace", icon: "chat" },
   { id: "model", label: "AI providers", icon: "tune" },
   { id: "skills", label: "Skills", icon: "extension" },
   { id: "google", label: "Google & backups", icon: "cloud" },
+  { id: "browser", label: "Browser", icon: "public" },
   { id: "monitor", label: "Daily price watch", icon: "visibility" },
   { id: "voice", label: "Voice settings", icon: "mic" },
   { id: "alarms", label: "Alarms", icon: "alarm" },
@@ -1040,6 +1044,9 @@ export default function HomeScreen() {
       setSkillsOpen(true);
     } else if (item === "google") {
       setGoogleOpen(true);
+    } else if (item === "browser") {
+      if (browser.get().tabs.length === 0) browser.open(HOME_URL);
+      else browser.show();
     } else if (item === "monitor") {
       setMonitorOpen(true);
     } else if (item === "voice") {
@@ -1420,6 +1427,7 @@ export default function HomeScreen() {
             onReport={(text) => setMessages((cur) => [...cur, makeMessage("assistant", text, "text")])}
           />
         ) : null}
+        <BrowserPanel onAsk={(text) => void runTurn(text, "text")} />
         {activityOpen ? <ActivityPanel onClose={() => setActivityOpen(false)} /> : null}
         {shortcutsOpen ? <ShortcutsPanel onClose={() => setShortcutsOpen(false)} /> : null}
 

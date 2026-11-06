@@ -217,6 +217,9 @@ export type PhoneCommand =
   | { kind: "guardian_history"; days?: number }
   | { kind: "guardian_setup"; action: "start" | "stop" | "usage_access" }
   | { kind: "guardian_data_usage"; days?: number }
+  | { kind: "browser_open"; url: string }
+  | { kind: "browser_search"; query: string }
+  | { kind: "browser_close" }
   | { kind: "guardian_vpn"; action: "status" | "start" | "stop" | "block_on" | "block_off" }
   | { kind: "guardian_anomalies" }
   | { kind: "guardian_routines_list" }
@@ -290,6 +293,12 @@ export function parsePhoneControl(raw: string): PhoneCommand | null {
   if (/^(?:which|what) apps (?:use|used|are using|drain|drains)(?: the)? most (?:battery|time|screen time)$|^screen time$|^(?:which|what) apps (?:drain|are draining) (?:my )?battery$/.test(t)) return { kind: "guardian_heavy_apps", days: 1 };
   if (/^(?:which|what) apps (?:use|used|are using|take|takes)(?: up)?(?: the)? most (?:storage|space)$|^biggest apps$|^(?:which|what) apps are (?:the )?biggest$/.test(t)) return { kind: "guardian_storage_apps" };
   if (/^(?:show )?(?:my )?phone history$|^phone health history$/.test(t)) return { kind: "guardian_history", days: 7 };
+  if (/^(?:open|launch|start|show)(?: me)?(?: diablo\'?s?| the| my)? (?:web )?browser$/.test(t)) return { kind: "browser_open", url: "duckduckgo.com" };
+  m = /^(?:open|go to|visit|browse to|take me to)\s+(?:the )?(?:website |site |page )?((?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?)$/i.exec(orig);
+  if (m) return { kind: "browser_open", url: m[1] };
+  m = /^(?:search|browse|look up|google)\s+(?:for\s+)?(.{2,200}?)\s+(?:in|on|using) (?:the |diablo\'?s? )?browser$/i.exec(orig) ?? /^(?:browser search|browse for)\s+(.{2,200})$/i.exec(orig);
+  if (m) return { kind: "browser_search", query: m[1].trim() };
+  if (/^(?:close|hide|exit|leave)(?: the| my| diablo\'?s?)? browser$/.test(t)) return { kind: "browser_close" };
   if (/^(?:which|what) apps (?:use|used|are using|eat|eats)(?: up)?(?: the)? most (?:data|internet|mobile data|wifi|wi-fi)$|^data usage$|^(?:show )?(?:my )?data (?:use|usage) per app$/.test(t)) return { kind: "guardian_data_usage", days: 7 };
   if (/^(?:start|turn on|switch on|enable) (?:the )?(?:network|privacy) monitor$|^monitor my network$/.test(t)) return { kind: "guardian_vpn", action: "start" };
   if (/^(?:stop|turn off|switch off|disable) (?:the )?(?:network|privacy) monitor$/.test(t)) return { kind: "guardian_vpn", action: "stop" };

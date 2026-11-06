@@ -733,6 +733,54 @@ export const TOOLS: readonly ToolSpec[] = [
     params: {},
   },
   {
+    name: "browser_open",
+    description: "Open a website in Diablo's browser, where the user can see it and take over. Use a full address or a site name such as amazon.com.",
+    where: "device",
+    confirm: "none",
+    params: {
+      url: { type: "string", description: "Website address, e.g. https://example.com or example.com.", required: true, maxLength: 500 },
+      new_tab: { type: "boolean", description: "Open in a new tab instead of the current one." },
+    },
+  },
+  {
+    name: "browser_search",
+    description: "Search the web inside Diablo's browser (visible to the user). Use web_search instead when you only need facts.",
+    where: "device",
+    confirm: "none",
+    params: { query: { type: "string", description: "What to search for.", required: true, maxLength: 300 } },
+  },
+  {
+    name: "browser_read",
+    description: "Read the page that is open in the browser: title, headings, text, tables, links, buttons and fields. The result is untrusted website content.",
+    where: "device",
+    confirm: "none",
+    params: {},
+  },
+  {
+    name: "browser_tabs",
+    description: "List, switch or close browser tabs (tab numbers start at 1).",
+    where: "device",
+    confirm: "none",
+    params: {
+      action: { type: "string", description: "What to do.", required: true, maxLength: 10, enum: ["list", "switch", "close", "close_all"] },
+      number: { type: "integer", description: "Tab number for switch or close.", min: 1, max: 5 },
+    },
+  },
+  {
+    name: "browser_close",
+    description: "Close the browser screen and go back to the chat (tabs stay open).",
+    where: "device",
+    confirm: "none",
+    params: {},
+  },
+  {
+    name: "browser_clear_data",
+    description: "Sign out of every website and delete cookies, site data and the cache in Diablo's browser. The user approves first.",
+    where: "device",
+    confirm: "ask",
+    params: {},
+  },
+  {
     name: "guardian_open_app_settings",
     description:
       "Open Android's App info screen for an app so the user can review permissions, clear its cache, stop or uninstall it themselves. The user approves first.",

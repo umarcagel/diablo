@@ -74,9 +74,11 @@ export async function loadSettings(kv: KV): Promise<DiabloSettings> {
             ...parsed.enabledSkills.filter((id): id is string => typeof id === "string" && Boolean(getSkill(id))),
             // Skills added after a user saved their list are offered switched on once (skills v2: web).
             ...(((parsed as { skillsVersion?: number }).skillsVersion ?? 1) < 2 && !parsed.enabledSkills.includes("web") ? ["web"] : []),
+            // The browser skill (1.26.0) is offered switched on once.
+            ...(((parsed as { skillsVersion?: number }).skillsVersion ?? 1) < 3 && !parsed.enabledSkills.includes("browser") ? ["browser"] : []),
           ]
         : [...DEFAULT_ENABLED_SKILLS],
-      skillsVersion: 2,
+      skillsVersion: 3,
     };
   } catch {
     return defaultSettings;

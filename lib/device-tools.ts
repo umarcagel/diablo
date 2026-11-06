@@ -277,6 +277,21 @@ export async function executeDeviceTool(
         }
         return out.ok ? ok(out.result ?? {}, out.summary) : fail(out.error ?? out.summary, out.summary);
       }
+      case "browser_open":
+      case "browser_search":
+      case "browser_read":
+      case "browser_tabs":
+      case "browser_close":
+      case "browser_clear_data": {
+        const { runBrowserTool } = await import("./device-tools-browser"); // loaded on demand
+        let out;
+        try {
+          out = await runBrowserTool(call.name, a, ctx.confirm);
+        } catch (e) {
+          return fail(e instanceof Error ? e.message : "That did not work.", "That did not work");
+        }
+        return out.ok ? ok(out.result ?? {}, out.summary) : fail(out.error ?? out.summary, out.summary);
+      }
       case "guardian_scan_apps":
       case "guardian_check_app":
       case "guardian_watch_status":
