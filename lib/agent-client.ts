@@ -71,6 +71,10 @@ const TOOL_LABELS: Record<string, string> = {
   browser_scroll: "Scrolling",
   browser_back: "Changing page",
   browser_open_result: "Opening the result",
+  research_sweep: "Checking several sites",
+  research_extract: "Reading prices",
+  research_table: "Preparing the comparison",
+  research_clear: "Clearing results",
 };
 
 /** Keeps only the newest page snapshot in full; older ones are replaced by a short stub so long browsing tasks stay small. */

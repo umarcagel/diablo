@@ -823,6 +823,37 @@ export const TOOLS: readonly ToolSpec[] = [
     params: { n: { type: "integer", description: "Which result, counting from 1.", min: 1, max: 10 } },
   },
   {
+    name: "research_sweep",
+    description: "On a search results page, visit the top few real results one after another (skipping ads) and collect prices from each (mode prices), or collect a short text summary from each (mode read). Use browser_search first. Prices are read by code from the page, then ranked in a table.",
+    where: "device",
+    confirm: "none",
+    params: {
+      count: { type: "integer", description: "How many sites to visit (default 4).", min: 1, max: 8 },
+      mode: { type: "string", description: "prices (default) or read.", maxLength: 8, enum: ["prices", "read"] },
+    },
+  },
+  {
+    name: "research_extract",
+    description: "Collect the prices on the page that is open in the browser (one product page or a shop listing) and add them to the results.",
+    where: "device",
+    confirm: "none",
+    params: {},
+  },
+  {
+    name: "research_table",
+    description: "Show everything collected so far as a ranked comparison table, cheapest first, one table per currency, with warnings.",
+    where: "device",
+    confirm: "none",
+    params: { limit: { type: "integer", description: "Rows per table (default 12).", min: 3, max: 30 } },
+  },
+  {
+    name: "research_clear",
+    description: "Forget the prices collected so far. Use before a new, unrelated comparison.",
+    where: "device",
+    confirm: "none",
+    params: {},
+  },
+  {
     name: "browser_clear_data",
     description: "Sign out of every website and delete cookies, site data and the cache in Diablo's browser. The user approves first.",
     where: "device",

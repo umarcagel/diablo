@@ -213,7 +213,7 @@ export const browser = {
   },
 
   /** Reads the active tab into text for the AI (page content is marked as untrusted). */
-  async readActive(): Promise<{ ok: true; text: string; url: string } | { ok: false; error: string }> {
+  async readActive(maxChars?: number): Promise<{ ok: true; text: string; url: string } | { ok: false; error: string }> {
     const tab = state.tabs.find((x) => x.id === state.activeId);
     if (!tab) return { ok: false, error: "No page is open in the browser." };
     await browser.waitForLoad(tab.id, 15000);
@@ -226,6 +226,6 @@ export const browser = {
     for (const b of snap.buttons ?? []) items.set(b.id, { text: b.text });
     for (const i of snap.inputs ?? []) items.set(i.id, { text: i.label || i.name });
     browser.rememberItems(items);
-    return { ok: true, text: formatSnapshot(snap), url: snap.url };
+    return { ok: true, text: formatSnapshot(snap, maxChars ? { maxChars } : {}), url: snap.url };
   },
 };

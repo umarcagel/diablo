@@ -465,7 +465,7 @@ export default function HomeScreen() {
         if (last && last.role === "user") history[history.length - 1] = { ...last, attachments: atts };
       }
       const allowedNow = allowedToolsFor(settingsRef.current.enabledSkills);
-      const browsing = allowedNow.includes("browser_click") && (browser.get().tabs.length > 0 || /\b(browser|website|web ?site|webpage|online|amazon|jumia|google|youtube|[a-z0-9-]+\.(com|org|net|ng|io))\b/i.test(text));
+      const browsing = allowedNow.includes("browser_click") && (browser.get().tabs.length > 0 || /\b(browser|website|web ?site|webpage|online|price|prices|cheapest|compare|research|amazon|jumia|konga|google|youtube|[a-z0-9-]+\.(com|org|net|ng|io))\b/i.test(text));
       if (browsing) browser.beginTask(settingsRef.current.browserStepCap);
       const result = await runAgentTurn({
         maxSteps: browsing ? settingsRef.current.browserStepCap : undefined,

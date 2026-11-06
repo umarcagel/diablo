@@ -5,7 +5,8 @@
 
 export const BROWSER_READ_TOOLS = ["browser_open", "browser_search", "browser_read", "browser_tabs", "browser_close", "browser_clear_data"] as const;
 export const BROWSER_ACT_TOOLS = ["browser_click", "browser_type", "browser_select", "browser_scroll", "browser_back", "browser_open_result"] as const;
-export const BROWSER_TOOLS: readonly string[] = [...BROWSER_READ_TOOLS, ...BROWSER_ACT_TOOLS];
+export const RESEARCH_TOOLS = ["research_sweep", "research_extract", "research_table", "research_clear"] as const;
+export const BROWSER_TOOLS: readonly string[] = [...BROWSER_READ_TOOLS, ...BROWSER_ACT_TOOLS, ...RESEARCH_TOOLS];
 
 export const DEFAULT_STEP_CAP = 40;
 export const MIN_STEP_CAP = 10;

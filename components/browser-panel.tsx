@@ -1,12 +1,15 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Alert, BackHandler, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, BackHandler, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { browser, type Tab } from "@/lib/browser/controller";
 import { nativeBrowser, nativeWebView } from "@/lib/browser/native";
 import { HOME_URL, MAX_TABS, hostOf, normalizeTarget } from "@/shared/browser";
 import { MAX_STEP_CAP, MIN_STEP_CAP } from "@/shared/browser-act";
+import { formatMoney, formatTable, rankOffers, toCsv } from "@/shared/research";
+import { researchStore } from "@/lib/research/store";
+import { copyText } from "@/lib/clipboard";
 
 export type BrowserVoice = {
   state: "idle" | "listening" | "processing" | "speaking" | "error";
@@ -49,6 +52,8 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
   const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const WebView = nativeWebView();
   const [dismissedReply, setDismissedReply] = useState(voice.reply);
+  const [resultsOpen, setResultsOpen] = useState(false);
+  const offers = useSyncExternalStore(researchStore.subscribe, researchStore.get);
 
   const active = state.tabs.find((t) => t.id === state.activeId) ?? null;
   useEffect(() => {
@@ -308,9 +313,72 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
         </Pressable>
       </Modal>
 
+      <Modal visible={resultsOpen} transparent animationType="fade" onRequestClose={() => setResultsOpen(false)}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close results" style={styles.sheetBackdrop} onPress={() => setResultsOpen(false)}>
+          <View style={[styles.sheet, { maxHeight: "80%" }]}>
+            <Text style={styles.sheetTitle}>Results</Text>
+            {offers.length === 0 ? (
+              <Text style={styles.sheetNote}>Nothing collected yet. Ask Diablo to compare prices, for example "find the cheapest 5kVA inverter in Nigeria".</Text>
+            ) : (
+              <ScrollView>
+                {rankOffers(offers).map((g) => (
+                  <View key={g.currency}>
+                    {g.currency !== "NGN" || rankOffers(offers).length > 1 ? <Text style={styles.tabUrl}>{g.currency === "none" ? "No price found" : g.currency === "unknown" ? "Currency not stated" : `Prices in ${g.currency}`}</Text> : null}
+                    {g.items.map((r, i) => (
+                      <Pressable
+                        key={`${r.offer.url}-${i}`}
+                        android_disableSound
+                        accessibilityRole="button"
+                        onPress={() => {
+                          setResultsOpen(false);
+                          browser.open(r.offer.url, { newTab: false });
+                        }}
+                        style={styles.tabRow}
+                      >
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.tabTitle} numberOfLines={2}>{r.offer.title}</Text>
+                          <Text style={styles.tabUrl} numberOfLines={1}>{r.offer.seller}{r.flags.length ? ` · ${r.flags.join(", ")}` : ""}</Text>
+                        </View>
+                        <Text style={[styles.tabTitle, { marginLeft: 10 }]}>{formatMoney(r.offer.price, r.offer.currency)}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ))}
+              </ScrollView>
+            )}
+            {offers.length ? (
+              <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
+                <Pressable android_disableSound accessibilityRole="button" onPress={async () => say((await copyText(formatTable(offers, { limit: 30 }))) ? "Table copied" : "Could not copy")} style={[styles.newTab, { flex: 1 }]}>
+                  <Text style={styles.newTabText}>Copy table</Text>
+                </Pressable>
+                <Pressable android_disableSound accessibilityRole="button" onPress={async () => say((await copyText(toCsv(offers))) ? "CSV copied. Paste it into a spreadsheet" : "Could not copy")} style={[styles.newTab, { flex: 1 }]}>
+                  <Text style={styles.newTabText}>Copy as CSV</Text>
+                </Pressable>
+                <Pressable android_disableSound accessibilityRole="button" onPress={() => researchStore.clear()} style={[styles.newTab, { flex: 1 }]}>
+                  <Text style={styles.newTabText}>Clear</Text>
+                </Pressable>
+              </View>
+            ) : null}
+            <Text style={styles.sheetNote}>Prices were read from each page when Diablo visited it and can change. Different currencies are never converted.</Text>
+          </View>
+        </Pressable>
+      </Modal>
+
       <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close menu" style={styles.sheetBackdrop} onPress={() => setMenuOpen(false)}>
           <View style={styles.sheet}>
+            <Pressable
+              android_disableSound
+              accessibilityRole="button"
+              onPress={() => {
+                setMenuOpen(false);
+                setResultsOpen(true);
+              }}
+              style={styles.tabRow}
+            >
+              <MaterialIcons name="list-alt" size={22} color={INK} />
+              <Text style={[styles.tabTitle, { marginLeft: 10 }]}>Results{offers.length ? ` (${offers.length})` : ""}</Text>
+            </Pressable>
             <Pressable
               android_disableSound
               accessibilityRole="button"
