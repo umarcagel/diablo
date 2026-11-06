@@ -38,7 +38,7 @@ class DiabloWebView(context: Context, appContext: AppContext) : ExpoView(context
   private var lastUrl: String? = null
   private var lastCommand: String? = null
 
-  private fun state(url: String?): Map<String, Any?> = mapOf(
+  private fun state(url: String?): Map<String, Any> = mapOf(
     "url" to (url ?: ""),
     "title" to (webView.title ?: ""),
     "canGoBack" to webView.canGoBack(),
