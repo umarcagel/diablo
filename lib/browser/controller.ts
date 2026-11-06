@@ -4,12 +4,23 @@
  */
 import { MAX_TABS, formatSnapshot, hostOf, normalizeTarget, parseSnapshot } from "../../shared/browser";
 import { SNAPSHOT_JS } from "../../shared/browser-js";
+import { newBudget, spend, type Budget } from "../../shared/browser-act";
 
 export type Tab = { id: string; url: string; title: string; loading: boolean; canGoBack: boolean; canGoForward: boolean; /** what to load next (set by open / navigate) */ target: string; };
-export type BrowserState = { visible: boolean; tabs: Tab[]; activeId: string | null; command: { tabId: string; json: string } | null };
+export type BrowserState = {
+  visible: boolean;
+  tabs: Tab[];
+  activeId: string | null;
+  command: { tabId: string; json: string } | null;
+  /** A task Diablo is running in the browser (null when idle). */
+  task: { used: number; cap: number } | null;
+  /** A short message for the user, shown on the browser screen. */
+  notice: { text: string; n: number } | null;
+};
 
 type Listener = () => void;
-let state: BrowserState = { visible: false, tabs: [], activeId: null, command: null };
+let state: BrowserState = { visible: false, tabs: [], activeId: null, command: null, task: null, notice: null };
+let budget: Budget | null = null;
 const listeners = new Set<Listener>();
 const pending = new Map<string, { resolve: (v: string) => void; timer: ReturnType<typeof setTimeout> }>();
 const loadWaiters = new Map<string, Array<() => void>>();
@@ -29,6 +40,32 @@ export const browser = {
   },
   get(): BrowserState {
     return state;
+  },
+
+  /** Starts counting actions for one request. The cap is the most actions Diablo may take before it must stop and ask. */
+  beginTask(cap: number) {
+    budget = newBudget(cap);
+    set({ task: { used: 0, cap: budget.cap } });
+  },
+  endTask() {
+    budget = null;
+    set({ task: null });
+  },
+  /** The user pressed Stop: no further actions run in this task. */
+  stopTask() {
+    if (budget) budget.stopped = true;
+    set({ task: null });
+  },
+  /** Called before every action. */
+  spendAction() {
+    if (!budget) budget = newBudget(40);
+    const r = spend(budget);
+    if (r.ok) set({ task: { used: budget.used, cap: budget.cap } });
+    return r;
+  },
+  /** Tells the user something on the browser screen and brings it forward. */
+  notify(text: string) {
+    set({ visible: true, notice: { text, n: (state.notice?.n ?? 0) + 1 } });
   },
 
   show() {

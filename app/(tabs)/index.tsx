@@ -449,7 +449,11 @@ export default function HomeScreen() {
         const last = history[history.length - 1];
         if (last && last.role === "user") history[history.length - 1] = { ...last, attachments: atts };
       }
+      const allowedNow = allowedToolsFor(settingsRef.current.enabledSkills);
+      const browsing = allowedNow.includes("browser_click") && (browser.get().tabs.length > 0 || /\b(browser|website|web ?site|webpage|online|amazon|jumia|google|youtube|[a-z0-9-]+\.(com|org|net|ng|io))\b/i.test(text));
+      if (browsing) browser.beginTask(settingsRef.current.browserStepCap);
       const result = await runAgentTurn({
+        maxSteps: browsing ? settingsRef.current.browserStepCap : undefined,
         history,
         step: async (input) => {
           const direct = await directStep(input, settingsRef.current, announceSwitch);
@@ -520,6 +524,7 @@ export default function HomeScreen() {
         setVoiceState("idle");
       }
     } finally {
+      browser.endTask();
       setAgentBusy(false);
       setProgress(null);
     }
@@ -1427,7 +1432,34 @@ export default function HomeScreen() {
             onReport={(text) => setMessages((cur) => [...cur, makeMessage("assistant", text, "text")])}
           />
         ) : null}
-        <BrowserPanel onAsk={(text) => void runTurn(text, "text")} />
+        <BrowserPanel
+          onAsk={(text) => void runTurn(text, "text")}
+          stepCap={settings.browserStepCap}
+          onStepCap={(n) => updateSettings({ ...settings, browserStepCap: n })}
+          voice={{
+            state: voiceState,
+            busy: isBusy,
+            live: livePartial,
+            seconds: recordingSeconds,
+            onMic: () => {
+              if (voiceState === "speaking") stopSpeaking();
+              else toggleListening();
+            },
+            review: pending ? (
+              <TranscriptReview
+                transcript={pending.text}
+                onChange={(text) => setPending({ text })}
+                onSend={() => void submitPending()}
+                onDiscard={discardPending}
+                secondsLeft={countdown}
+                onEditStart={() => setCountdown(null)}
+              />
+            ) : null,
+            reply: [...messages].reverse().find((m) => m.role === "assistant" && (m.kind === "text" || m.kind === "error"))?.text ?? "",
+            error: voiceError ? `${voiceError.title}. ${voiceError.detail}` : null,
+            onDismissError: dismissVoiceError,
+          }}
+        />
         {activityOpen ? <ActivityPanel onClose={() => setActivityOpen(false)} /> : null}
         {shortcutsOpen ? <ShortcutsPanel onClose={() => setShortcutsOpen(false)} /> : null}
 

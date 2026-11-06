@@ -774,6 +774,48 @@ export const TOOLS: readonly ToolSpec[] = [
     params: {},
   },
   {
+    name: "browser_click",
+    description: "Press a link or button in the browser, using its number from browser_read. Payments, sending, posting, deleting and security changes are held for the user's approval by the app; sign-in and human-check pages are left to the user.",
+    where: "device",
+    confirm: "none",
+    params: { id: { type: "integer", description: "Element number from the latest browser_read.", required: true, min: 1, max: 500 } },
+  },
+  {
+    name: "browser_type",
+    description: "Type text into a field in the browser, using its number from browser_read. Never use it for passwords, card details or security codes (the app blocks these). Set submit to true to submit the form afterwards.",
+    where: "device",
+    confirm: "none",
+    params: {
+      id: { type: "integer", description: "Field number from the latest browser_read.", required: true, min: 1, max: 500 },
+      text: { type: "string", description: "The text to type.", required: true, maxLength: 500 },
+      submit: { type: "boolean", description: "Submit the form after typing (like pressing Enter)." },
+    },
+  },
+  {
+    name: "browser_select",
+    description: "Choose an option in a drop-down list in the browser, by its visible text.",
+    where: "device",
+    confirm: "none",
+    params: {
+      id: { type: "integer", description: "Drop-down number from the latest browser_read.", required: true, min: 1, max: 500 },
+      value: { type: "string", description: "The option to choose.", required: true, maxLength: 100 },
+    },
+  },
+  {
+    name: "browser_scroll",
+    description: "Scroll the page in the browser. Call browser_read afterwards to see what is visible.",
+    where: "device",
+    confirm: "none",
+    params: { direction: { type: "string", description: "Which way to scroll.", required: true, maxLength: 8, enum: ["up", "down", "top", "bottom"] } },
+  },
+  {
+    name: "browser_back",
+    description: "Go back or forward a page in the browser, or reload it.",
+    where: "device",
+    confirm: "none",
+    params: { action: { type: "string", description: "What to do.", required: true, maxLength: 8, enum: ["back", "forward", "reload"] } },
+  },
+  {
     name: "browser_clear_data",
     description: "Sign out of every website and delete cookies, site data and the cache in Diablo's browser. The user approves first.",
     where: "device",

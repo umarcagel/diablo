@@ -1,3 +1,4 @@
+import { BROWSER_TOOLS } from "../shared/browser-act";
 import { describe, expect, it } from "vitest";
 import { TOOLS, getTool, toToolDefinitions, validateArgs, type WireMessage } from "../shared/agent-tools";
 import { AgentError, runAgentStep } from "../server/agent/run";
@@ -51,10 +52,9 @@ describe("tool registry", () => {
     expect(validateArgs(getTool("list_notes")!, '{"limit":1.5}').ok).toBe(false);
   });
   it("exposes only safe, non-shell tools and gates deletion", () => {
-    // The browser tools (1.26.0) are the only reviewed exception: they open and read pages and cannot click, pay or send.
-    const browserTools = ["browser_open", "browser_search", "browser_read", "browser_tabs", "browser_close", "browser_clear_data"];
+    // The browser tools are the only reviewed exception. Their dangerous actions are held back by code (see tests/browser-act.test.ts).
     for (const t of TOOLS) {
-      if (browserTools.includes(t.name)) continue;
+      if (BROWSER_TOOLS.includes(t.name)) continue;
       expect(/shell|exec|browser|http|send|buy/i.test(t.name)).toBe(false);
     }
     expect(getTool("forget_memory")!.confirm).toBe("ask");

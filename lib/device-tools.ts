@@ -282,7 +282,12 @@ export async function executeDeviceTool(
       case "browser_read":
       case "browser_tabs":
       case "browser_close":
-      case "browser_clear_data": {
+      case "browser_clear_data":
+      case "browser_click":
+      case "browser_type":
+      case "browser_select":
+      case "browser_scroll":
+      case "browser_back": {
         const { runBrowserTool } = await import("./device-tools-browser"); // loaded on demand
         let out;
         try {

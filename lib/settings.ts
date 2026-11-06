@@ -1,3 +1,4 @@
+import { DEFAULT_STEP_CAP, clampCap } from "../shared/browser-act";
 import { DEFAULT_ENABLED_SKILLS, getSkill } from "../shared/skills";
 import { DEFAULT_ADDRESS, DEFAULT_STYLE, cleanAddress, isPersonaStyle, type PersonaStyle } from "../shared/persona";
 import { isProviderId, type ProviderId } from "../shared/providers";
@@ -16,6 +17,8 @@ export type DiabloSettings = {
   personaAddress: string;
   /** Slower, lower voice (applies in Full mode). */
   deeperVoice: boolean;
+  /** The most actions Diablo may take in the browser for one request before it stops and asks. */
+  browserStepCap: number;
   /** "device" uses Android's built-in speech recognition (free); "cloud" records and uploads to a provider. */
   voiceInput: "device" | "cloud";
   /** Provider tried first. */
@@ -37,6 +40,7 @@ export const defaultSettings: DiabloSettings = {
   personaStyle: DEFAULT_STYLE,
   personaAddress: DEFAULT_ADDRESS,
   deeperVoice: true,
+  browserStepCap: DEFAULT_STEP_CAP,
   voiceInput: "device",
   defaultProvider: "openrouter",
   autoSwitch: true,
@@ -65,6 +69,7 @@ export async function loadSettings(kv: KV): Promise<DiabloSettings> {
       personaStyle: isPersonaStyle(parsed.personaStyle) ? parsed.personaStyle : DEFAULT_STYLE,
       personaAddress: cleanAddress(parsed.personaAddress),
       deeperVoice: parsed.deeperVoice !== false,
+      browserStepCap: parsed.browserStepCap === undefined ? DEFAULT_STEP_CAP : clampCap(parsed.browserStepCap),
       voiceInput: parsed.voiceInput === "cloud" ? "cloud" : "device",
       defaultProvider: isProviderId(parsed.defaultProvider) ? parsed.defaultProvider : "openrouter",
       autoSwitch: parsed.autoSwitch !== false,

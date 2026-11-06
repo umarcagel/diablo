@@ -60,7 +60,26 @@ const TOOL_LABELS: Record<string, string> = {
   cancel_alarm: "Cancelling the alarm",
   web_search: "Searching the web",
   web_fetch: "Reading the page",
+  browser_open: "Opening the page",
+  browser_search: "Searching in the browser",
+  browser_read: "Reading the page",
+  browser_tabs: "Checking the tabs",
+  browser_close: "Closing the browser",
+  browser_click: "Pressing a button",
+  browser_type: "Typing",
+  browser_select: "Choosing an option",
+  browser_scroll: "Scrolling",
+  browser_back: "Changing page",
 };
+
+/** Keeps only the newest page snapshot in full; older ones are replaced by a short stub so long browsing tasks stay small. */
+export function compactBrowserReads(messages: WireMessage[]): WireMessage[] {
+  let last = -1;
+  messages.forEach((m, i) => {
+    if (m.role === "tool" && m.name === "browser_read") last = i;
+  });
+  return messages.map((m, i) => (m.role === "tool" && m.name === "browser_read" && i !== last ? { ...m, content: "[An older page snapshot was removed to save space. Call browser_read again if you need it.]" } : m));
+}
 
 export function deviceTimezone(): string | undefined {
   try {
@@ -80,6 +99,8 @@ export async function runAgentTurn(opts: {
   personaLines?: string[];
   onProgress?: (p: AgentProgress) => void;
   isCancelled?: () => boolean;
+  /** Most model calls allowed in this turn (default 6; browsing tasks raise it). */
+  maxSteps?: number;
 }): Promise<AgentTurnResult> {
   const working: WireMessage[] = [...opts.history];
   const trace: TraceEntry[] = [];
@@ -93,10 +114,11 @@ export async function runAgentTurn(opts: {
   };
   const deviceContext = { ...opts.deviceContext, allowedTools: opts.allowedTools };
 
-  for (let step = 1; step <= MAX_STEPS; step++) {
+  const limit = Math.max(MAX_STEPS, Math.floor(opts.maxSteps ?? MAX_STEPS));
+  for (let step = 1; step <= limit; step++) {
     if (opts.isCancelled?.()) throw new Error("Cancelled");
     opts.onProgress?.({ phase: "thinking", step });
-    const result = await opts.step({ messages: working, context });
+    const result = await opts.step({ messages: limit > MAX_STEPS ? compactBrowserReads(working) : working, context });
     working.push(...result.appended);
     trace.push(...result.trace.filter((t) => t.tool !== "-" || t.summary));
 
@@ -119,5 +141,5 @@ export async function runAgentTurn(opts: {
       });
     }
   }
-  throw new Error("Diablo used too many steps for that request. Try asking in a simpler way.");
+  throw new Error(limit > MAX_STEPS ? `I hit the step limit for this task (${limit}). Say "continue" and I will carry on, or raise the limit in the browser menu.` : "Diablo used too many steps for that request. Try asking in a simpler way.");
 }

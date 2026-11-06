@@ -1,0 +1,14 @@
+<!doctype html><html><head><title>Order form</title></head><body><main>
+<h1>Order</h1>
+<form id="f1" onsubmit="document.title='submitted:'+document.getElementById('q').value;return false;">
+<label for="q">Search</label><input id="q" name="q" type="text">
+<label for="c">Colour</label><select id="c" name="c"><option value="r">Red</option><option value="b">Blue</option></select>
+<label for="card">Card number</label><input id="card" name="card" autocomplete="cc-number">
+<button type="submit">Search now</button>
+</form>
+<button id="add" onclick="document.body.setAttribute('data-added','1')">Add to cart</button>
+<button id="buy">Place order</button>
+<button id="del">Delete account</button>
+<form id="login"><input name="user" type="text" aria-label="Username"><input name="pw" type="password" aria-label="Password"><button type="submit">Sign in</button></form>
+<div style="height:3000px"></div>
+</main></body></html>

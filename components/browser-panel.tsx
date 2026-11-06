@@ -1,22 +1,44 @@
 import { MaterialIcons } from "@expo/vector-icons";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Alert, BackHandler, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { browser, type Tab } from "@/lib/browser/controller";
 import { nativeBrowser, nativeWebView } from "@/lib/browser/native";
 import { HOME_URL, MAX_TABS, hostOf, normalizeTarget } from "@/shared/browser";
+import { MAX_STEP_CAP, MIN_STEP_CAP } from "@/shared/browser-act";
+
+export type BrowserVoice = {
+  state: "idle" | "listening" | "processing" | "speaking" | "error";
+  /** Diablo is busy answering, so the mic cannot start a new recording. */
+  busy: boolean;
+  /** What the phone has heard so far while listening. */
+  live: string;
+  seconds: number;
+  /** Start or stop listening, or stop Diablo speaking. */
+  onMic: () => void;
+  /** The transcript waiting to be sent (with its Send / Discard controls), when there is one. */
+  review: ReactNode;
+  /** Diablo's latest reply, shown here because the chat is behind the browser. */
+  reply: string;
+  error: string | null;
+  onDismissError: () => void;
+};
 
 type Props = {
   /** Sends a request to the chat, e.g. "Read this page and tell me what matters." */
   onAsk: (text: string) => void;
+  voice: BrowserVoice;
+  /** The most actions Diablo may take in one task. */
+  stepCap: number;
+  onStepCap: (n: number) => void;
 };
 
 const RED = "#B3202A";
 const INK = "#231113";
 
 /** Diablo's browser: tabs, address bar and the page. Rendered whenever a tab exists; kept laid out (but off screen) when hidden so Diablo can still read it. */
-export function BrowserPanel({ onAsk }: Props) {
+export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
   const state = useSyncExternalStore(browser.subscribe, browser.get, browser.get);
   const insets = useSafeAreaInsets();
   const [address, setAddress] = useState("");
@@ -26,6 +48,7 @@ export function BrowserPanel({ onAsk }: Props) {
   const [note, setNote] = useState("");
   const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const WebView = nativeWebView();
+  const [dismissedReply, setDismissedReply] = useState(voice.reply);
 
   const active = state.tabs.find((t) => t.id === state.activeId) ?? null;
   useEffect(() => {
@@ -44,6 +67,13 @@ export function BrowserPanel({ onAsk }: Props) {
     });
     return () => sub.remove();
   }, [state.visible]);
+
+  // Notices from Diablo (sign-in or human check needed, blocked actions) appear on the page.
+  const noticeN = state.notice?.n ?? 0;
+  useEffect(() => {
+    if (state.notice) say(state.notice.text);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noticeN]);
 
   const say = (text: string) => {
     setNote(text);
@@ -163,6 +193,44 @@ export function BrowserPanel({ onAsk }: Props) {
             </Text>
           </View>
         )}
+        <View pointerEvents="box-none" style={styles.voiceLayer}>
+          {voice.error ? (
+            <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Dismiss" onPress={voice.onDismissError} style={styles.card}>
+              <Text style={styles.cardText}>{voice.error}</Text>
+            </Pressable>
+          ) : null}
+          {voice.review}
+          {voice.state === "listening" ? (
+            <View style={styles.card}>
+              <Text style={[styles.cardText, !voice.live && { color: "#8A7E7E" }]} numberOfLines={4}>{voice.live || `Listening… ${voice.seconds}s`}</Text>
+            </View>
+          ) : null}
+          {!voice.review && voice.state !== "listening" && voice.reply && voice.reply !== dismissedReply ? (
+            <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Hide reply" onPress={() => setDismissedReply(voice.reply)} style={styles.card}>
+              <Text style={styles.cardText} numberOfLines={8}>{voice.reply}</Text>
+            </Pressable>
+          ) : null}
+          <View style={styles.micRow} pointerEvents="box-none">
+            {state.task ? (
+              <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Stop the task" onPress={() => browser.stopTask()} style={styles.stopPill}>
+                <MaterialIcons name="stop" size={18} color="#FFFFFF" />
+                <Text style={styles.stopText}>Stop · {state.task.used}/{state.task.cap}</Text>
+              </Pressable>
+            ) : (
+              <View />
+            )}
+            <Pressable
+              android_disableSound
+              accessibilityRole="button"
+              accessibilityLabel={voice.state === "listening" ? "Stop recording" : voice.state === "speaking" ? "Stop Diablo speaking" : "Speak to Diablo"}
+              disabled={voice.busy && voice.state !== "speaking"}
+              onPress={voice.onMic}
+              style={[styles.mic, voice.state === "listening" && { backgroundColor: RED }, voice.state === "speaking" && { backgroundColor: INK }, voice.busy && voice.state !== "speaking" && { opacity: 0.5 }]}
+            >
+              <MaterialIcons name={voice.state === "listening" || voice.state === "speaking" ? "stop" : voice.busy ? "hourglass-empty" : "mic"} size={24} color={voice.state === "idle" || voice.state === "error" || (voice.busy && voice.state !== "speaking") ? INK : "#FFFFFF"} />
+            </Pressable>
+          </View>
+        </View>
         {note ? (
           <View style={styles.toast}>
             <Text style={styles.toastText}>{note}</Text>
@@ -267,8 +335,21 @@ export function BrowserPanel({ onAsk }: Props) {
               <MaterialIcons name="tab-unselected" size={22} color={INK} />
               <Text style={[styles.tabTitle, { marginLeft: 10 }]}>Close all tabs</Text>
             </Pressable>
+            <View style={styles.capRow}>
+              <MaterialIcons name="speed" size={22} color={INK} />
+              <View style={{ flex: 1, marginLeft: 10 }}>
+                <Text style={styles.tabTitle}>Task limit: {stepCap} steps</Text>
+                <Text style={styles.tabUrl}>Most actions Diablo takes before it stops and asks</Text>
+              </View>
+              <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Fewer steps" disabled={stepCap <= MIN_STEP_CAP} onPress={() => onStepCap(Math.max(MIN_STEP_CAP, stepCap - 10))} style={[styles.capBtn, stepCap <= MIN_STEP_CAP && { opacity: 0.3 }]}>
+                <MaterialIcons name="remove" size={20} color={INK} />
+              </Pressable>
+              <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="More steps" disabled={stepCap >= MAX_STEP_CAP} onPress={() => onStepCap(Math.min(MAX_STEP_CAP, stepCap + 10))} style={[styles.capBtn, { marginLeft: 8 }, stepCap >= MAX_STEP_CAP && { opacity: 0.3 }]}>
+                <MaterialIcons name="add" size={20} color={INK} />
+              </Pressable>
+            </View>
             <Text style={styles.sheetNote}>
-              You can take over at any time: this is a normal browser. Some sites, such as Google sign-in, refuse to work inside any app's browser.
+              Diablo asks before paying, sending, posting or deleting, and never types passwords. You can take over at any time: this is a normal browser. Some sites, such as Google sign-in, refuse to work inside any app's browser.
             </Text>
           </View>
         </Pressable>
@@ -293,8 +374,17 @@ const styles = StyleSheet.create({
   tabsText: { color: INK, fontSize: 13, fontWeight: "700" },
   missing: { alignItems: "center", flex: 1, justifyContent: "center", padding: 24 },
   missingText: { color: "#6B5F5F", fontSize: 15, lineHeight: 22, textAlign: "center" },
-  toast: { alignSelf: "center", backgroundColor: "#231113", borderRadius: 12, bottom: 16, paddingHorizontal: 14, paddingVertical: 8, position: "absolute" },
+  toast: { alignSelf: "center", backgroundColor: "#231113", borderRadius: 12, top: 12, paddingHorizontal: 14, paddingVertical: 8, position: "absolute" },
   toastText: { color: "#FFFFFF", fontSize: 13 },
+  voiceLayer: { bottom: 10, gap: 8, left: 10, position: "absolute", right: 10 },
+  card: { backgroundColor: "#FFFFFF", borderColor: "#E8DCDC", borderRadius: 16, borderWidth: 1, elevation: 4, paddingHorizontal: 14, paddingVertical: 10 },
+  cardText: { color: INK, fontSize: 15, lineHeight: 21 },
+  micRow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
+  mic: { alignItems: "center", backgroundColor: "#FFFFFF", borderColor: "#E8DCDC", borderRadius: 999, borderWidth: 1, elevation: 6, height: 52, justifyContent: "center", width: 52 },
+  stopPill: { alignItems: "center", backgroundColor: RED, borderRadius: 999, elevation: 6, flexDirection: "row", gap: 4, paddingHorizontal: 14, paddingVertical: 10 },
+  stopText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  capRow: { alignItems: "center", flexDirection: "row", paddingVertical: 10 },
+  capBtn: { alignItems: "center", borderColor: "#E8DCDC", borderRadius: 999, borderWidth: 1, height: 34, justifyContent: "center", width: 34 },
   sheetBackdrop: { backgroundColor: "rgba(0,0,0,0.35)", flex: 1, justifyContent: "flex-end" },
   sheet: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18 },
   sheetTitle: { color: INK, fontSize: 18, fontWeight: "700", marginBottom: 8 },
