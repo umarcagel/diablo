@@ -12,7 +12,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import expo.modules.kotlin.AppContext
-import expo.modules.kotlin.viewevents.EventDispatcher
+import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
 import org.json.JSONObject
 
