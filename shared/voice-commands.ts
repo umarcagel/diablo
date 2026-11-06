@@ -78,3 +78,22 @@ export function chunkForSpeech(text: string, maxChars = 700): string[] {
   if (current.trim()) chunks.push(current.trim());
   return chunks.filter(Boolean);
 }
+
+/**
+ * Chunks for speaking with a fast start: a short first piece (usually the first sentence) so the phone's voice can begin almost at once,
+ * then larger pieces. The speech engine prepares a whole piece before it says anything, so a long first piece means a long silence.
+ */
+export function chunkForSpeechFast(text: string, firstMax = 120, maxChars = 400): string[] {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (!clean) return [];
+  if (clean.length <= firstMax) return [clean];
+  const m = clean.match(/^.{1,}?[.!?](?=\s|$)/);
+  let first = m && m[0].length <= firstMax ? m[0] : "";
+  if (!first) {
+    const cut = clean.lastIndexOf(" ", firstMax);
+    first = clean.slice(0, cut > 20 ? cut : firstMax);
+  }
+  first = first.trim();
+  const rest = clean.slice(first.length).trim();
+  return [first, ...chunkForSpeech(rest, maxChars)];
+}

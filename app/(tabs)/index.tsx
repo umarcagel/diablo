@@ -75,7 +75,7 @@ import {
 } from "@/lib/voice/diagnostics";
 import type { AgentStepResult, WireMessage } from "@/shared/agent-tools";
 import { newId, type MessageKind, type MessageRole, type StoredMessage } from "@/shared/backup";
-import { chunkForSpeech, parseVoiceCommand } from "@/shared/voice-commands";
+import { chunkForSpeechFast, parseVoiceCommand } from "@/shared/voice-commands";
 import { dress, greeting, parseStyleCommand, personaPromptLines, styleConfirmation, voiceSettings, waitingLine } from "@/shared/persona";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -307,30 +307,45 @@ export default function HomeScreen() {
   }, []);
 
   const speak = useCallback((text: string) => {
-    const chunks = chunkForSpeech(text);
+    const chunks = chunkForSpeechFast(text);
     if (!chunks.length || (!settingsRef.current.speakReplies && !conversationRef.current)) {
       setVoiceState("idle");
       return;
     }
-    speakToken.current += 1;
-    const token = speakToken.current;
+    Speech.stop();
     setVoiceState("speaking");
-    const next = (i: number) => {
-      if (token !== speakToken.current) return;
-      if (i >= chunks.length) {
-        setVoiceState("idle");
-        return;
-      }
-      const voice = voiceSettings(settingsRef.current.personaStyle, settingsRef.current.deeperVoice);
-      Speech.speak(chunks[i], {
-        language: "en-US",
-        rate: voice.rate,
-        pitch: voice.pitch,
-        onDone: () => next(i + 1),
-        onError: () => next(i + 1),
+    const voice = voiceSettings(settingsRef.current.personaStyle, settingsRef.current.deeperVoice);
+    // All pieces are queued at once so there is no pause between them. Callbacks of an older run are ignored.
+    const run = (custom: boolean) => {
+      speakToken.current += 1;
+      const token = speakToken.current;
+      const finish = () => {
+        if (token === speakToken.current) setVoiceState((s) => (s === "speaking" ? "idle" : s));
+      };
+      chunks.forEach((piece, i) => {
+        const last = i === chunks.length - 1;
+        Speech.speak(piece, {
+          language: "en-US",
+          ...(custom ? { rate: voice.rate, pitch: voice.pitch } : {}),
+          onDone: last ? finish : undefined,
+          onStopped: last ? finish : undefined,
+          onError: () => {
+            if (token !== speakToken.current) return;
+            // Some phones refuse a changed pitch or rate: start again with the plain voice rather than staying silent.
+            if (custom && i === 0) {
+              Speech.stop();
+              run(false);
+            } else if (last) finish();
+          },
+        });
       });
     };
-    next(0);
+    run(true);
+  }, []);
+
+  // Wake the phone's speech engine at start so the first reply is not delayed by it starting up.
+  useEffect(() => {
+    void Speech.getAvailableVoicesAsync().catch(() => undefined);
   }, []);
 
   const lastAssistantReply = () =>
@@ -454,6 +469,7 @@ export default function HomeScreen() {
       if (browsing) browser.beginTask(settingsRef.current.browserStepCap);
       const result = await runAgentTurn({
         maxSteps: browsing ? settingsRef.current.browserStepCap : undefined,
+        isCancelled: () => browser.isStopped(),
         history,
         step: async (input) => {
           const direct = await directStep(input, settingsRef.current, announceSwitch);
@@ -482,6 +498,12 @@ export default function HomeScreen() {
       setMessages((cur) => [...cur, ...traceMessages, reply]);
       speak(result.text);
     } catch (error) {
+      // The user pressed Stop in the browser: end quietly, no error and no offline fallback.
+      if (browser.isStopped() || (error instanceof Error && error.message === "Cancelled")) {
+        addMessage("assistant", "Stopped. Tell me when you want me to carry on.", "text");
+        setVoiceState("idle");
+        return;
+      }
       // The AI could not be reached (offline, no key, rate limited): try what the phone can do by itself.
       let handled = false;
       if (atts.length === 0) {

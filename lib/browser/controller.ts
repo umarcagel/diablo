@@ -4,7 +4,8 @@
  */
 import { MAX_TABS, formatSnapshot, hostOf, normalizeTarget, parseSnapshot } from "../../shared/browser";
 import { SNAPSHOT_JS } from "../../shared/browser-js";
-import { newBudget, spend, type Budget } from "../../shared/browser-act";
+import { newBudget, type Budget, CHECKPOINT_EVERY } from "../../shared/browser-act";
+import { type GuardState, guardCheck, newGuard } from "../../shared/browser-guard";
 
 export type Tab = { id: string; url: string; title: string; loading: boolean; canGoBack: boolean; canGoForward: boolean; /** what to load next (set by open / navigate) */ target: string; };
 export type BrowserState = {
@@ -13,7 +14,7 @@ export type BrowserState = {
   activeId: string | null;
   command: { tabId: string; json: string } | null;
   /** A task Diablo is running in the browser (null when idle). */
-  task: { used: number; cap: number } | null;
+  task: { used: number; cap: number; stopped: boolean } | null;
   /** A short message for the user, shown on the browser screen. */
   notice: { text: string; n: number } | null;
 };
@@ -21,6 +22,9 @@ export type BrowserState = {
 type Listener = () => void;
 let state: BrowserState = { visible: false, tabs: [], activeId: null, command: null, task: null, notice: null };
 let budget: Budget | null = null;
+let guard: GuardState = newGuard();
+/** What the last page reading numbered, so a changed page can be re-matched by text. */
+let lastItems = new Map<number, { text: string; href?: string }>();
 const listeners = new Set<Listener>();
 const pending = new Map<string, { resolve: (v: string) => void; timer: ReturnType<typeof setTimeout> }>();
 const loadWaiters = new Map<string, Array<() => void>>();
@@ -45,23 +49,55 @@ export const browser = {
   /** Starts counting actions for one request. The cap is the most actions Diablo may take before it must stop and ask. */
   beginTask(cap: number) {
     budget = newBudget(cap);
-    set({ task: { used: 0, cap: budget.cap } });
+    guard = newGuard();
+    set({ task: { used: 0, cap: budget.cap, stopped: false } });
   },
   endTask() {
     budget = null;
     set({ task: null });
   },
-  /** The user pressed Stop: no further actions run in this task. */
+  /** The user pressed Stop: nothing else runs in this task, waits end at once and the page stops loading. */
   stopTask() {
-    if (budget) budget.stopped = true;
-    set({ task: null });
+    if (!budget) return;
+    budget.stopped = true;
+    set({ task: { used: budget.used, cap: budget.cap, stopped: true } });
+    const active = state.activeId;
+    if (active) browser.sendCommand(active, "stop");
   },
-  /** Called before every action. */
-  spendAction() {
+  isStopped(): boolean {
+    return budget?.stopped === true;
+  },
+  /** Called before every browser tool: is Diablo still allowed to go on? Does not use up a step. */
+  allowed(): { ok: true } | { ok: false; error: string } {
+    if (budget?.stopped) return { ok: false, error: "The user pressed Stop. Do nothing more in the browser; reply with one short sentence saying you stopped." };
+    if (budget && budget.used >= budget.cap) return { ok: false, error: `The step limit for this task (${budget.cap}) is reached. Stop, tell the user what is done and what is left, and ask if they want to continue.` };
+    return { ok: true };
+  },
+  /** Called after an action really happened. Returns true when a progress update is due. */
+  countAction(): boolean {
     if (!budget) budget = newBudget(40);
-    const r = spend(budget);
-    if (r.ok) set({ task: { used: budget.used, cap: budget.cap } });
-    return r;
+    budget.used += 1;
+    set({ task: { used: budget.used, cap: budget.cap, stopped: false } });
+    return budget.used % CHECKPOINT_EVERY === 0;
+  },
+  /** Records the outcome of an action and returns a message when Diablo is going round in circles. */
+  noteOutcome(signature: string, ok: boolean): string | null {
+    return guardCheck(guard, signature, ok);
+  },
+  rememberItems(items: Map<number, { text: string; href?: string }>) {
+    lastItems = items;
+  },
+  recall(id: number) {
+    return lastItems.get(id);
+  },
+  /** After the page changed and was read again: the new number of the item Diablo meant, if it is still there. */
+  findItem(old: { text: string; href?: string }): number | null {
+    const norm = (x: string) => x.toLowerCase().replace(/\s+/g, " ").trim();
+    const want = norm(old.text);
+    for (const [id, it] of lastItems) {
+      if (norm(it.text) === want && (!old.href || !it.href || it.href === old.href)) return id;
+    }
+    return null;
   },
   /** Tells the user something on the browser screen and brings it forward. */
   notify(text: string) {
@@ -129,10 +165,21 @@ export const browser = {
     const tab = state.tabs.find((x) => x.id === tabId);
     if (tab && !tab.loading) return Promise.resolve(true);
     return new Promise((resolve) => {
-      const timer = setTimeout(() => resolve(false), timeoutMs);
+      const timer = setTimeout(() => {
+        clearInterval(watch);
+        resolve(false);
+      }, timeoutMs);
+      const watch = setInterval(() => {
+        if (budget?.stopped) {
+          clearTimeout(timer);
+          clearInterval(watch);
+          resolve(false);
+        }
+      }, 250);
       const list = loadWaiters.get(tabId) ?? [];
       list.push(() => {
         clearTimeout(timer);
+        clearInterval(watch);
         resolve(true);
       });
       loadWaiters.set(tabId, list);
@@ -174,6 +221,11 @@ export const browser = {
     if (raw == null) return { ok: false, error: "The page did not answer in time. Is the browser still open?" };
     const snap = parseSnapshot(raw);
     if (!snap) return { ok: false, error: "The page could not be read." };
+    const items = new Map<number, { text: string; href?: string }>();
+    for (const l of snap.links ?? []) items.set(l.id, { text: l.text, href: l.href });
+    for (const b of snap.buttons ?? []) items.set(b.id, { text: b.text });
+    for (const i of snap.inputs ?? []) items.set(i.id, { text: i.label || i.name });
+    browser.rememberItems(items);
     return { ok: true, text: formatSnapshot(snap), url: snap.url };
   },
 };

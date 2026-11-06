@@ -70,6 +70,7 @@ const TOOL_LABELS: Record<string, string> = {
   browser_select: "Choosing an option",
   browser_scroll: "Scrolling",
   browser_back: "Changing page",
+  browser_open_result: "Opening the result",
 };
 
 /** Keeps only the newest page snapshot in full; older ones are replaced by a short stub so long browsing tasks stay small. */
@@ -119,6 +120,7 @@ export async function runAgentTurn(opts: {
     if (opts.isCancelled?.()) throw new Error("Cancelled");
     opts.onProgress?.({ phase: "thinking", step });
     const result = await opts.step({ messages: limit > MAX_STEPS ? compactBrowserReads(working) : working, context });
+    if (opts.isCancelled?.()) throw new Error("Cancelled");
     working.push(...result.appended);
     trace.push(...result.trace.filter((t) => t.tool !== "-" || t.summary));
 

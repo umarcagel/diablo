@@ -816,6 +816,13 @@ export const TOOLS: readonly ToolSpec[] = [
     params: { action: { type: "string", description: "What to do.", required: true, maxLength: 8, enum: ["back", "forward", "reload"] } },
   },
   {
+    name: "browser_open_result",
+    description: "On a search results page, open the Nth real result (skipping ads). Use this instead of clicking when the user says \"open the first result\".",
+    where: "device",
+    confirm: "none",
+    params: { n: { type: "integer", description: "Which result, counting from 1.", min: 1, max: 10 } },
+  },
+  {
     name: "browser_clear_data",
     description: "Sign out of every website and delete cookies, site data and the cache in Diablo's browser. The user approves first.",
     where: "device",

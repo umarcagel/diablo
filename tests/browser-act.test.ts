@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { BROWSER_ACT_TOOLS, BROWSER_TOOLS, CHECKPOINT_EVERY, clampCap, gateAction, newBudget, spend, scrollJs, typeJs, clickJs, selectJs, describeJs } from "../shared/browser-act";
+import { BROWSER_ACT_TOOLS, BROWSER_TOOLS, CHECKPOINT_EVERY, RESULTS_JS, clampCap, gateAction, isPlainLink, newBudget, parseResults, sameItem, spend, scrollJs, typeJs, clickJs, selectJs, describeJs } from "../shared/browser-act";
+import { guardCheck, newGuard } from "../shared/browser-guard";
 import { getTool, validateArgs } from "../shared/agent-tools";
 import { allowedToolsFor } from "../shared/skills";
 import { compactBrowserReads } from "../lib/agent-client";
@@ -56,19 +57,70 @@ describe("task budget", () => {
     const over = spend(b);
     expect(over.ok).toBe(false);
   });
-  it("stops when the user presses Stop", () => {
+  it("stops everything when the user presses Stop, and only counts real actions", () => {
     browser.beginTask(20);
-    expect(browser.spendAction().ok).toBe(true);
+    expect(browser.allowed().ok).toBe(true);
+    expect(browser.countAction()).toBe(false);
+    expect(browser.get().task?.used).toBe(1);
     browser.stopTask();
-    expect(browser.spendAction().ok).toBe(false);
+    expect(browser.isStopped()).toBe(true);
+    expect(browser.allowed().ok).toBe(false);
+    expect(browser.get().task?.stopped).toBe(true);
     browser.endTask();
+    expect(browser.isStopped()).toBe(false);
+  });
+  it("refuses more actions at the cap", () => {
+    browser.beginTask(10);
+    for (let i = 0; i < 10; i++) browser.countAction();
+    expect(browser.allowed().ok).toBe(false);
+    browser.endTask();
+  });
+});
+
+describe("loop guard", () => {
+  it("stops after three failures in a row", () => {
+    const g = newGuard();
+    expect(guardCheck(g, "a", false)).toBeNull();
+    expect(guardCheck(g, "b", false)).toBeNull();
+    expect(guardCheck(g, "c", false)).toContain("three times");
+  });
+  it("a success resets the failure count", () => {
+    const g = newGuard();
+    guardCheck(g, "a", false);
+    guardCheck(g, "b", false);
+    expect(guardCheck(g, "c", true)).toBeNull();
+    expect(guardCheck(g, "d", false)).toBeNull();
+  });
+  it("stops on the same action repeated", () => {
+    const g = newGuard();
+    expect(guardCheck(g, "click:3", true)).toBeNull();
+    expect(guardCheck(g, "click:3", true)).toBeNull();
+    expect(guardCheck(g, "click:3", true)).toContain("repeating");
+  });
+});
+
+describe("links are not buttons", () => {
+  it("lets a long search-result title through even if it says Buy", () => {
+    const title = "Buy Inverters Online in Nigeria - Best Prices | Jumia";
+    expect(gateAction("click", d({ tag: "a", text: title, href: "https://www.jumia.com.ng/inverters/" })).level).toBe("none");
+    expect(isPlainLink(d({ tag: "a", text: title }))).toBe(true);
+  });
+  it("still asks for short buy links and risky addresses", () => {
+    expect(gateAction("click", d({ tag: "a", text: "Buy now", href: "https://shop.com/p/1" })).level).toBe("ask");
+    expect(gateAction("click", d({ tag: "a", text: "Pay for everything in your basket now", href: "https://shop.com/checkout/pay" })).level).toBe("ask");
+    expect(gateAction("click", d({ tag: "button", text: "Buy inverters online in Nigeria at the best price" })).level).toBe("ask");
+  });
+  it("notices when the page moved the numbers", () => {
+    expect(sameItem({ text: "Add to cart" }, d({ text: "Add to cart" }))).toBe(true);
+    expect(sameItem({ text: "Add to cart" }, d({ text: "Remove item" }))).toBe(false);
+    expect(sameItem(undefined, d({ text: "x" }))).toBe(true);
   });
 });
 
 describe("page scripts", () => {
   it("build valid scripts and escape typed text", () => {
     const tricky = `"); alert(1); ("`;
-    for (const js of [clickJs(3), typeJs(2, tricky, true), selectJs(4, "Red"), scrollJs("down"), scrollJs("top"), describeJs(1)]) expect(() => new Function(`return ${js}`)).not.toThrow();
+    for (const js of [clickJs(3), typeJs(2, tricky, true), selectJs(4, "Red"), scrollJs("down"), scrollJs("top"), describeJs(1), RESULTS_JS]) expect(() => new Function(`return ${js}`)).not.toThrow();
     expect(typeJs(2, tricky, false)).toContain(JSON.stringify(tricky));
   });
 });
@@ -80,6 +132,9 @@ describe("tools", () => {
     expect(validateArgs(getTool("browser_click")!, '{"id":"x"}').ok).toBe(false);
     expect(validateArgs(getTool("browser_type")!, '{"id":2,"text":"hello","submit":true}').ok).toBe(true);
     expect(validateArgs(getTool("browser_scroll")!, '{"direction":"sideways"}').ok).toBe(false);
+    expect(validateArgs(getTool("browser_open_result")!, '{"n":1}').ok).toBe(true);
+    expect(validateArgs(getTool("browser_open_result")!, '{"n":0}').ok).toBe(false);
+    expect(parseResults("nonsense")).toEqual([]);
   });
   it("are offered only with the browser skill", () => {
     expect(allowedToolsFor(["browser"])).toContain("browser_click");

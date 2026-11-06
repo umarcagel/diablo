@@ -130,5 +130,6 @@ export function dress(text: string, style: PersonaStyle, address: string, rand: 
 
 /** Pitch and rate for the phone's voice. The deeper voice only applies in Full mode, when switched on. */
 export function voiceSettings(style: PersonaStyle, deeper: boolean): { rate: number; pitch: number } {
-  return style === "full" && deeper ? { rate: 0.88, pitch: 0.78 } : { rate: 0.95, pitch: 1.0 };
+  // Kept close to the plain voice: a big pitch or rate change makes the phone's speech engine slower to start.
+  return style === "full" && deeper ? { rate: 0.94, pitch: 0.84 } : { rate: 0.95, pitch: 1.0 };
 }

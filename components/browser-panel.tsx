@@ -212,9 +212,9 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
           ) : null}
           <View style={styles.micRow} pointerEvents="box-none">
             {state.task ? (
-              <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Stop the task" onPress={() => browser.stopTask()} style={styles.stopPill}>
+              <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Stop the task" disabled={state.task.stopped} onPress={() => browser.stopTask()} style={[styles.stopPill, state.task.stopped && { opacity: 0.6 }]}>
                 <MaterialIcons name="stop" size={18} color="#FFFFFF" />
-                <Text style={styles.stopText}>Stop · {state.task.used}/{state.task.cap}</Text>
+                <Text style={styles.stopText}>{state.task.stopped ? "Stopping…" : `Stop · ${state.task.used}/${state.task.cap}`}</Text>
               </Pressable>
             ) : (
               <View />

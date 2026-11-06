@@ -4,7 +4,7 @@
  */
 
 export const BROWSER_READ_TOOLS = ["browser_open", "browser_search", "browser_read", "browser_tabs", "browser_close", "browser_clear_data"] as const;
-export const BROWSER_ACT_TOOLS = ["browser_click", "browser_type", "browser_select", "browser_scroll", "browser_back"] as const;
+export const BROWSER_ACT_TOOLS = ["browser_click", "browser_type", "browser_select", "browser_scroll", "browser_back", "browser_open_result"] as const;
 export const BROWSER_TOOLS: readonly string[] = [...BROWSER_READ_TOOLS, ...BROWSER_ACT_TOOLS];
 
 export const DEFAULT_STEP_CAP = 40;
@@ -35,6 +35,8 @@ export type Described = {
   /** text of the form's submit button */
   formSubmitText?: string;
   url?: string;
+  /** where a link goes (empty for other elements) */
+  href?: string;
 };
 
 const q = (s: string) => JSON.stringify(s);
@@ -57,7 +59,7 @@ export function describeJs(id: number): string {
     var label='';
     if(el.id){var l=document.querySelector('label[for="'+el.id.replace(/"/g,'')+'"]'); if(l) label=clean(l.textContent);}
     if(!label) label=clean(el.getAttribute('aria-label')||el.placeholder||el.title||'');
-    return JSON.stringify({found:true,tag:el.tagName.toLowerCase(),type:(el.type||'').toLowerCase(),text:clean(el.innerText||el.value||''),label:label,name:(el.name||'').slice(0,60),autocomplete:(el.getAttribute('autocomplete')||'').toLowerCase(),disabled:!!el.disabled,formHasPassword:hasPw,formHasCard:hasCard,formSubmitText:sub,url:location.href});
+    return JSON.stringify({found:true,tag:el.tagName.toLowerCase(),type:(el.type||'').toLowerCase(),text:clean(el.innerText||el.value||''),label:label,name:(el.name||'').slice(0,60),autocomplete:(el.getAttribute('autocomplete')||'').toLowerCase(),disabled:!!el.disabled,formHasPassword:hasPw,formHasCard:hasCard,formSubmitText:sub,url:location.href,href:el.tagName==='A'?el.href:''});
   }catch(e){return JSON.stringify({found:false,error:String(e)});}})()`;
 }
 
@@ -139,6 +141,16 @@ const SIGN_IN = /\b(sign.?in|log.?in|continue with|verify)\b/i;
 const CARD_FIELD = /card.?number|cvv|cvc|security code|expir|iban|account number|routing/i;
 const CODE_FIELD = /one.?time|verification code|otp|2fa|authenticator|passcode|pin\b/i;
 
+/**
+ * An ordinary link (a search result, a headline, a menu entry) is just navigation, so words like "Buy" in a long title are not a purchase.
+ * Short link text ("Buy now", "Pay") and links that go to checkout, payment, sign-out or delete addresses still need approval.
+ */
+export function isPlainLink(d: Described): boolean {
+  if (d.tag !== "a") return false;
+  if (/(checkout|payment|billing|logout|log-out|signout|sign-out|unsubscribe|delete|\/pay\b)/i.test(d.href ?? "")) return false;
+  return (d.text ?? "").trim().length > 30;
+}
+
 const short = (s: string) => (s.length > 60 ? `${s.slice(0, 57)}...` : s);
 
 /** Decides whether an action runs, needs the user's approval, or is not allowed at all. Pure, so it is tested. */
@@ -157,6 +169,7 @@ export function gateAction(kind: "click" | "type" | "select", d: Described, opts
     return { level: "none" };
   }
   const text = `${d.text ?? ""} ${d.label ?? ""}`;
+  if (isPlainLink(d)) return { level: "none" };
   if (d.formHasPassword && (d.type === "submit" || SIGN_IN.test(text))) return { level: "block", message: "This is a sign-in. Please sign in yourself in the browser, then ask Diablo to continue." };
   const g = gateText(text, d, url);
   return g ?? { level: "none" };
@@ -182,4 +195,47 @@ export function spend(b: Budget): { ok: true; checkpoint: boolean } | { ok: fals
   if (b.used >= b.cap) return { ok: false, error: `The step limit for this task (${b.cap}) is reached. Stop, tell the user what is done and what is left, and ask if they want to continue.` };
   b.used += 1;
   return { ok: true, checkpoint: b.used % CHECKPOINT_EVERY === 0 };
+}
+
+/** Reads the real (non-ad) results of a search page, in order. Works on DuckDuckGo, Google and Bing result pages. */
+export const RESULTS_JS = `(function(){try{
+  var out=[],seen={};
+  var host=location.hostname;
+  var unwrap=function(h){try{var u=new URL(h,location.href);
+    if(/duckduckgo\\.com$/.test(u.hostname)&&u.searchParams.get('uddg')) return u.searchParams.get('uddg');
+    if(/google\\./.test(u.hostname)&&u.pathname==='/url'&&u.searchParams.get('q')) return u.searchParams.get('q');
+    return u.href;}catch(e){return '';}};
+  var isAd=function(a){
+    if(a.closest('[data-testid="ad"],.result--ad,.b_ad,.ads-ad,[data-text-ad],#tads,#tadsb,.sponsored')) return true;
+    var h=a.getAttribute('href')||'';
+    return /duckduckgo\\.com\\/y\\.js|ad_domain=|ad_provider=|googleadservices|\\/aclk\\?|bing\\.com\\/aclick/.test(h);};
+  var sel='a[data-testid="result-title-a"],a.result__a,li.b_algo h2 a,#search a:has(h3),div.g a:has(h3)';
+  var list=document.querySelectorAll(sel);
+  for(var i=0;i<list.length&&out.length<10;i++){
+    var a=list[i]; if(isAd(a)) continue;
+    var href=unwrap(a.getAttribute('href')||''); if(!/^https:\\/\\//i.test(href)) continue;
+    var h=''; try{h=new URL(href).hostname;}catch(e){continue;}
+    if(h===host||seen[href]) continue; seen[href]=1;
+    var t=(a.innerText||a.textContent||'').replace(/\\s+/g,' ').trim().slice(0,120);
+    if(t) out.push({text:t,href:href});
+  }
+  return JSON.stringify({results:out});}catch(e){return JSON.stringify({results:[],error:String(e)});}})()`;
+
+export function parseResults(raw: unknown): { text: string; href: string }[] {
+  try {
+    const v = JSON.parse(String(raw)) as { results?: { text: string; href: string }[] };
+    return Array.isArray(v.results) ? v.results.filter((r) => r && typeof r.href === "string" && typeof r.text === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Does the page's item still look like the one Diablo read earlier? Page scripts can move numbers around. */
+export function sameItem(stored: { text: string; href?: string } | undefined, d: Described): boolean {
+  if (!stored) return true;
+  const norm = (x: string) => x.toLowerCase().replace(/\s+/g, " ").trim().slice(0, 25);
+  const now = norm(d.text || d.label || d.name || "");
+  const was = norm(stored.text || "");
+  if (!was || !now) return true;
+  return now.startsWith(was.slice(0, 12)) || was.startsWith(now.slice(0, 12));
 }

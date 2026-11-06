@@ -39,6 +39,12 @@ const fail = (m) => { console.error("FAIL: " + m); process.exit(1); };
   if (!r.ok || r.y <= 0) fail("scroll");
   const pause = A.parsePause(await p.evaluate(A.PAUSE_CHECK_JS));
   if (!pause.login || pause.human) fail("pause check");
-  console.log("act ok: gate, type, select, click, submit, scroll, pause");
+  // search results: ads skipped, redirect wrapper removed
+  await p.goto("file://" + path.join(__dirname, "../tests/fixtures/results.html"));
+  const res = A.parseResults(await p.evaluate(A.RESULTS_JS));
+  if (res.length !== 2) fail("results count " + res.length);
+  if (!res[0].href.startsWith("https://www.jumia.com.ng/")) fail("first result is not the first organic one: " + res[0].href);
+  if (res[1].href !== "https://konga.com/inverters") fail("redirect not unwrapped: " + res[1].href);
+  console.log("act ok: gate, type, select, click, submit, scroll, pause, search results");
   await b.close();
 })();

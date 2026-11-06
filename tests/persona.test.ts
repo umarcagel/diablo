@@ -102,7 +102,7 @@ describe("local replies", () => {
 describe("deeper voice", () => {
   it("only applies in full mode when switched on", () => {
     expect(voiceSettings("full", true).pitch < 1).toBe(true);
-    expect(voiceSettings("full", true).rate < 0.95).toBe(true);
+    expect(voiceSettings("full", true).rate <= 0.95).toBe(true);
     expect(voiceSettings("full", false)).toEqual({ rate: 0.95, pitch: 1.0 });
     expect(voiceSettings("light", true)).toEqual({ rate: 0.95, pitch: 1.0 });
     expect(voiceSettings("off", true)).toEqual({ rate: 0.95, pitch: 1.0 });
