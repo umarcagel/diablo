@@ -627,9 +627,9 @@ export default function HomeScreen() {
       return;
     }
     Alert.alert("Attach", "What would you like Diablo AI to look at?", [
-      { text: "Photo from gallery", onPress: () => void addAttachment(() => pickImage(false)) },
+      { text: "Photo or video from gallery", onPress: () => void addAttachment(() => pickImage(false)) },
       { text: "Take a photo", onPress: () => void addAttachment(() => pickImage(true)) },
-      { text: "PDF or text file", onPress: () => void addAttachment(pickDocument) },
+      { text: "PDF, text or video file", onPress: () => void addAttachment(pickDocument) },
     ], { cancelable: true });
   };
 
@@ -1315,7 +1315,7 @@ export default function HomeScreen() {
                   onPress={() => setAttachments((cur) => cur.filter((_, j) => j !== i))}
                   style={{ alignItems: "center", backgroundColor: "#F3E4E4", borderRadius: 999, flexDirection: "row", gap: 6, paddingHorizontal: 12, paddingVertical: 6 }}
                 >
-                  <MaterialIcons name={a.kind === "image" ? "image" : "description"} size={16} color="#A31621" />
+                  <MaterialIcons name={a.kind === "image" ? "image" : a.kind === "video" ? "movie" : "description"} size={16} color="#A31621" />
                   <Text style={{ color: "#2E1A1C", fontSize: 13, maxWidth: 170 }} numberOfLines={1}>{a.name}</Text>
                   <MaterialIcons name="close" size={16} color="#7A6568" />
                 </Pressable>

@@ -854,6 +854,34 @@ export const TOOLS: readonly ToolSpec[] = [
     params: {},
   },
   {
+    name: "video_watch",
+    description: "Watch a video and answer a question about it, using both pictures and sound. Works on a video the user attached, or on a YouTube link. Only Gemini can do this, so it needs a Gemini key.",
+    where: "device",
+    confirm: "none",
+    params: {
+      question: { type: "string", description: "What the user wants to know about the video.", required: true, maxLength: 600 },
+      video: { type: "string", description: "Which attached video: its id or part of its name. Leave empty for the newest.", maxLength: 80 },
+      url: { type: "string", description: "A YouTube link, when the video is on YouTube instead of attached.", maxLength: 300 },
+    },
+  },
+  {
+    name: "video_text",
+    description: "Read the words shown on screen in a few frames of an attached video (no sound, no pictures). Use only when video_watch cannot be used because there is no Gemini key.",
+    where: "device",
+    confirm: "none",
+    params: {
+      video: { type: "string", description: "Which attached video: its id or part of its name. Leave empty for the newest.", maxLength: 80 },
+      frames: { type: "integer", description: "How many frames to read (default 10).", min: 4, max: 16 },
+    },
+  },
+  {
+    name: "video_forget",
+    description: "Forget the attached videos and remove their uploaded copies from Gemini.",
+    where: "device",
+    confirm: "none",
+    params: {},
+  },
+  {
     name: "browser_clear_data",
     description: "Sign out of every website and delete cookies, site data and the cache in Diablo's browser. The user approves first.",
     where: "device",

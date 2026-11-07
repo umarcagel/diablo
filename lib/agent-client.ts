@@ -75,6 +75,9 @@ const TOOL_LABELS: Record<string, string> = {
   research_extract: "Reading prices",
   research_table: "Preparing the comparison",
   research_clear: "Clearing results",
+  video_watch: "Watching the video",
+  video_text: "Reading the video's text",
+  video_forget: "Forgetting the videos",
 };
 
 /** Keeps only the newest page snapshot in full; older ones are replaced by a short stub so long browsing tasks stay small. */
