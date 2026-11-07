@@ -111,3 +111,16 @@ export function describeRoutines(list: Routine[]): string {
   if (!list.length) return "You have no routines. Try “alert me when battery is below 20”.";
   return `Your routines (each alerts you at most twice a day and shows your top 3 apps by screen time):\n${list.map((r) => `- When ${ROUTINE_TEXT[r.type]?.(r.value) ?? r.type}`).join("\n")}`;
 }
+
+
+/** Picks the app the person meant. An exact name wins; otherwise names that start with what they said; if that is still more than one app, the caller asks which. */
+export function chooseApp(query: string, apps: { pkg: string; name: string }[]): { app: { pkg: string; name: string } } | { ask: string[] } | null {
+  const q = query.trim().toLowerCase();
+  if (!q || !apps.length) return null;
+  const exact = apps.filter((a) => a.pkg.toLowerCase() === q || a.name.toLowerCase() === q);
+  if (exact.length) return { app: exact[0] };
+  const starts = apps.filter((a) => a.name.toLowerCase().startsWith(q));
+  const pool = starts.length ? starts : apps;
+  if (pool.length === 1) return { app: pool[0] };
+  return { ask: pool.slice(0, 5).map((a) => a.name) };
+}

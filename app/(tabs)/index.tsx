@@ -42,6 +42,8 @@ import { attachmentNote, type Attachment } from "@/shared/attachments";
 import { pickDocument, pickImage, PickError } from "@/lib/attachments-pick";
 import { ActivityPanel } from "@/components/activity-panel";
 import { InfoPanel } from "@/components/info-panel";
+import { confirmSafely } from "@/lib/confirm";
+import { guardTurn } from "@/lib/turn-guard";
 import { RELEASES, TESTER_GUIDE, releaseSections, releasesSince, type Release } from "@/shared/whats-new";
 import { startResearchPersistence } from "@/lib/research/persist";
 import { startReportPersistence } from "@/lib/report/store";
@@ -138,16 +140,29 @@ function friendlyError(message: string): string {
 }
 
 function confirmWithUser(message: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    Alert.alert(
-      "Diablo needs your OK",
-      message,
-      [
-        { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
-        { text: "Confirm", style: "destructive", onPress: () => resolve(true) },
-      ],
-      { cancelable: true, onDismiss: () => resolve(false) },
-    );
+  return confirmSafely(message, {
+    show: (m) =>
+      new Promise((resolve) => {
+        Alert.alert(
+          "Diablo needs your OK",
+          m,
+          [
+            { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
+            { text: "Confirm", style: "destructive", onPress: () => resolve(true) },
+          ],
+          { cancelable: true, onDismiss: () => resolve(false) },
+        );
+      }),
+    isActive: () => AppState.currentState === "active",
+    onceActive: (cb) => {
+      const sub = AppState.addEventListener("change", (st) => {
+        if (st === "active") {
+          sub.remove();
+          cb();
+        }
+      });
+      return () => sub.remove();
+    },
   });
 }
 
@@ -416,7 +431,11 @@ export default function HomeScreen() {
   /** Adds the personality to a reply the phone wrote itself. Facts, errors and warnings stay plain and first. */
   const dressLocal = (text: string) => dress(text, settingsRef.current.personaStyle, settingsRef.current.personaAddress);
 
-  const runTurn = async (text: string, kind: "text" | "voice") => {
+  const turnId = useRef(0);
+  const stopNow = useRef<(() => void) | null>(null);
+  const touchTurn = useRef<(() => void) | null>(null);
+  const runTurnInner = async (text: string, kind: "text" | "voice") => {
+    const myTurn = turnId.current;
     stopSpeaking();
     const atts = attachmentsRef.current;
     setAttachments([]);
@@ -511,7 +530,7 @@ export default function HomeScreen() {
         allowedTools: allowedToolsFor(settingsRef.current.enabledSkills),
         skillLines: skillPrompt(settingsRef.current.enabledSkills),
         personaLines: personaPromptLines(settingsRef.current.personaStyle, settingsRef.current.personaAddress, lastAssistantReply()),
-        onProgress: (p) => setProgress(p.phase === "tool" ? `${p.label}…` : waitingLine(settingsRef.current.personaStyle, settingsRef.current.personaAddress)),
+        onProgress: (p) => (touchTurn.current?.(), setProgress(p.phase === "tool" ? `${p.label}…` : waitingLine(settingsRef.current.personaStyle, settingsRef.current.personaAddress))),
       });
       const traceMessages = result.trace
         .filter((t) => t.summary)
@@ -574,8 +593,30 @@ export default function HomeScreen() {
       }
     } finally {
       browser.endTask();
+      // A turn that was already given up on must not switch off the busy state of a newer one.
+      if (turnId.current === myTurn) {
+        setAgentBusy(false);
+        setProgress(null);
+      }
+    }
+  };
+
+  /** Runs a turn so that Stop, or three minutes without an answer, always gives the app back to the person. */
+  const runTurn = async (text: string, kind: "text" | "voice") => {
+    const myTurn = ++turnId.current;
+    const { result, stop, touch } = guardTurn(runTurnInner(text, kind));
+    stopNow.current = stop;
+    touchTurn.current = touch;
+    const r = await result;
+    if (stopNow.current === stop) stopNow.current = null;
+    if (!r.ok && turnId.current === myTurn) {
+      turnId.current += 1; // the old work is ignored from here on
+      browser.stopTask();
+      stopSpeaking();
       setAgentBusy(false);
       setProgress(null);
+      setVoiceState("idle");
+      addMessage("assistant", r.reason === "stopped" ? "Stopped. Tell me when you want me to carry on." : "That took too long, so I stopped waiting. Nothing more will happen from it. You can try again or ask differently.", r.reason === "stopped" ? "text" : "error");
     }
   };
 
@@ -1403,6 +1444,16 @@ export default function HomeScreen() {
                 >
                   <MaterialIcons name={isListening ? "stop" : "mic"} size={22} color={isListening ? "#FFFFFF" : LOOK.ink} />
                 </Pressable>
+                {isBusy && !isListening ? (
+                  <Pressable android_disableSound
+                    accessibilityRole="button"
+                    accessibilityLabel="Stop"
+                    onPress={() => stopNow.current?.()}
+                    style={[styles.roundChip, { backgroundColor: LOOK.accent }]}
+                  >
+                    <MaterialIcons name="stop" size={22} color="#FFFFFF" />
+                  </Pressable>
+                ) : null}
                 <Pressable android_disableSound
                   accessibilityRole="button"
                   accessibilityLabel="Send message"

@@ -354,7 +354,7 @@ export async function executeDeviceTool(
         const { runGuardianTool } = await import("./device-tools-guardian"); // loaded on demand
         let out;
         try {
-          out = await runGuardianTool(call.name, a, ctx.confirm);
+          out = await runGuardianTool(call.name, a, ctx.confirm, ctx.originMessageId);
         } catch (e) {
           return fail(e instanceof Error ? e.message : "That did not work.", "That did not work");
         }

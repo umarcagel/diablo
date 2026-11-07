@@ -202,6 +202,12 @@ object Guardian {
       val acc = enabledAccessibility(c); val adm = activeAdmins(c); val lis = enabledListeners(c)
       val hits = pm.getInstalledPackages(flags()).map { factsFor(c, it, launchers, acc, adm, lis) }
         .filter { it.pkg.lowercase() == q || it.label.lowercase() == q || it.label.lowercase().contains(q) }
+        // Best match first: the exact name, then names that start with it, then apps with an icon, then the shortest name.
+        .sortedWith(compareBy<Facts>(
+          { if (it.pkg.lowercase() == q || it.label.lowercase() == q) 0 else if (it.label.lowercase().startsWith(q)) 1 else 2 },
+          { if (it.hasLauncher) 0 else 1 },
+          { it.label.length },
+        ))
       if (hits.isEmpty()) return err("No installed app matches that name.")
       val arr = JSONArray()
       hits.take(5).forEach { arr.put(toJson(it)) }

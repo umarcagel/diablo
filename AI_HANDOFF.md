@@ -325,3 +325,9 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 
 ## 1.33.1 — menu scroll fix
 - The side menu panel was a fixed-height View, so with Browser moved up and What's new / Tester guide added, the last items (Tester guide, About Diablo AI) fell off a 720 px-tall screen. Menu items now sit in a ScrollView with bottom padding for the system bar; the help line lists everything under More settings. tests/menu.test.ts guards this by checking the source. Lesson: any list in a fixed-height panel must scroll.
+
+## 1.33.2 — wrong app opened, stuck "Working…"
+- Report: asked to clear caches, Diablo opened "Chrome Customizations" instead of Chrome, then after "open them all one by one" the screen stayed on Working… with the composer locked.
+- Causes: `Guardian.checkApp` returned installed apps in package order (contains match) and the tool took the first; the second `Alert.alert` approval was raised while the person was in Android settings (app backgrounded) so it never resolved; no turn timeout and no Stop outside the browser.
+- Fixes: Kotlin `checkApp` sorts exact > startsWith > contains > has-icon > shortest (NOT compiled locally: watch CI). `chooseApp` in shared/guardian.ts picks exact/unique or asks which. `guardian_open_app_settings` opens one app per turn (turn = originMessageId) and tells the AI to wait for "next". `lib/confirm.ts` `confirmSafely` waits for the app to be foreground (60 s) and times out an unanswered box (120 s) as "no". `lib/turn-guard.ts` `guardTurn` wraps `runTurnInner`; Stop button (main composer) and 4-minute no-progress timeout free the app; progress callbacks reset the count. tests/stuck.test.ts.
+- Still unverified on device: whether the stuck state was exactly the hidden approval box (hypothesis from the code and screenshot); other hangs would now be caught by the timeout.

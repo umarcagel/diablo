@@ -16,6 +16,7 @@ import {
   describeWatch,
   type Health,
   type HistoryRow,
+  chooseApp,
   type ScanApp,
   type ScanResult,
   type WatchResult,
@@ -82,7 +83,11 @@ async function report(): Promise<GuardianOutcome> {
   return { ok: true, summary: "Built a phone report", result: { text } };
 }
 
-export async function runGuardianTool(name: string, a: Args, confirm: Confirm): Promise<GuardianOutcome> {
+/** Which turn last opened an App info screen: only one per turn, because the person leaves Diablo to use it. */
+let openedInTurn: string | null = null;
+export const resetAppInfoGuard = () => { openedInTurn = null; };
+
+export async function runGuardianTool(name: string, a: Args, confirm: Confirm, turn?: string): Promise<GuardianOutcome> {
   switch (name) {
     case "guardian_scan_apps": {
       const r = nativeJson("guardianScan", 15);
@@ -198,11 +203,18 @@ export async function runGuardianTool(name: string, a: Args, confirm: Confirm): 
     }
     default: {
       const q = String(a.app);
+      if (turn && openedInTurn === turn) {
+        return fail("I already opened one app's settings. Tell the person to finish there, come back, and say \"next\" so you can open the next one. Do not open another now.");
+      }
       const found = nativeJson("guardianCheckApp", q);
-      const app = found.ok ? ((found.data as { apps?: ScanApp[] }).apps ?? [])[0] : undefined;
-      if (!app) return fail(`No installed app matches “${q}”.`);
+      const choice = found.ok ? chooseApp(q, (found.data as { apps?: ScanApp[] }).apps ?? []) : null;
+      if (!choice) return fail(`No installed app matches “${q}”.`);
+      if ("ask" in choice) return fail(`Several apps match “${q}”: ${choice.ask.join(", ")}. Ask the person which one they mean.`);
+      const app = choice.app;
       if (!(await confirm(`Open Android's App info screen for ${app.name}? There you can review permissions, clear its cache, stop it or uninstall it yourself.`))) return fail("You chose not to open it");
-      return nativeBool("openAppSettings", app.pkg) ? { ok: true, summary: `Opened App info for ${app.name}`, result: { opened: app.name } } : fail("Could not open that screen.");
+      if (!nativeBool("openAppSettings", app.pkg)) return fail("Could not open that screen.");
+      if (turn) openedInTurn = turn;
+      return { ok: true, summary: `Opened App info for ${app.name}`, result: { opened: app.name, note: "The person is now in Android settings. Say you will open the next app when they come back and say next." } };
     }
   }
 }
