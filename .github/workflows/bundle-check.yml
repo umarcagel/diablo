@@ -27,7 +27,7 @@ jobs:
 
       - name: List what is inside the bundle and match it with the audit
         run: |
-          pnpm audit --prod --json > audit.json || true
+          NODE_OPTIONS=--max-old-space-size=6144 pnpm audit --prod --json > audit.json || true
           node - <<'JS'
           const fs = require("fs");
           const path = require("path");

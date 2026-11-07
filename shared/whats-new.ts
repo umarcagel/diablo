@@ -3,6 +3,7 @@ export type Release = { version: string; title: string; items: string[] };
 export type InfoSection = { heading: string; lines: string[] };
 
 export const RELEASES: readonly Release[] = [
+  { version: "1.33.3", title: "Security update", items: ["Updated three packages inside the app that had known security findings (tRPC, nanoid, decode-uri-component). Nothing changes in how Diablo works."] },
   { version: "1.33.2", title: "No more stuck screen", items: ["Diablo now opens the right app (Chrome, not Chrome Customizations) when you ask for an app's settings, and does one app at a time.", "A Stop button appears on the main screen while Diablo is working, and a stuck job gives up by itself after about 4 minutes without progress.", "An approval box can no longer get lost while you are in another app."] },
   { version: "1.33.1", title: "Menu fix", items: ["The side menu now scrolls, so About Diablo AI, What's new and the Tester guide can always be reached."] },
   { version: "1.33.0", title: "Easier to find things", items: ["The menu now starts with Workspace, Browser, Alarms and AI providers.", "Prices Diablo collected, and your last report, are still there after you close the app.", "This What's new page and a Tester guide."] },
