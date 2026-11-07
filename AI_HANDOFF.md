@@ -308,3 +308,10 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 - Tools (skill `reports`, offered on once via skillsVersion 5): `report_create` (asks first; formats made independently so a PDF failure never blocks Excel/CSV), `report_open {open|share}`, `report_to_google {sheet|drive}` (uses the existing Apps Script bridge, says plainly when Google is not connected). Implementation `lib/device-tools-report.ts` with injectable deps; last report kept in `lib/report/store.ts` (memory only).
 - UI: browser Results sheet has "Make PDF report" and "Make Excel file" (saves, then opens the share sheet).
 - Tests: tests/report.test.ts. Unverified on a real phone: PDF look, MediaStore save, share sheet, Google upload.
+
+## 1.32.0 — Phase 7: hardening and tests
+- Audit: no keys in the repo; every tool that changes, sends, uploads or deletes asks first (now enforced by a test); all tool-argument parsing survives garbage.
+- Fixed: untrusted text could fake the closing marker and speak outside the block. `wrapUntrusted` (shared/research.ts) now defuses any look-alike marker and is the single wrapper for browser pages, research, video text, Drive file text (`google_read`, was unwrapped) and `web_fetch` page text (was only a side note).
+- Fixed: a lone half of an emoji produced invalid UTF-8 inside xlsx/zip/csv bytes (Excel could refuse the file). `utf8` now writes U+FFFD.
+- New tests/hardening.test.ts: hostile text through report/xlsx/csv/pdf builders, price parsing speed on huge strings, junk page data, junk tool arguments for every tool, blocked-tool-never-asks, duplicate tool names. Suite: 329 tests.
+- Not done / ideas: real-device end-to-end checks (browser actions, voice speed, PDF look, uploads), size trimming, a lockfile for `npm audit` (none in repo, so dependency audit was not run).

@@ -34,7 +34,7 @@ describe("web tools", () => {
     expect((r.result as any).source).toBe("Wikipedia");
     expect(String((r.result as any).note)).toContain("untrusted");
     const page = await runWebTool("web_fetch", { url: "https://example.com" }, { fetchImpl: (async () => res("<p>Hi there</p>")) as unknown as typeof fetch });
-    expect((page.result as any).text).toBe("Hi there");
+    expect(String((page.result as any).text).includes("Hi there") && String((page.result as any).text).startsWith("<<<PAGE CONTENT")).toBe(true);
     const bad = await runWebTool("web_fetch", { url: "http://10.0.0.1" }, { fetchImpl });
     expect(bad.ok).toBe(false);
     const notText = await runWebTool("web_fetch", { url: "https://example.com/a.zip" }, { fetchImpl: (async () => res("zip", "application/zip")) as unknown as typeof fetch });

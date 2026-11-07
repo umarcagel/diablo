@@ -5,6 +5,8 @@
  * output caps, only text content types. Whatever comes back is marked as
  * untrusted data; it is never executed and never treated as instructions.
  */
+import { wrapUntrusted } from "../../shared/research";
+
 export const WEB_TOOL_NAMES = ["web_search", "web_fetch"] as const;
 export const isWebTool = (name: string) => (WEB_TOOL_NAMES as readonly string[]).includes(name);
 
@@ -136,7 +138,7 @@ export async function runWebTool(
       const raw = (await res.text()).slice(0, MAX_BYTES);
       const text = (/html/i.test(type) ? htmlToText(raw) : raw).slice(0, MAX_TEXT);
       if (!text) return fail("The page had no readable text.", `${u.hostname} had no readable text`);
-      return { ok: true, result: { ok: true, url: u.toString(), text, truncated: raw.length >= MAX_BYTES, note: UNTRUSTED }, summary: `Read ${u.hostname}` };
+      return { ok: true, result: { ok: true, url: u.toString(), text: wrapUntrusted(text), truncated: raw.length >= MAX_BYTES, note: UNTRUSTED }, summary: `Read ${u.hostname}` };
     } catch {
       return fail("The page could not be loaded.", `Couldn't load ${u.hostname}`);
     }

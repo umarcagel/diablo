@@ -30,6 +30,7 @@ export function utf8(s: string): Uint8Array {
         i++;
       }
     }
+    if (c >= 0xd800 && c <= 0xdfff) c = 0xfffd; // a half of an emoji on its own cannot be written as UTF-8
     if (c < 0x80) out.push(c);
     else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));
     else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
