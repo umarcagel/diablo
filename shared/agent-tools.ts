@@ -854,6 +854,40 @@ export const TOOLS: readonly ToolSpec[] = [
     params: {},
   },
   {
+    name: "report_create",
+    description: "Make a report file the user can keep and share: a PDF, an Excel file (.xlsx) or a CSV file, saved in Downloads/Diablo Reports. Use source results for the price comparison collected in the browser, or give your own columns and rows. The user approves first.",
+    where: "device",
+    confirm: "ask",
+    params: {
+      title: { type: "string", description: "Report title.", required: true, maxLength: 100 },
+      format: { type: "string", description: "pdf (default), xlsx, csv or all.", maxLength: 8, enum: ["pdf", "xlsx", "csv", "all"] },
+      source: { type: "string", description: "results (default when prices were collected) or table (use columns and rows).", maxLength: 8, enum: ["results", "table"] },
+      summary: { type: "string", description: "A short written summary to put at the top, a few sentences.", maxLength: 2000 },
+      columns: { type: "string", description: "For source table: JSON list of column names.", maxLength: 1000 },
+      rows: { type: "string", description: "For source table: JSON list of rows (each a list of text or numbers).", maxLength: 30000 },
+    },
+  },
+  {
+    name: "report_open",
+    description: "Open the report that was just made, or show the share sheet so the user can send it by email or another app.",
+    where: "device",
+    confirm: "none",
+    params: {
+      action: { type: "string", description: "open (default) or share.", maxLength: 8, enum: ["open", "share"] },
+      format: { type: "string", description: "Which file: pdf, xlsx or csv. Leave empty for the first one made.", maxLength: 8, enum: ["pdf", "xlsx", "csv"] },
+    },
+  },
+  {
+    name: "report_to_google",
+    description: "Put the report that was just made into the user's Google account: a new Google Sheet (the table) or the file in Google Drive. Needs Google connected. The user approves first.",
+    where: "device",
+    confirm: "ask",
+    params: {
+      target: { type: "string", description: "sheet or drive.", required: true, maxLength: 8, enum: ["sheet", "drive"] },
+      format: { type: "string", description: "For drive: which file (pdf, xlsx or csv). Default pdf.", maxLength: 8, enum: ["pdf", "xlsx", "csv"] },
+    },
+  },
+  {
     name: "video_watch",
     description: "Watch a video and answer a question about it, using both pictures and sound. Works on a video the user attached, or on a YouTube link. Only Gemini can do this, so it needs a Gemini key.",
     where: "device",

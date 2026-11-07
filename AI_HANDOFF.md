@@ -301,3 +301,10 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 - Native: new local module `modules/diablo-media` (Kotlin, MediaMetadataRetriever): `videoInfo`, `extractFrames`. NOT compiled locally; if CI fails look at `AsyncFunction` lambda types (`List<Int>` argument, `ArrayList<Map<String, Any>>` return) first.
 - Tests: tests/video.test.ts (fake Google server for the upload sequence, tool decisions with injected deps).
 - Unverified on a real phone: Files API upload via uploadAsync, Gemini free-tier behaviour for YouTube links, video picker returning a readable uri.
+
+## 1.31.0 — Phase 6: reports
+- Pure code: `shared/zip.ts` (stored zip, crc32, utf8, toBase64), `shared/xlsx.ts` (real .xlsx: inline strings only, no formulas from text, HYPERLINK only for safe http(s) links, money formats per currency, frozen header, autofilter; verified with openpyxl and LibreOffice), `shared/report.ts` (`ReportSpec`, `normalizeSpec` limits, `reportFromOffers`, `reportFromRows`, CSV with UTF-8 marker and formula neutralising, `specToXlsx`, `specToPdfJson`, `sheetRows`, `fileName`).
+- PDF is laid out natively: `modules/diablo-media/.../ReportPdf.kt` (PdfDocument + StaticLayout, repeating table headers, numbered sources list, page footers). `DiabloMediaModule.kt` gained `renderReportPdf`, `saveFile` (MediaStore Downloads/Diablo Reports, no permission needed on Android 10+), `shareUri`, `openUri`. NOT compiled locally: if CI fails look at ReportPdf.kt / the new AsyncFunctions first.
+- Tools (skill `reports`, offered on once via skillsVersion 5): `report_create` (asks first; formats made independently so a PDF failure never blocks Excel/CSV), `report_open {open|share}`, `report_to_google {sheet|drive}` (uses the existing Apps Script bridge, says plainly when Google is not connected). Implementation `lib/device-tools-report.ts` with injectable deps; last report kept in `lib/report/store.ts` (memory only).
+- UI: browser Results sheet has "Make PDF report" and "Make Excel file" (saves, then opens the share sheet).
+- Tests: tests/report.test.ts. Unverified on a real phone: PDF look, MediaStore save, share sheet, Google upload.

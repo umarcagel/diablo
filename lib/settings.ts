@@ -83,9 +83,11 @@ export async function loadSettings(kv: KV): Promise<DiabloSettings> {
             ...(((parsed as { skillsVersion?: number }).skillsVersion ?? 1) < 3 && !parsed.enabledSkills.includes("browser") ? ["browser"] : []),
             // The video skill (1.30.0) is offered switched on once.
             ...(((parsed as { skillsVersion?: number }).skillsVersion ?? 1) < 4 && !parsed.enabledSkills.includes("video") ? ["video"] : []),
+            // The reports skill (1.31.0) is offered switched on once.
+            ...(((parsed as { skillsVersion?: number }).skillsVersion ?? 1) < 5 && !parsed.enabledSkills.includes("reports") ? ["reports"] : []),
           ]
         : [...DEFAULT_ENABLED_SKILLS],
-      skillsVersion: 4,
+      skillsVersion: 5,
     };
   } catch {
     return defaultSettings;

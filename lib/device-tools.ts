@@ -311,6 +311,18 @@ export async function executeDeviceTool(
         }
         return out.ok ? ok(out.result ?? {}, out.summary) : fail(out.error ?? out.summary, out.summary);
       }
+      case "report_create":
+      case "report_open":
+      case "report_to_google": {
+        const { runReportTool } = await import("./device-tools-report"); // loaded on demand
+        let out;
+        try {
+          out = await runReportTool(call.name, a, ctx.confirm);
+        } catch (e) {
+          return fail(e instanceof Error ? e.message : "That did not work.", "That did not work");
+        }
+        return out.ok ? ok(out.result ?? {}, out.summary) : fail(out.error ?? out.summary, out.summary);
+      }
       case "video_watch":
       case "video_text":
       case "video_forget": {

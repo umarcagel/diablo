@@ -1,8 +1,12 @@
 package expo.modules.diablomedia
 
+import android.content.ContentValues
+import android.content.Intent
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
 import android.util.Base64
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -37,6 +41,73 @@ class DiabloMediaModule : Module() {
         mapOf("durationMs" to duration, "width" to width, "height" to height)
       } finally {
         retriever.release()
+      }
+    }
+
+    // ---- Reports: made, saved to the phone's Downloads folder (no permission needed), shared and opened ----
+
+    // Lays out a report as a PDF and returns it as base64.
+    AsyncFunction("renderReportPdf") { json: String ->
+      Base64.encodeToString(ReportPdf.render(json), Base64.NO_WRAP)
+    }
+
+    // Saves a file into Downloads/Diablo Reports. Android renames it if the name is taken.
+    AsyncFunction("saveFile") { name: String, mime: String, base64: String ->
+      val context = appContext.reactContext ?: throw IllegalStateException("The app is not ready yet.")
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) throw IllegalStateException("Saving reports needs Android 10 or newer.")
+      val bytes = Base64.decode(base64, Base64.DEFAULT)
+      val resolver = context.contentResolver
+      val values = ContentValues().apply {
+        put(MediaStore.Downloads.DISPLAY_NAME, name)
+        put(MediaStore.Downloads.MIME_TYPE, mime)
+        put(MediaStore.Downloads.RELATIVE_PATH, "Download/Diablo Reports")
+        put(MediaStore.Downloads.IS_PENDING, 1)
+      }
+      val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw IllegalStateException("The file could not be saved.")
+      try {
+        val stream = resolver.openOutputStream(uri) ?: throw IllegalStateException("The file could not be saved.")
+        stream.use { it.write(bytes) }
+        values.clear()
+        values.put(MediaStore.Downloads.IS_PENDING, 0)
+        resolver.update(uri, values, null, null)
+      } catch (e: Exception) {
+        resolver.delete(uri, null, null)
+        throw IllegalStateException("The file could not be saved.")
+      }
+      mapOf("uri" to uri.toString(), "path" to "Download/Diablo Reports/$name")
+    }
+
+    // Opens Android's share sheet for a saved file.
+    Function("shareUri") { uri: String, mime: String, title: String ->
+      val context = appContext.reactContext ?: return@Function false
+      try {
+        val u = Uri.parse(uri)
+        val send = Intent(Intent.ACTION_SEND).apply {
+          type = mime
+          putExtra(Intent.EXTRA_STREAM, u)
+          putExtra(Intent.EXTRA_SUBJECT, title)
+          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(chooser)
+        true
+      } catch (e: Exception) {
+        false
+      }
+    }
+
+    // Opens a saved file in whatever app can show it.
+    Function("openUri") { uri: String, mime: String ->
+      val context = appContext.reactContext ?: return@Function false
+      try {
+        val view = Intent(Intent.ACTION_VIEW).apply {
+          setDataAndType(Uri.parse(uri), mime)
+          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(view)
+        true
+      } catch (e: Exception) {
+        false
       }
     }
 

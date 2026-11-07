@@ -86,6 +86,19 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
     noteTimer.current = setTimeout(() => setNote(""), 4000);
   };
 
+  const makeReport = async (format: "pdf" | "xlsx") => {
+    say("Making the report…");
+    try {
+      const { runReportTool } = await import("@/lib/device-tools-report");
+      const made = await runReportTool("report_create", { title: "Price comparison", format, source: "results" }, async () => true); // the user just tapped the button
+      if (!made.ok) return say(made.error ?? "The report could not be made.");
+      const shared = await runReportTool("report_open", { action: "share", format }, async () => true);
+      say(shared.ok ? "Saved in Downloads, Diablo Reports" : `Saved in Downloads, Diablo Reports. ${shared.error ?? ""}`.trim());
+    } catch {
+      say("The report could not be made.");
+    }
+  };
+
   if (state.tabs.length === 0) return null;
   const shown = state.visible;
 
@@ -357,6 +370,15 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
                 <Pressable android_disableSound accessibilityRole="button" onPress={() => researchStore.clear()} style={[styles.newTab, { flex: 1 }]}>
                   <Text style={styles.newTabText}>Clear</Text>
                 </Pressable>
+              </View>
+            ) : null}
+            {offers.length ? (
+              <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
+                {(["pdf", "xlsx"] as const).map((f) => (
+                  <Pressable key={f} android_disableSound accessibilityRole="button" onPress={() => makeReport(f)} style={[styles.newTab, { flex: 1 }]}>
+                    <Text style={styles.newTabText}>{f === "pdf" ? "Make PDF report" : "Make Excel file"}</Text>
+                  </Pressable>
+                ))}
               </View>
             ) : null}
             <Text style={styles.sheetNote}>Prices were read from each page when Diablo visited it and can change. Different currencies are never converted.</Text>

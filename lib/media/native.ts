@@ -2,6 +2,12 @@
 export type NativeMedia = {
   videoInfo(uri: string): Promise<{ durationMs: number; width: number; height: number }>;
   extractFrames(uri: string, timesMs: number[], maxWidth: number): Promise<{ atMs: number; data: string }[]>;
+  /** Lays out a report (shared/report.ts PdfJson as a string) and returns the PDF as base64. */
+  renderReportPdf(json: string): Promise<string>;
+  /** Saves a file into Downloads/Diablo Reports. */
+  saveFile(name: string, mime: string, base64: string): Promise<{ uri: string; path: string }>;
+  shareUri(uri: string, mime: string, title: string): boolean;
+  openUri(uri: string, mime: string): boolean;
 };
 
 export function nativeMedia(): NativeMedia | null {
