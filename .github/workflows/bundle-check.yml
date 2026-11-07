@@ -1,0 +1,62 @@
+name: Bundle check
+
+# Finds out which packages are really inside the phone app and matches them against the security findings.
+# Run it from the Actions tab: Bundle check > Run workflow. It changes nothing and builds no APK.
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile || pnpm install --no-frozen-lockfile
+
+      - name: Build the app's code bundle (Android) with a source map
+        run: pnpm exec expo export --platform android --dump-sourcemap --output-dir dist-check
+
+      - name: List what is inside the bundle and match it with the audit
+        run: |
+          pnpm audit --prod --json > audit.json || true
+          node - <<'JS'
+          const fs = require("fs");
+          const path = require("path");
+          const maps = [];
+          const walk = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) walk(p); else if (p.endsWith(".map")) maps.push(p); } };
+          walk("dist-check");
+          const inBundle = new Map(); // package name -> set of versions
+          for (const m of maps) {
+            let j; try { j = JSON.parse(fs.readFileSync(m, "utf8")); } catch { continue; }
+            for (const s of j.sources || []) {
+              const i = s.lastIndexOf("node_modules/");
+              if (i < 0) continue;
+              const rest = s.slice(i + 13).split("/");
+              const name = rest[0].startsWith("@") ? rest[0] + "/" + rest[1] : rest[0];
+              if (!inBundle.has(name)) inBundle.set(name, null);
+            }
+          }
+          console.log("===== BUNDLE: packages inside the app code (" + inBundle.size + ") =====");
+          console.log([...inBundle.keys()].sort().join("\n"));
+          let audit = {};
+          try { audit = JSON.parse(fs.readFileSync("audit.json", "utf8")); } catch {}
+          const adv = Object.values(audit.advisories || {});
+          console.log("\n===== MATCH: security findings in packages that ARE inside the app =====");
+          let n = 0;
+          for (const a of adv) {
+            if (!inBundle.has(a.module_name)) continue;
+            n++;
+            console.log(`${a.severity.toUpperCase()} ${a.module_name} ${a.vulnerable_versions} -> fixed in ${a.patched_versions} | ${a.title}`);
+          }
+          console.log(n === 0 ? "NONE: no security finding is in a package inside the app." : `${n} finding(s) are in packages inside the app.`);
+          console.log("\n===== NOT inside the app: " + adv.filter((a) => !inBundle.has(a.module_name)).length + " findings (build tools or server code) =====");
+          JS
