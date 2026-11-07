@@ -1,0 +1,41 @@
+/** Release notes and the tester guide, in plain words. Pure data and helpers, unit tested. */
+export type Release = { version: string; title: string; items: string[] };
+export type InfoSection = { heading: string; lines: string[] };
+
+export const RELEASES: readonly Release[] = [
+  { version: "1.33.0", title: "Easier to find things", items: ["The menu now starts with Workspace, Browser, Alarms and AI providers.", "Prices Diablo collected, and your last report, are still there after you close the app.", "This What's new page and a Tester guide."] },
+  { version: "1.32.0", title: "Safer", items: ["Text from websites and Drive files can no longer pretend to be your instructions.", "Reports with unusual characters now always open in Excel."] },
+  { version: "1.31.0", title: "Reports", items: ["Ask for a PDF, Excel or CSV report of what Diablo found. Files are saved in Downloads, Diablo Reports.", "Share a report, open it, or send it to Google Sheets or Drive.", "The Results list in the browser has Make PDF report and Make Excel file buttons."] },
+  { version: "1.30.0", title: "Videos", items: ["Attach a video or give a YouTube link and ask questions about it (needs a free Gemini key)."] },
+  { version: "1.29.0", title: "Price comparison", items: ["Diablo can visit several shops, read the prices and rank them, cheapest first, one table per currency."] },
+  { version: "1.28.0", title: "Fixes", items: ["Stop now really stops the browser.", "Opening the first search result works, and voice starts faster."] },
+  { version: "1.26.0", title: "Diablo's browser", items: ["Open websites, search, read pages and click, with you watching and able to take over at any time."] },
+];
+
+const part = (v: string) => v.split(".").map((n) => Number.parseInt(n, 10) || 0);
+export function compareVersions(a: string, b: string): number {
+  const x = part(a);
+  const y = part(b);
+  for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) < (y[i] ?? 0) ? -1 : 1;
+  return 0;
+}
+
+/** What the person has not seen yet: newer than the last version they saw, up to the current one. Nothing seen before gives only the latest. */
+export function releasesSince(lastSeen: string | null, current: string, all: readonly Release[] = RELEASES): Release[] {
+  const upTo = all.filter((r) => compareVersions(r.version, current) <= 0);
+  if (!lastSeen) return upTo.slice(0, 1);
+  return upTo.filter((r) => compareVersions(r.version, lastSeen) > 0);
+}
+
+export function releaseSections(list: readonly Release[]): InfoSection[] {
+  return list.map((r) => ({ heading: `${r.version} · ${r.title}`, lines: r.items }));
+}
+
+export const TESTER_GUIDE: readonly InfoSection[] = [
+  { heading: "What Diablo is", lines: ["A voice-first assistant on your phone. Talk or type. It can set alarms, keep notes, look things up, browse websites, compare prices, watch videos and make reports."] },
+  { heading: "First steps", lines: ["1. Open the menu, then AI providers, and paste at least one key (Gemini or Groq are free). Keys are pasted here only and stay on your phone.", "2. Go back to Workspace and say or type what you need.", "3. Voice: Diablo shows what it heard before sending, so you can fix it."] },
+  { heading: "Things to try", lines: ["\"Set an alarm for 6 tomorrow.\"", "\"Search the browser for the cheapest 5kVA inverter in Nigeria.\" Then open the browser menu, then Results.", "\"Make a PDF report of those prices.\"", "Attach a short video and ask what happens in it."] },
+  { heading: "Staying in control", lines: ["Diablo asks before it sends, pays, deletes, uploads or changes anything.", "It never types passwords, card details or security codes. You do those yourself.", "The Stop button in the browser stops it immediately.", "Skills can be switched off one by one under Skills."] },
+  { heading: "Privacy", lines: ["Chats, notes, memories and alarms are stored on your phone only.", "What you ask goes to the AI provider you added (Gemini, Groq, Mistral or OpenRouter) to get a reply. Videos and Google features are used only when you ask for them.", "Reports are saved in Downloads, Diablo Reports. Delete them any time.", "Diablo has no account and no tracking."] },
+  { heading: "Reporting a problem", lines: ["Open the menu, then About Diablo AI, then Copy tester info, and paste it with what you were doing. It contains no keys, chats or files."] },
+];

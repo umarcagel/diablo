@@ -1,0 +1,71 @@
+name: Security check
+
+# Lists known security problems in the packages Diablo uses (pnpm audit) and shows them on the run page.
+# Run it from the Actions tab: Security check > Run workflow. It also runs once a week.
+# Tick "refresh_lockfile" to rebuild pnpm-lock.yaml from package.json and save it to main (no new APK is built by that save).
+on:
+  workflow_dispatch:
+    inputs:
+      refresh_lockfile:
+        description: "Rebuild pnpm-lock.yaml and save it"
+        type: boolean
+        default: false
+  schedule:
+    - cron: "0 7 * * 1"
+
+permissions:
+  contents: write
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Rebuild the lockfile
+        if: ${{ github.event.inputs.refresh_lockfile == 'true' }}
+        run: pnpm install --lockfile-only --ignore-scripts
+
+      - name: Save the lockfile
+        if: ${{ github.event.inputs.refresh_lockfile == 'true' }}
+        run: |
+          if git diff --quiet -- pnpm-lock.yaml; then
+            echo "Lockfile already up to date."
+          else
+            git config user.name "diablo-bot"
+            git config user.email "diablo-bot@users.noreply.github.com"
+            git add pnpm-lock.yaml
+            git commit -m "Refresh pnpm-lock.yaml (security workflow)"
+            git push origin HEAD:main
+          fi
+
+      - name: Audit packages used by the app
+        run: |
+          pnpm audit --prod --json > audit-prod.json || true
+          pnpm audit --prod > audit-prod.txt || true
+          {
+            echo "## Packages shipped inside the app"
+            echo '```'
+            tail -n 60 audit-prod.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Audit all packages (build tools too)
+        run: |
+          pnpm audit > audit-all.txt || true
+          {
+            echo "## All packages including build tools"
+            echo '```'
+            tail -n 40 audit-all.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audit-reports
+          path: audit-*.*

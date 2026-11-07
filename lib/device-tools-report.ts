@@ -28,6 +28,16 @@ async function defaultGoogle(action: string, params: Record<string, unknown>) {
   return googleCall(action, params) as Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; error: string }>;
 }
 
+/** The file's contents; made again from the saved report when the app was restarted since. */
+async function bytesOf(file: ReportFile, spec: ReportSpec, native: ReturnType<NonNullable<ReportDeps["native"]>>, now: Date): Promise<string> {
+  if (file.base64) return file.base64;
+  if (file.format === "pdf") {
+    if (!native) throw new Error("this version of Diablo cannot make PDFs");
+    return native.renderReportPdf(JSON.stringify(specToPdfJson(spec)));
+  }
+  return toBase64(file.format === "xlsx" ? specToXlsx(spec, now) : csvBytes(spec));
+}
+
 function pick(files: ReportFile[], f: unknown): ReportFile | null {
   const want = typeof f === "string" && (FORMATS as string[]).includes(f) ? (f as ReportFormat) : null;
   return (want ? files.find((x) => x.format === want) : files[0]) ?? null;
@@ -142,7 +152,13 @@ export async function runReportTool(name: string, a: Args, confirm: Confirm, dep
     const file = pick(cur.files, a.format ?? "pdf");
     if (!file) return fail("That format was not made.");
     if (!(await confirm(`Upload “${file.name}” to the Drive folder “Diablo reports”?`))) return declined("upload the file");
-    const r = await google("drive.upload", { name: file.name, base64: file.base64, folder: "Diablo reports", mime: file.mime });
+    let base64: string;
+    try {
+      base64 = await bytesOf(file, cur.spec, native, now);
+    } catch (e) {
+      return fail(`I could not prepare the file (${e instanceof Error ? e.message : "unknown reason"}).`);
+    }
+    const r = await google("drive.upload", { name: file.name, base64, folder: "Diablo reports", mime: file.mime });
     return r.ok ? { ok: true, summary: `Uploaded ${file.name} to Drive`, result: r.data } : fail(r.error);
   }
   return fail("Unknown report action.");

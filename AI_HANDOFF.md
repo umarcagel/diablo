@@ -315,3 +315,10 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 - Fixed: a lone half of an emoji produced invalid UTF-8 inside xlsx/zip/csv bytes (Excel could refuse the file). `utf8` now writes U+FFFD.
 - New tests/hardening.test.ts: hostile text through report/xlsx/csv/pdf builders, price parsing speed on huge strings, junk page data, junk tool arguments for every tool, blocked-tool-never-asks, duplicate tool names. Suite: 329 tests.
 - Not done / ideas: real-device end-to-end checks (browser actions, voice speed, PDF look, uploads), size trimming, a lockfile for `npm audit` (none in repo, so dependency audit was not run).
+
+## 1.33.0 — polish (menu, saved results, what's new, tester guide, security check)
+- Menu: primary buttons are Workspace, Browser, Alarms, AI providers (`PRIMARY_MENU` in app/(tabs)/index.tsx); "What's new" and "Tester guide" sit under More settings.
+- What's new: `shared/whats-new.ts` holds `RELEASES` (add an entry for every release; a test requires the newest to equal the app version) and `TESTER_GUIDE`. After an update the app shows the new entries once (`diablo.lastSeenVersion` in kv; a fresh install sees nothing until its first update). `components/info-panel.tsx` renders both pages.
+- Persistence: collected prices (`lib/research/persist.ts` + `shared/research-persist.ts`, key `diablo.research.v1`, rebuilt through `makeOffer`) and the last report's details (`lib/report/store.ts` + `shared/report-persist.ts`, key `diablo.report.v1`, no file contents). After a restart report_open/share use the saved Downloads uri and Drive upload re-makes the file from the saved spec.
+- Lockfile: pnpm-lock.yaml exists but was last updated at 1.0.6, so CI's `--frozen-lockfile` fails and it falls back to a fresh install (the lockfile is NOT pinning anything). The sandbox cannot reach registry.npmjs.org, so a new workflow `.github/workflows/security-check.yml` (manual, plus weekly) rebuilds the lockfile on request and runs `pnpm audit`, printing results on the run page. Once the refreshed lockfile is on main, consider making build-apk.yml strict (`--frozen-lockfile` only).
+- Tests: tests/polish.test.ts.

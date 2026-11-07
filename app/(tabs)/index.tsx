@@ -41,6 +41,10 @@ import { buildHistory } from "@/shared/history";
 import { attachmentNote, type Attachment } from "@/shared/attachments";
 import { pickDocument, pickImage, PickError } from "@/lib/attachments-pick";
 import { ActivityPanel } from "@/components/activity-panel";
+import { InfoPanel } from "@/components/info-panel";
+import { RELEASES, TESTER_GUIDE, releaseSections, releasesSince, type Release } from "@/shared/whats-new";
+import { startResearchPersistence } from "@/lib/research/persist";
+import { startReportPersistence } from "@/lib/report/store";
 import { AlarmsPanel } from "@/components/alarms-panel";
 import { recordActivity } from "@/lib/activity";
 import { DataPanel } from "@/components/data-panel";
@@ -80,7 +84,7 @@ import { dress, greeting, parseStyleCommand, personaPromptLines, styleConfirmati
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type VoiceState = "idle" | "listening" | "processing" | "speaking" | "error";
-type MenuItem = "workspace" | "model" | "skills" | "browser" | "google" | "monitor" | "voice" | "alarms" | "activity" | "shortcuts" | "data" | "about";
+type MenuItem = "whatsnew" | "guide" | "workspace" | "model" | "skills" | "browser" | "google" | "monitor" | "voice" | "alarms" | "activity" | "shortcuts" | "data" | "about";
 
 const COMPOSER_MAX = 180;
 const MAX_RECORD_SECONDS = 60;
@@ -100,7 +104,7 @@ const stateCopy: Record<VoiceState, { label: string; detail: string }> = {
   },
 };
 
-const PRIMARY_MENU: MenuItem[] = ["workspace", "alarms", "model"];
+const PRIMARY_MENU: MenuItem[] = ["workspace", "browser", "alarms", "model"];
 
 const menuItems: {
   id: MenuItem;
@@ -118,6 +122,8 @@ const menuItems: {
   { id: "activity", label: "Activity log", icon: "history" },
   { id: "shortcuts", label: "Learned shortcuts", icon: "auto-awesome" },
   { id: "data", label: "Data & backup", icon: "storage" },
+  { id: "whatsnew", label: "What's new", icon: "auto-awesome" },
+  { id: "guide", label: "Tester guide", icon: "info" },
   { id: "about", label: "About Diablo AI", icon: "info" },
 ];
 
@@ -183,6 +189,8 @@ export default function HomeScreen() {
   const missedTurns = useRef(0);
   const [convTick, setConvTick] = useState(0);
   const [activityOpen, setActivityOpen] = useState(false);
+  const [infoPage, setInfoPage] = useState<null | "whatsnew" | "guide">(null);
+  const [newReleases, setNewReleases] = useState<Release[]>([]);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [ringing, setRinging] = useState<AlarmItem | null>(null);
   const ringingRef = useRef<AlarmItem | null>(null);
@@ -214,6 +222,25 @@ export default function HomeScreen() {
       const [loadedSettings, loaded] = await Promise.all([loadSettings(kv), loadMessages(kv)]);
       if (cancelled) return;
       setSettings(loadedSettings);
+      void startResearchPersistence(kv);
+      void startReportPersistence(kv);
+      // After an update, show what changed once. A brand-new install sees nothing until its first update.
+      try {
+        const current = Constants.expoConfig?.version ?? "";
+        const seen = await kv.getItem("diablo.lastSeenVersion");
+        if (current && seen !== current) {
+          await kv.setItem("diablo.lastSeenVersion", current);
+          if (loadedSettings.onboarded) {
+            const fresh = releasesSince(seen, current);
+            if (fresh.length) {
+              setNewReleases(fresh);
+              setInfoPage("whatsnew");
+            }
+          }
+        }
+      } catch {
+        // Never block the app over release notes.
+      }
       lastSaved.current = JSON.stringify(loaded.messages);
       const list = loaded.restoredFromBackup
         ? [
@@ -939,7 +966,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!conversation) return;
-    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || googleOpen || monitorOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || shortcutsOpen) return;
+    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || googleOpen || monitorOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || shortcutsOpen || infoPage) return;
     // Give the speaker a moment to release the audio so the recogniser can start cleanly.
     const t = setTimeout(() => {
       if (conversationRef.current) {
@@ -949,7 +976,7 @@ export default function HomeScreen() {
     }, missedTurns.current > 0 ? 1500 : 900);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, googleOpen, monitorOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, shortcutsOpen]);
+  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, googleOpen, monitorOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, shortcutsOpen, infoPage]);
 
   useEffect(() => {
     if (!pending || countdown === null) return;
@@ -1084,6 +1111,10 @@ export default function HomeScreen() {
       setActivityOpen(true);
     } else if (item === "shortcuts") {
       setShortcutsOpen(true);
+    } else if (item === "whatsnew") {
+      setInfoPage("whatsnew");
+    } else if (item === "guide") {
+      setInfoPage("guide");
     } else if (item === "data") {
       setDataPanelOpen(true);
     } else if (item === "about") {
@@ -1483,6 +1514,8 @@ export default function HomeScreen() {
           }}
         />
         {activityOpen ? <ActivityPanel onClose={() => setActivityOpen(false)} /> : null}
+        {infoPage === "whatsnew" ? <InfoPanel eyebrow="UPDATED" title="What's new" sections={releaseSections(newReleases.length ? newReleases : RELEASES.slice(0, 4))} onClose={() => { setInfoPage(null); setNewReleases([]); }} /> : null}
+        {infoPage === "guide" ? <InfoPanel eyebrow="FOR TESTERS" title="Tester guide" sections={[...TESTER_GUIDE]} onClose={() => setInfoPage(null)} /> : null}
         {shortcutsOpen ? <ShortcutsPanel onClose={() => setShortcutsOpen(false)} /> : null}
 
         {alarmsOpen ? (
