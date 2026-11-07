@@ -1439,6 +1439,7 @@ export default function HomeScreen() {
                 </Pressable>
               </View>
 
+              <ScrollView testID="menu-scroll" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 24 }}>
               {menuItems.filter((i) => PRIMARY_MENU.includes(i.id)).sort((a, b) => PRIMARY_MENU.indexOf(a.id) - PRIMARY_MENU.indexOf(b.id)).map(renderMenuItem)}
 
               <Pressable android_disableSound
@@ -1455,8 +1456,9 @@ export default function HomeScreen() {
               {moreOpen ? menuItems.filter((i) => !PRIMARY_MENU.includes(i.id)).map(renderMenuItem) : null}
 
               <Text style={{ color: LOOK.muted, fontSize: 13, lineHeight: 19, marginTop: 22 }}>
-                More settings has skills, voice, activity, learned shortcuts, data & backup and about.
+                More settings has skills, Google, price watch, voice, activity, shortcuts, data & backup, what's new, the tester guide and about.
               </Text>
+              </ScrollView>
             </View>
           </View>
         ) : null}

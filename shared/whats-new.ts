@@ -3,6 +3,7 @@ export type Release = { version: string; title: string; items: string[] };
 export type InfoSection = { heading: string; lines: string[] };
 
 export const RELEASES: readonly Release[] = [
+  { version: "1.33.1", title: "Menu fix", items: ["The side menu now scrolls, so About Diablo AI, What's new and the Tester guide can always be reached."] },
   { version: "1.33.0", title: "Easier to find things", items: ["The menu now starts with Workspace, Browser, Alarms and AI providers.", "Prices Diablo collected, and your last report, are still there after you close the app.", "This What's new page and a Tester guide."] },
   { version: "1.32.0", title: "Safer", items: ["Text from websites and Drive files can no longer pretend to be your instructions.", "Reports with unusual characters now always open in Excel."] },
   { version: "1.31.0", title: "Reports", items: ["Ask for a PDF, Excel or CSV report of what Diablo found. Files are saved in Downloads, Diablo Reports.", "Share a report, open it, or send it to Google Sheets or Drive.", "The Results list in the browser has Make PDF report and Make Excel file buttons."] },
