@@ -48,6 +48,8 @@ jobs:
         run: |
           pnpm audit --prod --json > audit-prod.json || true
           pnpm audit --prod > audit-prod.txt || true
+          echo "===== AUDIT: packages shipped inside the app ====="
+          cat audit-prod.txt
           {
             echo "## Packages shipped inside the app"
             echo '```'
@@ -58,6 +60,8 @@ jobs:
       - name: Audit all packages (build tools too)
         run: |
           pnpm audit > audit-all.txt || true
+          echo "===== AUDIT: all packages ====="
+          cat audit-all.txt
           {
             echo "## All packages including build tools"
             echo '```'
