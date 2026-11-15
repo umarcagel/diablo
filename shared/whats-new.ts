@@ -3,6 +3,7 @@ export type Release = { version: string; title: string; items: string[] };
 export type InfoSection = { heading: string; lines: string[] };
 
 export const RELEASES: readonly Release[] = [
+  { version: "1.34.0", title: "Notes with titles, synced to Drive", items: ["A new Notes screen (Menu, More settings, Notes): titles, search, pin, edit, and a recycle bin that keeps deleted notes for 30 days.", "Notes are kept in step with a Google Drive folder called Diablo Notes, in both directions. If a note is changed in two places, the newest wins and the other is kept as a copy. Nothing is lost silently.", "You can ask Diablo to read, add to, change or delete a note by voice. It asks before changing or deleting."] },
   { version: "1.33.3", title: "Security update", items: ["Updated three packages inside the app that had known security findings (tRPC, nanoid, decode-uri-component). Nothing changes in how Diablo works."] },
   { version: "1.33.2", title: "No more stuck screen", items: ["Diablo now opens the right app (Chrome, not Chrome Customizations) when you ask for an app's settings, and does one app at a time.", "A Stop button appears on the main screen while Diablo is working, and a stuck job gives up by itself after about 4 minutes without progress.", "An approval box can no longer get lost while you are in another app."] },
   { version: "1.33.1", title: "Menu fix", items: ["The side menu now scrolls, so About Diablo AI, What's new and the Tester guide can always be reached."] },

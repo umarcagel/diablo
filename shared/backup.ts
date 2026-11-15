@@ -46,6 +46,12 @@ export type NoteItem = {
   id: string;
   text: string;
   createdAt: string;
+  /** Added in 1.34.0. Older notes have none: the first line of the text is used as the title. */
+  title?: string;
+  updatedAt?: string;
+  pinned?: boolean;
+  /** When the note was moved to the recycle bin (it is removed for good after 30 days). */
+  deletedAt?: string;
 };
 
 export type TaskItem = {
@@ -70,6 +76,8 @@ export type BackupFile = {
 export const LIMITS = {
   messageText: 50_000,
   itemText: 5_000,
+  noteText: 20_000,
+  noteTitle: 200,
   maxMessages: 100_000,
   maxItems: 20_000,
 };
@@ -138,15 +146,20 @@ function readMemory(v: unknown, where: string, errs: Errors): MemoryItem | null 
 
 function readNote(v: unknown, where: string, errs: Errors): NoteItem | null {
   if (!isRec(v)) return errs.add(`${where}: not an object`), null;
-  const { id, text, createdAt } = v;
+  const { id, text, createdAt, title, updatedAt, pinned, deletedAt } = v;
   if (typeof id !== "string" || !id || id.length > 100)
     return errs.add(`${where}: missing id`), null;
-  if (typeof text !== "string" || !text.trim() || text.length > LIMITS.itemText)
+  const t = typeof title === "string" ? title.slice(0, LIMITS.noteTitle) : undefined;
+  if (typeof text !== "string" || text.length > LIMITS.noteText || (!text.trim() && !t?.trim()))
     return errs.add(`${where}: text missing or too long`), null;
   if (!isIso(createdAt)) return errs.add(`${where}: createdAt is not a timestamp`), null;
-  return { id, text, createdAt };
+  const out: NoteItem = { id, text, createdAt };
+  if (t !== undefined) out.title = t;
+  if (isIso(updatedAt)) out.updatedAt = updatedAt;
+  if (pinned === true) out.pinned = true;
+  if (isIso(deletedAt)) out.deletedAt = deletedAt;
+  return out;
 }
-
 function readTask(v: unknown, where: string, errs: Errors): TaskItem | null {
   if (!isRec(v)) return errs.add(`${where}: not an object`), null;
   const { id, title, done, due, createdAt, completedAt } = v;

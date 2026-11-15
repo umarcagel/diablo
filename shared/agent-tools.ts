@@ -934,11 +934,42 @@ export const TOOLS: readonly ToolSpec[] = [
   },
   {
     name: "add_note",
-    description: "Save a short note on the user's phone when they ask you to note something down.",
+    description: "Save a note on the user's phone when they ask you to note something down. Give it a short title when the content has an obvious one. Notes are copied to the user's Google Drive automatically.",
     where: "device",
     confirm: "none",
     params: {
-      text: { type: "string", description: "The note text.", required: true, maxLength: 2000 },
+      text: { type: "string", description: "The note text.", required: true, maxLength: 5000 },
+      title: { type: "string", description: "A short title, a few words.", maxLength: 100 },
+    },
+  },
+  {
+    name: "read_note",
+    description: "Read one note in full, by its id or by words from its title. Use it before changing a note or when the user asks what a note says.",
+    where: "device",
+    confirm: "none",
+    params: {
+      note: { type: "string", description: "The note id, or words from its title.", required: true, maxLength: 200 },
+    },
+  },
+  {
+    name: "update_note",
+    description: "Change a note: add a line to it (append), replace its text, or change its title. Asks the user first.",
+    where: "device",
+    confirm: "ask",
+    params: {
+      note: { type: "string", description: "The note id, or words from its title.", required: true, maxLength: 200 },
+      append: { type: "string", description: "Text to add at the end of the note.", maxLength: 5000 },
+      text: { type: "string", description: "New full text, replacing the old text.", maxLength: 5000 },
+      title: { type: "string", description: "New title.", maxLength: 100 },
+    },
+  },
+  {
+    name: "delete_note",
+    description: "Move a note to the recycle bin (it can be restored for 30 days). Asks the user first.",
+    where: "device",
+    confirm: "ask",
+    params: {
+      note: { type: "string", description: "The note id, or words from its title.", required: true, maxLength: 200 },
     },
   },
   {

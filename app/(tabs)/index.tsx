@@ -42,6 +42,8 @@ import { attachmentNote, type Attachment } from "@/shared/attachments";
 import { pickDocument, pickImage, PickError } from "@/lib/attachments-pick";
 import { ActivityPanel } from "@/components/activity-panel";
 import { InfoPanel } from "@/components/info-panel";
+import { NotesPanel } from "@/components/notes-panel";
+import { startNotesAutoSync } from "@/lib/notes-autosync";
 import { confirmSafely } from "@/lib/confirm";
 import { guardTurn } from "@/lib/turn-guard";
 import { RELEASES, TESTER_GUIDE, releaseSections, releasesSince, type Release } from "@/shared/whats-new";
@@ -86,7 +88,7 @@ import { dress, greeting, parseStyleCommand, personaPromptLines, styleConfirmati
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type VoiceState = "idle" | "listening" | "processing" | "speaking" | "error";
-type MenuItem = "whatsnew" | "guide" | "workspace" | "model" | "skills" | "browser" | "google" | "monitor" | "voice" | "alarms" | "activity" | "shortcuts" | "data" | "about";
+type MenuItem = "notes" | "whatsnew" | "guide" | "workspace" | "model" | "skills" | "browser" | "google" | "monitor" | "voice" | "alarms" | "activity" | "shortcuts" | "data" | "about";
 
 const COMPOSER_MAX = 180;
 const MAX_RECORD_SECONDS = 60;
@@ -111,10 +113,11 @@ const PRIMARY_MENU: MenuItem[] = ["workspace", "browser", "alarms", "model"];
 const menuItems: {
   id: MenuItem;
   label: string;
-  icon: "chat" | "tune" | "mic" | "storage" | "info" | "extension" | "alarm" | "history" | "auto-awesome" | "cloud" | "visibility" | "public";
+  icon: "note-alt" | "chat" | "tune" | "mic" | "storage" | "info" | "extension" | "alarm" | "history" | "auto-awesome" | "cloud" | "visibility" | "public";
 }[] = [
   { id: "workspace", label: "Workspace", icon: "chat" },
   { id: "model", label: "AI providers", icon: "tune" },
+  { id: "notes", label: "Notes", icon: "note-alt" },
   { id: "skills", label: "Skills", icon: "extension" },
   { id: "google", label: "Google & backups", icon: "cloud" },
   { id: "browser", label: "Browser", icon: "public" },
@@ -207,6 +210,7 @@ export default function HomeScreen() {
   const [infoPage, setInfoPage] = useState<null | "whatsnew" | "guide">(null);
   const [newReleases, setNewReleases] = useState<Release[]>([]);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
   const [ringing, setRinging] = useState<AlarmItem | null>(null);
   const ringingRef = useRef<AlarmItem | null>(null);
   ringingRef.current = ringing;
@@ -239,6 +243,8 @@ export default function HomeScreen() {
       setSettings(loadedSettings);
       void startResearchPersistence(kv);
       void startReportPersistence(kv);
+      stopNotesSync.current?.();
+      stopNotesSync.current = startNotesAutoSync();
       // After an update, show what changed once. A brand-new install sees nothing until its first update.
       try {
         const current = Constants.expoConfig?.version ?? "";
@@ -431,6 +437,7 @@ export default function HomeScreen() {
   /** Adds the personality to a reply the phone wrote itself. Facts, errors and warnings stay plain and first. */
   const dressLocal = (text: string) => dress(text, settingsRef.current.personaStyle, settingsRef.current.personaAddress);
 
+  const stopNotesSync = useRef<(() => void) | null>(null);
   const turnId = useRef(0);
   const stopNow = useRef<(() => void) | null>(null);
   const touchTurn = useRef<(() => void) | null>(null);
@@ -1007,7 +1014,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!conversation) return;
-    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || googleOpen || monitorOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || shortcutsOpen || infoPage) return;
+    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || googleOpen || monitorOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || shortcutsOpen || notesOpen || infoPage) return;
     // Give the speaker a moment to release the audio so the recogniser can start cleanly.
     const t = setTimeout(() => {
       if (conversationRef.current) {
@@ -1017,7 +1024,7 @@ export default function HomeScreen() {
     }, missedTurns.current > 0 ? 1500 : 900);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, googleOpen, monitorOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, shortcutsOpen, infoPage]);
+  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, googleOpen, monitorOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, shortcutsOpen, notesOpen, infoPage]);
 
   useEffect(() => {
     if (!pending || countdown === null) return;
@@ -1152,6 +1159,8 @@ export default function HomeScreen() {
       setActivityOpen(true);
     } else if (item === "shortcuts") {
       setShortcutsOpen(true);
+    } else if (item === "notes") {
+      setNotesOpen(true);
     } else if (item === "whatsnew") {
       setInfoPage("whatsnew");
     } else if (item === "guide") {
@@ -1507,7 +1516,7 @@ export default function HomeScreen() {
               {moreOpen ? menuItems.filter((i) => !PRIMARY_MENU.includes(i.id)).map(renderMenuItem) : null}
 
               <Text style={{ color: LOOK.muted, fontSize: 13, lineHeight: 19, marginTop: 22 }}>
-                More settings has skills, Google, price watch, voice, activity, shortcuts, data & backup, what's new, the tester guide and about.
+                More settings has notes, skills, Google, price watch, voice, activity, shortcuts, data & backup, what's new, the tester guide and about.
               </Text>
               </ScrollView>
             </View>
@@ -1570,6 +1579,7 @@ export default function HomeScreen() {
         {infoPage === "whatsnew" ? <InfoPanel eyebrow="UPDATED" title="What's new" sections={releaseSections(newReleases.length ? newReleases : RELEASES.slice(0, 4))} onClose={() => { setInfoPage(null); setNewReleases([]); }} /> : null}
         {infoPage === "guide" ? <InfoPanel eyebrow="FOR TESTERS" title="Tester guide" sections={[...TESTER_GUIDE]} onClose={() => setInfoPage(null)} /> : null}
         {shortcutsOpen ? <ShortcutsPanel onClose={() => setShortcutsOpen(false)} /> : null}
+        {notesOpen ? <NotesPanel onClose={() => setNotesOpen(false)} /> : null}
 
         {alarmsOpen ? (
           <AlarmsPanel

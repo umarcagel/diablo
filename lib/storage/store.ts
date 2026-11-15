@@ -30,6 +30,7 @@ import {
   type StoredMessage,
   type TaskItem,
 } from "../../shared/backup";
+import { createNote, editNote, purgeBin, restoreNote, searchNotesIn, trashNote, visibleNotes } from "../../shared/notes";
 
 export type KV = {
   getItem(key: string): Promise<string | null>;
@@ -247,27 +248,54 @@ export async function selectMemoryLines(kv: KV, latestUserText: string, max = 8)
 // Notes ---------------------------------------------------------------------
 
 export const loadNotes = (kv: KV) => loadList<NoteItem>(kv, "notes");
+export const saveNotes = (kv: KV, notes: NoteItem[]) => saveList(kv, "notes", notes);
 
-export async function addNote(kv: KV, text: string): Promise<NoteItem> {
+export async function addNote(kv: KV, text: string, title?: string): Promise<NoteItem> {
   const items = await loadNotes(kv);
-  const note: NoteItem = { id: newId("note"), text: text.trim(), createdAt: new Date().toISOString() };
+  const note = createNote({ title, text });
   await saveList(kv, "notes", [...items, note]);
   return note;
 }
 
-export async function listNotes(kv: KV, limit = 10): Promise<NoteItem[]> {
+/** Changes one note and saves. Returns null when the note does not exist. */
+export async function updateNote(kv: KV, id: string, change: Parameters<typeof editNote>[1]): Promise<NoteItem | null> {
   const items = await loadNotes(kv);
-  return [...items].reverse().slice(0, limit);
+  const at = items.findIndex((n) => n.id === id);
+  if (at < 0) return null;
+  const next = editNote(items[at], change);
+  items[at] = next;
+  await saveList(kv, "notes", items);
+  return next;
+}
+
+/** Moves a note to the recycle bin (it is not erased). */
+export async function binNote(kv: KV, id: string): Promise<NoteItem | null> {
+  const items = await loadNotes(kv);
+  const at = items.findIndex((n) => n.id === id);
+  if (at < 0) return null;
+  items[at] = trashNote(items[at]);
+  await saveList(kv, "notes", items);
+  return items[at];
+}
+
+export async function unbinNote(kv: KV, id: string): Promise<void> {
+  const items = await loadNotes(kv);
+  await saveList(kv, "notes", items.map((n) => (n.id === id ? restoreNote(n) : n)));
+}
+
+/** Erases notes that have been in the bin for more than 30 days. */
+export async function purgeOldBin(kv: KV): Promise<number> {
+  const { notes, purged } = purgeBin(await loadNotes(kv));
+  if (purged) await saveList(kv, "notes", notes);
+  return purged;
+}
+
+export async function listNotes(kv: KV, limit = 10): Promise<NoteItem[]> {
+  return visibleNotes(await loadNotes(kv)).slice(0, limit);
 }
 
 export async function searchNotes(kv: KV, query: string): Promise<NoteItem[]> {
-  const items = await loadNotes(kv);
-  return items
-    .map((n) => ({ n, s: score(n.text, query) }))
-    .filter((x) => x.s > 0)
-    .sort((a, b) => b.s - a.s)
-    .slice(0, 10)
-    .map((x) => x.n);
+  return searchNotesIn(await loadNotes(kv), query);
 }
 
 // Tasks ---------------------------------------------------------------------
