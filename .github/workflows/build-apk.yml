@@ -65,11 +65,15 @@ jobs:
             grep -q "android.permission.$p" perms.txt || { echo "MISSING $p"; exit 1; }
           done
 
-      - name: Upload APK
+      # The release below is the real download. This extra copy is optional, kept one day, and must never stop the release
+      # (GitHub's free artifact storage fills up quickly with 120 MB files).
+      - name: Upload APK (optional copy)
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: diablo-apk
           path: android/app/build/outputs/apk/release/*.apk
+          retention-days: 1
           if-no-files-found: error
 
       - name: Publish APK as a release (direct download)
