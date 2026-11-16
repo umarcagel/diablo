@@ -87,9 +87,11 @@ export async function loadSettings(kv: KV): Promise<DiabloSettings> {
             ...(((parsed as { skillsVersion?: number }).skillsVersion ?? 1) < 5 && !parsed.enabledSkills.includes("reports") ? ["reports"] : []),
             // The tasks and reminders skill (1.36.0) is offered switched on once.
             ...(((parsed as { skillsVersion?: number }).skillsVersion ?? 1) < 6 && !parsed.enabledSkills.includes("reminders") ? ["reminders"] : []),
+            // The read-aloud skill (1.37.0) is offered switched on once.
+            ...(((parsed as { skillsVersion?: number }).skillsVersion ?? 1) < 7 && !parsed.enabledSkills.includes("reader") ? ["reader"] : []),
           ]
         : [...DEFAULT_ENABLED_SKILLS],
-      skillsVersion: 6,
+      skillsVersion: 7,
     };
   } catch {
     return defaultSettings;

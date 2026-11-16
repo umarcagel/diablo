@@ -1084,6 +1084,30 @@ export const TOOLS: readonly ToolSpec[] = [
     },
   },
   {
+    name: "read_aloud",
+    description:
+      "Start reading something aloud with the phone's own voice, in the background (works with the screen off). The text goes straight to the phone's speech and is NOT sent to you, so do not try to read or summarise it. Sources: pdf (opens a file chooser unless file_uri is given), url (a public https web page), note (a saved note by title), text (short text you were given), continue (carry on with the last document from where it stopped).",
+    where: "device",
+    confirm: "none",
+    params: {
+      source: { type: "string", description: "What to read.", required: true, enum: ["pdf", "url", "note", "text", "continue"] },
+      url: { type: "string", description: "Web page address for source=url.", maxLength: 500 },
+      note: { type: "string", description: "Note title or id for source=note.", maxLength: 200 },
+      text: { type: "string", description: "Text for source=text (short).", maxLength: 6000 },
+      file_uri: { type: "string", description: "content:// or file:// address of a PDF, if the user's file was already found.", maxLength: 600 },
+      from_start: { type: "boolean", description: "True to read from the beginning instead of where it stopped last time." },
+    },
+  },
+  {
+    name: "reader_control",
+    description: "Control reading aloud: pause, resume, stop, back, forward, faster, slower, or where (how far through).",
+    where: "device",
+    confirm: "none",
+    params: {
+      command: { type: "string", description: "What to do.", required: true, enum: ["pause", "resume", "stop", "back", "forward", "faster", "slower", "where"] },
+    },
+  },
+  {
     name: "set_alarm",
     description:
       "Set a talking alarm or timer on the user's phone. Give either time (24-hour HH:MM in the user's local time, e.g. 06:30) or minutes_from_now (for timers). Use repeat for daily or weekday alarms. Confirm the time back to the user.",

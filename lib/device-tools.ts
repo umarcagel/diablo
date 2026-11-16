@@ -9,6 +9,8 @@ import { dayKey, hushUntilDate, parseDueDate } from "../shared/reminders";
 import { loadPrefs, rescheduleReminders, savePrefs } from "./reminders";
 import { acceptSuggestion, dismissSuggestion, loadInbox, scanNotesForTasks } from "./inbox";
 import { findOpenTask } from "../shared/task-match";
+import type { ReaderCmd } from "../shared/reader";
+import { continueReading, controlReader, readNoteAloud, readPdf, readText, readUrl } from "./reader";
 import {
   getTool,
   toolResult,
@@ -190,6 +192,27 @@ export async function executeDeviceTool(
         }
         await dismissSuggestion(ctx.kv, id);
         return ok({ id }, "Dismissed the suggestion");
+      }
+      case "read_aloud": {
+        const source = String(a.source);
+        const fromStart = a.from_start === true;
+        let r;
+        if (source === "url") r = await readUrl(String(a.url ?? ""), fromStart);
+        else if (source === "pdf") r = await readPdf(typeof a.file_uri === "string" ? a.file_uri : undefined, fromStart);
+        else if (source === "note") r = await readNoteAloud(ctx.kv, String(a.note ?? ""), fromStart);
+        else if (source === "text") r = readText(String(a.text ?? ""));
+        else if (source === "continue") r = continueReading();
+        else return fail("Unknown source.", "Couldn't read that");
+        if (!r.ok) return fail(r.error, r.error);
+        return ok(
+          { reading: r.title, resumedAtPercent: r.resumedAt ?? 0, note: "Reading has started. Tell the user in one short sentence; do not read the text yourself." },
+          `Reading aloud: “${short(r.title, 50)}”`,
+        );
+      }
+      case "reader_control": {
+        const cmd = String(a.command) as ReaderCmd;
+        const line = controlReader(cmd);
+        return ok({ result: line }, line);
       }
       case "complete_task": {
         const match = await completeTask(ctx.kv, String(a.task));

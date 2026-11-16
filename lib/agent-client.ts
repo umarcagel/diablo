@@ -43,6 +43,8 @@ const TOOL_LABELS: Record<string, string> = {
   get_current_time: "Checking the time",
   calculate: "Calculating",
   add_note: "Saving a note",
+  read_aloud: "Starting to read aloud",
+  reader_control: "Controlling the reading",
   snooze_task: "Postponing a task",
   drop_task: "Dropping a task",
   hush_reminders: "Pausing reminders",

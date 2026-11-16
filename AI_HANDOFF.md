@@ -362,3 +362,9 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 - planWeekly: Sunday 17:00 notification; tap → briefing + 2 old notes + new suggestions count. prefs.hushUntil pauses reminders.
 - NOT done: share-to-Diablo (Android share sheet; needs native intent filter), Google Calendar copy, proactive declarations, screenshot scanning (step 4).
 - tests/notes.test.ts fake Drive clock now always ahead of real clock (test was date-dependent).
+
+## 1.37.0 — Read aloud (roadmap step 3)
+- New local module modules/diablo-reader (Kotlin): ReaderService (foreground, mediaPlayback, TextToSpeech, audio focus, wake lock, notification Back/Pause/Next/Stop), ReaderState (shared singleton + SharedPreferences library/position/rate, text in filesDir/reader), Chunker (~700 char sentence pieces), DiabloReaderModule (extractPdfText via pdfbox-android, start, resumeDoc, control, status, library, removeDoc). CI compiles it; never compiled locally.
+- JS: shared/reader.ts (article extraction, speech cleaning, voice command parser, status), lib/reader.ts (url/pdf/note/text/continue, controlReader), lib/reader-native.ts; tools read_aloud + reader_control; skill "reader" (skillsVersion 7). Voice commands are intercepted in index.tsx runTurnInner before the AI.
+- Limits: scanned PDFs have no text (OCR via ML Kit in diablo-alarm is a possible follow-up); URL reading uses in-app fetch (no JS-rendered pages); the app's own mic/voice replies can clash with reading.
+- Next: step 4 screenshot scanning + proactive speaking up; share-to-Diablo; Calendar copy.

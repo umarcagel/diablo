@@ -86,6 +86,7 @@ import type { AgentStepResult, WireMessage } from "@/shared/agent-tools";
 import { newId, type MessageKind, type MessageRole, type StoredMessage } from "@/shared/backup";
 import { chunkForSpeechFast, parseVoiceCommand } from "@/shared/voice-commands";
 import { primeDirectiveLine } from "@/shared/prime-directive";
+import { parseReaderCommand } from "@/shared/reader";
 import { dress, greeting, parseStyleCommand, personaPromptLines, styleConfirmation, voiceSettings, waitingLine } from "@/shared/persona";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -460,6 +461,18 @@ export default function HomeScreen() {
         const said = styleConfirmation(wanted, settingsRef.current.personaAddress);
         setMessages((cur) => [...cur, makeMessage("assistant", said, "text")]);
         speak(said);
+        setVoiceState("idle");
+        return;
+      }
+    }
+    if (atts.length === 0 && allowedToolsFor(settingsRef.current.enabledSkills).includes("reader_control")) {
+      // Reading controls are instant and never go through an AI.
+      const reader = await import("@/lib/reader");
+      const cmd = parseReaderCommand(text, reader.readerStatus().state !== "idle");
+      if (cmd) {
+        const said = reader.controlReader(cmd);
+        setMessages((cur) => [...cur, makeMessage("assistant", said, "text")]);
+        if (cmd === "pause" || cmd === "stop") speak(said);
         setVoiceState("idle");
         return;
       }
