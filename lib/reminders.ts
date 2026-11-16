@@ -2,7 +2,7 @@
  * Delivery of persistent task reminders via expo-notifications (works with the app closed).
  * The plan is a rolling window, rebuilt whenever tasks change or the app opens.
  */
-import { DEFAULT_PREFS, planReminders, type ReminderPrefs, type ReminderTask } from "../shared/reminders";
+import { DEFAULT_PREFS, planReminders, planWeekly, type ReminderPrefs, type ReminderTask } from "../shared/reminders";
 import type { KV } from "./storage/store";
 import { loadTasks } from "./storage/store";
 import { nativeAlarm } from "./alarm-native";
@@ -26,6 +26,7 @@ export async function loadPrefs(kv: KV): Promise<ReminderPrefs> {
       hour: hr(p.hour, DEFAULT_PREFS.hour),
       quietStart: hr(p.quietStart, DEFAULT_PREFS.quietStart),
       quietEnd: hr(p.quietEnd, DEFAULT_PREFS.quietEnd),
+      hushUntil: typeof p.hushUntil === "string" && !Number.isNaN(new Date(p.hushUntil).getTime()) ? p.hushUntil : undefined,
     };
   } catch {
     return DEFAULT_PREFS;
@@ -72,7 +73,8 @@ async function doReschedule(kv: KV): Promise<number> {
   await kv.setItem(IDS_KEY, "[]");
   const prefs = await loadPrefs(kv);
   const tasks = (await loadTasks(kv)) as ReminderTask[];
-  const plan = planReminders(tasks, prefs, new Date());
+  const nowD = new Date();
+  const plan = [...planReminders(tasks, prefs, nowD), ...planWeekly(prefs, nowD, tasks.filter((t) => !t.done && !t.dropped).length)];
   if (!plan.length) return 0;
   let cur = await Notifications.getPermissionsAsync();
   if (!cur.granted) cur = await Notifications.requestPermissionsAsync();

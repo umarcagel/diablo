@@ -256,3 +256,12 @@ export function resolveBoth(
   }
   return { kind: "local-wins", copy: createNote({ title: `${remoteDoc.title} (Drive copy ${stamp})`, text: remoteDoc.text }, now) };
 }
+
+/** Oldest visible notes not touched for 30+ days, for the weekly review. */
+export function oldNotes(notes: NoteItem[], now: Date, n: number): NoteItem[] {
+  const cutoff = now.getTime() - 30 * 86_400_000;
+  return visibleNotes(notes)
+    .filter((x) => new Date(x.updatedAt ?? x.createdAt).getTime() < cutoff)
+    .sort((a, b) => (a.updatedAt ?? a.createdAt).localeCompare(b.updatedAt ?? b.createdAt))
+    .slice(0, n);
+}

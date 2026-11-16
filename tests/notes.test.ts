@@ -12,7 +12,7 @@ const memoryKv = (): KV & { m: Map<string, string> } => {
 
 /** A pretend Google Drive with the same four actions the real connection has. */
 function fakeDrive() {
-  let clock = Date.parse("2026-11-16T08:00:00Z");
+  let clock = Math.max(Date.parse("2026-11-16T08:00:00Z"), Date.now() + 3_600_000); // the fake web is always ahead of the real phone clock
   const files = new Map<string, { id: string; name: string; text: string; modified: number; trashed: boolean }>();
   let n = 0;
   const tick = () => (clock += 10_000);

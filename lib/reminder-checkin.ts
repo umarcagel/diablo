@@ -1,7 +1,9 @@
 import { Alert } from "react-native";
 import { dayKey, tomorrowKey } from "../shared/reminders";
 import { briefingText } from "../shared/reminders";
-import { completeTask, listTasks, updateTaskState, type KV } from "./storage/store";
+import { completeTask, listTasks, loadNotes, updateTaskState, type KV } from "./storage/store";
+import { noteTitle, oldNotes } from "../shared/notes";
+import { scanNotesForTasks } from "./inbox";
 import { reminderSelfCheck, rescheduleReminders } from "./reminders";
 
 /** Shown when the user taps a reminder: Done / Tomorrow / Drop. Diablo never marks done by itself. */
@@ -10,7 +12,11 @@ export async function reminderCheckIn(kv: KV, taskId: string, say: (text: string
   const task = taskId ? open.find((t) => t.id === taskId) : undefined;
   if (!task) {
     const text = briefingText(open, new Date());
-    if (text) say(text);
+    const old = oldNotes(await loadNotes(kv), new Date(), 2);
+    const resurfaced = old.length ? `\n\nOld notes worth another look:\n${old.map((n) => `• ${noteTitle(n)}`).join("\n")}` : "";
+    const suggestions = await scanNotesForTasks(kv).catch(() => 0);
+    const ask = suggestions ? `\n\nI also found ${suggestions} possible task${suggestions === 1 ? "" : "s"} in your notes. Open Tasks & inbox to answer.` : "";
+    say(text ? text + resurfaced + ask : `Nothing open. ${resurfaced || "Good week."}${ask}`.trim());
     return;
   }
   const finish = async (msg: string) => {

@@ -5,8 +5,10 @@
  * again here (defence in depth) and unknown tools are refused. Tools marked
  * confirm:"ask" run only after the user approves through `confirm`.
  */
-import { parseDueDate } from "../shared/reminders";
-import { rescheduleReminders } from "./reminders";
+import { dayKey, hushUntilDate, parseDueDate } from "../shared/reminders";
+import { loadPrefs, rescheduleReminders, savePrefs } from "./reminders";
+import { acceptSuggestion, dismissSuggestion, loadInbox, scanNotesForTasks } from "./inbox";
+import { findOpenTask } from "../shared/task-match";
 import {
   getTool,
   toolResult,
@@ -23,6 +25,7 @@ import {
   addTask,
   binNote,
   completeTask,
+  updateTaskState,
   deleteMemory,
   findMemory,
   listNotes,
@@ -140,6 +143,53 @@ export async function executeDeviceTool(
           },
           `Checked your ${status} tasks (${tasks.length})`,
         );
+      }
+      case "snooze_task": {
+        const open = await listTasks(ctx.kv, "open");
+        const t = findOpenTask(open, String(a.task));
+        if (!t) return fail("No single open task matches that. Use list_tasks and the task id.", "No matching task found");
+        const days = typeof a.days === "number" && a.days >= 1 ? Math.min(30, Math.floor(a.days)) : 1;
+        const until = dayKey(new Date(Date.now() + days * 86_400_000));
+        const upd = await updateTaskState(ctx.kv, t.id, { snoozeUntil: until });
+        void rescheduleReminders(ctx.kv);
+        const n = upd?.snoozeCount ?? 1;
+        return ok({ id: t.id, snoozedUntil: until, times: n, ...(n >= 3 ? { hint: "Postponed 3+ times: ask whether to do it, split it, delegate it or drop it." } : {}) }, `Snoozed “${short(t.title)}” until ${until}`);
+      }
+      case "drop_task": {
+        const open = await listTasks(ctx.kv, "open");
+        const t = findOpenTask(open, String(a.task));
+        if (!t) return fail("No single open task matches that. Use list_tasks and the task id.", "No matching task found");
+        if (!(await ctx.confirm(`Drop the task “${short(t.title, 60)}”? It will stop reminding you.`))) return fail("The user declined.", "You chose not to drop it");
+        await updateTaskState(ctx.kv, t.id, { drop: true });
+        void rescheduleReminders(ctx.kv);
+        return ok({ id: t.id }, `Dropped “${short(t.title)}”`);
+      }
+      case "hush_reminders": {
+        const prefs = await loadPrefs(ctx.kv);
+        const until = String(a.until).trim().toLowerCase();
+        if (until === "off") prefs.hushUntil = undefined;
+        else {
+          const d = hushUntilDate(until, new Date());
+          if (!d) return fail("Give the time as HH:MM in 24-hour format, or 'off'.", "Couldn't read that time");
+          prefs.hushUntil = d.toISOString();
+        }
+        await savePrefs(ctx.kv, prefs);
+        void rescheduleReminders(ctx.kv);
+        return ok({ hushUntil: prefs.hushUntil ?? null }, prefs.hushUntil ? `Reminders paused until ${until}` : "Reminders resumed");
+      }
+      case "list_suggestions": {
+        await scanNotesForTasks(ctx.kv);
+        const pend = (await loadInbox(ctx.kv)).filter((s) => s.status === "pending");
+        return ok({ count: pend.length, suggestions: pend.slice(0, 10).map((s) => ({ id: s.id, line: s.snippet, dueDate: s.dueDate, why: s.why })) }, `Checked notes for dates (${pend.length} suggestion${pend.length === 1 ? "" : "s"})`);
+      }
+      case "answer_suggestion": {
+        const id = String(a.id);
+        if (a.accept === true) {
+          const done = await acceptSuggestion(ctx.kv, id);
+          return done ? ok({ id }, "Made it a task") : fail("No such pending suggestion.", "Suggestion not found");
+        }
+        await dismissSuggestion(ctx.kv, id);
+        return ok({ id }, "Dismissed the suggestion");
       }
       case "complete_task": {
         const match = await completeTask(ctx.kv, String(a.task));

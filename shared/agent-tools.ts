@@ -1039,6 +1039,51 @@ export const TOOLS: readonly ToolSpec[] = [
     },
   },
   {
+    name: "snooze_task",
+    description: "Put a task off until a later day (it stays open and reminds again then). Only when the user asks to postpone it.",
+    where: "device",
+    confirm: "none",
+    params: {
+      task: { type: "string", description: "Task id or words from the title.", required: true, maxLength: 300 },
+      days: { type: "integer", description: "How many days to wait (default 1).", min: 1, max: 30 },
+    },
+  },
+  {
+    name: "drop_task",
+    description: "Drop a task the user no longer wants to do (it stops reminding). Different from done. Asks the user to confirm.",
+    where: "device",
+    confirm: "ask",
+    params: {
+      task: { type: "string", description: "Task id or words from the title.", required: true, maxLength: 300 },
+    },
+  },
+  {
+    name: "hush_reminders",
+    description: "Pause task reminders until a time (24-hour HH:MM, today or the next time it occurs), or turn the pause off with until='off'.",
+    where: "device",
+    confirm: "none",
+    params: {
+      until: { type: "string", description: "HH:MM in 24-hour local time, or 'off'.", required: true, maxLength: 8 },
+    },
+  },
+  {
+    name: "list_suggestions",
+    description: "List suggested tasks Diablo found in the user's notes (dates). Scans notes first. Use for triage; ask the user about each one.",
+    where: "device",
+    confirm: "none",
+    params: {},
+  },
+  {
+    name: "answer_suggestion",
+    description: "Accept (make it a task) or dismiss a suggestion, only after the user said yes or no to it.",
+    where: "device",
+    confirm: "none",
+    params: {
+      id: { type: "string", description: "Suggestion id from list_suggestions.", required: true, maxLength: 60 },
+      accept: { type: "boolean", description: "true to create the task, false to dismiss.", required: true },
+    },
+  },
+  {
     name: "set_alarm",
     description:
       "Set a talking alarm or timer on the user's phone. Give either time (24-hour HH:MM in the user's local time, e.g. 06:30) or minutes_from_now (for timers). Use repeat for daily or weekday alarms. Confirm the time back to the user.",

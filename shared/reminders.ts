@@ -16,7 +16,7 @@ export type ReminderTask = {
   snoozedUntil?: string; // YYYY-MM-DD: no reminders before this day
 };
 
-export type ReminderPrefs = { enabled: boolean; hour: number; quietStart: number; quietEnd: number };
+export type ReminderPrefs = { enabled: boolean; hour: number; quietStart: number; quietEnd: number; hushUntil?: string };
 export const DEFAULT_PREFS: ReminderPrefs = { enabled: true, hour: 11, quietStart: 22, quietEnd: 7 };
 
 export type Tone = "gentle" | "firm" | "ask" | "lead" | "due" | "overdue" | "replan";
@@ -74,6 +74,7 @@ export function planReminders(tasks: ReminderTask[], prefs: ReminderPrefs, now: 
   for (let i = 0; i < WINDOW_DAYS; i++) {
     const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, hour, 0, 0);
     if (day.getTime() <= now.getTime() + 30_000) continue;
+    if (prefs.hushUntil && day.getTime() < new Date(prefs.hushUntil).getTime()) continue;
     const key = dayKey(day);
     const due: PlannedReminder[] = [];
     for (const t of open) {
@@ -111,4 +112,32 @@ export function briefingText(tasks: ReminderTask[], now: Date): string | null {
   });
   const more = open.length > 8 ? `\n…and ${open.length - 8} more.` : "";
   return `You have ${open.length} open task${open.length === 1 ? "" : "s"}:\n${lines.join("\n")}${more}\nTell me when one is done and I'll stop reminding you.`;
+}
+
+/** Sunday-afternoon review notifications for the next two Sundays. */
+export function planWeekly(prefs: ReminderPrefs, now: Date, openCount: number): PlannedReminder[] {
+  if (!prefs.enabled) return [];
+  const out: PlannedReminder[] = [];
+  const hour = inQuiet(17, prefs) ? prefs.quietEnd : 17;
+  for (let i = 0; i < 15; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, hour, 0, 0);
+    if (d.getDay() !== 0 || d.getTime() <= now.getTime() + 30_000) continue;
+    out.push({
+      taskId: "",
+      at: d,
+      title: "Weekly review",
+      body: openCount ? `Let's look at your ${openCount} open task${openCount === 1 ? "" : "s"} and an old note or two. Tap to start.` : "Quick look at the week and an old note or two. Tap to start.",
+      tone: "gentle",
+    });
+  }
+  return out;
+}
+
+/** Parse "until 15:00" style times into a Date today (or tomorrow if already past). */
+export function hushUntilDate(hhmm: string, now: Date): Date | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return null;
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), Number(m[1]), Number(m[2]), 0);
+  if (d.getTime() <= now.getTime()) d.setDate(d.getDate() + 1);
+  return d;
 }

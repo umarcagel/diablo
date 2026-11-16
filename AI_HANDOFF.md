@@ -354,3 +354,11 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 - shared/prime-directive.ts sent as first personaLine always (server allows 4 lines).
 - Limits: window only refreshes when the app opens within 14 days; Samsung battery must be Unrestricted; notification buttons answer inside the app, not from the shade.
 - Next (1.36.0): inbox of suggestions from notes, share-to-Diablo, triage, weekly review, quiet controls UI, Calendar copy, proactive declarations.
+
+## 1.36.0 — Inbox, weekly review, quiet controls (roadmap step 2, part 2)
+- shared/inbox.ts + lib/inbox.ts: scans visible notes for dated action lines → Suggestion (pending/accepted/dismissed, why, taskId for Undo). Never creates tasks without a yes. Store key diablo.inbox.v1.
+- components/inbox-panel.tsx (menu "Tasks & inbox"): suggestions, open tasks (Done/Tomorrow/Drop), Undo, reminder hour + quiet hours, self-check warning.
+- New tools: snooze_task, drop_task (ask), hush_reminders, list_suggestions, answer_suggestion; skill "reminders" (skillsVersion 6, triage instructions).
+- planWeekly: Sunday 17:00 notification; tap → briefing + 2 old notes + new suggestions count. prefs.hushUntil pauses reminders.
+- NOT done: share-to-Diablo (Android share sheet; needs native intent filter), Google Calendar copy, proactive declarations, screenshot scanning (step 4).
+- tests/notes.test.ts fake Drive clock now always ahead of real clock (test was date-dependent).

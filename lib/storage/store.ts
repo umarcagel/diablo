@@ -328,6 +328,11 @@ export async function listTasks(kv: KV, status: "open" | "done" | "all" = "open"
   return items.filter((t) => (status === "all" ? true : status === "done" ? t.done : !t.done && !t.dropped));
 }
 
+export async function removeTask(kv: KV, id: string): Promise<void> {
+  const items = await loadTasks(kv);
+  await saveList(kv, "tasks", items.filter((t) => t.id !== id));
+}
+
 /** Snooze (days>=1) or drop a task. Returns the updated task. */
 export async function updateTaskState(
   kv: KV,
