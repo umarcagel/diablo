@@ -346,3 +346,11 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 - Tools: add_note (title), read_note, update_note (asks), delete_note (asks, to bin); skill `notes` v2. UI: `components/notes-panel.tsx` (list, search, edit with auto-save, pin, copy, bin, sync switch and status), menu item Notes under More settings.
 - Tests: tests/notes.test.ts (24, fake Drive). Not compiled/verified on device.
 - NEXT (agreed order): persistent reminders + inbox of suggestions, then read aloud (native TTS service, PDF text extraction, article extraction), then screenshots + proactive speaking up.
+
+## 1.35.0 — Persistent task reminders (roadmap step 2, part 1)
+- shared/reminders.ts: pure planner (14-day rolling window, 11:00 daily, quiet hours, tone gentle/firm(day3)/ask(day7), lead-up 7/3/1/0 days, overdue, snooze, replan after 3 snoozes, cap 10 per day + digest). Never marks done itself.
+- lib/reminders.ts: expo-notifications DATE triggers (channel diablo-reminders), rescheduled on app open and on task add/complete; self-check (notifications, exact alarm, battery). lib/reminder-checkin.ts: tap → Done / Tomorrow / Drop.
+- Task model extended (dueDate, dropped, critical, snoozeCount, snoozedUntil, source), backward compatible. add_task has due_date + critical.
+- shared/prime-directive.ts sent as first personaLine always (server allows 4 lines).
+- Limits: window only refreshes when the app opens within 14 days; Samsung battery must be Unrestricted; notification buttons answer inside the app, not from the shade.
+- Next (1.36.0): inbox of suggestions from notes, share-to-Diablo, triage, weekly review, quiet controls UI, Calendar copy, proactive declarations.

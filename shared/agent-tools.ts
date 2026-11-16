@@ -1002,6 +1002,12 @@ export const TOOLS: readonly ToolSpec[] = [
         description: "Optional due date or time as the user said it, e.g. 'tomorrow 9am'.",
         maxLength: 40,
       },
+      due_date: {
+        type: "string",
+        description: "Exact due day as YYYY-MM-DD when the user gave a date (resolve 'Friday' etc. yourself). Enables lead-up reminders.",
+        maxLength: 10,
+      },
+      critical: { type: "boolean", description: "True only if the user says it is critical or must not be missed." },
     },
   },
   {

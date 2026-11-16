@@ -84,6 +84,7 @@ import {
 import type { AgentStepResult, WireMessage } from "@/shared/agent-tools";
 import { newId, type MessageKind, type MessageRole, type StoredMessage } from "@/shared/backup";
 import { chunkForSpeechFast, parseVoiceCommand } from "@/shared/voice-commands";
+import { primeDirectiveLine } from "@/shared/prime-directive";
 import { dress, greeting, parseStyleCommand, personaPromptLines, styleConfirmation, voiceSettings, waitingLine } from "@/shared/persona";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -536,7 +537,7 @@ export default function HomeScreen() {
         memoryLines,
         allowedTools: allowedToolsFor(settingsRef.current.enabledSkills),
         skillLines: skillPrompt(settingsRef.current.enabledSkills),
-        personaLines: personaPromptLines(settingsRef.current.personaStyle, settingsRef.current.personaAddress, lastAssistantReply()),
+        personaLines: [primeDirectiveLine(), ...personaPromptLines(settingsRef.current.personaStyle, settingsRef.current.personaAddress, lastAssistantReply())],
         onProgress: (p) => (touchTurn.current?.(), setProgress(p.phase === "tool" ? `${p.label}…` : waitingLine(settingsRef.current.personaStyle, settingsRef.current.personaAddress))),
       });
       const traceMessages = result.trace
@@ -1096,10 +1097,24 @@ export default function HomeScreen() {
         const found = (await loadAlarms(kv)).find((a) => a.id === id);
         if (found) setRinging(found);
       };
+      const remind = (data: unknown) => {
+        const tid = (data as { reminderTaskId?: string } | null)?.reminderTaskId;
+        if (tid === undefined) return;
+        void import("@/lib/reminder-checkin").then((m) => m.reminderCheckIn(kv, tid, (t) => setMessages((cur) => [...cur, makeMessage("assistant", t, "text")])));
+      };
+      void import("@/lib/reminder-checkin").then((m) => m.reminderStartup(kv)).then((notice) => {
+        if (notice) setMessages((cur) => [...cur, makeMessage("assistant", notice, "text")]);
+      }).catch(() => undefined);
       const sub1 = Notifications.addNotificationReceivedListener((n: any) => void ring(n.request?.content?.data));
-      const sub2 = Notifications.addNotificationResponseReceivedListener((r: any) => void ring(r.notification?.request?.content?.data));
+      const sub2 = Notifications.addNotificationResponseReceivedListener((r: any) => {
+        void ring(r.notification?.request?.content?.data);
+        remind(r.notification?.request?.content?.data);
+      });
       void Notifications.getLastNotificationResponseAsync?.().then((r: any) => {
-        if (r) void ring(r.notification?.request?.content?.data);
+        if (r) {
+          void ring(r.notification?.request?.content?.data);
+          remind(r.notification?.request?.content?.data);
+        }
       });
       cleanup = () => {
         sub1.remove();

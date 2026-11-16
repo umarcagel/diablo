@@ -5,6 +5,8 @@
  * again here (defence in depth) and unknown tools are refused. Tools marked
  * confirm:"ask" run only after the user approves through `confirm`.
  */
+import { parseDueDate } from "../shared/reminders";
+import { rescheduleReminders } from "./reminders";
 import {
   getTool,
   toolResult,
@@ -119,8 +121,14 @@ export async function executeDeviceTool(
         return ok({ id: n.id }, `Moved “${short(noteTitle(n), 40)}” to the recycle bin`);
       }
       case "add_task": {
-        const task = await addTask(ctx.kv, String(a.title), typeof a.due === "string" ? a.due : undefined);
-        return ok({ id: task.id }, `Added task: “${short(task.title)}”`);
+        const dueDate = typeof a.due_date === "string" ? parseDueDate(a.due_date) : undefined;
+        const task = await addTask(ctx.kv, String(a.title), typeof a.due === "string" ? a.due : undefined, {
+          dueDate,
+          critical: a.critical === true,
+          source: "user",
+        });
+        void rescheduleReminders(ctx.kv);
+        return ok({ id: task.id }, `Added task: “${short(task.title)}”. I'll remind you every day at 11:00 until you tell me it's done.`);
       }
       case "list_tasks": {
         const status = (a.status as "open" | "done" | "all" | undefined) ?? "open";
@@ -128,7 +136,7 @@ export async function executeDeviceTool(
         return ok(
           {
             count: tasks.length,
-            tasks: tasks.map((t) => ({ id: t.id, title: t.title, done: t.done, due: t.due })),
+            tasks: tasks.map((t) => ({ id: t.id, title: t.title, done: t.done, due: t.due, dueDate: t.dueDate })),
           },
           `Checked your ${status} tasks (${tasks.length})`,
         );
@@ -146,6 +154,7 @@ export async function executeDeviceTool(
             trace: { tool: call.name, where: "device", ok: false, summary: "Several tasks matched; asking which one" },
           };
         }
+        void rescheduleReminders(ctx.kv);
         return ok({ id: match.item.id }, `Completed task: “${short(match.item.title)}”`);
       }
       case "remember": {

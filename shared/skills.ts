@@ -65,7 +65,7 @@ export const SKILLS: readonly Skill[] = [
     tools: ["add_task", "list_tasks", "complete_task"],
     confirmation: "none",
     instructions:
-      "For shopping requests, add each item as its own task titled 'Buy <item>' using add_task (several items means several calls). To read the list, call list_tasks and speak only the Buy items. When the user says they got something, call complete_task with that item. Never invent items.",
+      "For shopping requests, add each item as its own task titled 'Buy <item>' using add_task (several items means several calls). To read the list, call list_tasks and speak only the Buy items. When the user says they got something, call complete_task with that item. Never invent items. Every task you add is reminded daily at 11:00 until the user says it is done; never complete a task unless the user says they finished it.",
   },
   {
     id: "planning",

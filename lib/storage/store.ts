@@ -302,13 +302,21 @@ export async function searchNotes(kv: KV, query: string): Promise<NoteItem[]> {
 
 export const loadTasks = (kv: KV) => loadList<TaskItem>(kv, "tasks");
 
-export async function addTask(kv: KV, title: string, due?: string): Promise<TaskItem> {
+export async function addTask(
+  kv: KV,
+  title: string,
+  due?: string,
+  extra: { dueDate?: string; critical?: boolean; source?: string } = {},
+): Promise<TaskItem> {
   const items = await loadTasks(kv);
   const task: TaskItem = {
     id: newId("task"),
     title: title.trim(),
     done: false,
     due,
+    dueDate: extra.dueDate,
+    critical: extra.critical || undefined,
+    source: extra.source,
     createdAt: new Date().toISOString(),
   };
   await saveList(kv, "tasks", [...items, task]);
@@ -317,7 +325,26 @@ export async function addTask(kv: KV, title: string, due?: string): Promise<Task
 
 export async function listTasks(kv: KV, status: "open" | "done" | "all" = "open"): Promise<TaskItem[]> {
   const items = await loadTasks(kv);
-  return items.filter((t) => (status === "all" ? true : status === "done" ? t.done : !t.done));
+  return items.filter((t) => (status === "all" ? true : status === "done" ? t.done : !t.done && !t.dropped));
+}
+
+/** Snooze (days>=1) or drop a task. Returns the updated task. */
+export async function updateTaskState(
+  kv: KV,
+  id: string,
+  change: { snoozeUntil?: string; drop?: boolean },
+): Promise<TaskItem | null> {
+  const items = await loadTasks(kv);
+  const t = items.find((x) => x.id === id);
+  if (!t) return null;
+  const next: TaskItem = { ...t };
+  if (change.drop) next.dropped = true;
+  if (change.snoozeUntil) {
+    next.snoozedUntil = change.snoozeUntil;
+    next.snoozeCount = (t.snoozeCount ?? 0) + 1;
+  }
+  await saveList(kv, "tasks", items.map((x) => (x.id === id ? next : x)));
+  return next;
 }
 
 export type TaskMatch =
@@ -327,7 +354,7 @@ export type TaskMatch =
 
 export async function completeTask(kv: KV, idOrWords: string): Promise<TaskMatch> {
   const items = await loadTasks(kv);
-  const open = items.filter((t) => !t.done);
+  const open = items.filter((t) => !t.done && !t.dropped);
   let target = open.find((t) => t.id === idOrWords.trim());
   if (!target) {
     const scored = open

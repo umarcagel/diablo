@@ -61,6 +61,14 @@ export type TaskItem = {
   due?: string;
   createdAt: string;
   completedAt?: string;
+  /** Exact due day, YYYY-MM-DD (drives lead-up reminders). */
+  dueDate?: string;
+  dropped?: boolean;
+  critical?: boolean;
+  snoozeCount?: number;
+  snoozedUntil?: string;
+  /** Where the task came from: the user, or a suggestion they accepted. */
+  source?: string;
 };
 
 export type BackupFile = {
@@ -162,7 +170,7 @@ function readNote(v: unknown, where: string, errs: Errors): NoteItem | null {
 }
 function readTask(v: unknown, where: string, errs: Errors): TaskItem | null {
   if (!isRec(v)) return errs.add(`${where}: not an object`), null;
-  const { id, title, done, due, createdAt, completedAt } = v;
+  const { id, title, done, due, createdAt, completedAt, dueDate, dropped, critical, snoozeCount, snoozedUntil, source } = v;
   if (typeof id !== "string" || !id || id.length > 100)
     return errs.add(`${where}: missing id`), null;
   if (typeof title !== "string" || !title.trim() || title.length > 500)
@@ -176,6 +184,12 @@ function readTask(v: unknown, where: string, errs: Errors): TaskItem | null {
     due: typeof due === "string" ? due.slice(0, 40) : undefined,
     createdAt,
     completedAt: isIso(completedAt) ? completedAt : undefined,
+    dueDate: typeof dueDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dueDate) ? dueDate : undefined,
+    dropped: dropped === true ? true : undefined,
+    critical: critical === true ? true : undefined,
+    snoozeCount: typeof snoozeCount === "number" && snoozeCount >= 0 && snoozeCount < 1000 ? Math.floor(snoozeCount) : undefined,
+    snoozedUntil: typeof snoozedUntil === "string" && /^\d{4}-\d{2}-\d{2}$/.test(snoozedUntil) ? snoozedUntil : undefined,
+    source: typeof source === "string" ? source.slice(0, 40) : undefined,
   };
 }
 
