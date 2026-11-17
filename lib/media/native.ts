@@ -6,6 +6,10 @@ export type NativeMedia = {
   renderReportPdf(json: string): Promise<string>;
   /** Saves a file into Downloads/Diablo Reports. */
   saveFile(name: string, mime: string, base64: string): Promise<{ uri: string; path: string }>;
+  /** One PDF from many pictures, saved in Downloads/Diablo PDFs. */
+  picturesToPdf(urisJson: string, name: string): Promise<{ uri: string; path: string; pages: number; skipped: number }>;
+  cancelPicturesPdf(): void;
+  addListener?(event: "pdfProgress", cb: (e: { done: number; total: number }) => void): { remove(): void };
   shareUri(uri: string, mime: string, title: string): boolean;
   openUri(uri: string, mime: string): boolean;
 };

@@ -44,6 +44,7 @@ const TOOL_LABELS: Record<string, string> = {
   calculate: "Calculating",
   add_note: "Saving a note",
   read_aloud: "Starting to read aloud",
+  open_pdf_maker: "Opening the pictures-to-PDF screen",
   reader_control: "Controlling the reading",
   snooze_task: "Postponing a task",
   drop_task: "Dropping a task",

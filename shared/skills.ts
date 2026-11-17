@@ -178,11 +178,11 @@ export const SKILLS: readonly Skill[] = [
     description: "Add page numbers, turn pictures into a PDF, turn a PDF into pictures, make a PDF from text. Works offline.",
     version: 1,
     prerequisites: "Needs file access (Skills → Permissions). New files are created; your originals are never changed.",
-    tools: ["pdf_add_page_numbers", "images_to_pdf", "pdf_to_images", "text_to_pdf"],
+    tools: ["pdf_add_page_numbers", "images_to_pdf", "open_pdf_maker", "pdf_to_images", "text_to_pdf"],
     confirmation: "ask-before-changes",
     defaultOff: true,
     instructions:
-      "Use the PDF tools when the user asks to number pages, combine pictures into a PDF, split a PDF into pictures or save text as a PDF. To combine pictures, use smart_find or find_files first if the user describes them, or latest_images for the newest ones. Tell the user where the new file was saved. Encrypted PDFs cannot be changed.",
+      "Use the PDF tools when the user asks to number pages, combine pictures into a PDF, split a PDF into pictures or save text as a PDF. To combine pictures the user will choose themselves, call open_pdf_maker (a screen where they tick up to 200 pictures from the gallery). If they describe the pictures, use smart_find or find_files first; use latest_images (up to 200) for the newest ones. Tell the user where the new file was saved. Encrypted PDFs cannot be changed.",
   },
   {
     id: "google",

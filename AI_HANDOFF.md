@@ -368,3 +368,9 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 - JS: shared/reader.ts (article extraction, speech cleaning, voice command parser, status), lib/reader.ts (url/pdf/note/text/continue, controlReader), lib/reader-native.ts; tools read_aloud + reader_control; skill "reader" (skillsVersion 7). Voice commands are intercepted in index.tsx runTurnInner before the AI.
 - Limits: scanned PDFs have no text (OCR via ML Kit in diablo-alarm is a possible follow-up); URL reading uses in-app fetch (no JS-rendered pages); the app's own mic/voice replies can clash with reading.
 - Next: step 4 screenshot scanning + proactive speaking up; share-to-Diablo; Calendar copy.
+
+## 1.38.0 — Many pictures into one PDF
+- User need: attach many images and convert to PDF (bulk AI attach was dropped; the 4-file chat limit is unchanged).
+- Native (diablo-media): PicturesPdf.kt + `picturesToPdf(urisJson,name)` (one bitmap at a time, ≤1800 px, EXIF upright, A4 portrait/landscape pages, saved with MediaStore to Download/Diablo PDFs, progress event `pdfProgress`, `cancelPicturesPdf`). No all-files permission needed. Max 300 uris in native, 200 in UI.
+- JS: shared/pdf-maker.ts (list ops, names, wantsPdfMaker), lib/pdf-maker.ts (expo-image-picker multi-select quality 1, cache cleanup), components/pdf-maker-panel.tsx, lib/pdf-maker-events.ts, tool open_pdf_maker (pdf skill), attach menu entry, voice phrase interception in index.tsx. images_to_pdf tool limit 30→200 (PdfTools.kt 60→200).
+- Limits: image-picker copies chosen photos into cache (cleaned after); selection order is whatever Android returns (reorder UI provided); not compiled locally.

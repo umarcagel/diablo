@@ -117,7 +117,7 @@ object PdfTools {
       (0 until a.length()).map { a.getString(it) }
     } catch (e: Exception) { return err("The list of pictures was not understood.") }
     if (paths.isEmpty()) return err("No pictures were given.")
-    if (paths.size > 60) return err("Please use 60 pictures or fewer at a time.")
+    if (paths.size > 200) return err("Please use 200 pictures or fewer at a time.")
     val doc = PdfDocument()
     var pages = 0
     try {

@@ -400,14 +400,21 @@ export const TOOLS: readonly ToolSpec[] = [
     },
   },
   {
+    name: "open_pdf_maker",
+    description: "Open Diablo's pictures-to-PDF screen, where the user ticks many pictures from the gallery (up to 200), puts them in order and makes one PDF. Use this when the user wants a PDF from pictures but has not named specific files. You cannot see the pictures.",
+    where: "device",
+    confirm: "none",
+    params: {},
+  },
+  {
     name: "images_to_pdf",
     description:
       "Make one PDF from pictures, one picture per page. Give either exact paths (one per line) or latest_images to use the newest pictures. Creates a new file in Documents/Diablo PDFs. Works offline.",
     where: "device",
     confirm: "ask",
     params: {
-      paths: { type: "string", description: "Picture paths or names, one per line, in page order.", maxLength: 2000 },
-      latest_images: { type: "integer", description: "Use the newest N pictures instead (oldest first).", min: 1, max: 30 },
+      paths: { type: "string", description: "Picture paths or names, one per line, in page order.", maxLength: 20000 },
+      latest_images: { type: "integer", description: "Use the newest N pictures instead (oldest first).", min: 1, max: 200 },
       name: { type: "string", description: "Name for the PDF.", maxLength: 60 }
     },
   },

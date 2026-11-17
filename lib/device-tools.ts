@@ -8,6 +8,7 @@
 import { dayKey, hushUntilDate, parseDueDate } from "../shared/reminders";
 import { loadPrefs, rescheduleReminders, savePrefs } from "./reminders";
 import { acceptSuggestion, dismissSuggestion, loadInbox, scanNotesForTasks } from "./inbox";
+import { requestPdfMaker } from "./pdf-maker-events";
 import { findOpenTask } from "../shared/task-match";
 import type { ReaderCmd } from "../shared/reader";
 import { continueReading, controlReader, readNoteAloud, readPdf, readText, readUrl } from "./reader";
@@ -192,6 +193,10 @@ export async function executeDeviceTool(
         }
         await dismissSuggestion(ctx.kv, id);
         return ok({ id }, "Dismissed the suggestion");
+      }
+      case "open_pdf_maker": {
+        const opened = requestPdfMaker();
+        return opened ? ok({ opened: true, note: "The screen is open. Tell the user to tick their pictures and tap Make PDF." }, "Opened the pictures-to-PDF screen") : fail("The screen could not be opened right now.", "Couldn't open it");
       }
       case "read_aloud": {
         const source = String(a.source);

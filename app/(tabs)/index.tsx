@@ -43,6 +43,8 @@ import { pickDocument, pickImage, PickError } from "@/lib/attachments-pick";
 import { ActivityPanel } from "@/components/activity-panel";
 import { InfoPanel } from "@/components/info-panel";
 import { InboxPanel } from "@/components/inbox-panel";
+import { PdfMakerPanel } from "@/components/pdf-maker-panel";
+import { setPdfMakerOpener } from "@/lib/pdf-maker-events";
 import { NotesPanel } from "@/components/notes-panel";
 import { startNotesAutoSync } from "@/lib/notes-autosync";
 import { confirmSafely } from "@/lib/confirm";
@@ -86,6 +88,7 @@ import type { AgentStepResult, WireMessage } from "@/shared/agent-tools";
 import { newId, type MessageKind, type MessageRole, type StoredMessage } from "@/shared/backup";
 import { chunkForSpeechFast, parseVoiceCommand } from "@/shared/voice-commands";
 import { primeDirectiveLine } from "@/shared/prime-directive";
+import { wantsPdfMaker } from "@/shared/pdf-maker";
 import { parseReaderCommand } from "@/shared/reader";
 import { dress, greeting, parseStyleCommand, personaPromptLines, styleConfirmation, voiceSettings, waitingLine } from "@/shared/persona";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -216,6 +219,11 @@ export default function HomeScreen() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
+  const [pdfMakerOpen, setPdfMakerOpen] = useState(false);
+  useEffect(() => {
+    setPdfMakerOpener(() => setPdfMakerOpen(true));
+    return () => setPdfMakerOpener(null);
+  }, []);
   const [ringing, setRinging] = useState<AlarmItem | null>(null);
   const ringingRef = useRef<AlarmItem | null>(null);
   ringingRef.current = ringing;
@@ -464,6 +472,13 @@ export default function HomeScreen() {
         setVoiceState("idle");
         return;
       }
+    }
+    if (atts.length === 0 && wantsPdfMaker(text)) {
+      const said = "Opening the pictures-to-PDF screen. Tick your pictures, put them in order, then tap Make PDF.";
+      setMessages((cur) => [...cur, makeMessage("assistant", said, "text")]);
+      setPdfMakerOpen(true);
+      setVoiceState("idle");
+      return;
     }
     if (atts.length === 0 && allowedToolsFor(settingsRef.current.enabledSkills).includes("reader_control")) {
       // Reading controls are instant and never go through an AI.
@@ -715,10 +730,14 @@ export default function HomeScreen() {
 
   const openAttachMenu = () => {
     if (attachments.length >= 4) {
-      Alert.alert("Four files at most", "Remove one first, or send this message and attach more in the next one.");
+      Alert.alert("Four files at most", "Remove one first, or send this message and attach more in the next one.", [
+        { text: "Many pictures into one PDF", onPress: () => setPdfMakerOpen(true) },
+        { text: "OK", style: "cancel" },
+      ]);
       return;
     }
-    Alert.alert("Attach", "What would you like Diablo AI to look at?", [
+    Alert.alert("Attach", "What would you like to do?", [
+      { text: "Many pictures into one PDF", onPress: () => setPdfMakerOpen(true) },
       { text: "Photo or video from gallery", onPress: () => void addAttachment(() => pickImage(false)) },
       { text: "Take a photo", onPress: () => void addAttachment(() => pickImage(true)) },
       { text: "PDF, text or video file", onPress: () => void addAttachment(pickDocument) },
@@ -1031,7 +1050,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!conversation) return;
-    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || googleOpen || monitorOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || shortcutsOpen || notesOpen || inboxOpen || infoPage) return;
+    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || googleOpen || monitorOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || shortcutsOpen || notesOpen || inboxOpen || pdfMakerOpen || infoPage) return;
     // Give the speaker a moment to release the audio so the recogniser can start cleanly.
     const t = setTimeout(() => {
       if (conversationRef.current) {
@@ -1041,7 +1060,7 @@ export default function HomeScreen() {
     }, missedTurns.current > 0 ? 1500 : 900);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, googleOpen, monitorOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, shortcutsOpen, notesOpen, inboxOpen, infoPage]);
+  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, googleOpen, monitorOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, shortcutsOpen, notesOpen, inboxOpen, pdfMakerOpen, infoPage]);
 
   useEffect(() => {
     if (!pending || countdown === null) return;
@@ -1614,6 +1633,7 @@ export default function HomeScreen() {
         {shortcutsOpen ? <ShortcutsPanel onClose={() => setShortcutsOpen(false)} /> : null}
         {notesOpen ? <NotesPanel onClose={() => setNotesOpen(false)} /> : null}
         {inboxOpen ? <InboxPanel onClose={() => setInboxOpen(false)} /> : null}
+        {pdfMakerOpen ? <PdfMakerPanel onClose={() => setPdfMakerOpen(false)} /> : null}
 
         {alarmsOpen ? (
           <AlarmsPanel

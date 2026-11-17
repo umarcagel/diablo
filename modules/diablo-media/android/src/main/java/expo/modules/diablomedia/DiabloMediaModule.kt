@@ -77,6 +77,19 @@ class DiabloMediaModule : Module() {
       mapOf("uri" to uri.toString(), "path" to "Download/Diablo Reports/$name")
     }
 
+    Events("pdfProgress")
+
+    // One PDF from many pictures (content:// or file:// addresses, in page order). Runs one picture at a time.
+    AsyncFunction("picturesToPdf") { urisJson: String, name: String ->
+      val context = appContext.reactContext ?: throw IllegalStateException("The app is not ready yet.")
+      val arr = org.json.JSONArray(urisJson)
+      val uris = (0 until arr.length()).map { arr.getString(it) }
+      if (uris.size > 300) throw IllegalStateException("Please use 300 pictures or fewer.")
+      PicturesPdf.make(context, uris, name) { done, total -> sendEvent("pdfProgress", mapOf("done" to done, "total" to total)) }
+    }
+
+    Function("cancelPicturesPdf") { PicturesPdf.cancelled = true }
+
     // Opens Android's share sheet for a saved file.
     Function("shareUri") { uri: String, mime: String, title: String ->
       val context = appContext.reactContext ?: return@Function false
