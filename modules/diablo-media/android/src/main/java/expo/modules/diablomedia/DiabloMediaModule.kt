@@ -77,7 +77,28 @@ class DiabloMediaModule : Module() {
       mapOf("uri" to uri.toString(), "path" to "Download/Diablo Reports/$name")
     }
 
-    Events("pdfProgress")
+    Events("pdfProgress", "sharedReceived")
+
+    // Another app shared something to Diablo while it was already open.
+    OnNewIntent { intent ->
+      if (intent.action == android.content.Intent.ACTION_SEND || intent.action == android.content.Intent.ACTION_SEND_MULTIPLE) {
+        SharedIntent.pending = intent
+        sendEvent("sharedReceived", mapOf("at" to System.currentTimeMillis()))
+      }
+    }
+
+    // What was shared to Diablo, if anything. Taken once: asking again returns nothing until the next share.
+    AsyncFunction("takeShared") {
+      val context = appContext.reactContext ?: return@AsyncFunction "{}"
+      val activity = appContext.currentActivity
+      val intent = SharedIntent.pending ?: activity?.intent
+      SharedIntent.pending = null
+      val result = SharedIntent.take(context, intent)
+      if (result != "{}") {
+        try { activity?.intent = android.content.Intent(android.content.Intent.ACTION_MAIN) } catch (e: Exception) {}
+      }
+      result
+    }
 
     // One PDF from many pictures (content:// or file:// addresses, in page order). Runs one picture at a time.
     AsyncFunction("picturesToPdf") { urisJson: String, name: String ->

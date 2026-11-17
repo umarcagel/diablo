@@ -5,9 +5,9 @@ import { Alert, FlatList, Image, Pressable, StyleSheet, Text, TextInput, useWind
 import { cleanPictureCache, makePdf, openPdf, pickPictures, sharePdf, stopPdf, type MadePdf } from "@/lib/pdf-maker";
 import { addPictures, MAX_PICTURES, movePicture, pdfName, progressText, removePicture, resultText, type Picture } from "@/shared/pdf-maker";
 
-export function PdfMakerPanel({ onClose }: { onClose: () => void }) {
+export function PdfMakerPanel({ onClose, initial }: { onClose: () => void; initial?: Picture[] }) {
   const { height } = useWindowDimensions();
-  const [list, setList] = useState<Picture[]>([]);
+  const [list, setList] = useState<Picture[]>(() => (initial ? addPictures([], initial).list : []));
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");

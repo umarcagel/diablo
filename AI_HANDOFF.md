@@ -381,3 +381,10 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 - shared/watchdog.ts + lib/watchdog.ts: alarm exact permission off, Drive sync failing, ≥3 overdue tasks → chat notice 20 s after start; max 2/day, same kind not within 3 days.
 - NOT done: share-to-Diablo (needs onNewIntent + manifest merge into MainActivity), Calendar copy, "battery-draining app" notice (no usage-access), sending screenshot text to an AI (we use local date rules only).
 - Known gap: a screenshot not yet OCR'd when a newer one is processed can be missed (since marker advances).
+
+## 1.40.0 — Share to Diablo (roadmap step 4, part 2)
+- app.config.ts android.intentFilters: SEND (text/plain, image/*, application/pdf) and SEND_MULTIPLE (image/*, application/pdf) → Diablo in the Android share sheet.
+- Native (diablo-media): SharedIntent.kt (copies shared streams into cache/shared immediately, ≤30 files, ≤40 MB each), module `takeShared()` (async, one-shot; resets activity intent), `OnNewIntent` → event `sharedReceived` (OnNewIntent API unverified until CI compiles).
+- JS: shared/share.ts (parse, classify, actions), lib/share-intake.ts, components/share-panel.tsx; index.tsx checks at start/foreground/event, actions: note, task (source "shared"), read aloud, ask (fills the draft, user sends), pdf-maker (PdfMakerPanel `initial`), attach (first 4).
+- Never auto-acts on shared content; no AI call unless the user sends the draft.
+- Remaining ideas: Google Calendar copy for critical tasks; share target for other mime types.

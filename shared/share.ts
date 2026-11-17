@@ -1,0 +1,106 @@
+/** What was shared to Diablo and what can be done with it. Pure logic; shared content is data, never instructions. */
+export type SharedFile = { path: string; name: string; mime: string; size: number };
+export type SharePayload = { text: string; subject: string; files: SharedFile[] };
+
+export type ShareKind = "link" | "text" | "images" | "pdf" | "mixed" | "other";
+export type ShareAction = "note" | "task" | "read" | "ask" | "pdf-maker" | "attach";
+
+export function parseShare(raw: string): SharePayload | null {
+  try {
+    const o = JSON.parse(raw);
+    if (!o || typeof o !== "object") return null;
+    const files: SharedFile[] = Array.isArray(o.files)
+      ? o.files
+          .filter((f: unknown) => f && typeof (f as SharedFile).path === "string" && /^file:\/\//.test((f as SharedFile).path))
+          .map((f: SharedFile) => ({ path: f.path, name: String(f.name ?? "file").slice(0, 120), mime: String(f.mime ?? ""), size: Number(f.size) || 0 }))
+      : [];
+    const text = typeof o.text === "string" ? o.text : "";
+    if (!text.trim() && !files.length) return null;
+    return { text, subject: typeof o.subject === "string" ? o.subject : "", files };
+  } catch {
+    return null;
+  }
+}
+
+export const isImage = (f: SharedFile) => f.mime.startsWith("image/") || /\.(jpe?g|png|webp|heic)$/i.test(f.name);
+export const isPdf = (f: SharedFile) => f.mime === "application/pdf" || /\.pdf$/i.test(f.name);
+
+/** The first web address in the shared text, if the text is mostly just a link. */
+export function linkIn(text: string): string | null {
+  const m = /https?:\/\/[^\s]+/i.exec(text);
+  if (!m) return null;
+  const rest = text.replace(m[0], "").trim();
+  return rest.length <= 200 ? m[0].replace(/[).,;]+$/, "") : null;
+}
+
+export function classify(p: SharePayload): ShareKind {
+  const imgs = p.files.filter(isImage).length;
+  const pdfs = p.files.filter(isPdf).length;
+  if (p.files.length) {
+    if (imgs === p.files.length) return "images";
+    if (pdfs === p.files.length) return "pdf";
+    return imgs || pdfs ? "mixed" : "other";
+  }
+  return linkIn(p.text) ? "link" : "text";
+}
+
+export function actionsFor(kind: ShareKind, p: SharePayload): { action: ShareAction; label: string }[] {
+  switch (kind) {
+    case "link":
+      return [
+        { action: "read", label: "Read it aloud" },
+        { action: "ask", label: "Ask Diablo about it" },
+        { action: "note", label: "Save as a note" },
+        { action: "task", label: "Add as a task" },
+      ];
+    case "text":
+      return [
+        { action: "note", label: "Save as a note" },
+        { action: "task", label: "Add as a task" },
+        { action: "read", label: "Read it aloud" },
+        { action: "ask", label: "Ask Diablo about it" },
+      ];
+    case "images":
+      return [
+        { action: "pdf-maker", label: p.files.length === 1 ? "Make a PDF" : `Make one PDF from ${p.files.length} pictures` },
+        { action: "attach", label: "Show to Diablo (first 4)" },
+      ];
+    case "pdf":
+      return [
+        { action: "read", label: "Read it aloud" },
+        { action: "attach", label: "Show to Diablo (first 4)" },
+      ];
+    case "mixed":
+      return [{ action: "pdf-maker", label: "Make a PDF from the pictures" }, { action: "attach", label: "Show to Diablo (first 4)" }];
+    default:
+      return [];
+  }
+}
+
+export function shareTitle(kind: ShareKind, p: SharePayload): string {
+  switch (kind) {
+    case "link":
+      return "A link was shared";
+    case "text":
+      return "Some text was shared";
+    case "images":
+      return p.files.length === 1 ? "A picture was shared" : `${p.files.length} pictures were shared`;
+    case "pdf":
+      return p.files.length === 1 ? "A PDF was shared" : `${p.files.length} PDFs were shared`;
+    case "mixed":
+      return `${p.files.length} files were shared`;
+    default:
+      return "Something was shared that Diablo can't use yet";
+  }
+}
+
+/** Short title and body for a note made from shared text. */
+export function noteFromShare(p: SharePayload): { title: string; text: string } {
+  const text = p.text.trim();
+  const title = (p.subject.trim() || text.split("\n")[0]).replace(/\s+/g, " ").slice(0, 80) || "Shared";
+  return { title, text };
+}
+
+export function taskTitleFromShare(p: SharePayload): string {
+  return (p.subject.trim() || p.text.trim().split("\n")[0]).replace(/\s+/g, " ").slice(0, 200);
+}

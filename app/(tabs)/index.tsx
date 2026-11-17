@@ -44,6 +44,9 @@ import { ActivityPanel } from "@/components/activity-panel";
 import { InfoPanel } from "@/components/info-panel";
 import { InboxPanel } from "@/components/inbox-panel";
 import { PdfMakerPanel } from "@/components/pdf-maker-panel";
+import { SharePanel } from "@/components/share-panel";
+import { attachmentFromShared, cleanSharedFiles, onShareReceived, takeShare } from "@/lib/share-intake";
+import { isImage, isPdf, linkIn, noteFromShare, taskTitleFromShare, type ShareAction, type SharePayload } from "@/shared/share";
 import { setPdfMakerOpener } from "@/lib/pdf-maker-events";
 import { NotesPanel } from "@/components/notes-panel";
 import { startNotesAutoSync } from "@/lib/notes-autosync";
@@ -77,7 +80,7 @@ import { HOME_URL } from "@/shared/browser";
 import { MonitorPanel } from "@/components/monitor-panel";
 import { allowedToolsFor, skillPrompt } from "@/shared/skills";
 import { defaultSettings, loadSettings, saveSettings, type DiabloSettings } from "@/lib/settings";
-import { kv, loadMessages, saveMessages, selectMemoryLines } from "@/lib/storage";
+import { addNote, addTask, kv, loadMessages, saveMessages, selectMemoryLines } from "@/lib/storage";
 import { trpc } from "@/lib/trpc";
 import {
   errorMessage,
@@ -220,6 +223,62 @@ export default function HomeScreen() {
   const [notesOpen, setNotesOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [pdfMakerOpen, setPdfMakerOpen] = useState(false);
+  const [pdfMakerInitial, setPdfMakerInitial] = useState<{ uri: string; name: string }[] | undefined>(undefined);
+  const [sharePayload, setSharePayload] = useState<SharePayload | null>(null);
+  // Something shared to Diablo from another app: at start, when the app comes back, or while it is open.
+  useEffect(() => {
+    const check = () => void takeShare().then((p) => { if (p) setSharePayload(p); });
+    check();
+    const sub = AppState.addEventListener("change", (st) => { if (st === "active") check(); });
+    const off = onShareReceived(check);
+    return () => { sub.remove(); off?.(); };
+  }, []);
+  const closeShare = (keepFiles = false) => {
+    if (sharePayload && !keepFiles) void cleanSharedFiles(sharePayload.files);
+    setSharePayload(null);
+  };
+  const chooseShare = async (action: ShareAction) => {
+    const p = sharePayload;
+    if (!p) return;
+    const say = (t: string) => setMessages((cur) => [...cur, makeMessage("assistant", t, "text")]);
+    try {
+      if (action === "note") {
+        const n = noteFromShare(p);
+        await addNote(kv, n.text, n.title);
+        say(`Saved as a note: “${n.title}”.`);
+      } else if (action === "task") {
+        const title = taskTitleFromShare(p);
+        await addTask(kv, title, undefined, { source: "shared" });
+        void import("@/lib/reminders").then((m) => m.rescheduleReminders(kv));
+        say(`Added a task: “${title}”. I'll remind you every day until you tell me it's done.`);
+      } else if (action === "ask") {
+        setDraft(p.text.trim().slice(0, 4000));
+      } else if (action === "read") {
+        const reader = await import("@/lib/reader");
+        const link = linkIn(p.text);
+        const pdf = p.files.find(isPdf);
+        const r = pdf ? await reader.readPdf(pdf.path) : link ? await reader.readUrl(link) : reader.readText(p.text, p.subject || "Shared text");
+        say(r.ok ? `Reading aloud: “${r.title}”. Say “pause” or “stop reading” any time.` : r.error);
+        if (pdf && r.ok) void cleanSharedFiles(p.files);
+      } else if (action === "pdf-maker") {
+        setPdfMakerInitial(p.files.filter(isImage).map((f) => ({ uri: f.path, name: f.name })));
+        setPdfMakerOpen(true);
+        closeShare(true);
+        return;
+      } else if (action === "attach") {
+        const added: Attachment[] = [];
+        for (const f of p.files.filter((x) => isImage(x) || isPdf(x)).slice(0, 4)) {
+          const a = await attachmentFromShared(f);
+          if (a) added.push(a);
+        }
+        if (!added.length) say("Those files are too large to show to Diablo. Try a smaller one.");
+        else setAttachments((cur) => [...cur, ...added].slice(0, 4));
+      }
+    } catch (error) {
+      Alert.alert("Couldn't do that", error instanceof Error ? error.message : "Something went wrong.");
+    }
+    closeShare();
+  };
   useEffect(() => {
     setPdfMakerOpener(() => setPdfMakerOpen(true));
     return () => setPdfMakerOpener(null);
@@ -1639,7 +1698,8 @@ export default function HomeScreen() {
         {shortcutsOpen ? <ShortcutsPanel onClose={() => setShortcutsOpen(false)} /> : null}
         {notesOpen ? <NotesPanel onClose={() => setNotesOpen(false)} /> : null}
         {inboxOpen ? <InboxPanel onClose={() => setInboxOpen(false)} /> : null}
-        {pdfMakerOpen ? <PdfMakerPanel onClose={() => setPdfMakerOpen(false)} /> : null}
+        {pdfMakerOpen ? <PdfMakerPanel initial={pdfMakerInitial} onClose={() => { setPdfMakerOpen(false); setPdfMakerInitial(undefined); }} /> : null}
+        {sharePayload ? <SharePanel payload={sharePayload} onChoose={(a) => void chooseShare(a)} onClose={() => closeShare()} /> : null}
 
         {alarmsOpen ? (
           <AlarmsPanel

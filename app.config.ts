@@ -62,7 +62,7 @@ const publicRuntime = {
 const config: ExpoConfig = {
   name: env.appName,
   slug: env.appSlug,
-  version: "1.39.0",
+  version: "1.40.0",
   extra: publicRuntime,
   orientation: "portrait",
   icon: "./assets/images/icon.png",
@@ -84,7 +84,7 @@ const config: ExpoConfig = {
     },
     predictiveBackGestureEnabled: false,
     package: env.androidPackage,
-    versionCode: 1390,
+    versionCode: 1400,
     permissions: [
       "POST_NOTIFICATIONS",
       "RECORD_AUDIO",
@@ -111,6 +111,9 @@ const config: ExpoConfig = {
         ],
         category: ["BROWSABLE", "DEFAULT"],
       },
+      // Share to Diablo: text and links, one or many pictures, PDFs.
+      { action: "SEND", category: ["DEFAULT"], data: [{ mimeType: "text/plain" }, { mimeType: "image/*" }, { mimeType: "application/pdf" }] },
+      { action: "SEND_MULTIPLE", category: ["DEFAULT"], data: [{ mimeType: "image/*" }, { mimeType: "application/pdf" }] },
     ],
   },
   web: {
