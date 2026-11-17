@@ -69,6 +69,17 @@ class DiabloReaderModule : Module() {
       }
     }
 
+    /** The XML parts of a .docx or .xlsx file (name -> text), for reading on the phone. */
+    AsyncFunction("readZipText") { uri: String, patterns: List<String> ->
+      try {
+        ZipText.read(ctx(), uri, patterns.map { Regex(it) })
+      } catch (e: IllegalStateException) {
+        throw e
+      } catch (e: Exception) {
+        throw IllegalStateException("That file could not be read (it may be protected or damaged).")
+      }
+    }
+
     /** Start reading new text. Returns false if there was nothing to read. */
     Function("start") { id: String, title: String, text: String, startChunk: Int ->
       val c = ctx()

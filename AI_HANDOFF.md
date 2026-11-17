@@ -388,3 +388,8 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 - JS: shared/share.ts (parse, classify, actions), lib/share-intake.ts, components/share-panel.tsx; index.tsx checks at start/foreground/event, actions: note, task (source "shared"), read aloud, ask (fills the draft, user sends), pdf-maker (PdfMakerPanel `initial`), attach (first 4).
 - Never auto-acts on shared content; no AI call unless the user sends the draft.
 - Remaining ideas: Google Calendar copy for critical tasks; share target for other mime types.
+
+## 1.41.0 — Attach sheet + Word/Excel
+- BUG fixed: 1.38.0 added a 4th button to Alert.alert and Android dropped the last ("PDF, text or video file"). Alert supports max 3 buttons; use sheets for more. Attach is now components/attach-sheet.tsx (choices in shared/attach-choices.ts).
+- lib/attachments-pick.ts pickDocuments(room): multi-select, Word/Excel via native `readZipText` (diablo-reader ZipText.kt, size limits) + shared/office.ts (docxText, xlsxText, officeKind); failures reported per file. .doc/.xls/.ppt/.pptx/.odt/.rtf rejected with a clear message.
+- Old single-file pickDocument still exported for compatibility.

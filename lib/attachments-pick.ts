@@ -4,6 +4,8 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as ImagePicker from "expo-image-picker";
 
 import { ATTACH_LIMITS, kindFromMime, type Attachment } from "../shared/attachments";
+import { DOCX_PARTS, XLSX_PARTS, docxText, officeKind, xlsxText } from "../shared/office";
+import { nativeReader } from "./reader-native";
 import { videoStore } from "./video/store";
 
 export class PickError extends Error {}
@@ -62,4 +64,71 @@ export async function pickDocument(): Promise<Attachment | null> {
   const text = await FileSystem.readAsStringAsync(a.uri);
   if (!text.trim()) throw new PickError(`“${a.name}” is empty.`);
   return { kind: "text", name: a.name, mime: mime || "text/plain", text: text.slice(0, ATTACH_LIMITS.maxTextChars) };
+}
+
+const DOC_TYPES = [
+  "application/pdf",
+  "text/*",
+  "application/json",
+  "video/*",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/msword",
+  "application/vnd.ms-excel",
+  "application/vnd.ms-powerpoint",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "application/rtf",
+];
+
+/** A Word or Excel file read on the phone and turned into text for the AI. */
+async function officeAttachment(a: { uri: string; name: string; size?: number }, kind: "docx" | "xlsx"): Promise<Attachment> {
+  const reader = nativeReader();
+  if (!reader || typeof reader.readZipText !== "function") throw new PickError("Reading Word and Excel files needs the newest Diablo build. Please update the app.");
+  if ((a.size ?? 0) > 25 * 1024 * 1024) throw tooBig(a.name);
+  let entries: Record<string, string>;
+  try {
+    entries = JSON.parse(await reader.readZipText(a.uri, kind === "docx" ? DOCX_PARTS : XLSX_PARTS));
+  } catch (e) {
+    throw new PickError(`“${a.name}” couldn't be read. ${e instanceof Error && e.message ? e.message.replace(/^.*?IllegalStateException:\s*/, "") : "It may be protected or damaged."}`);
+  }
+  const text = (kind === "docx" ? docxText(entries["word/document.xml"] ?? "") : xlsxText(entries)).trim();
+  if (!text) throw new PickError(`“${a.name}” has no text I can read.`);
+  const cut = text.length > ATTACH_LIMITS.maxTextChars;
+  const body = cut ? `${text.slice(0, ATTACH_LIMITS.maxTextChars)}\n\n[Only the first ${ATTACH_LIMITS.maxTextChars} characters were included.]` : text;
+  return { kind: "text", name: a.name, mime: kind === "docx" ? "text/plain" : "text/tab-separated-values", text: body };
+}
+
+/** Choose up to `room` files (PDF, Word, Excel, text, video) at once. Files that fail are reported, the others are kept. */
+export async function pickDocuments(room: number): Promise<{ attachments: Attachment[]; problems: string[] }> {
+  const res = await DocumentPicker.getDocumentAsync({ type: DOC_TYPES, copyToCacheDirectory: true, multiple: room > 1 });
+  const out: Attachment[] = [];
+  const problems: string[] = [];
+  if (res.canceled || !res.assets?.length) return { attachments: out, problems };
+  const chosen = res.assets.slice(0, Math.max(1, room));
+  if (res.assets.length > chosen.length) problems.push(`Only ${chosen.length} file${chosen.length === 1 ? "" : "s"} fit in one message, so the rest were left out.`);
+  for (const a of chosen) {
+    try {
+      const mime = a.mimeType ?? "";
+      const office = officeKind(a.name, mime);
+      if (office === "unsupported-office") throw new PickError(`“${a.name}” is an older or unsupported Office format. Save it as .docx, .xlsx or PDF first.`);
+      if (office) {
+        out.push(await officeAttachment({ uri: a.uri, name: a.name, size: a.size }, office));
+        continue;
+      }
+      const kind = kindFromMime(mime, a.name);
+      if (!kind || kind === "image") throw new PickError(`“${a.name}”: Diablo can read PDFs, Word, Excel, text files, pictures and videos.`);
+      if (kind === "video") out.push(await videoAttachment({ uri: a.uri, name: a.name, mime: mime || "video/mp4", size: a.size ?? 0, durationMs: null }));
+      else if (kind === "pdf") {
+        if ((a.size ?? 0) > ATTACH_LIMITS.maxPdfBytes) throw tooBig(a.name);
+        out.push({ kind: "pdf", name: a.name, mime: "application/pdf", data: await FileSystem.readAsStringAsync(a.uri, { encoding: FileSystem.EncodingType.Base64 }) });
+      } else {
+        const text = await FileSystem.readAsStringAsync(a.uri);
+        if (!text.trim()) throw new PickError(`“${a.name}” is empty.`);
+        out.push({ kind: "text", name: a.name, mime: mime || "text/plain", text: text.slice(0, ATTACH_LIMITS.maxTextChars) });
+      }
+    } catch (e) {
+      problems.push(e instanceof PickError ? e.message : `“${a.name}” couldn't be attached.`);
+    }
+  }
+  return { attachments: out, problems };
 }

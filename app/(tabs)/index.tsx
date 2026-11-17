@@ -39,10 +39,12 @@ import { LOOK } from "@/constants/look";
 import { chatFolder, saveToday } from "@/lib/chat-folder";
 import { buildHistory } from "@/shared/history";
 import { attachmentNote, type Attachment } from "@/shared/attachments";
-import { pickDocument, pickImage, PickError } from "@/lib/attachments-pick";
+import { pickDocuments, pickImage, PickError } from "@/lib/attachments-pick";
 import { ActivityPanel } from "@/components/activity-panel";
 import { InfoPanel } from "@/components/info-panel";
 import { InboxPanel } from "@/components/inbox-panel";
+import { AttachSheet } from "@/components/attach-sheet";
+import type { AttachChoice } from "@/shared/attach-choices";
 import { PdfMakerPanel } from "@/components/pdf-maker-panel";
 import { SharePanel } from "@/components/share-panel";
 import { attachmentFromShared, cleanSharedFiles, onShareReceived, takeShare } from "@/lib/share-intake";
@@ -787,21 +789,26 @@ export default function HomeScreen() {
     }
   };
 
-  const openAttachMenu = () => {
-    if (attachments.length >= 4) {
-      Alert.alert("Four files at most", "Remove one first, or send this message and attach more in the next one.", [
-        { text: "Many pictures into one PDF", onPress: () => setPdfMakerOpen(true) },
-        { text: "OK", style: "cancel" },
-      ]);
-      return;
+  const [attachSheetOpen, setAttachSheetOpen] = useState(false);
+  const addFiles = async () => {
+    try {
+      const room = 4 - attachments.length;
+      const { attachments: added, problems } = await pickDocuments(room);
+      if (added.length) setAttachments((cur) => [...cur, ...added].slice(0, 4));
+      if (problems.length) Alert.alert(added.length ? "Some files were left out" : "Couldn't attach that", problems.join("\n\n"));
+    } catch (error) {
+      Alert.alert("Couldn't attach that", error instanceof PickError ? error.message : "Something went wrong while opening the file.");
     }
-    Alert.alert("Attach", "What would you like to do?", [
-      { text: "Many pictures into one PDF", onPress: () => setPdfMakerOpen(true) },
-      { text: "Photo or video from gallery", onPress: () => void addAttachment(() => pickImage(false)) },
-      { text: "Take a photo", onPress: () => void addAttachment(() => pickImage(true)) },
-      { text: "PDF, text or video file", onPress: () => void addAttachment(pickDocument) },
-    ], { cancelable: true });
   };
+  const chooseAttach = (c: AttachChoice) => {
+    setAttachSheetOpen(false);
+    if (c === "pdf-maker") setPdfMakerOpen(true);
+    else if (attachments.length >= 4) Alert.alert("Four files at most", "Remove one first, or send this message and attach more in the next one.");
+    else if (c === "gallery") void addAttachment(() => pickImage(false));
+    else if (c === "camera") void addAttachment(() => pickImage(true));
+    else void addFiles();
+  };
+  const openAttachMenu = () => setAttachSheetOpen(true);
 
   // --- Voice: record -> transcribe -> review -> agent --------------------------------
   const discardRecording = async () => {
@@ -1699,6 +1706,7 @@ export default function HomeScreen() {
         {notesOpen ? <NotesPanel onClose={() => setNotesOpen(false)} /> : null}
         {inboxOpen ? <InboxPanel onClose={() => setInboxOpen(false)} /> : null}
         {pdfMakerOpen ? <PdfMakerPanel initial={pdfMakerInitial} onClose={() => { setPdfMakerOpen(false); setPdfMakerInitial(undefined); }} /> : null}
+        {attachSheetOpen ? <AttachSheet onChoose={chooseAttach} onClose={() => setAttachSheetOpen(false)} /> : null}
         {sharePayload ? <SharePanel payload={sharePayload} onChoose={(a) => void chooseShare(a)} onClose={() => closeShare()} /> : null}
 
         {alarmsOpen ? (
