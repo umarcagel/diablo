@@ -1140,6 +1140,12 @@ export default function HomeScreen() {
       void import("@/lib/reminder-checkin").then((m) => m.reminderStartup(kv)).then((notice) => {
         if (notice) setMessages((cur) => [...cur, makeMessage("assistant", notice, "text")]);
       }).catch(() => undefined);
+      // Diablo speaks up (rarely) when something is wrong. Waits a little so the sync and the checks have run.
+      setTimeout(() => {
+        void import("@/lib/watchdog").then((m) => m.watchdogNotices(kv)).then((list) => {
+          if (list.length) setMessages((cur) => [...cur, ...list.map((n) => makeMessage("assistant", n.text, "text"))]);
+        }).catch(() => undefined);
+      }, 20_000);
       const sub1 = Notifications.addNotificationReceivedListener((n: any) => void ring(n.request?.content?.data));
       const sub2 = Notifications.addNotificationResponseReceivedListener((r: any) => {
         void ring(r.notification?.request?.content?.data);

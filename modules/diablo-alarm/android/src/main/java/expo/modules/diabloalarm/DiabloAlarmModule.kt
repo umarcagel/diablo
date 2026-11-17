@@ -237,6 +237,9 @@ class DiabloAlarmModule : Module() {
     Function("indexSearch") { q: String, kind: String, label: String, minBytes: Double, sinceDays: Int, limit: Int ->
       return@Function if (PhoneControl.hasAllFiles()) FileIndex.search(ctx(), q, kind, label, minBytes.toLong(), sinceDays, limit) else "{\"error\":\"needs_all_files\"}"
     }
+    Function("indexRecentText") { label: String, sinceMs: Double, limit: Int ->
+      return@Function if (PhoneControl.hasAllFiles()) FileIndex.recentTexts(ctx(), label, sinceMs.toLong(), limit) else "{\"error\":\"needs_all_files\"}"
+    }
     Function("indexClear") { FileIndex.clear(ctx()) }
 
     Function("pdfAddPageNumbers") { path: String, position: String, start: Int, style: String -> return@Function PdfTools.addPageNumbers(ctx(), path, position, start, style) }

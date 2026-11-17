@@ -374,3 +374,10 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 - Native (diablo-media): PicturesPdf.kt + `picturesToPdf(urisJson,name)` (one bitmap at a time, ≤1800 px, EXIF upright, A4 portrait/landscape pages, saved with MediaStore to Download/Diablo PDFs, progress event `pdfProgress`, `cancelPicturesPdf`). No all-files permission needed. Max 300 uris in native, 200 in UI.
 - JS: shared/pdf-maker.ts (list ops, names, wantsPdfMaker), lib/pdf-maker.ts (expo-image-picker multi-select quality 1, cache cleanup), components/pdf-maker-panel.tsx, lib/pdf-maker-events.ts, tool open_pdf_maker (pdf skill), attach menu entry, voice phrase interception in index.tsx. images_to_pdf tool limit 30→200 (PdfTools.kt 60→200).
 - Limits: image-picker copies chosen photos into cache (cleaned after); selection order is whatever Android returns (reorder UI provided); not compiled locally.
+
+## 1.39.0 — Screenshot scanning + speaking up (roadmap step 4, part 1)
+- Native: FileIndex.recentTexts + module fn `indexRecentText(label, sinceMs, limit)` returns OCR text the file index already stored for screenshots (needs all-files). No new permissions.
+- shared/screenshots.ts (isSensitive: keywords, Luhn cards, IBAN, key-like strings → skip whole screenshot; parseShots), lib/inbox.ts screenshotSuggestions (switch diablo.shots.on default on; diablo.shots.since marks last look), Suggestion.source "note"|"screenshot". Inbox panel switch.
+- shared/watchdog.ts + lib/watchdog.ts: alarm exact permission off, Drive sync failing, ≥3 overdue tasks → chat notice 20 s after start; max 2/day, same kind not within 3 days.
+- NOT done: share-to-Diablo (needs onNewIntent + manifest merge into MainActivity), Calendar copy, "battery-draining app" notice (no usage-access), sending screenshot text to an AI (we use local date rules only).
+- Known gap: a screenshot not yet OCR'd when a newer one is processed can be missed (since marker advances).

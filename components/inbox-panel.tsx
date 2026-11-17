@@ -2,7 +2,7 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View } from "react-native";
 
-import { acceptSuggestion, dismissSuggestion, loadInbox, scanNotesForTasks, undoSuggestion } from "@/lib/inbox";
+import { acceptSuggestion, dismissSuggestion, loadInbox, scanNotesForTasks, setShotsEnabled, shotsEnabled, undoSuggestion } from "@/lib/inbox";
 import { loadPrefs, reminderSelfCheck, rescheduleReminders, savePrefs } from "@/lib/reminders";
 import { completeTask, kv, listTasks, updateTaskState } from "@/lib/storage";
 import type { TaskItem } from "@/shared/backup";
@@ -17,12 +17,14 @@ export function InboxPanel({ onClose }: { onClose: () => void }) {
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [prefs, setPrefs] = useState<ReminderPrefs>(DEFAULT_PREFS);
   const [problems, setProblems] = useState<string[]>([]);
+  const [shots, setShots] = useState(true);
 
   const refresh = useCallback(async () => {
     setSugg(await loadInbox(kv));
     setTasks(await listTasks(kv, "open"));
     setPrefs(await loadPrefs(kv));
     setProblems((await reminderSelfCheck()).problems);
+    setShots(await shotsEnabled(kv));
   }, []);
   useEffect(() => {
     void scanNotesForTasks(kv).then(refresh).catch(refresh);
@@ -127,6 +129,11 @@ export function InboxPanel({ onClose }: { onClose: () => void }) {
               </View>
             </View>
           ))}
+          <View style={styles.setRow}>
+            <Text style={[styles.value, { flex: 1 }]}>Look at my new screenshots for tasks</Text>
+            <Switch value={shots} onValueChange={(v) => { setShots(v); void setShotsEnabled(kv, v); }} />
+          </View>
+          <Text style={styles.hint}>Screenshot reading happens on the phone, needs “all files” access, never changes or deletes a screenshot, and skips anything that looks like a password, card number or security code.</Text>
           <Text style={styles.hint}>You can also say “hush reminders until 3pm”. A Sunday review is sent at 17:00.</Text>
         </ScrollView>
       </View>

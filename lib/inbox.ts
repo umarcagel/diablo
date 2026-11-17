@@ -1,4 +1,6 @@
-import { mergeSuggestions, scanNote, type Suggestion } from "../shared/inbox";
+import { mergeSuggestions, scanNote, simpleHash, type Suggestion } from "../shared/inbox";
+import { isSensitive, parseShots, shotTitle } from "../shared/screenshots";
+import { nativeBool, nativeJson } from "./phone-control";
 import { visibleNotes } from "../shared/notes";
 import { addTask, loadNotes, removeTask, type KV } from "./storage/store";
 import { rescheduleReminders } from "./reminders";
@@ -15,11 +17,44 @@ export async function loadInbox(kv: KV): Promise<Suggestion[]> {
 }
 const save = (kv: KV, l: Suggestion[]) => kv.setItem(KEY, JSON.stringify(l));
 
-/** Look through notes for dates. Only creates suggestions, never tasks. */
+const SHOTS_ON = "diablo.shots.on";
+const SHOTS_SINCE = "diablo.shots.since";
+export async function shotsEnabled(kv: KV): Promise<boolean> {
+  return (await kv.getItem(SHOTS_ON).catch(() => null)) !== "0";
+}
+export async function setShotsEnabled(kv: KV, on: boolean): Promise<void> {
+  await kv.setItem(SHOTS_ON, on ? "1" : "0");
+}
+
+/** New screenshots since the last look (max 30 days back). Read-only: screenshots are never changed or deleted. */
+async function screenshotSuggestions(kv: KV, now: Date): Promise<Suggestion[]> {
+  if (!(await shotsEnabled(kv))) return [];
+  try {
+    if (!nativeBool("hasAllFiles")) return [];
+  } catch {
+    return [];
+  }
+  const floor = now.getTime() - 30 * 86_400_000;
+  const since = Math.max(floor, Number(await kv.getItem(SHOTS_SINCE).catch(() => null)) || 0);
+  const r = nativeJson("indexRecentText", "screenshot", since, 40);
+  if (!r.ok) return [];
+  const shots = parseShots(JSON.stringify(r.data ?? {}));
+  const out: Suggestion[] = [];
+  let newest = since;
+  for (const sh of shots) {
+    newest = Math.max(newest, sh.modified);
+    if (isSensitive(sh.text)) continue; // skip anything that looks like it holds secrets
+    out.push(...scanNote({ id: `shot-${simpleHash(sh.path)}`, title: shotTitle(sh.modified), text: sh.text }, now, "screenshot"));
+  }
+  if (newest > since) await kv.setItem(SHOTS_SINCE, String(newest)).catch(() => undefined);
+  return out;
+}
+
+/** Look through notes and new screenshots for dates. Only creates suggestions, never tasks. */
 export async function scanNotesForTasks(kv: KV): Promise<number> {
   const now = new Date();
   const notes = visibleNotes(await loadNotes(kv));
-  const fresh = notes.flatMap((n) => scanNote(n, now));
+  const fresh = [...notes.flatMap((n) => scanNote(n, now)), ...(await screenshotSuggestions(kv, now))];
   const before = await loadInbox(kv);
   const merged = mergeSuggestions(before, fresh, now);
   await save(kv, merged);

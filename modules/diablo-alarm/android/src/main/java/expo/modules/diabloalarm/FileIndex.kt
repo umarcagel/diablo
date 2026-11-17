@@ -301,6 +301,25 @@ object FileIndex {
     }
   }
 
+  /** Text read from recent pictures with the given label (screenshots), newest first. Used to spot dates and tasks; read-only. */
+  fun recentTexts(c: Context, label: String, sinceMs: Long, limit: Int): String {
+    val db = open(c)
+    try {
+      val items = JSONArray()
+      db.rawQuery(
+        "SELECT path, modified, text FROM files WHERE label = ? AND kind = 'image' AND modified > ? AND text IS NOT NULL AND length(text) > 10 ORDER BY modified DESC LIMIT ?",
+        arrayOf(label.lowercase(), sinceMs.toString(), limit.coerceIn(1, 60).toString())
+      ).use { cur ->
+        while (cur.moveToNext()) {
+          items.put(JSONObject().put("path", cur.getString(0)).put("modified", cur.getLong(1)).put("text", (cur.getString(2) ?: "").take(2000)))
+        }
+      }
+      return JSONObject().put("items", items).toString()
+    } finally {
+      db.close()
+    }
+  }
+
   fun clear(c: Context) {
     val db = open(c)
     try { db.execSQL("DELETE FROM files") } finally { db.close() }
