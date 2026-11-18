@@ -94,6 +94,7 @@ import { newId, type MessageKind, type MessageRole, type StoredMessage } from "@
 import { chunkForSpeechFast, parseVoiceCommand } from "@/shared/voice-commands";
 import { primeDirectiveLine } from "@/shared/prime-directive";
 import { wantsPdfMaker } from "@/shared/pdf-maker";
+import { SpeechQueue, type SpeechEngine } from "@/shared/speech-queue";
 import { parseReaderCommand } from "@/shared/reader";
 import { dress, greeting, parseStyleCommand, personaPromptLines, styleConfirmation, voiceSettings, waitingLine } from "@/shared/persona";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -303,7 +304,6 @@ export default function HomeScreen() {
   const [livePartial, setLivePartial] = useState("");
   const [inputHeight, setInputHeight] = useState(44);
   const liveScroll = useRef<ScrollView>(null);
-  const speakToken = useRef(0);
   const playerRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
 
   const started = settings.onboarded;
@@ -422,10 +422,59 @@ export default function HomeScreen() {
   }, []);
 
   // --- Speaking -----------------------------------------------------------------
+  // A reading that was paused so a reply could be spoken; it carries on afterwards.
+  const readerPausedForReply = useRef(false);
+  const voiceNow = useRef({ rate: 1, pitch: 1 });
+  const speechQueue = useRef<SpeechQueue | null>(null);
+  const getSpeechQueue = () => {
+    if (speechQueue.current) return speechQueue.current;
+    const engine: SpeechEngine = {
+      speak: (text, plain, h) =>
+        Speech.speak(text, {
+          language: "en-US",
+          ...(plain ? {} : { rate: voiceNow.current.rate, pitch: voiceNow.current.pitch }),
+          onStart: h.onStart,
+          onDone: h.onDone,
+          onStopped: h.onStopped,
+          onError: h.onError,
+        }),
+      stop: () => Speech.stop(),
+      wake: () => void Speech.getAvailableVoicesAsync().catch(() => undefined),
+    };
+    speechQueue.current = new SpeechQueue(
+      engine,
+      { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id as ReturnType<typeof setTimeout>) },
+      () => Date.now(),
+      {
+        onSpeaking: () => setVoiceState("speaking"),
+        onFinished: (failed) => {
+          setVoiceState((st) => (st === "speaking" ? "idle" : st));
+          if (failed) addMessage("assistant", "I couldn't speak that aloud just now, but the text is above.", "tool");
+          resumeReaderAfterReply();
+        },
+        log: (e) => logVoice({ stage: "speak", ok: e.ok, reason: e.reason, ms: e.ms }),
+      },
+    );
+    return speechQueue.current;
+  };
+  const pauseReaderForReply = () => {
+    void import("@/lib/reader").then((r) => {
+      if (r.readerStatus().state === "playing") {
+        r.controlReader("pause");
+        readerPausedForReply.current = true;
+      }
+    }).catch(() => undefined);
+  };
+  const resumeReaderAfterReply = () => {
+    if (!readerPausedForReply.current) return;
+    readerPausedForReply.current = false;
+    void import("@/lib/reader").then((r) => r.controlReader("resume")).catch(() => undefined);
+  };
+
   const stopSpeaking = useCallback(() => {
-    speakToken.current += 1;
-    Speech.stop();
-    setVoiceState((s) => (s === "speaking" ? "idle" : s));
+    speechQueue.current?.stop();
+    setVoiceState((st) => (st === "speaking" ? "idle" : st));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const speak = useCallback((text: string) => {
@@ -434,35 +483,18 @@ export default function HomeScreen() {
       setVoiceState("idle");
       return;
     }
-    Speech.stop();
-    setVoiceState("speaking");
-    const voice = voiceSettings(settingsRef.current.personaStyle, settingsRef.current.deeperVoice);
-    // All pieces are queued at once so there is no pause between them. Callbacks of an older run are ignored.
-    const run = (custom: boolean) => {
-      speakToken.current += 1;
-      const token = speakToken.current;
-      const finish = () => {
-        if (token === speakToken.current) setVoiceState((s) => (s === "speaking" ? "idle" : s));
-      };
-      chunks.forEach((piece, i) => {
-        const last = i === chunks.length - 1;
-        Speech.speak(piece, {
-          language: "en-US",
-          ...(custom ? { rate: voice.rate, pitch: voice.pitch } : {}),
-          onDone: last ? finish : undefined,
-          onStopped: last ? finish : undefined,
-          onError: () => {
-            if (token !== speakToken.current) return;
-            // Some phones refuse a changed pitch or rate: start again with the plain voice rather than staying silent.
-            if (custom && i === 0) {
-              Speech.stop();
-              run(false);
-            } else if (last) finish();
-          },
-        });
-      });
-    };
-    run(true);
+    voiceNow.current = voiceSettings(settingsRef.current.personaStyle, settingsRef.current.deeperVoice);
+    pauseReaderForReply();
+    getSpeechQueue().play(chunks);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Coming back to the app: a voice that froze in the background must not stay "speaking".
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (st) => {
+      if (st === "active" && speechQueue.current?.speaking === false) setVoiceState((v) => (v === "speaking" ? "idle" : v));
+    });
+    return () => sub.remove();
   }, []);
 
   // Wake the phone's speech engine at start so the first reply is not delayed by it starting up.
@@ -482,7 +514,7 @@ export default function HomeScreen() {
 
   useEffect(
     () => () => {
-      speakToken.current += 1;
+      speechQueue.current?.stop();
       Speech.stop();
       try {
         playerRef.current?.remove();

@@ -5,7 +5,7 @@
  * recording, file read, transcription, validation) with sizes and timings.
  * It never stores audio, transcripts, API keys, or file paths.
  */
-export type VoiceStage = "permission" | "record" | "read" | "transcribe" | "validate" | "send" | "conversation";
+export type VoiceStage = "permission" | "record" | "read" | "transcribe" | "validate" | "send" | "conversation" | "speak";
 
 export type VoiceDiagnostic = {
   at: string;
@@ -21,7 +21,7 @@ const ring: VoiceDiagnostic[] = [];
 export function logVoice(entry: Omit<VoiceDiagnostic, "at">): void {
   const full: VoiceDiagnostic = { at: new Date().toISOString(), ...entry };
   ring.push(full);
-  if (ring.length > 20) ring.shift();
+  if (ring.length > 30) ring.shift();
   const parts = [`stage=${full.stage}`, `ok=${full.ok}`];
   if (full.reason) parts.push(`reason=${full.reason.slice(0, 200)}`);
   if (full.bytes !== undefined) parts.push(`bytes=${full.bytes}`);

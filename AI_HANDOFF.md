@@ -393,3 +393,9 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 - BUG fixed: 1.38.0 added a 4th button to Alert.alert and Android dropped the last ("PDF, text or video file"). Alert supports max 3 buttons; use sheets for more. Attach is now components/attach-sheet.tsx (choices in shared/attach-choices.ts).
 - lib/attachments-pick.ts pickDocuments(room): multi-select, Word/Excel via native `readZipText` (diablo-reader ZipText.kt, size limits) + shared/office.ts (docxText, xlsxText, officeKind); failures reported per file. .doc/.xls/.ppt/.pptx/.odt/.rtf rejected with a clear message.
 - Old single-file pickDocument still exported for compatibility.
+
+## 1.42.0 — Voice reliability
+- User report: Diablo often doesn't speak / voice freezes (TTS engine itself fine). Likely causes: Speech.stop() immediately before Speech.speak() ignored by Samsung engine; all chunks queued at once; no watchdog, so "speaking" stuck.
+- shared/speech-queue.ts SpeechQueue (injected engine/timers; tests/speech-queue.test.ts): one piece at a time, 250 ms gap after stop, 3 s start watchdog, per-piece progress budget, 3 attempts (plain voice, engine wake), skip bad later pieces, finish(failed) → text-only message.
+- index.tsx speak/stopSpeaking use it; reader is paused during a reply and resumed after; AppState active resets stuck "speaking"; voice diagnostics stage "speak" (ring 30) shown in Voice panel.
+- Unverified on device; if it persists, read the Voice panel log.
