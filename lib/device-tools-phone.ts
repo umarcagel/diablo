@@ -168,22 +168,61 @@ export async function runPhoneControlTool(name: string, a: Args, confirm: Confir
       const items = (r.data?.items ?? []) as { name: string; size: number }[];
       return { ok: true, summary: `${items.length} item${items.length === 1 ? "" : "s"} in the recycle folder`, result: { items, text: items.map((i) => `${i.name} (${formatBytes(i.size)})`).join("\n") || "Empty." } };
     }
+    case "copy_file":
+    case "copy_files":
+    case "move_files":
+    case "copy_matching":
+    case "move_matching":
+    case "make_folder":
+    case "undo_file_move":
     case "move_file":
     case "rename_file":
-    case "delete_file":
     case "restore_file":
-    case "zip_file":
+    case "zip_file": {
+      // Copy, move, rename, zip and make-folder run at once. Only deleting asks (below).
+      if (!nativeBool("hasAllFiles")) return needPermission("all_files", confirm);
+      const files = await import("./files-api");
+      const dest = String(a.to_folder ?? "");
+      const lines = (v: unknown) => String(v ?? "").split("\n").map((x) => x.trim()).filter(Boolean);
+      const wrap = (t: { ok: boolean; text: string; error?: string; done: number; failed: number }): PhoneToolOutcome =>
+        t.ok ? { ok: true, summary: t.text, result: { done: t.done, failed: t.failed, text: t.text } } : { ok: false, error: t.error ?? t.text, summary: t.text };
+      switch (name) {
+        case "copy_file":
+          return wrap(await files.transfer("copy", [String(a.from)], dest));
+        case "move_file":
+          return wrap(await files.transfer("move", [String(a.from)], dest));
+        case "copy_files":
+          return wrap(await files.transfer("copy", lines(a.paths), dest));
+        case "move_files":
+          return wrap(await files.transfer("move", lines(a.paths), dest));
+        case "copy_matching":
+        case "move_matching": {
+          const o = { folder: String(a.folder ?? ""), query: String(a.query ?? ""), fileKind: String(a.kind ?? "any"), minMb: Number(a.min_mb ?? 0), days: Number(a.days ?? 0) };
+          return wrap(await files.transferMatching(name === "copy_matching" ? "copy" : "move", o, dest));
+        }
+        case "undo_file_move":
+          return wrap(await files.undoLastMove());
+        case "make_folder": {
+          const r = files.makeFolder(String(a.parent ?? ""), String(a.name));
+          return r.ok ? { ok: true, summary: `Created the folder ${short(String(a.name), 40)}`, result: r.data ?? { done: true } } : { ok: false, error: r.error ?? "It did not work.", summary: r.error ?? "It did not work" };
+        }
+        default: {
+          const p = String(a.path ?? a.name ?? "");
+          const nm = short(p.split("/").pop() ?? p, 40);
+          const r = name === "rename_file" ? files.renameItem(p, String(a.new_name)) : name === "restore_file" ? files.restoreItem(p) : files.zipItem(p);
+          const done = name === "rename_file" ? `Renamed ${nm}` : name === "restore_file" ? `Restored ${nm}` : `Zipped ${nm}`;
+          return r.ok ? { ok: true, summary: done, result: r.data ?? { done: true } } : { ok: false, error: r.error ?? "It did not work.", summary: r.error ?? "It did not work" };
+        }
+      }
+    }
+    case "delete_file":
     case "open_file":
     case "share_file": {
       if (!nativeBool("hasAllFiles")) return needPermission("all_files", confirm);
-      const p = String(a.path ?? a.from ?? a.name ?? "");
+      const p = String(a.path ?? "");
       const nm = short(p.split("/").pop() ?? p, 40);
       const map: Record<string, { q: string; no: string; run: () => NativeResult; done: string }> = {
-        move_file: { q: `Move “${short(p, 80)}” to “${short(String(a.to_folder), 80)}”?`, no: "move the file", run: () => nativeJson("moveFile", String(a.from), String(a.to_folder)), done: `Moved ${nm}` },
-        rename_file: { q: `Rename “${short(p, 80)}” to “${short(String(a.new_name), 80)}”?`, no: "rename the file", run: () => nativeJson("renameFile", p, String(a.new_name)), done: `Renamed ${nm}` },
         delete_file: { q: `Move “${short(p, 80)}” to the Diablo recycle folder? You can restore it for 30 days.`, no: "delete the file", run: () => nativeJson("trashFile", p), done: `Moved ${nm} to the recycle folder (kept 30 days)` },
-        restore_file: { q: `Put “${short(p, 80)}” back where it came from?`, no: "restore the file", run: () => nativeJson("restoreFile", p), done: `Restored ${nm}` },
-        zip_file: { q: `Pack “${short(p, 80)}” into a zip file next to it?`, no: "zip the file", run: () => nativeJson("zipPath", p), done: `Zipped ${nm}` },
         open_file: { q: `Open “${short(p, 80)}”?`, no: "open the file", run: () => nativeJson("openFile", p, false), done: `Opened ${nm}` },
         share_file: { q: `Share “${short(p, 80)}”? You choose where it goes.`, no: "share the file", run: () => nativeJson("openFile", p, true), done: `Opened the share sheet for ${nm}` },
       };

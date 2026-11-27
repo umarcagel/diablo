@@ -125,7 +125,7 @@ object FileIndex {
           if (f.name.startsWith(".")) continue
           val rel = f.path.removePrefix(rootPath)
           if (f.isDirectory) {
-            if (rel == "Android" || rel == "Diablo recycle") continue
+            if (rel == "Android/data" || rel == "Android/obb" || rel == "Diablo recycle") continue
             stack.add(f)
             continue
           }

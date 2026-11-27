@@ -1,0 +1,149 @@
+/** Pure helpers for the Files screen (sorting, paths, icons, undo log). No phone code here so they can be tested. */
+
+export type FileItem = { path: string; name: string; dir: boolean; size: number; modified: number; count?: number };
+export type SortKey = "name" | "date" | "size" | "type";
+
+export const extOf = (name: string): string => {
+  const i = name.lastIndexOf(".");
+  return i > 0 ? name.slice(i + 1).toLowerCase() : "";
+};
+
+export type Kind = "folder" | "image" | "video" | "audio" | "pdf" | "doc" | "sheet" | "text" | "archive" | "apk" | "other";
+
+export function kindOf(item: Pick<FileItem, "name" | "dir">): Kind {
+  if (item.dir) return "folder";
+  const e = extOf(item.name);
+  if (["jpg", "jpeg", "png", "gif", "webp", "heic", "bmp"].includes(e)) return "image";
+  if (["mp4", "mkv", "3gp", "mov", "avi", "webm"].includes(e)) return "video";
+  if (["mp3", "m4a", "wav", "ogg", "aac", "flac", "opus"].includes(e)) return "audio";
+  if (e === "pdf") return "pdf";
+  if (["doc", "docx", "odt", "rtf"].includes(e)) return "doc";
+  if (["xls", "xlsx", "csv", "ods"].includes(e)) return "sheet";
+  if (["txt", "md", "log", "json", "xml"].includes(e)) return "text";
+  if (["zip", "rar", "7z", "tar", "gz"].includes(e)) return "archive";
+  if (e === "apk") return "apk";
+  return "other";
+}
+
+export const ICONS: Record<Kind, string> = {
+  folder: "folder",
+  image: "image",
+  video: "movie",
+  audio: "audiotrack",
+  pdf: "picture-as-pdf",
+  doc: "description",
+  sheet: "table-chart",
+  text: "notes",
+  archive: "folder-zip",
+  apk: "android",
+  other: "insert-drive-file",
+};
+
+/** Folders first, then the chosen order. Ties fall back to name. */
+export function sortItems(items: FileItem[], key: SortKey, desc = false): FileItem[] {
+  const by = (a: FileItem, b: FileItem): number => {
+    switch (key) {
+      case "date":
+        return a.modified - b.modified;
+      case "size":
+        return a.size - b.size;
+      case "type":
+        return extOf(a.name).localeCompare(extOf(b.name));
+      default:
+        return a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true });
+    }
+  };
+  const nameTie = (a: FileItem, b: FileItem) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true });
+  return [...items].sort((a, b) => {
+    if (a.dir !== b.dir) return a.dir ? -1 : 1;
+    const c = by(a, b);
+    if (c !== 0) return desc ? -c : c;
+    return nameTie(a, b);
+  });
+}
+
+export function filterItems(items: FileItem[], query: string): FileItem[] {
+  const q = query.trim().toLowerCase();
+  return q ? items.filter((i) => i.name.toLowerCase().includes(q)) : items;
+}
+
+export const parentOf = (path: string): string => {
+  const parts = path.split("/").filter(Boolean);
+  parts.pop();
+  return parts.join("/");
+};
+
+export const joinPath = (folder: string, name: string): string => (folder ? `${folder.replace(/\/+$/, "")}/${name}` : name);
+
+export function crumbs(path: string): { label: string; path: string }[] {
+  const out = [{ label: "Phone", path: "" }];
+  let acc = "";
+  for (const p of path.split("/").filter(Boolean)) {
+    acc = joinPath(acc, p);
+    out.push({ label: p, path: acc });
+  }
+  return out;
+}
+
+export function toggleIn(selected: string[], path: string): string[] {
+  return selected.includes(path) ? selected.filter((p) => p !== path) : [...selected, path];
+}
+
+export function describeItem(i: FileItem, fmt: (n: number) => string): string {
+  const d = i.modified ? new Date(i.modified).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "";
+  if (i.dir) return `${i.count ?? 0} item${i.count === 1 ? "" : "s"}${d ? ` · ${d}` : ""}`;
+  return `${fmt(i.size)}${d ? ` · ${d}` : ""}`;
+}
+
+/** What a folder of results looks like when dropping into a file name for a new folder. */
+export const validName = (name: string): boolean => {
+  const n = name.trim();
+  return n.length > 0 && n.length <= 120 && !n.includes("/") && !n.startsWith(".");
+};
+
+// ---- operations log (what was copied or moved, so it can be seen and moves undone) ----
+
+export type FileOp = { id: string; at: number; kind: "copy" | "move"; pairs: [string, string][]; failed?: number; undone?: boolean };
+
+export const MAX_OPS = 100;
+export const MAX_PAIRS_KEPT = 5000;
+
+export function addOp(log: FileOp[], op: Omit<FileOp, "id">, newId: () => string): FileOp[] {
+  const entry: FileOp = { ...op, id: newId(), pairs: op.pairs.slice(0, MAX_PAIRS_KEPT) };
+  return [entry, ...log].slice(0, MAX_OPS);
+}
+
+export function opSummary(op: FileOp): string {
+  const n = op.pairs.length;
+  const dest = n ? parentOf(op.pairs[0][1]) || "Phone" : "";
+  const what = n === 1 ? op.pairs[0][1].split("/").pop() : `${n} files`;
+  return `${op.kind === "copy" ? "Copied" : "Moved"} ${what}${dest ? ` to ${dest}` : ""}`;
+}
+
+/** The newest move that has not been undone yet. */
+export const lastUndoableMove = (log: FileOp[]): FileOp | undefined => log.find((o) => o.kind === "move" && !o.undone && o.pairs.length > 0);
+
+/** To undo a move, each moved item goes back into the folder it came from. Grouped so each folder is one call. */
+export function undoGroups(op: FileOp): { folder: string; paths: string[] }[] {
+  const by = new Map<string, string[]>();
+  for (const [from, to] of op.pairs) {
+    const f = parentOf(from);
+    by.set(f, [...(by.get(f) ?? []), to]);
+  }
+  return [...by.entries()].map(([folder, paths]) => ({ folder, paths }));
+}
+
+export function describeTransfer(kind: "copy" | "move", done: number, failed: number, destFolder: string): string {
+  const verb = kind === "copy" ? "Copied" : "Moved";
+  const to = destFolder ? ` to ${destFolder}` : " to the top of the phone";
+  if (done === 0 && failed === 0) return "Nothing matched, so nothing was done.";
+  const base = `${verb} ${done} file${done === 1 ? "" : "s"}${to}.`;
+  return failed ? `${base} ${failed} could not be ${kind === "copy" ? "copied" : "moved"}.` : base;
+}
+
+/** "open my files" / "file manager": opens the Files screen directly. Anything longer or more specific goes to the assistant. */
+export function wantsFilesScreen(text: string): boolean {
+  const t = text.toLowerCase().replace(/[.!?,]/g, " ").replace(/\s+/g, " ").trim();
+  if (t.length > 40) return false;
+  return /^(please )?(open|show|go to|launch)( me)?( the| my)? (file manager|files|files screen|files app)( please)?$/.test(t);
+}

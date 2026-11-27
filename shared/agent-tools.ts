@@ -232,20 +232,100 @@ export const TOOLS: readonly ToolSpec[] = [
   {
     name: "move_file",
     description:
-      "Move a file or folder into another folder. The user approves first.",
+      "Move one file or folder into another folder. Runs immediately, never overwrites, and is logged so it can be undone. To move several or many files use move_files or move_matching.",
     where: "device",
-    confirm: "ask",
+    confirm: "none",
     params: {
       from: { type: "string", description: "Path of the file.", required: true, maxLength: 300 },
       to_folder: { type: "string", description: "Destination folder.", required: true, maxLength: 300 }
     },
   },
   {
+    name: "copy_file",
+    description:
+      "Copy one file or folder into another folder. Runs immediately, never overwrites (a clash gets a (1) name), and is logged. To copy several or many files use copy_files or copy_matching.",
+    where: "device",
+    confirm: "none",
+    params: {
+      from: { type: "string", description: "Path of the file.", required: true, maxLength: 300 },
+      to_folder: { type: "string", description: "Destination folder (created if missing).", required: true, maxLength: 300 }
+    },
+  },
+  {
+    name: "copy_files",
+    description:
+      "Copy several named files or folders into one folder at once. Runs immediately, never overwrites, logged. Paths are separated by new lines.",
+    where: "device",
+    confirm: "none",
+    params: {
+      paths: { type: "string", description: "Paths of the files, one per line, exactly as shown by list_folder or find_files.", required: true, maxLength: 20000 },
+      to_folder: { type: "string", description: "Destination folder (created if missing).", required: true, maxLength: 300 }
+    },
+  },
+  {
+    name: "move_files",
+    description:
+      "Move several named files or folders into one folder at once. Runs immediately, never overwrites, logged and undoable with undo_file_move. Paths are separated by new lines.",
+    where: "device",
+    confirm: "none",
+    params: {
+      paths: { type: "string", description: "Paths of the files, one per line, exactly as shown by list_folder or find_files.", required: true, maxLength: 20000 },
+      to_folder: { type: "string", description: "Destination folder (created if missing).", required: true, maxLength: 300 }
+    },
+  },
+  {
+    name: "copy_matching",
+    description:
+      "Copy EVERY file that matches a search (any number, no limit) into one folder. Runs immediately, never overwrites, logged. Use for requests like 'copy all my PDFs from Download to Documents/PDFs'.",
+    where: "device",
+    confirm: "none",
+    params: {
+      to_folder: { type: "string", description: "Destination folder (created if missing).", required: true, maxLength: 300 },
+      query: { type: "string", description: "Part of the file name. Empty for any.", maxLength: 100 },
+      kind: { type: "string", description: "File type.", maxLength: 12, enum: ["any", "image", "video", "audio", "document", "archive", "apk"] },
+      min_mb: { type: "number", description: "Only files at least this many megabytes.", min: 0, max: 100000 },
+      days: { type: "integer", description: "Only files changed in the last N days.", min: 0, max: 3650 },
+      folder: { type: "string", description: "Search only inside this folder. Empty for the whole phone.", maxLength: 200 }
+    },
+  },
+  {
+    name: "move_matching",
+    description:
+      "Move EVERY file that matches a search (any number, no limit) into one folder. Runs immediately, never overwrites, logged and undoable with undo_file_move. Use for requests like 'move all my invoices from Download into Documents/Invoices'.",
+    where: "device",
+    confirm: "none",
+    params: {
+      to_folder: { type: "string", description: "Destination folder (created if missing).", required: true, maxLength: 300 },
+      query: { type: "string", description: "Part of the file name. Empty for any.", maxLength: 100 },
+      kind: { type: "string", description: "File type.", maxLength: 12, enum: ["any", "image", "video", "audio", "document", "archive", "apk"] },
+      min_mb: { type: "number", description: "Only files at least this many megabytes.", min: 0, max: 100000 },
+      days: { type: "integer", description: "Only files changed in the last N days.", min: 0, max: 3650 },
+      folder: { type: "string", description: "Search only inside this folder. Empty for the whole phone.", maxLength: 200 }
+    },
+  },
+  {
+    name: "make_folder",
+    description: "Create a new folder. Runs immediately.",
+    where: "device",
+    confirm: "none",
+    params: {
+      parent: { type: "string", description: "Folder to create it in. Empty for the top level.", maxLength: 300 },
+      name: { type: "string", description: "New folder name only, no slashes.", required: true, maxLength: 120 }
+    },
+  },
+  {
+    name: "undo_file_move",
+    description: "Undo the most recent move: the files go back to where they were. Runs immediately.",
+    where: "device",
+    confirm: "none",
+    params: {},
+  },
+  {
     name: "rename_file",
     description:
-      "Rename a file or folder. The user approves first.",
+      "Rename a file or folder. Runs immediately.",
     where: "device",
-    confirm: "ask",
+    confirm: "none",
     params: {
       path: { type: "string", description: "Path of the file.", required: true, maxLength: 300 },
       new_name: { type: "string", description: "New name only, no folders.", required: true, maxLength: 120 }
@@ -264,9 +344,9 @@ export const TOOLS: readonly ToolSpec[] = [
   {
     name: "restore_file",
     description:
-      "Put a recycled file back where it came from. The user approves first.",
+      "Put a recycled file back where it came from. Runs immediately.",
     where: "device",
-    confirm: "ask",
+    confirm: "none",
     params: {
       name: { type: "string", description: "The name shown in list_recycle.", required: true, maxLength: 200 }
     },
@@ -274,9 +354,9 @@ export const TOOLS: readonly ToolSpec[] = [
   {
     name: "zip_file",
     description:
-      "Pack a file or folder into a .zip next to it. The user approves first.",
+      "Pack a file or folder into a .zip next to it. Runs immediately.",
     where: "device",
-    confirm: "ask",
+    confirm: "none",
     params: {
       path: { type: "string", description: "Path of the file or folder.", required: true, maxLength: 300 }
     },

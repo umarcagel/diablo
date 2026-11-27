@@ -221,6 +221,12 @@ class DiabloAlarmModule : Module() {
     }
     Function("findDuplicates") { limit: Int -> return@Function PhoneControl.duplicates(limit) }
     Function("moveFile") { from: String, to: String -> return@Function PhoneControl.move(from, to) }
+    Function("browseFolder") { path: String, showHidden: Boolean -> return@Function PhoneControl.browse(path, showHidden) }
+    Function("makeFolder") { parent: String, name: String -> return@Function PhoneControl.makeFolder(parent, name) }
+    AsyncFunction("transferMany") { pathsJson: String, toFolder: String, copy: Boolean -> return@AsyncFunction PhoneControl.transferMany(pathsJson, toFolder, copy) }
+    AsyncFunction("transferMatching") { folder: String, query: String, kind: String, minBytes: Double, sinceDays: Int, toFolder: String, copy: Boolean ->
+      return@AsyncFunction PhoneControl.transferMatching(folder, query, kind, minBytes.toLong(), sinceDays, toFolder, copy)
+    }
     Function("renameFile") { path: String, name: String -> return@Function PhoneControl.rename(path, name) }
     Function("trashFile") { path: String -> return@Function PhoneControl.trash(path) }
     Function("listRecycle") { return@Function PhoneControl.listRecycle() }

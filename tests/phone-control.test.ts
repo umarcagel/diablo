@@ -41,9 +41,15 @@ describe("phone format", () => {
 
 describe("phone control tools", () => {
   it("every changing tool asks first and is off by default", () => {
-    for (const n of ["set_brightness", "set_volume", "move_file", "rename_file", "delete_file", "zip_file", "share_file"]) {
+    for (const n of ["set_brightness", "set_volume", "delete_file", "share_file"]) {
       expect(getTool(n)?.confirm).toBe("ask");
       expect(allowedToolsFor(["web"]).includes(n)).toBe(false);
+    }
+    // Copying and moving are instant on purpose; deleting is the only file change that asks.
+    for (const n of ["move_file", "copy_file", "copy_files", "move_files", "copy_matching", "move_matching", "rename_file", "zip_file", "make_folder", "undo_file_move"]) {
+      expect(getTool(n)?.confirm).toBe("none");
+      expect(allowedToolsFor(["web"]).includes(n)).toBe(false);
+      expect(allowedToolsFor(["files"]).includes(n)).toBe(true);
     }
     expect(allowedToolsFor(["files"]).includes("delete_file")).toBe(true);
     expect(TOOLS.some((t) => t.name === "uninstall_app")).toBe(false);

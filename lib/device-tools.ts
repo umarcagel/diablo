@@ -334,6 +334,13 @@ export async function executeDeviceTool(
       case "find_duplicates":
       case "list_recycle":
       case "move_file":
+      case "copy_file":
+      case "copy_files":
+      case "move_files":
+      case "copy_matching":
+      case "move_matching":
+      case "make_folder":
+      case "undo_file_move":
       case "rename_file":
       case "delete_file":
       case "restore_file":

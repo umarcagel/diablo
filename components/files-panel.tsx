@@ -1,0 +1,512 @@
+import { MaterialIcons } from "@expo/vector-icons";
+import type { ComponentProps } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Alert, AppState, BackHandler, FlatList, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+
+import {
+  browse,
+  canUseFiles,
+  hasAccess,
+  listRecycle,
+  loadOps,
+  makeFolder,
+  openAccessSettings,
+  openItem,
+  renameItem,
+  restoreItem,
+  search,
+  storageLine,
+  transfer,
+  trashItem,
+  undoOp,
+  zipItem,
+} from "@/lib/files-api";
+import { crumbs, describeItem, filterItems, ICONS, joinPath, kindOf, opSummary, parentOf, sortItems, toggleIn, validName, type FileItem, type FileOp, type SortKey } from "@/shared/files";
+import { formatBytes } from "@/shared/phone-format";
+
+type IconName = ComponentProps<typeof MaterialIcons>["name"];
+type Page = "files" | "recycle" | "history";
+type Prompt = { title: string; initial: string; ok: string; run: (value: string) => void } | null;
+type Clip = { kind: "copy" | "move"; paths: string[] } | null;
+
+const SORTS: { key: SortKey; label: string }[] = [
+  { key: "name", label: "Name" },
+  { key: "date", label: "Date" },
+  { key: "size", label: "Size" },
+  { key: "type", label: "Type" },
+];
+const ROOT_URI = "file:///storage/emulated/0/";
+
+export function FilesPanel({ onClose }: { onClose: () => void }) {
+  const { height } = useWindowDimensions();
+  const [access, setAccess] = useState(hasAccess());
+  const [page, setPage] = useState<Page>("files");
+  const [path, setPath] = useState("");
+  const [items, setItems] = useState<FileItem[]>([]);
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<FileItem[] | null>(null);
+  const [sort, setSort] = useState<SortKey>("name");
+  const [desc, setDesc] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [clip, setClip] = useState<Clip>(null);
+  const [note, setNote] = useState("");
+  const [prompt, setPrompt] = useState<Prompt>(null);
+  const [promptText, setPromptText] = useState("");
+  const [space, setSpace] = useState<{ free: number; total: number } | null>(null);
+  const [recycle, setRecycle] = useState<{ name: string; size: number; modified: number }[]>([]);
+  const [ops, setOps] = useState<FileOp[]>([]);
+  const [busy, setBusy] = useState(false);
+  const listRef = useRef<FlatList<FileItem>>(null);
+
+  const load = useCallback(
+    (p: string) => {
+      const r = browse(p, hidden);
+      if (r.ok) {
+        setItems(r.items);
+        setPath(r.path);
+        setError("");
+      } else setError(r.error);
+      setSelected([]);
+      setQuery("");
+      setFound(null);
+    },
+    [hidden],
+  );
+
+  useEffect(() => {
+    if (access) {
+      load(path);
+      setSpace(storageLine());
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [access, hidden]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "active") setAccess(hasAccess());
+    });
+    return () => sub.remove();
+  }, []);
+
+  const goUp = useCallback((): boolean => {
+    if (page !== "files") {
+      setPage("files");
+      return true;
+    }
+    if (selected.length) {
+      setSelected([]);
+      return true;
+    }
+    if (found) {
+      setFound(null);
+      setQuery("");
+      return true;
+    }
+    if (path) {
+      load(parentOf(path));
+      return true;
+    }
+    return false;
+  }, [page, selected.length, found, path, load]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (!goUp()) onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [goUp, onClose]);
+
+  const shown = useMemo(() => sortItems(filterItems(found ?? items, found ? "" : query), sort, desc), [items, found, query, sort, desc]);
+  const byPath = (p: string) => (found ?? items).find((i) => i.path === p);
+
+  const open = (i: FileItem) => {
+    if (selected.length) return setSelected(toggleIn(selected, i.path));
+    if (i.dir) return load(i.path);
+    const r = openItem(i.path, false);
+    if (!r.ok) setNote(r.error ?? "No app on the phone can open that.");
+  };
+
+  const refreshHere = () => {
+    load(path);
+    setSpace(storageLine());
+  };
+
+  const paste = async () => {
+    if (!clip) return;
+    setBusy(true);
+    const r = await transfer(clip.kind, clip.paths, path);
+    setBusy(false);
+    setNote(r.text);
+    setClip(null);
+    refreshHere();
+  };
+
+  const askName = (title: string, initial: string, ok: string, run: (v: string) => void) => {
+    setPromptText(initial);
+    setPrompt({ title, initial, ok, run });
+  };
+
+  const newFolder = () =>
+    askName("New folder", "", "Create", (name) => {
+      if (!validName(name)) return setNote("That name is not allowed.");
+      const r = makeFolder(path, name.trim());
+      setNote(r.ok ? `Created “${name.trim()}”.` : r.error ?? "It did not work.");
+      refreshHere();
+    });
+
+  const rename = (i: FileItem) =>
+    askName("Rename", i.name, "Rename", (name) => {
+      if (!validName(name)) return setNote("That name is not allowed.");
+      const r = renameItem(i.path, name.trim());
+      setNote(r.ok ? "Renamed." : r.error ?? "It did not work.");
+      refreshHere();
+    });
+
+  const zip = async (paths: string[]) => {
+    setBusy(true);
+    let ok = 0;
+    for (const p of paths) if (zipItem(p).ok) ok++;
+    setBusy(false);
+    setNote(`Made ${ok} zip file${ok === 1 ? "" : "s"}.`);
+    refreshHere();
+  };
+
+  // Deleting is the one action that always asks first. Files go to the recycle folder and stay for 30 days.
+  const remove = (paths: string[]) => {
+    const what = paths.length === 1 ? `“${paths[0].split("/").pop()}”` : `${paths.length} items`;
+    Alert.alert("Delete?", `${what} will go to the recycle folder, where it stays for 30 days.`, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () => {
+          let ok = 0;
+          for (const p of paths) if (trashItem(p).ok) ok++;
+          setNote(`Moved ${ok} to the recycle folder.`);
+          refreshHere();
+        },
+      },
+    ]);
+  };
+
+  const details = (i: FileItem) => {
+    const when = i.modified ? new Date(i.modified).toLocaleString() : "unknown";
+    Alert.alert(i.name, `${i.dir ? `${i.count ?? 0} items` : formatBytes(i.size)}\nChanged ${when}\n\n/${i.path}`);
+  };
+
+  const runSearch = () => {
+    if (query.trim().length < 2) return;
+    setFound(search(query.trim(), path));
+    setSelected([]);
+  };
+
+  const showRecycle = () => {
+    setRecycle(listRecycle());
+    setPage("recycle");
+  };
+  const showHistory = async () => {
+    setOps(await loadOps());
+    setPage("history");
+  };
+
+  const sel = selected.map(byPath).filter(Boolean) as FileItem[];
+  const single = sel.length === 1 ? sel[0] : null;
+  const title = page === "recycle" ? "Recycle folder" : page === "history" ? "Recent actions" : path ? path.split("/").pop() : "Files";
+
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close files" onPress={onClose} style={styles.backdrop} />
+      <View style={[styles.panel, { height: Math.round(height * 0.94) }]}>
+        <View style={styles.header}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.eyebrow}>{page === "files" ? "THIS PHONE" : "FILES"}</Text>
+            <Text numberOfLines={1} style={styles.title}>{title}</Text>
+            {page === "files" && space ? <Text style={styles.hint}>{formatBytes(space.free)} free of {formatBytes(space.total)}</Text> : null}
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.close}>
+            <MaterialIcons name="close" size={22} color="#2E1A1C" />
+          </Pressable>
+        </View>
+
+        {!canUseFiles() ? (
+          <Text style={styles.hint}>This version of the app cannot open files yet.</Text>
+        ) : !access ? (
+          <View style={styles.card}>
+            <Text style={styles.value}>Diablo needs one switch to see your files</Text>
+            <Text style={styles.hint}>Android asks you to allow “access to manage all files” for Diablo AI. Other apps’ private data always stays locked by Android.</Text>
+            <Pressable accessibilityRole="button" onPress={openAccessSettings} style={styles.primary}>
+              <Text style={styles.primaryText}>Open the switch</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => setAccess(hasAccess())} style={styles.secondary}>
+              <Text style={styles.secondaryText}>I switched it on</Text>
+            </Pressable>
+          </View>
+        ) : page === "recycle" ? (
+          <ScrollView>
+            <Text style={styles.hint}>Deleted files stay here for 30 days. Tap Restore to put one back.</Text>
+            {recycle.length === 0 ? <Text style={[styles.hint, { marginTop: 16 }]}>Nothing here.</Text> : null}
+            {recycle.map((r) => (
+              <View key={r.name} style={styles.row}>
+                <MaterialIcons name="delete-outline" size={24} color="#7A6568" />
+                <View style={styles.rowText}>
+                  <Text numberOfLines={1} style={styles.value}>{r.name}</Text>
+                  <Text style={styles.hint}>{formatBytes(r.size)}</Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    const x = restoreItem(r.name);
+                    setNote(x.ok ? "Put it back." : x.error ?? "It did not work.");
+                    setRecycle(listRecycle());
+                  }}
+                  style={styles.chip}
+                >
+                  <Text style={styles.chipText}>Restore</Text>
+                </Pressable>
+              </View>
+            ))}
+          </ScrollView>
+        ) : page === "history" ? (
+          <ScrollView>
+            <Text style={styles.hint}>Everything Diablo or you copied or moved. A move can be undone: the files go back where they were.</Text>
+            {ops.length === 0 ? <Text style={[styles.hint, { marginTop: 16 }]}>Nothing yet.</Text> : null}
+            {ops.map((o) => (
+              <View key={o.id} style={styles.row}>
+                <MaterialIcons name={o.kind === "copy" ? "content-copy" : "drive-file-move"} size={24} color="#7A6568" />
+                <View style={styles.rowText}>
+                  <Text numberOfLines={2} style={styles.value}>{opSummary(o)}</Text>
+                  <Text style={styles.hint}>{new Date(o.at).toLocaleString()}{o.undone ? " · undone" : ""}</Text>
+                </View>
+                {o.kind === "move" && !o.undone ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={async () => {
+                      setBusy(true);
+                      const r = await undoOp(o.id);
+                      setBusy(false);
+                      setNote(r.text);
+                      setOps(await loadOps());
+                    }}
+                    style={styles.chip}
+                  >
+                    <Text style={styles.chipText}>Undo</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ))}
+          </ScrollView>
+        ) : (
+          <>
+            <View style={styles.tools}>
+              <View style={styles.search}>
+                <MaterialIcons name="search" size={20} color="#7A6568" />
+                <TextInput
+                  value={query}
+                  onChangeText={(t) => {
+                    setQuery(t);
+                    if (found) setFound(null);
+                  }}
+                  onSubmitEditing={runSearch}
+                  returnKeyType="search"
+                  placeholder="Filter here · press search to look inside all subfolders"
+                  placeholderTextColor="#A89597"
+                  style={styles.searchInput}
+                />
+              </View>
+              <ToolBtn icon="create-new-folder" label="New folder" onPress={newFolder} />
+              <ToolBtn icon={hidden ? "visibility" : "visibility-off"} label="Hidden files" onPress={() => setHidden(!hidden)} />
+              <ToolBtn icon="delete-outline" label="Recycle folder" onPress={showRecycle} />
+              <ToolBtn icon="history" label="Recent actions" onPress={() => void showHistory()} />
+            </View>
+
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.crumbs} contentContainerStyle={{ alignItems: "center" }}>
+              {crumbs(path).map((c, i, a) => (
+                <View key={c.path || "root"} style={{ alignItems: "center", flexDirection: "row" }}>
+                  <Pressable accessibilityRole="button" onPress={() => load(c.path)}>
+                    <Text style={[styles.crumb, i === a.length - 1 && styles.crumbHere]}>{c.label}</Text>
+                  </Pressable>
+                  {i < a.length - 1 ? <MaterialIcons name="chevron-right" size={18} color="#A89597" /> : null}
+                </View>
+              ))}
+            </ScrollView>
+
+            <View style={styles.sortRow}>
+              {SORTS.map((s) => (
+                <Pressable
+                  key={s.key}
+                  accessibilityRole="button"
+                  onPress={() => (sort === s.key ? setDesc(!desc) : (setSort(s.key), setDesc(s.key !== "name" && s.key !== "type")))}
+                  style={[styles.chip, sort === s.key && styles.chipOn]}
+                >
+                  <Text style={[styles.chipText, sort === s.key && styles.chipTextOn]}>{s.label}{sort === s.key ? (desc ? " ↓" : " ↑") : ""}</Text>
+                </Pressable>
+              ))}
+              {query.trim().length >= 2 && !found ? (
+                <Pressable accessibilityRole="button" onPress={runSearch} style={[styles.chip, styles.chipOn]}>
+                  <Text style={styles.chipTextOn}>Search all subfolders</Text>
+                </Pressable>
+              ) : null}
+            </View>
+            {found ? <Text style={styles.hint}>{found.length ? `Found ${found.length}${found.length >= 100 ? "+" : ""} in this folder and below.` : "Nothing found."}</Text> : null}
+            {error ? <Text style={[styles.hint, { color: "#9B1C26" }]}>{error}</Text> : null}
+
+            <FlatList
+              ref={listRef}
+              data={shown}
+              keyExtractor={(i) => i.path}
+              style={{ flex: 1 }}
+              initialNumToRender={20}
+              windowSize={9}
+              ListEmptyComponent={error ? null : <Text style={[styles.hint, { marginTop: 24, textAlign: "center" }]}>This folder is empty.</Text>}
+              renderItem={({ item: i }) => {
+                const k = kindOf(i);
+                const on = selected.includes(i.path);
+                return (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => open(i)}
+                    onLongPress={() => setSelected(toggleIn(selected, i.path))}
+                    style={[styles.row, on && styles.rowOn]}
+                  >
+                    {selected.length ? (
+                      <MaterialIcons name={on ? "check-circle" : "radio-button-unchecked"} size={24} color={on ? "#9B1C26" : "#A89597"} />
+                    ) : k === "image" ? (
+                      <Image source={{ uri: ROOT_URI + i.path }} resizeMethod="resize" style={styles.thumb} />
+                    ) : (
+                      <MaterialIcons name={ICONS[k] as IconName} size={26} color={k === "folder" ? "#9B1C26" : "#7A6568"} />
+                    )}
+                    <View style={styles.rowText}>
+                      <Text numberOfLines={1} style={styles.value}>{i.name}</Text>
+                      <Text numberOfLines={1} style={styles.hint}>{found ? `${parentOf(i.path) || "Phone"} · ` : ""}{describeItem(i, formatBytes)}</Text>
+                    </View>
+                    {i.dir && !selected.length ? <MaterialIcons name="chevron-right" size={22} color="#A89597" /> : null}
+                  </Pressable>
+                );
+              }}
+            />
+          </>
+        )}
+
+        {note ? (
+          <Pressable onPress={() => setNote("")} style={styles.note}>
+            <Text style={styles.noteText}>{note}</Text>
+          </Pressable>
+        ) : null}
+        {busy ? <Text style={[styles.hint, { textAlign: "center" }]}>Working…</Text> : null}
+
+        {access && page === "files" && clip ? (
+          <View style={styles.bar}>
+            <Text numberOfLines={1} style={styles.barText}>{clip.kind === "copy" ? "Copy" : "Move"} {clip.paths.length} here?</Text>
+            <Pressable accessibilityRole="button" onPress={() => void paste()} style={styles.primarySmall}>
+              <Text style={styles.primaryText}>{clip.kind === "copy" ? "Copy here" : "Move here"}</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => setClip(null)} style={styles.chip}>
+              <Text style={styles.chipText}>Cancel</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        {access && page === "files" && sel.length ? (
+          <View style={styles.bar}>
+            <Text style={styles.barText}>{sel.length}</Text>
+            <BarBtn icon="select-all" label="All" onPress={() => setSelected(shown.map((s) => s.path))} />
+            <BarBtn icon="content-copy" label="Copy" onPress={() => { setClip({ kind: "copy", paths: selected }); setSelected([]); setNote("Open the folder you want, then tap Copy here."); }} />
+            <BarBtn icon="drive-file-move" label="Move" onPress={() => { setClip({ kind: "move", paths: selected }); setSelected([]); setNote("Open the folder you want, then tap Move here."); }} />
+            <BarBtn icon="folder-zip" label="Zip" onPress={() => void zip(selected)} />
+            {single ? <BarBtn icon="drive-file-rename-outline" label="Rename" onPress={() => rename(single)} /> : null}
+            {single && !single.dir ? <BarBtn icon="share" label="Share" onPress={() => openItem(single.path, true)} /> : null}
+            {single ? <BarBtn icon="info-outline" label="Details" onPress={() => details(single)} /> : null}
+            <BarBtn icon="delete-outline" label="Delete" onPress={() => remove(selected)} />
+          </View>
+        ) : null}
+
+        {prompt ? (
+          <View style={styles.promptWrap}>
+            <View style={styles.promptCard}>
+              <Text style={styles.value}>{prompt.title}</Text>
+              <TextInput autoFocus value={promptText} onChangeText={setPromptText} style={styles.promptInput} selectTextOnFocus />
+              <View style={{ flexDirection: "row", gap: 10, justifyContent: "flex-end", marginTop: 12 }}>
+                <Pressable accessibilityRole="button" onPress={() => setPrompt(null)} style={styles.chip}>
+                  <Text style={styles.chipText}>Cancel</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    const run = prompt.run;
+                    const v = promptText;
+                    setPrompt(null);
+                    run(v);
+                  }}
+                  style={styles.primarySmall}
+                >
+                  <Text style={styles.primaryText}>{prompt.ok}</Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+function ToolBtn({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.toolBtn}>
+      <MaterialIcons name={icon} size={22} color="#2E1A1C" />
+    </Pressable>
+  );
+}
+function BarBtn({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.barBtn}>
+      <MaterialIcons name={icon} size={22} color="#2E1A1C" />
+      <Text style={styles.barLabel}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
+  panel: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, padding: 18, paddingBottom: 12, position: "absolute", right: 0 },
+  header: { alignItems: "center", flexDirection: "row", gap: 10, marginBottom: 8 },
+  eyebrow: { color: "#9B1C26", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
+  title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 26, marginTop: 2 },
+  close: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
+  value: { color: "#2E1A1C", fontSize: 15 },
+  hint: { color: "#7A6568", fontSize: 12, lineHeight: 18 },
+  card: { backgroundColor: "#FBF7F7", borderRadius: 16, gap: 8, marginTop: 8, padding: 14 },
+  primary: { alignItems: "center", backgroundColor: "#9B1C26", borderRadius: 999, marginTop: 6, paddingVertical: 12 },
+  primarySmall: { alignItems: "center", backgroundColor: "#9B1C26", borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9 },
+  primaryText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
+  secondary: { alignItems: "center", borderColor: "#E6D9DA", borderRadius: 999, borderWidth: 1, paddingVertical: 11 },
+  secondaryText: { color: "#2E1A1C", fontSize: 14, fontWeight: "600" },
+  tools: { alignItems: "center", flexDirection: "row", gap: 4 },
+  search: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, flex: 1, flexDirection: "row", gap: 6, paddingHorizontal: 12 },
+  searchInput: { color: "#2E1A1C", flex: 1, fontSize: 13, paddingVertical: 8 },
+  toolBtn: { alignItems: "center", height: 40, justifyContent: "center", width: 36 },
+  crumbs: { flexGrow: 0, marginTop: 6, maxHeight: 34 },
+  crumb: { color: "#7A6568", fontSize: 13, paddingVertical: 6 },
+  crumbHere: { color: "#1F1D1B", fontWeight: "700" },
+  sortRow: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 4, marginTop: 4 },
+  chip: { backgroundColor: "#F9F8F5", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  chipOn: { backgroundColor: "#9B1C26" },
+  chipText: { color: "#2E1A1C", fontSize: 12, fontWeight: "600" },
+  chipTextOn: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
+  row: { alignItems: "center", borderRadius: 12, flexDirection: "row", gap: 12, minHeight: 56, paddingHorizontal: 6, paddingVertical: 6 },
+  rowOn: { backgroundColor: "#FBEFEF" },
+  rowText: { flex: 1 },
+  thumb: { backgroundColor: "#F1ECEC", borderRadius: 6, height: 28, width: 28 },
+  note: { backgroundColor: "#2E1A1C", borderRadius: 14, marginTop: 6, padding: 10 },
+  noteText: { color: "#FFFFFF", fontSize: 13 },
+  bar: { alignItems: "center", backgroundColor: "#FBF7F7", borderRadius: 16, flexDirection: "row", flexWrap: "wrap", gap: 2, marginTop: 8, paddingHorizontal: 8, paddingVertical: 6 },
+  barText: { color: "#2E1A1C", flexGrow: 1, fontSize: 14, fontWeight: "700", paddingHorizontal: 6 },
+  barBtn: { alignItems: "center", minWidth: 44, paddingHorizontal: 2 },
+  barLabel: { color: "#2E1A1C", fontSize: 10 },
+  promptWrap: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.35)", borderTopLeftRadius: 28, borderTopRightRadius: 28, justifyContent: "center", padding: 24 },
+  promptCard: { backgroundColor: "#FFFFFF", borderRadius: 20, elevation: 6, padding: 18 },
+  promptInput: { borderBottomColor: "#9B1C26", borderBottomWidth: 2, color: "#1F1D1B", fontSize: 16, marginTop: 10, paddingVertical: 6 },
+});

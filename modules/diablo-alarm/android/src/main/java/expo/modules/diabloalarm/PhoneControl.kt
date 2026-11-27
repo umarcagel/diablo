@@ -203,7 +203,8 @@ object PhoneControl {
     val p = canon.path
     if (p != rootCanon.path && !p.startsWith(rootCanon.path + "/")) return null
     val rel = p.removePrefix(rootCanon.path).trimStart('/')
-    if (rel == "Android" || rel.startsWith("Android/")) return null
+    // Android 11+ keeps other apps' private data in Android/data and Android/obb locked even for file managers.
+    if (rel == "Android/data" || rel.startsWith("Android/data/") || rel == "Android/obb" || rel.startsWith("Android/obb/")) return null
     if (!allowRecycle && (rel == "Diablo recycle" || rel.startsWith("Diablo recycle/"))) return null
     return canon
   }
@@ -258,7 +259,7 @@ object PhoneControl {
         if (f.name.startsWith(".")) continue
         if (f.isDirectory) {
           val rel = f.path.removePrefix(root.path + "/")
-          if (rel == "Android" || rel == "Diablo recycle") continue
+          if (rel == "Android/data" || rel == "Android/obb" || rel == "Diablo recycle") continue
           stack.add(f)
           continue
         }
@@ -288,7 +289,7 @@ object PhoneControl {
         if (f.name.startsWith(".")) continue
         if (f.isDirectory) {
           val rel = f.path.removePrefix(root.path + "/")
-          if (rel == "Android" || rel == "Diablo recycle") continue
+          if (rel == "Android/data" || rel == "Android/obb" || rel == "Diablo recycle") continue
           stack.add(f)
         } else if (f.length() > 100 * 1024) {
           bySize.getOrPut(f.length()) { ArrayList() }.add(f)
@@ -359,6 +360,128 @@ object PhoneControl {
       } else return err("The folder could not be moved.")
     }
     return JSONObject().put("ok", true).put("path", target.path.removePrefix(root.path + "/")).toString()
+  }
+
+
+  private fun relOf(f: File): String = f.path.removePrefix(root.path).trimStart('/')
+
+  /** Full folder listing for the Files screen (no 200-item cap). */
+  fun browse(path: String, showHidden: Boolean): String {
+    needAccess()?.let { return it }
+    val d = safe(if (path.isBlank()) "." else path) ?: return err("That folder is not available to Diablo AI.")
+    if (!d.isDirectory) return err("That is not a folder.")
+    val kids = d.listFiles() ?: return err("That folder cannot be read.")
+    val arr = JSONArray()
+    for (f in kids) {
+      if (!showHidden && f.name.startsWith(".")) continue
+      val rel = relOf(f)
+      if (rel == "Android/data" || rel == "Android/obb" || rel == "Diablo recycle") continue
+      val o = entry(f)
+      if (f.isDirectory) o.put("count", f.list()?.size ?: 0)
+      arr.put(o)
+    }
+    return JSONObject().put("path", relOf(d)).put("items", arr).toString()
+  }
+
+  fun makeFolder(parent: String, name: String): String {
+    needAccess()?.let { return it }
+    val p = safe(if (parent.isBlank()) "." else parent) ?: return err("That folder is not available to Diablo AI.")
+    val n = name.trim()
+    if (n.isEmpty() || n.contains('/') || n.startsWith(".")) return err("That name is not allowed.")
+    val t = File(p, n)
+    if (t.exists()) return err("That name already exists.")
+    if (!t.mkdirs()) return err("The folder could not be created.")
+    return JSONObject().put("ok", true).put("path", relOf(t)).toString()
+  }
+
+  private fun inside(parent: File, child: File): Boolean {
+    val p = parent.canonicalPath
+    val c = child.canonicalPath
+    return c == p || c.startsWith("$p/")
+  }
+
+  /** Copies or moves one file or folder. Never overwrites: a clash gets a "(1)" name. Returns the new relative path or null with a message. */
+  private fun transferTo(src: File, dest: File, copy: Boolean): Pair<String?, String?> {
+    if (!src.exists()) return Pair(null, "That file does not exist.")
+    if (src.isDirectory && inside(src, dest)) return Pair(null, "A folder cannot go inside itself.")
+    if (!copy && src.parentFile?.canonicalPath == dest.canonicalPath) return Pair(null, "It is already in that folder.")
+    val target = uniqueTarget(dest, src.name)
+    try {
+      if (copy) {
+        if (!src.copyRecursively(target, false)) return Pair(null, "It could not be copied.")
+      } else if (!src.renameTo(target)) {
+        if (!src.copyRecursively(target, false)) return Pair(null, "It could not be moved.")
+        if (!src.deleteRecursively()) return Pair(relOf(target), "Copied, but the original could not be removed.")
+      }
+    } catch (e: Exception) {
+      return Pair(null, "It could not be " + (if (copy) "copied." else "moved."))
+    }
+    return Pair(relOf(target), null)
+  }
+
+  /** Copy or move many paths (newline separated JSON array) into one folder. Instant, no overwrite. */
+  fun transferMany(pathsJson: String, toFolder: String, copy: Boolean): String {
+    needAccess()?.let { return it }
+    val dest = safe(toFolder) ?: return err("That destination is not available to Diablo AI.")
+    if (!dest.exists()) dest.mkdirs()
+    if (!dest.isDirectory) return err("The destination is not a folder.")
+    val list = try { JSONArray(pathsJson) } catch (e: Exception) { return err("The list of files was not understood.") }
+    val done = JSONArray()
+    val failed = JSONArray()
+    for (i in 0 until list.length()) {
+      val raw = list.optString(i)
+      val src = safe(raw)
+      if (src == null) { failed.put(JSONObject().put("path", raw).put("why", "Not available to Diablo AI.")); continue }
+      val from = relOf(src)
+      val (to, why) = transferTo(src, dest, copy)
+      if (to != null) done.put(JSONArray().put(from).put(to))
+      if (why != null) failed.put(JSONObject().put("path", from).put("why", why))
+    }
+    return JSONObject().put("ok", true).put("done", done).put("failed", failed).toString()
+  }
+
+  /** Copy or move every file that matches a search (any number) into one folder. */
+  fun transferMatching(folder: String, query: String, kind: String, minBytes: Long, sinceDays: Int, toFolder: String, copy: Boolean): String {
+    needAccess()?.let { return it }
+    val start = safe(if (folder.isBlank()) "." else folder) ?: return err("That folder is not available to Diablo AI.")
+    val dest = safe(toFolder) ?: return err("That destination is not available to Diablo AI.")
+    if (!dest.exists()) dest.mkdirs()
+    if (!dest.isDirectory) return err("The destination is not a folder.")
+    val q = query.trim().lowercase()
+    val since = if (sinceDays > 0) System.currentTimeMillis() - sinceDays * 86400000L else 0L
+    val destCanon = dest.canonicalPath
+    val hits = ArrayList<File>()
+    val stack = ArrayDeque<File>()
+    stack.add(start)
+    var visited = 0
+    while (stack.isNotEmpty() && visited < 400000) {
+      val d = stack.removeLast()
+      for (f in d.listFiles() ?: continue) {
+        visited++
+        if (f.name.startsWith(".")) continue
+        if (f.isDirectory) {
+          val rel = relOf(f)
+          if (rel == "Android/data" || rel == "Android/obb" || rel == "Diablo recycle") continue
+          if (f.canonicalPath == destCanon) continue
+          stack.add(f)
+          continue
+        }
+        if (q.isNotEmpty() && !f.name.lowercase().contains(q)) continue
+        if (kind.isNotEmpty() && kind != "any" && kindOf(f.name) != kind) continue
+        if (minBytes > 0 && f.length() < minBytes) continue
+        if (since > 0 && f.lastModified() < since) continue
+        hits.add(f)
+      }
+    }
+    val done = JSONArray()
+    var failed = 0
+    for (f in hits) {
+      val from = relOf(f)
+      val (to, why) = transferTo(f, dest, copy)
+      if (to != null) done.put(JSONArray().put(from).put(to))
+      if (why != null && to == null) failed++
+    }
+    return JSONObject().put("ok", true).put("matched", hits.size).put("done", done).put("failedCount", failed).toString()
   }
 
   fun rename(path: String, newName: String): String {
@@ -491,7 +614,7 @@ object PhoneControl {
         if (f.name.startsWith(".")) continue
         if (f.isDirectory) {
           val rel = f.path.removePrefix(root.path + "/")
-          if (rel == "Android" || rel == "Diablo recycle") continue
+          if (rel == "Android/data" || rel == "Android/obb" || rel == "Diablo recycle") continue
           stack.add(f)
           continue
         }
@@ -539,7 +662,7 @@ object PhoneControl {
         if (f.name.startsWith(".")) continue
         if (f.isDirectory) {
           val rel = f.path.removePrefix(root.path + "/")
-          if (rel == "Android" || rel == "Diablo recycle") continue
+          if (rel == "Android/data" || rel == "Android/obb" || rel == "Diablo recycle") continue
           stack.add(f)
           continue
         }

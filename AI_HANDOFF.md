@@ -399,3 +399,12 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 - shared/speech-queue.ts SpeechQueue (injected engine/timers; tests/speech-queue.test.ts): one piece at a time, 250 ms gap after stop, 3 s start watchdog, per-piece progress budget, 3 attempts (plain voice, engine wake), skip bad later pieces, finish(failed) → text-only message.
 - index.tsx speak/stopSpeaking use it; reader is paused during a reply and resumed after; AppState active resets stuck "speaking"; voice diagnostics stage "speak" (ring 30) shown in Voice panel.
 - Unverified on device; if it persists, read the Voice panel log.
+
+## 1.43.0 — File manager foundation + instant copy/move
+- User: wants Diablo to read all files like a file manager (more file-manager features planned) and copy/move with NO confirmation (any number of files); only deleting asks.
+- Existing since 1.2x: PhoneControl.kt (list/search/move/rename/trash/zip/open), FileIndex.kt (docx/PDF OCR index), tools list_folder/find_files/etc. This release adds on top.
+- Native (diablo-alarm PhoneControl.kt + module): `browseFolder(path, showHidden)` (no 200 cap), `makeFolder`, AsyncFunctions `transferMany(pathsJson, toFolder, copy)` and `transferMatching(folder, query, kind, minBytes, sinceDays, toFolder, copy)`; never overwrite (uniqueTarget), folder-into-itself guarded, cross-volume move = copy then delete. `safe()` now blocks only Android/data and Android/obb (Android/media is reachable); search/index walkers skip only those plus Diablo recycle.
+- JS: shared/files.ts (sort/filter/crumbs/kinds/ops log/undo groups/wantsFilesScreen), lib/files-api.ts (browse, transfer, transferMatching, undoOp/undoLastMove, op log in AsyncStorage `diablo.fileops.v1`, max 100 ops, 5000 pairs each), components/files-panel.tsx (menu item "Files", voice phrase "open my files").
+- Tools: new copy_file, copy_files, move_files, copy_matching, move_matching, make_folder, undo_file_move; move_file, rename_file, restore_file, zip_file now confirm "none". delete_file, open_file, share_file still ask. Skill "files" instructions updated (no version bump: tools belong to the existing skill).
+- Deleting in the Files screen uses Alert.alert (2 buttons) then trash to Diablo recycle (30 days).
+- Not done / limits: SD card or USB volumes (safe() only allows primary storage root); no folder sizes; no drag and drop; notes reading/organizing across the device is the planned 1.44.0; not compiled or run on a device locally (CI compiles).
