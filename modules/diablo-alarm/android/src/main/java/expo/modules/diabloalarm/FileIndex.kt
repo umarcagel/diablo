@@ -274,9 +274,6 @@ object FileIndex {
       if (label.isNotEmpty()) { where.append(" AND label = ?"); args.add(label.lowercase()) }
       if (minBytes > 0) where.append(" AND size >= $minBytes")
       if (sinceDays > 0) where.append(" AND modified >= ${System.currentTimeMillis() - sinceDays * 86400000L}")
-      if (olderDays > 0) where.append(" AND modified > 0 AND modified <= ${System.currentTimeMillis() - olderDays * 86400000L}")
-      val folder = under.trim().trim('/')
-      if (folder.isNotEmpty() && !folder.contains('%') && !folder.contains('_')) { where.append(" AND path LIKE ?"); args.add("$folder/%") }
       val first = if (words.isNotEmpty()) "(lower(name) LIKE '%" + words[0].replace("'", "") + "%') DESC, " else ""
       val order = if (minBytes > 0) "size DESC" else "modified DESC"
       val items = JSONArray()
