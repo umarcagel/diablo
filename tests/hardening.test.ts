@@ -31,7 +31,7 @@ describe("tool arguments", () => {
   });
   it("tools that change or send things always ask first", () => {
     const risky = /(delete|trash|send|post|upload|backup|create|write|append|replace|clear_data|to_google|(^|_)call|sms|email|pay|install|uninstall)/;
-    const allowedWithoutAsk = new Set(["report_open", "alarm_create", "set_alarm", "add_note", "add_task", "complete_task", "monitor_create"]);
+    const allowedWithoutAsk = new Set(["report_open", "alarm_create", "set_alarm", "add_note", "add_task", "complete_task", "monitor_create", "create_text_file"]); // create_text_file never overwrites; the user asked that only deleting asks first
     const bad = TOOLS.filter((t) => t.where === "device" && risky.test(t.name) && t.confirm === "none" && !allowedWithoutAsk.has(t.name)).map((t) => t.name);
     expect(bad).toEqual([]);
   });

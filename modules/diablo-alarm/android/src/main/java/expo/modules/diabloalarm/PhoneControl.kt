@@ -484,6 +484,118 @@ object PhoneControl {
     return JSONObject().put("ok", true).put("matched", hits.size).put("done", done).put("failedCount", failed).toString()
   }
 
+
+  private val editableExts = setOf("txt", "md", "log", "csv", "json", "xml", "html", "htm", "ini", "conf", "yaml", "yml", "vcf", "ics")
+  private fun isEditable(f: File): Boolean = f.extension.lowercase() in editableExts
+
+  /** Total size and number of files inside a folder (or one file). Stops after 25 seconds and says so. */
+  fun folderSize(path: String): String {
+    needAccess()?.let { return it }
+    val start = safe(if (path.isBlank()) "." else path) ?: return err("That folder is not available to Diablo AI.")
+    val deadline = System.currentTimeMillis() + 25000
+    var bytes = 0L
+    var files = 0L
+    var partial = false
+    val stack = ArrayDeque<File>()
+    stack.add(start)
+    while (stack.isNotEmpty()) {
+      if (System.currentTimeMillis() > deadline) { partial = true; break }
+      val d = stack.removeLast()
+      if (d.isFile) { bytes += d.length(); files++; continue }
+      for (f in d.listFiles() ?: continue) {
+        val rel = relOf(f)
+        if (rel == "Android/data" || rel == "Android/obb" || rel == "Diablo recycle") continue
+        if (f.isDirectory) stack.add(f) else { bytes += f.length(); files++ }
+      }
+    }
+    return JSONObject().put("ok", true).put("bytes", bytes).put("files", files).put("partial", partial).toString()
+  }
+
+  /** Extracts a .zip next to itself into a new folder named after it. Never overwrites, refuses unsafe paths. */
+  fun unzip(path: String): String {
+    needAccess()?.let { return it }
+    val src = safe(path) ?: return err("That file is not available to Diablo AI.")
+    if (!src.isFile || !src.name.lowercase().endsWith(".zip")) return err("Only .zip files can be opened here. RAR and 7z are not supported yet.")
+    val parent = src.parentFile ?: root
+    val out = uniqueTarget(parent, src.name.substring(0, src.name.length - 4))
+    val outCanon = out.canonicalPath
+    var count = 0
+    var bytes = 0L
+    try {
+      java.util.zip.ZipInputStream(FileInputStream(src).buffered()).use { z ->
+        out.mkdirs()
+        while (true) {
+          val e = z.nextEntry ?: break
+          val target = File(out, e.name)
+          // A zip can contain names like ../../x. Anything that would land outside the new folder is skipped.
+          if (!target.canonicalPath.startsWith("$outCanon/") && target.canonicalPath != outCanon) { z.closeEntry(); continue }
+          if (e.isDirectory) { target.mkdirs(); z.closeEntry(); continue }
+          target.parentFile?.mkdirs()
+          FileOutputStream(target).use { o -> bytes += z.copyTo(o) }
+          count++
+          if (count > 200000) break
+        }
+      }
+    } catch (e: Exception) {
+      return err("That zip could not be opened. It may be damaged or protected with a password.")
+    }
+    return JSONObject().put("ok", true).put("path", relOf(out)).put("files", count).put("bytes", bytes).toString()
+  }
+
+  /** Puts several files and folders into one new .zip next to the first one. */
+  fun zipMany(pathsJson: String, name: String): String {
+    needAccess()?.let { return it }
+    val list = try { JSONArray(pathsJson) } catch (e: Exception) { return err("The list of files was not understood.") }
+    val srcs = ArrayList<File>()
+    for (i in 0 until list.length()) { val f = safe(list.optString(i)) ?: continue; if (f.exists()) srcs.add(f) }
+    if (srcs.isEmpty()) return err("There is nothing to zip.")
+    val base = name.trim().ifEmpty { if (srcs.size == 1) srcs[0].name else "Archive" }.removeSuffix(".zip").replace("/", "_")
+    val out = uniqueTarget(srcs[0].parentFile ?: root, "$base.zip")
+    var count = 0
+    ZipOutputStream(FileOutputStream(out)).use { z ->
+      fun add(f: File, prefix: String) {
+        if (f.isDirectory) {
+          for (k in f.listFiles() ?: emptyArray()) add(k, prefix + f.name + "/")
+        } else {
+          z.putNextEntry(ZipEntry(prefix + f.name))
+          FileInputStream(f).use { it.copyTo(z) }
+          z.closeEntry()
+          count++
+        }
+      }
+      for (f in srcs) if (f.canonicalPath != out.canonicalPath) add(f, "")
+    }
+    return JSONObject().put("ok", true).put("path", relOf(out)).put("files", count).toString()
+  }
+
+  fun readText(path: String): String {
+    needAccess()?.let { return it }
+    val f = safe(path) ?: return err("That file is not available to Diablo AI.")
+    if (!f.isFile || !isEditable(f)) return err("Only text files can be edited here.")
+    if (f.length() > 1024 * 1024) return err("That file is too big to edit here (over 1 MB).")
+    return try { JSONObject().put("ok", true).put("text", f.readText()).toString() } catch (e: Exception) { err("That file could not be read.") }
+  }
+
+  fun saveText(path: String, text: String): String {
+    needAccess()?.let { return it }
+    val f = safe(path) ?: return err("That file is not available to Diablo AI.")
+    if (!f.isFile || !isEditable(f)) return err("Only text files can be edited here.")
+    return try { f.writeText(text); JSONObject().put("ok", true).toString() } catch (e: Exception) { err("That file could not be saved.") }
+  }
+
+  /** A new text file. Never overwrites: a clash gets a (1) name. */
+  fun createText(folder: String, name: String, text: String): String {
+    needAccess()?.let { return it }
+    val d = safe(if (folder.isBlank()) "." else folder) ?: return err("That folder is not available to Diablo AI.")
+    if (!d.isDirectory) return err("That is not a folder.")
+    var n = name.trim()
+    if (n.isEmpty() || n.contains('/') || n.startsWith(".")) return err("That name is not allowed.")
+    if (!n.contains('.')) n += ".txt"
+    if (File(n).extension.lowercase() !in editableExts) return err("Use a text name such as notes.txt or list.md.")
+    val t = uniqueTarget(d, n)
+    return try { t.writeText(text); JSONObject().put("ok", true).put("path", relOf(t)).toString() } catch (e: Exception) { err("The file could not be created.") }
+  }
+
   fun rename(path: String, newName: String): String {
     needAccess()?.let { return it }
     val src = safe(path) ?: return err("That file is not available to Diablo AI.")

@@ -215,6 +215,41 @@ export async function runPhoneControlTool(name: string, a: Args, confirm: Confir
         }
       }
     }
+    case "unzip_file":
+    case "zip_files":
+    case "folder_size":
+    case "create_text_file":
+    case "batch_rename": {
+      if (!nativeBool("hasAllFiles")) return needPermission("all_files", confirm);
+      const files = await import("./files-api");
+      const lines = (v: unknown) => String(v ?? "").split("\n").map((x) => x.trim()).filter(Boolean);
+      const bad = (e?: string): PhoneToolOutcome => ({ ok: false, error: e ?? "It did not work.", summary: e ?? "It did not work" });
+      if (name === "unzip_file") {
+        const r = await files.unzipItem(String(a.path));
+        return r.ok ? { ok: true, summary: `Unzipped ${Number(r.data?.files ?? 0)} files`, result: r.data ?? { done: true } } : bad(r.error);
+      }
+      if (name === "zip_files") {
+        const r = await files.zipPaths(lines(a.paths), String(a.name ?? ""));
+        return r.ok ? { ok: true, summary: `Made ${short(String(r.data?.path ?? "").split("/").pop() ?? "a zip", 40)}`, result: r.data ?? { done: true } } : bad(r.error);
+      }
+      if (name === "folder_size") {
+        const r = await files.folderSize(String(a.path ?? ""));
+        if (!r) return bad("That folder could not be measured.");
+        const text = `${formatBytes(r.bytes)} in ${r.files} files${r.partial ? " (stopped early, so the real total is larger)" : ""}`;
+        return { ok: true, summary: text, result: { ...r, text } };
+      }
+      if (name === "create_text_file") {
+        const r = files.createText(String(a.folder ?? ""), String(a.name), String(a.text ?? ""));
+        return r.ok ? { ok: true, summary: `Created ${short(String(r.data?.path ?? "").split("/").pop() ?? "a file", 40)}`, result: r.data ?? { done: true } } : bad(r.error);
+      }
+      const paths = lines(a.paths);
+      if (!paths.length) return bad("There are no files to rename.");
+      const parent = paths[0].split("/").slice(0, -1).join("/");
+      const sib = files.browse(parent, true);
+      const o = { mode: a.mode === "replace" ? ("replace" as const) : ("pattern" as const), pattern: String(a.pattern ?? "{name}"), find: String(a.find ?? ""), replace: String(a.replace ?? ""), start: Number(a.start ?? 1), pad: Number(a.pad ?? 0) };
+      const r = await files.renameMany(paths.map((p) => ({ path: p, name: p.split("/").pop() ?? p })), o, sib.ok ? sib.items.map((i) => i.name) : []);
+      return r.done.length ? { ok: true, summary: r.text, result: { text: r.text } } : bad(r.text);
+    }
     case "device_notes":
     case "organize_notes": {
       if (!nativeBool("hasAllFiles")) return needPermission("all_files", confirm);

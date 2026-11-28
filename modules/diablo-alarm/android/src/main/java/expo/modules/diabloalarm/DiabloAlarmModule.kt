@@ -227,6 +227,12 @@ class DiabloAlarmModule : Module() {
     AsyncFunction("transferMatching") { folder: String, query: String, kind: String, minBytes: Double, sinceDays: Int, toFolder: String, copy: Boolean ->
       return@AsyncFunction PhoneControl.transferMatching(folder, query, kind, minBytes.toLong(), sinceDays, toFolder, copy)
     }
+    AsyncFunction("folderSize") { path: String -> return@AsyncFunction PhoneControl.folderSize(path) }
+    AsyncFunction("unzipFile") { path: String -> return@AsyncFunction PhoneControl.unzip(path) }
+    AsyncFunction("zipMany") { pathsJson: String, name: String -> return@AsyncFunction PhoneControl.zipMany(pathsJson, name) }
+    Function("readTextFile") { path: String -> return@Function PhoneControl.readText(path) }
+    Function("saveTextFile") { path: String, text: String -> return@Function PhoneControl.saveText(path, text) }
+    Function("createTextFile") { folder: String, name: String, text: String -> return@Function PhoneControl.createText(folder, name, text) }
     Function("renameFile") { path: String, name: String -> return@Function PhoneControl.rename(path, name) }
     Function("trashFile") { path: String -> return@Function PhoneControl.trash(path) }
     Function("listRecycle") { return@Function PhoneControl.listRecycle() }

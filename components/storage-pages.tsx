@@ -19,6 +19,8 @@ export function HomePage(p: {
   onBrowse: () => void;
   onRecycle: () => void;
   onHistory: () => void;
+  favs: { path: string; label: string }[];
+  onFav: (path: string) => void;
 }) {
   const used = p.space ? p.space.total - p.space.free : 0;
   const pct = p.space && p.space.total ? Math.round((used / p.space.total) * 100) : 0;
@@ -35,6 +37,20 @@ export function HomePage(p: {
           </Pressable>
         ))}
       </View>
+
+      {p.favs.length ? (
+        <>
+          <Text style={styles.section}>Favorites</Text>
+          <View style={styles.group}>
+            {p.favs.map((f, i) => (
+              <View key={f.path}>
+                {i > 0 ? <View style={styles.sep} /> : null}
+                <Line icon="star" label={f.label} onPress={() => p.onFav(f.path)} />
+              </View>
+            ))}
+          </View>
+        </>
+      ) : null}
 
       <View style={styles.group}>
         <Line icon="schedule" label="Recent files" onPress={p.onRecent} />

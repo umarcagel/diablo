@@ -342,6 +342,57 @@ export const TOOLS: readonly ToolSpec[] = [
     params: {},
   },
   {
+    name: "unzip_file",
+    description: "Open a .zip file: its contents go into a new folder named after it, next to the zip. Runs immediately, never overwrites. RAR and 7z are not supported.",
+    where: "device",
+    confirm: "none",
+    params: { path: { type: "string", description: "Path of the .zip file.", required: true, maxLength: 300 } },
+  },
+  {
+    name: "zip_files",
+    description: "Put several files or folders into ONE new .zip next to the first one. Runs immediately, never overwrites. Paths are separated by new lines.",
+    where: "device",
+    confirm: "none",
+    params: {
+      paths: { type: "string", description: "Paths, one per line.", required: true, maxLength: 20000 },
+      name: { type: "string", description: "Name of the zip without .zip. Optional.", maxLength: 100 }
+    },
+  },
+  {
+    name: "folder_size",
+    description: "How big a folder is in total (all the files inside it) and how many files it holds. Read-only.",
+    where: "device",
+    confirm: "none",
+    params: { path: { type: "string", description: "Folder path. Empty for the whole phone.", maxLength: 300 } },
+  },
+  {
+    name: "create_text_file",
+    description: "Create a new text file (.txt, .md and similar) with the given text. Runs immediately, never overwrites.",
+    where: "device",
+    confirm: "none",
+    params: {
+      folder: { type: "string", description: "Folder to create it in. Empty for the top level.", maxLength: 300 },
+      name: { type: "string", description: "File name, for example shopping.txt.", required: true, maxLength: 120 },
+      text: { type: "string", description: "What to write in it.", maxLength: 20000 }
+    },
+  },
+  {
+    name: "batch_rename",
+    description:
+      "Rename many files at once. The ending (.jpg, .pdf) always stays, nothing is overwritten, and it can be undone from Recent actions in the Files screen. Pattern mode: {n} counts up, {name} is the old name, {date} is the date changed. Find mode swaps text inside the names.",
+    where: "device",
+    confirm: "none",
+    params: {
+      paths: { type: "string", description: "Paths of the files, one per line, all in the same folder.", required: true, maxLength: 20000 },
+      mode: { type: "string", description: "pattern or replace.", required: true, maxLength: 10, enum: ["pattern", "replace"] },
+      pattern: { type: "string", description: "For pattern mode, for example Holiday {n}.", maxLength: 100 },
+      find: { type: "string", description: "For replace mode: text to find.", maxLength: 100 },
+      replace: { type: "string", description: "For replace mode: what to put instead.", maxLength: 100 },
+      start: { type: "integer", description: "First number for {n}.", min: 0, max: 100000 },
+      pad: { type: "integer", description: "Digits to pad {n} to: 3 gives 001.", min: 0, max: 6 }
+    },
+  },
+  {
     name: "rename_file",
     description:
       "Rename a file or folder. Runs immediately.",

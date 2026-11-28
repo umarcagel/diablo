@@ -1,5 +1,5 @@
 /** Thin wrapper around the native file functions for the Files screen and the AI tools. Instant copy and move; deleting always goes through the recycle folder. */
-import { addOp, describeTransfer, lastUndoableMove, undoGroups, type FileItem, type FileOp } from "../shared/files";
+import { addOp, canUndo, describeTransfer, lastUndoableMove, planRename, undoGroups, type FileItem, type FileOp, type Favorite, type RenameOptions, type RenameStep } from "../shared/files";
 import { hasModule, nativeBool, nativeJson, parseNative, type NativeResult } from "./phone-control";
 import { nativeAlarm } from "./alarm-native";
 
@@ -40,7 +40,7 @@ async function saveOps(ops: FileOp[]): Promise<void> {
 }
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-async function record(kind: "copy" | "move", pairs: [string, string][], failed: number): Promise<void> {
+async function record(kind: "copy" | "move" | "rename", pairs: [string, string][], failed: number): Promise<void> {
   if (pairs.length === 0) return;
   await saveOps(addOp(await loadOps(), { at: Date.now(), kind, pairs, failed }, newId));
 }
@@ -114,9 +114,18 @@ export async function undoLastMove(): Promise<TransferResult> {
 export async function undoOp(id: string): Promise<TransferResult> {
   const ops = await loadOps();
   const op = ops.find((o) => o.id === id);
-  if (!op || op.kind !== "move" || op.undone) return { ok: false, done: 0, failed: 0, text: "That cannot be undone.", error: "That cannot be undone." };
+  if (!op || !canUndo(op)) return { ok: false, done: 0, failed: 0, text: "That cannot be undone.", error: "That cannot be undone." };
   let done = 0;
   let failed = 0;
+  if (op.kind === "rename") {
+    for (const [from, to] of op.pairs) {
+      const back = renameItem(to, from.split("/").pop() ?? from);
+      if (back.ok) done++;
+      else failed++;
+    }
+    await saveOps(ops.map((o) => (o.id === id ? { ...o, undone: true } : o)));
+    return { ok: done > 0, done, failed, text: `Changed ${done} name${done === 1 ? "" : "s"} back${failed ? `; ${failed} could not be changed back` : ""}.` };
+  }
   for (const g of undoGroups(op)) {
     const r = await callAsync("transferMany", JSON.stringify(g.paths), g.folder, false);
     if (r.ok) {
@@ -146,5 +155,74 @@ export function storageLine(): { free: number; total: number } | null {
     return r.ok && total ? { free, total } : null;
   } catch {
     return null;
+  }
+}
+
+// ---- zip, folder sizes, text files, batch rename, favorites ----
+
+export async function unzipItem(path: string): Promise<NativeResult> {
+  return callAsync("unzipFile", path);
+}
+export async function zipPaths(paths: string[], name = ""): Promise<NativeResult> {
+  return callAsync("zipMany", JSON.stringify(paths), name);
+}
+export async function folderSize(path: string): Promise<{ bytes: number; files: number; partial: boolean } | null> {
+  const r = await callAsync("folderSize", path);
+  return r.ok ? { bytes: Number(r.data?.bytes ?? 0), files: Number(r.data?.files ?? 0), partial: Boolean(r.data?.partial) } : null;
+}
+export function readText(path: string): { ok: boolean; text: string; error?: string } {
+  const r = nativeJson("readTextFile", path);
+  return r.ok ? { ok: true, text: String(r.data?.text ?? "") } : { ok: false, text: "", error: r.error ?? "That file could not be read." };
+}
+export const saveText = (path: string, text: string): NativeResult => nativeJson("saveTextFile", path, text);
+export const createText = (folder: string, name: string, text = ""): NativeResult => nativeJson("createTextFile", folder, name, text);
+
+/** Renames many files at once (one step each, logged so it can be undone). Returns the steps that were done. */
+export async function renameMany(items: { path: string; name: string; modified?: number }[], o: RenameOptions, folderNames: string[]): Promise<{ done: RenameStep[]; failed: number; text: string }> {
+  const plan = planRename(items, o, folderNames).filter((p) => p.ok);
+  const pairs: [string, string][] = [];
+  const done: RenameStep[] = [];
+  let failed = 0;
+  for (const p of plan) {
+    const r = renameItem(p.path, p.to);
+    if (r.ok) {
+      pairs.push([p.path, String(r.data?.path ?? p.path)]);
+      done.push(p);
+    } else failed++;
+  }
+  await record("rename", pairs, failed);
+  return { done, failed, text: `Renamed ${done.length} file${done.length === 1 ? "" : "s"}.${failed ? ` ${failed} could not be renamed.` : ""}` };
+}
+
+const FAV_KEY = "diablo.favorites.v1";
+export async function loadFavorites(): Promise<Favorite[]> {
+  try {
+    const raw = await (await kvStore()).getItem(FAV_KEY);
+    const v = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(v) ? (v as Favorite[]) : [];
+  } catch {
+    return [];
+  }
+}
+export async function saveFavorites(list: Favorite[]): Promise<void> {
+  try {
+    await (await kvStore()).setItem(FAV_KEY, JSON.stringify(list));
+  } catch {
+    /* a convenience only */
+  }
+}
+const VIEW_KEY = "diablo.files.grid";
+export async function loadGrid(): Promise<boolean> {
+  try {
+    return (await (await kvStore()).getItem(VIEW_KEY)) === "1";
+  } catch {
+    return false;
+  }
+}
+export async function saveGrid(on: boolean): Promise<void> {
+  try {
+    await (await kvStore()).setItem(VIEW_KEY, on ? "1" : "0");
+  } catch {
+    /* ignore */
   }
 }

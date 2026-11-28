@@ -91,7 +91,7 @@ export function toggleIn(selected: string[], path: string): string[] {
 
 export function describeItem(i: FileItem, fmt: (n: number) => string): string {
   const d = i.modified ? new Date(i.modified).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "";
-  if (i.dir) return `${i.count ?? 0} item${i.count === 1 ? "" : "s"}${d ? ` · ${d}` : ""}`;
+  if (i.dir) return `${i.count ?? 0} item${i.count === 1 ? "" : "s"}${i.size > 0 ? ` · ${fmt(i.size)}` : ""}${d ? ` · ${d}` : ""}`;
   return `${fmt(i.size)}${d ? ` · ${d}` : ""}`;
 }
 
@@ -103,7 +103,7 @@ export const validName = (name: string): boolean => {
 
 // ---- operations log (what was copied or moved, so it can be seen and moves undone) ----
 
-export type FileOp = { id: string; at: number; kind: "copy" | "move"; pairs: [string, string][]; failed?: number; undone?: boolean };
+export type FileOp = { id: string; at: number; kind: "copy" | "move" | "rename"; pairs: [string, string][]; failed?: number; undone?: boolean };
 
 export const MAX_OPS = 100;
 export const MAX_PAIRS_KEPT = 5000;
@@ -117,11 +117,13 @@ export function opSummary(op: FileOp): string {
   const n = op.pairs.length;
   const dest = n ? parentOf(op.pairs[0][1]) || "Phone" : "";
   const what = n === 1 ? op.pairs[0][1].split("/").pop() : `${n} files`;
+  if (op.kind === "rename") return n === 1 ? `Renamed ${op.pairs[0][0].split("/").pop()} to ${what}` : `Renamed ${n} files`;
   return `${op.kind === "copy" ? "Copied" : "Moved"} ${what}${dest ? ` to ${dest}` : ""}`;
 }
 
 /** The newest move that has not been undone yet. */
 export const lastUndoableMove = (log: FileOp[]): FileOp | undefined => log.find((o) => o.kind === "move" && !o.undone && o.pairs.length > 0);
+export const canUndo = (o: FileOp): boolean => (o.kind === "move" || o.kind === "rename") && !o.undone && o.pairs.length > 0;
 
 /** To undo a move, each moved item goes back into the folder it came from. Grouped so each folder is one call. */
 export function undoGroups(op: FileOp): { folder: string; paths: string[] }[] {
@@ -146,4 +148,76 @@ export function wantsFilesScreen(text: string): boolean {
   const t = text.toLowerCase().replace(/[.!?,]/g, " ").replace(/\s+/g, " ").trim();
   if (t.length > 40) return false;
   return /^(please )?(open|show|go to|launch)( me)?( the| my)? (file manager|files|files screen|files app)( please)?$/.test(t);
+}
+
+// ---- zip, text files ----
+
+export const isZip = (name: string): boolean => name.toLowerCase().endsWith(".zip");
+const EDITABLE = ["txt", "md", "log", "csv", "json", "xml", "html", "htm", "ini", "conf", "yaml", "yml", "vcf", "ics"];
+export const isEditable = (name: string): boolean => EDITABLE.includes(extOf(name));
+
+// ---- batch rename ----
+
+export type RenameOptions = {
+  mode: "pattern" | "replace";
+  /** pattern mode: {n} counts up, {name} is the old name, {date} is the day the file was last changed. */
+  pattern: string;
+  find: string;
+  replace: string;
+  start: number;
+  /** Digits to pad the number to (3 gives 001). */
+  pad: number;
+};
+
+export type RenameStep = { path: string; from: string; to: string; ok: boolean; why?: string };
+
+const stem = (name: string): { base: string; ext: string } => {
+  const i = name.lastIndexOf(".");
+  return i > 0 ? { base: name.slice(0, i), ext: name.slice(i) } : { base: name, ext: "" };
+};
+const day = (ms: number): string => (ms ? new Date(ms).toISOString().slice(0, 10) : "");
+
+/**
+ * Works out the new names. The extension is always kept. A name that would clash with another file in the folder
+ * (or with another new name) gets (1), (2)… so nothing is ever overwritten.
+ */
+export function planRename(items: { path: string; name: string; modified?: number }[], o: RenameOptions, existing: string[] = []): RenameStep[] {
+  const taken = new Set(existing.map((n) => n.toLowerCase()));
+  const moving = new Set(items.map((i) => i.name.toLowerCase()));
+  for (const m of moving) taken.delete(m); // these names are about to be freed
+  const out: RenameStep[] = [];
+  items.forEach((it, idx) => {
+    const { base, ext } = stem(it.name);
+    let nb = base;
+    if (o.mode === "replace") {
+      nb = o.find ? base.split(o.find).join(o.replace) : base;
+    } else {
+      const n = String(o.start + idx).padStart(Math.max(0, o.pad), "0");
+      nb = (o.pattern || "{name}").replaceAll("{n}", n).replaceAll("{name}", base).replaceAll("{date}", day(it.modified ?? 0));
+    }
+    nb = nb.replace(/[\\/:*?"<>|]/g, "_").trim();
+    if (!nb || nb.startsWith(".")) {
+      out.push({ path: it.path, from: it.name, to: it.name, ok: false, why: "That would make an empty or hidden name." });
+      return;
+    }
+    let to = nb + ext;
+    let k = 1;
+    while (taken.has(to.toLowerCase())) to = `${nb} (${k++})${ext}`;
+    if (to === it.name) {
+      out.push({ path: it.path, from: it.name, to, ok: false, why: "Same name." });
+      return;
+    }
+    taken.add(to.toLowerCase());
+    out.push({ path: it.path, from: it.name, to, ok: true });
+  });
+  return out;
+}
+
+// ---- favorites ----
+
+export type Favorite = { path: string; label: string };
+export const favLabel = (path: string): string => (path ? path.split("/").filter(Boolean).pop() ?? "Phone" : "Phone");
+export const isFavorite = (list: Favorite[], path: string): boolean => list.some((f) => f.path === path);
+export function toggleFavorite(list: Favorite[], path: string): Favorite[] {
+  return isFavorite(list, path) ? list.filter((f) => f.path !== path) : [...list, { path, label: favLabel(path) }].slice(0, 30);
 }

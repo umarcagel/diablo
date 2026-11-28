@@ -5,6 +5,17 @@ import { Alert, AppState, BackHandler, FlatList, Image, Pressable, ScrollView, S
 
 import {
   browse,
+  createText,
+  folderSize,
+  loadFavorites,
+  loadGrid,
+  readText,
+  renameMany,
+  saveFavorites,
+  saveGrid,
+  saveText,
+  unzipItem,
+  zipPaths,
   canUseFiles,
   hasAccess,
   listRecycle,
@@ -19,13 +30,13 @@ import {
   transfer,
   trashItem,
   undoOp,
-  zipItem,
 } from "@/lib/files-api";
-import { crumbs, describeItem, filterItems, ICONS, joinPath, kindOf, opSummary, parentOf, sortItems, toggleIn, validName, type FileItem, type FileOp, type SortKey } from "@/shared/files";
+import { canUndo, crumbs, describeItem, isEditable, isFavorite, isZip, toggleFavorite, type Favorite, type RenameOptions, filterItems, ICONS, joinPath, kindOf, opSummary, parentOf, sortItems, toggleIn, validName, type FileItem, type FileOp, type SortKey } from "@/shared/files";
 import { formatBytes } from "@/shared/phone-format";
 import { categoryFiles, categoryStats, duplicateGroups, prepareIndex, type LensSort } from "@/lib/storage-api";
 import { categoryLabel, LARGE_BYTES, reclaimable, sumBytes, type CategoryId, type DupGroup, type Stats } from "@/shared/storage-view";
 import { DuplicatesPage, HomePage, StoragePage } from "./storage-pages";
+import { BatchRename, MoreMenu, TextEditor } from "./files-overlays";
 
 type IconName = ComponentProps<typeof MaterialIcons>["name"];
 type Page = "home" | "files" | "storage" | "dups" | "recycle" | "history";
@@ -42,7 +53,12 @@ const SORTS: { key: SortKey; label: string }[] = [
 const ROOT_URI = "file:///storage/emulated/0/";
 
 export function FilesPanel({ onClose }: { onClose: () => void }) {
-  const { height } = useWindowDimensions();
+  const { height, width } = useWindowDimensions();
+  const [favs, setFavs] = useState<Favorite[]>([]);
+  const [grid, setGrid] = useState(false);
+  const [more, setMore] = useState(false);
+  const [editor, setEditor] = useState<{ path: string; name: string; text: string } | null>(null);
+  const [batch, setBatch] = useState(false);
   const [access, setAccess] = useState(hasAccess());
   const [page, setPage] = useState<Page>("home");
   const [lens, setLens] = useState<Lens | null>(null);
@@ -99,6 +115,11 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
   }, [access, hidden]);
 
   useEffect(() => {
+    void loadFavorites().then(setFavs);
+    void loadGrid().then(setGrid);
+  }, []);
+
+  useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => {
       if (s === "active") setAccess(hasAccess());
     });
@@ -106,6 +127,15 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
   }, []);
 
   const goUp = useCallback((): boolean => {
+    if (editor) {
+      setEditor(null);
+      return true;
+    }
+    if (batch || more) {
+      setBatch(false);
+      setMore(false);
+      return true;
+    }
     if (page === "dups") {
       setDupSel([]);
       setPage("storage");
@@ -137,7 +167,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
     }
     setPage("home");
     return true;
-  }, [page, selected.length, found, lens, path, load]);
+  }, [page, selected.length, found, lens, path, load, editor, batch, more]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -154,8 +184,70 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
   const open = (i: FileItem) => {
     if (selected.length) return setSelected(toggleIn(selected, i.path));
     if (i.dir) return load(i.path);
+    if (isZip(i.name)) {
+      Alert.alert(i.name, "What would you like to do with this zip file?", [
+        { text: "Unzip here", onPress: () => void unzipHere(i.path) },
+        { text: "Open with another app", onPress: () => void openItem(i.path, false) },
+        { text: "Cancel", style: "cancel" },
+      ]);
+      return;
+    }
+    if (isEditable(i.name)) return openEditor(i);
     const r = openItem(i.path, false);
     if (!r.ok) setNote(r.error ?? "No app on the phone can open that.");
+  };
+
+  const unzipHere = async (p: string) => {
+    setBusy(true);
+    const r = await unzipItem(p);
+    setBusy(false);
+    setNote(r.ok ? `Unzipped ${Number(r.data?.files ?? 0)} file${Number(r.data?.files ?? 0) === 1 ? "" : "s"} into the folder “${String(r.data?.path ?? "").split("/").pop()}”.` : r.error ?? "It did not work.");
+    refreshHere();
+  };
+
+  const openEditor = (i: { path: string; name: string }) => {
+    const r = readText(i.path);
+    if (!r.ok) return setNote(r.error ?? "That file could not be opened.");
+    setEditor({ path: i.path, name: i.name, text: r.text });
+  };
+
+  const newTextFile = () =>
+    askName("New text file", "Notes.txt", "Create", (name) => {
+      const r = createText(path, name.trim());
+      if (!r.ok) return setNote(r.error ?? "It did not work.");
+      refreshHere();
+      openEditor({ path: String(r.data?.path), name: String(r.data?.path).split("/").pop() ?? name });
+    });
+
+  const calcSizes = async () => {
+    const dirs = items.filter((i) => i.dir);
+    if (!dirs.length) return setNote("There are no folders here.");
+    setBusy(true);
+    setNote("Adding up folder sizes…");
+    for (const d of dirs) {
+      const r = await folderSize(d.path);
+      if (r) setItems((cur) => cur.map((x) => (x.path === d.path ? { ...x, size: r.bytes } : x)));
+    }
+    setBusy(false);
+    setNote("Folder sizes are shown. Sort by Size to see the biggest folders first.");
+    setSort("size");
+    setDesc(true);
+  };
+
+  const toggleFav = () => {
+    const next = toggleFavorite(favs, path);
+    setFavs(next);
+    void saveFavorites(next);
+    setNote(isFavorite(next, path) ? "Added to favorites on the home page." : "Removed from favorites.");
+  };
+
+  const applyBatch = async (o: RenameOptions) => {
+    setBatch(false);
+    setBusy(true);
+    const r = await renameMany(sel.map((s) => ({ path: s.path, name: s.name, modified: s.modified })), o, items.map((i) => i.name));
+    setBusy(false);
+    setNote(r.text);
+    refreshHere();
   };
 
   const refreshHere = () => {
@@ -244,10 +336,9 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
 
   const zip = async (paths: string[]) => {
     setBusy(true);
-    let ok = 0;
-    for (const p of paths) if (zipItem(p).ok) ok++;
+    const r = await zipPaths(paths);
     setBusy(false);
-    setNote(`Made ${ok} zip file${ok === 1 ? "" : "s"}.`);
+    setNote(r.ok ? `Made “${String(r.data?.path ?? "").split("/").pop()}” with ${Number(r.data?.files ?? 0)} file${Number(r.data?.files ?? 0) === 1 ? "" : "s"}.` : r.error ?? "It did not work.");
     refreshHere();
   };
 
@@ -332,6 +423,8 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
             onBrowse={() => goFolder("")}
             onRecycle={showRecycle}
             onHistory={() => void showHistory()}
+            favs={favs}
+            onFav={goFolder}
           />
         ) : page === "storage" ? (
           <StoragePage
@@ -388,7 +481,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
                   <Text numberOfLines={2} style={styles.value}>{opSummary(o)}</Text>
                   <Text style={styles.hint}>{new Date(o.at).toLocaleString()}{o.undone ? " · undone" : ""}</Text>
                 </View>
-                {o.kind === "move" && !o.undone ? (
+                {canUndo(o) ? (
                   <Pressable
                     accessibilityRole="button"
                     onPress={async () => {
@@ -425,10 +518,8 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
                   style={styles.searchInput}
                 />
               </View>
-              <ToolBtn icon="create-new-folder" label="New folder" onPress={newFolder} />
-              <ToolBtn icon={hidden ? "visibility" : "visibility-off"} label="Hidden files" onPress={() => setHidden(!hidden)} />
-              <ToolBtn icon="delete-outline" label="Recycle folder" onPress={showRecycle} />
-              <ToolBtn icon="history" label="Recent actions" onPress={() => void showHistory()} />
+              <ToolBtn icon={isFavorite(favs, path) ? "star" : "star-border"} label="Favorite this folder" onPress={toggleFav} />
+              <ToolBtn icon="more-vert" label="More" onPress={() => setMore(true)} />
             </View>
             ) : null}
 
@@ -473,6 +564,8 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
             {error ? <Text style={[styles.hint, { color: "#9B1C26" }]}>{error}</Text> : null}
 
             <FlatList
+              key={grid ? "grid" : "list"}
+              numColumns={grid ? 3 : 1}
               ref={listRef}
               data={shown}
               keyExtractor={(i) => i.path}
@@ -488,6 +581,22 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
               renderItem={({ item: i }) => {
                 const k = kindOf(i);
                 const on = selected.includes(i.path);
+                if (grid) {
+                  const cell = Math.floor((width - 36) / 3);
+                  return (
+                    <Pressable accessibilityRole="button" onPress={() => open(i)} onLongPress={() => setSelected(toggleIn(selected, i.path))} style={[styles.cell, { width: cell }, on && styles.rowOn]}>
+                      {k === "image" ? (
+                        <Image source={{ uri: ROOT_URI + i.path }} resizeMethod="resize" style={{ backgroundColor: "#F1ECEC", borderRadius: 10, height: cell - 14, width: cell - 14 }} />
+                      ) : (
+                        <View style={{ alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 10, height: cell - 14, justifyContent: "center", width: cell - 14 }}>
+                          <MaterialIcons name={ICONS[k] as IconName} size={36} color={k === "folder" ? "#9B1C26" : "#7A6568"} />
+                        </View>
+                      )}
+                      {selected.length ? <MaterialIcons name={on ? "check-circle" : "radio-button-unchecked"} size={20} color={on ? "#9B1C26" : "#FFFFFF"} style={styles.cellCheck} /> : null}
+                      <Text numberOfLines={2} style={styles.cellName}>{i.name}</Text>
+                    </Pressable>
+                  );
+                }
                 return (
                   <Pressable
                     accessibilityRole="button"
@@ -540,11 +649,44 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
             <BarBtn icon="content-copy" label="Copy" onPress={() => { setClip({ kind: "copy", paths: selected }); setSelected([]); setNote("Open the folder you want, then tap Copy here."); }} />
             <BarBtn icon="drive-file-move" label="Move" onPress={() => { setClip({ kind: "move", paths: selected }); setSelected([]); setNote("Open the folder you want, then tap Move here."); }} />
             <BarBtn icon="folder-zip" label="Zip" onPress={() => void zip(selected)} />
+            {single && isZip(single.name) ? <BarBtn icon="unarchive" label="Unzip" onPress={() => void unzipHere(single.path)} /> : null}
             {single ? <BarBtn icon="drive-file-rename-outline" label="Rename" onPress={() => rename(single)} /> : null}
+            {sel.length > 1 && !lens ? <BarBtn icon="drive-file-rename-outline" label="Rename all" onPress={() => setBatch(true)} /> : null}
             {single && !single.dir ? <BarBtn icon="share" label="Share" onPress={() => openItem(single.path, true)} /> : null}
             {single ? <BarBtn icon="info-outline" label="Details" onPress={() => details(single)} /> : null}
             <BarBtn icon="delete-outline" label="Delete" onPress={() => remove(selected)} />
           </View>
+        ) : null}
+
+        {more ? (
+          <MoreMenu
+            onClose={() => setMore(false)}
+            items={[
+              { icon: "create-new-folder", label: "New folder", onPress: newFolder },
+              { icon: "note-add", label: "New text file", onPress: newTextFile },
+              { icon: "data-usage", label: "Show folder sizes", onPress: () => void calcSizes() },
+              { icon: grid ? "view-list" : "grid-view", label: grid ? "Show as a list" : "Show as a grid", onPress: () => { setGrid(!grid); void saveGrid(!grid); } },
+              { icon: hidden ? "visibility-off" : "visibility", label: hidden ? "Hide hidden files" : "Show hidden files", onPress: () => setHidden(!hidden) },
+              { icon: "delete-outline", label: "Recycle folder", onPress: showRecycle },
+              { icon: "history", label: "Recent actions", onPress: () => void showHistory() },
+            ]}
+          />
+        ) : null}
+        {batch ? <BatchRename items={sel.map((x) => ({ path: x.path, name: x.name, modified: x.modified }))} folderNames={items.map((x) => x.name)} onApply={(o) => void applyBatch(o)} onClose={() => setBatch(false)} /> : null}
+        {editor ? (
+          <TextEditor
+            name={editor.name}
+            initial={editor.text}
+            onSave={(t) => {
+              const r = saveText(editor.path, t);
+              if (r.ok) setEditor({ ...editor, text: t });
+              return r.ok ? null : r.error ?? "It could not be saved.";
+            }}
+            onClose={() => {
+              setEditor(null);
+              refreshHere();
+            }}
+          />
         ) : null}
 
         {prompt ? (
@@ -623,6 +765,9 @@ const styles = StyleSheet.create({
   row: { alignItems: "center", borderRadius: 12, flexDirection: "row", gap: 12, minHeight: 56, paddingHorizontal: 6, paddingVertical: 6 },
   rowOn: { backgroundColor: "#FBEFEF" },
   rowText: { flex: 1 },
+  cell: { alignItems: "center", borderRadius: 12, padding: 7 },
+  cellCheck: { position: "absolute", right: 12, top: 12 },
+  cellName: { color: "#2E1A1C", fontSize: 12, marginTop: 4, textAlign: "center" },
   thumb: { backgroundColor: "#F1ECEC", borderRadius: 6, height: 28, width: 28 },
   note: { backgroundColor: "#2E1A1C", borderRadius: 14, marginTop: 6, padding: 10 },
   noteText: { color: "#FFFFFF", fontSize: 13 },

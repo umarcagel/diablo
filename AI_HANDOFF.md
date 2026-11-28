@@ -423,3 +423,10 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 - Apps/System sizes are not visible to apps: shown as one grey "Apps, system and other" remainder = used − seen. Index only knows files from the last listing (prepareIndex runs on open).
 - Duplicate deletion asks via Alert (2 buttons) and goes to the recycle folder; keeps the oldest of each set; warns if every copy of a set is selected.
 - Not compiled locally; tests: storage-view.
+
+## 1.46.0 — more file manager tools (part 1 of the user's 10 requested features)
+- User asked for: unzip, SD card, favorites, batch rename, folder sizes, in-app viewer/player, create+edit text files, APK management, grid view, Files-by-Google style clean-up. 1.46.0 = unzip, favorites, batch rename, folder sizes, text create/edit, grid view. 1.47.0 (next) = SD card, APK manager, in-app viewer/player, clean-up.
+- Native (PhoneControl.kt): async `folderSize`, `unzipFile` (zip-slip guarded, never overwrites, zip only), `zipMany` (one archive), sync `readTextFile`/`saveTextFile`/`createTextFile` (txt md log csv json xml html htm ini conf yaml yml vcf ics, ≤1 MB).
+- JS: shared/files.ts planRename (pattern {n} {name} {date}, find/replace, ext kept, no overwrite), favorites helpers, FileOp kind "rename" (undo from Recent actions); lib/files-api.ts (unzipItem, zipPaths, folderSize, readText/saveText/createText, renameMany, favorites + grid persisted in AsyncStorage); components/files-overlays.tsx (MoreMenu, TextEditor, BatchRename); Files panel: ⋮ menu, star, grid (FlatList key switch), tap zip → Alert (3 buttons), tap text → editor.
+- Tools: unzip_file, zip_files, folder_size, create_text_file, batch_rename (all confirm none except none; tests/hardening allows create_text_file).
+- Limits: RAR/7z/password zips unsupported; folder sizes are computed on demand; editing capped at 1 MB; not compiled locally.
