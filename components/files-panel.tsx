@@ -40,9 +40,10 @@ import { categoryLabel, LARGE_BYTES, reclaimable, sumBytes, type CategoryId, typ
 import { ApksPage, CleanupPage, DuplicatesPage, HomePage, StoragePage } from "./storage-pages";
 import { FileViewer, type ViewItem } from "./file-viewer";
 import { BatchRename, MoreMenu, TextEditor } from "./files-overlays";
+import { BackupPage, DetailsSheet, WifiSharePanel } from "./files-extras";
 
 type IconName = ComponentProps<typeof MaterialIcons>["name"];
-type Page = "home" | "files" | "storage" | "dups" | "cleanup" | "apks" | "recycle" | "history";
+type Page = "home" | "files" | "storage" | "dups" | "cleanup" | "apks" | "backup" | "recycle" | "history";
 type Lens = { title: string; kind: string; sort: LensSort; minBytes: number; sinceDays: number; total: number; from: Page };
 type Prompt = { title: string; initial: string; ok: string; run: (value: string) => void } | null;
 type Clip = { kind: "copy" | "move"; paths: string[] } | null;
@@ -65,6 +66,8 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
   const [batch, setBatch] = useState(false);
   const [volumes, setVolumes] = useState<Volume[]>([]);
   const [viewer, setViewer] = useState<{ items: ViewItem[]; index: number } | null>(null);
+  const [wifi, setWifi] = useState(false);
+  const [detailsPath, setDetailsPath] = useState<string | null>(null);
   const [apkRows, setApkRows] = useState<ApkRow[] | null>(null);
   const [apkSel, setApkSel] = useState<string[]>([]);
   const [cleanIn, setCleanIn] = useState<CleanupInput>(EMPTY_CLEAN);
@@ -147,6 +150,11 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
       setEditor(null);
       return true;
     }
+    if (wifi || detailsPath) {
+      setWifi(false);
+      setDetailsPath(null);
+      return true;
+    }
     if (batch || more) {
       setBatch(false);
       setMore(false);
@@ -157,7 +165,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
       setPage("storage");
       return true;
     }
-    if (page === "storage" || page === "recycle" || page === "history" || page === "cleanup" || page === "apks") {
+    if (page === "storage" || page === "recycle" || page === "history" || page === "cleanup" || page === "apks" || page === "backup") {
       setPage("home");
       return true;
     }
@@ -477,10 +485,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
     ]);
   };
 
-  const details = (i: FileItem) => {
-    const when = i.modified ? new Date(i.modified).toLocaleString() : "unknown";
-    Alert.alert(i.name, `${i.dir ? `${i.count ?? 0} items` : formatBytes(i.size)}\nChanged ${when}\n\n/${i.path}`);
-  };
+  const details = (i: FileItem) => setDetailsPath(i.path);
 
   const runSearch = () => {
     if (query.trim().length < 2) return;
@@ -499,7 +504,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
 
   const sel = selected.map(byPath).filter(Boolean) as FileItem[];
   const single = sel.length === 1 ? sel[0] : null;
-  const title = lens && page === "files" ? lens.title : page === "cleanup" ? "Free up space" : page === "apks" ? "Install files" : page === "recycle" ? "Recycle folder" : page === "history" ? "Recent actions" : page === "storage" ? "Manage storage" : page === "dups" ? "Duplicate files" : page === "home" || !path ? "Files" : path.split("/").pop();
+  const title = lens && page === "files" ? lens.title : page === "cleanup" ? "Free up space" : page === "apks" ? "Install files" : page === "backup" ? "Back up apps" : page === "recycle" ? "Recycle folder" : page === "history" ? "Recent actions" : page === "storage" ? "Manage storage" : page === "dups" ? "Duplicate files" : page === "home" || !path ? "Files" : path.split("/").pop();
 
   return (
     <View style={StyleSheet.absoluteFill}>
@@ -537,6 +542,8 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
             volumes={volumes}
             onVolume={goFolder}
             onCleanup={goCleanup}
+            onWifi={() => setWifi(true)}
+            onBackup={() => setPage("backup")}
             onRecent={() => openLens({ title: "Recent files", kind: "any", sort: "date", minBytes: 0, sinceDays: 30, from: "home" })}
             onDownloads={() => goFolder("Download")}
             onStorage={() => setPage("storage")}
@@ -559,6 +566,8 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
           />
         ) : page === "cleanup" ? (
           <CleanupPage cards={cleanupCards(cleanIn)} checking={checking} onCard={onCleanCard} />
+        ) : page === "backup" ? (
+          <BackupPage onOpenFolder={goFolder} />
         ) : page === "apks" ? (
           <ApksPage rows={apkRows} selected={apkSel} allowed={canInstallApks()} onToggle={(p) => setApkSel(toggleIn(apkSel, p))} onInstall={installApk} onSelectOld={() => setApkSel((apkRows ?? []).filter(isRedundant).map((x) => x.path))} onDelete={deleteApks} onAllow={openInstallSettings} />
         ) : page === "dups" ? (
@@ -801,11 +810,14 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
               { icon: "data-usage", label: "Show folder sizes", onPress: () => void calcSizes() },
               { icon: grid ? "view-list" : "grid-view", label: grid ? "Show as a list" : "Show as a grid", onPress: () => { setGrid(!grid); void saveGrid(!grid); } },
               { icon: hidden ? "visibility-off" : "visibility", label: hidden ? "Hide hidden files" : "Show hidden files", onPress: () => setHidden(!hidden) },
+              { icon: "wifi", label: "Share files over Wi-Fi", onPress: () => setWifi(true) },
               { icon: "delete-outline", label: "Recycle folder", onPress: showRecycle },
               { icon: "history", label: "Recent actions", onPress: () => void showHistory() },
             ]}
           />
         ) : null}
+        {wifi ? <WifiSharePanel onClose={() => setWifi(false)} onNeedAccess={() => { setWifi(false); openAccessSettings(); }} /> : null}
+        {detailsPath ? <DetailsSheet path={detailsPath} onClose={() => setDetailsPath(null)} /> : null}
         {batch ? <BatchRename items={sel.map((x) => ({ path: x.path, name: x.name, modified: x.modified }))} folderNames={items.map((x) => x.name)} onApply={(o) => void applyBatch(o)} onClose={() => setBatch(false)} /> : null}
         {editor ? (
           <TextEditor

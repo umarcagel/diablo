@@ -267,6 +267,13 @@ class DiabloAlarmModule : Module() {
     Function("absolutePath") { path: String -> return@Function (PhoneControl.safe(path)?.path ?: "") }
     Function("canInstallApks") { return@Function PhoneControl.canInstallApks(ctx()) }
     Function("openInstallSettings") { PhoneControl.openInstallSettings(ctx()) }
+    Function("wifiShareStart") { return@Function WifiShare.start(ctx()) }
+    Function("wifiShareStop") { WifiShare.stop(ctx()) }
+    Function("wifiShareStatus") { return@Function WifiShare.status() }
+    Function("fileProperties") { path: String -> return@Function FileTools.properties(path) }
+    AsyncFunction("fileChecksum") { path: String -> return@AsyncFunction FileTools.checksum(path) }
+    AsyncFunction("installedApps") { return@AsyncFunction FileTools.installedApps(ctx()) }
+    AsyncFunction("backupApps") { pkgs: String -> return@AsyncFunction FileTools.backupApps(ctx(), pkgs) }
     AsyncFunction("junkScan") { return@AsyncFunction PhoneControl.junkScan() }
     AsyncFunction("findDuplicatesAsync") { limit: Int -> return@AsyncFunction PhoneControl.duplicates(limit) }
     Function("indexClear") { FileIndex.clear(ctx()) }

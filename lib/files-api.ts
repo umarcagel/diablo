@@ -226,3 +226,41 @@ export async function saveGrid(on: boolean): Promise<void> {
     /* ignore */
   }
 }
+
+// ---- Wi-Fi sharing, properties, checksum, app backup ----
+
+export type WifiStatus = { running: boolean; port?: number; pin?: string; urls?: string[] };
+
+export function wifiStatus(): WifiStatus {
+  const r = nativeJson("wifiShareStatus");
+  return r.ok ? (r.data as unknown as WifiStatus) : { running: false };
+}
+export function wifiStart(): { ok: boolean; status?: WifiStatus; error?: string; needsAccess?: boolean } {
+  const r = nativeJson("wifiShareStart");
+  if (!r.ok) return { ok: false, error: r.error, needsAccess: r.needs === "all_files" };
+  return { ok: true, status: r.data as unknown as WifiStatus };
+}
+export function wifiStop(): void {
+  nativeJson("wifiShareStop");
+}
+
+export type FileProps = { name: string; path: string; dir: boolean; size: number; modified: number; mime?: string; ext?: string; items?: number; width?: number; height?: number; durationMs?: number; readable?: boolean; writable?: boolean; hidden?: boolean };
+export function fileProperties(path: string): { ok: boolean; props?: FileProps; error?: string } {
+  const r = nativeJson("fileProperties", path);
+  return r.ok ? { ok: true, props: r.data as unknown as FileProps } : { ok: false, error: r.error };
+}
+export async function fileChecksum(path: string): Promise<{ ok: boolean; sha256?: string; md5?: string; error?: string }> {
+  const r = await callAsync("fileChecksum", path);
+  return r.ok ? { ok: true, sha256: String(r.data?.sha256 ?? ""), md5: String(r.data?.md5 ?? "") } : { ok: false, error: r.error };
+}
+
+export type InstalledApp = { package: string; label: string; version: string; bytes: number; parts: number; system: boolean; updated: number };
+export async function installedApps(): Promise<InstalledApp[]> {
+  const r = await callAsync("installedApps");
+  return r.ok ? ((r.data?.items ?? []) as InstalledApp[]) : [];
+}
+export type BackupResult = { done: { package: string; label: string; path: string; bytes: number; parts: number }[]; failed: { package: string; error: string }[]; folder: string };
+export async function backupApps(packages: string[]): Promise<{ ok: boolean; result?: BackupResult; error?: string }> {
+  const r = await callAsync("backupApps", JSON.stringify(packages));
+  return r.ok ? { ok: true, result: r.data as unknown as BackupResult } : { ok: false, error: r.error };
+}

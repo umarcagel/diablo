@@ -41,6 +41,8 @@ const MAX_STEPS = 6;
 
 const TOOL_LABELS: Record<string, string> = {
   unzip_file: "Opening the zip",
+  wifi_share: "Setting up Wi-Fi sharing",
+  copy_app_apks: "Copying app install files",
   zip_files: "Making a zip",
   folder_size: "Measuring the folder",
   create_text_file: "Creating a text file",

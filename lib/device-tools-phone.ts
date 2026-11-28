@@ -215,6 +215,8 @@ export async function runPhoneControlTool(name: string, a: Args, confirm: Confir
         }
       }
     }
+    case "wifi_share":
+    case "copy_app_apks":
     case "unzip_file":
     case "zip_files":
     case "folder_size":
@@ -224,6 +226,25 @@ export async function runPhoneControlTool(name: string, a: Args, confirm: Confir
       const files = await import("./files-api");
       const lines = (v: unknown) => String(v ?? "").split("\n").map((x) => x.trim()).filter(Boolean);
       const bad = (e?: string): PhoneToolOutcome => ({ ok: false, error: e ?? "It did not work.", summary: e ?? "It did not work" });
+      if (name === "wifi_share") {
+        if (a.action === "stop") {
+          files.wifiStop();
+          return { ok: true, summary: "Wi-Fi sharing stopped", result: { running: false } };
+        }
+        const r = files.wifiStart();
+        if (!r.ok) return bad(r.error);
+        const urls = r.status?.urls ?? [];
+        return { ok: true, summary: urls.length ? `Sharing at ${urls[0]}` : "Sharing is on, but the phone is not on Wi-Fi yet", result: { running: true, urls, note: "The PIN is shown on the Files screen, under Share files over Wi-Fi." } };
+      }
+      if (name === "copy_app_apks") {
+        const all = await files.installedApps();
+        const want = lines(a.apps).map((x) => x.toLowerCase());
+        const pick = want.includes("all") ? all.filter((x) => !x.system) : all.filter((x) => want.some((w) => x.label.toLowerCase().includes(w)));
+        if (!pick.length) return bad("No installed app matched those names.");
+        const r = await files.backupApps(pick.map((x) => x.package));
+        if (!r.ok || !r.result) return bad(r.error);
+        return { ok: true, summary: `Copied ${r.result.done.length} app${r.result.done.length === 1 ? "" : "s"}`, result: { folder: r.result.folder, saved: r.result.done.map((d) => d.label), failed: r.result.failed.length } };
+      }
       if (name === "unzip_file") {
         const r = await files.unzipItem(String(a.path));
         return r.ok ? { ok: true, summary: `Unzipped ${Number(r.data?.files ?? 0)} files`, result: r.data ?? { done: true } } : bad(r.error);

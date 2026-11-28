@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Diablo AI – phone files</title>
+<style>
+:root{--bg:#FBF7F4;--card:#fff;--ink:#2E1A1C;--mute:#7A6568;--line:#EADFDA;--red:#9B1C26;--soft:#F5ECE8}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+button{font:inherit;cursor:pointer}.hide{display:none!important}
+#login{max-width:340px;margin:12vh auto;padding:28px;background:var(--card);border:1px solid var(--line);border-radius:18px;text-align:center}
+#login h1{font-size:20px;margin:0 0 6px}#login p{color:var(--mute);margin:0 0 18px}
+#pin{width:100%;font-size:26px;letter-spacing:.35em;text-align:center;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.btn{background:var(--red);color:#fff;border:0;border-radius:999px;padding:9px 18px;margin-top:14px}
+.btn2{background:var(--soft);color:var(--ink);border:0;border-radius:999px;padding:8px 14px}
+#err{color:var(--red);min-height:20px;margin-top:10px;font-size:14px}
+header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:14px 18px;border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0;z-index:5}
+header h1{font-size:17px;margin:0;margin-right:auto}
+#crumbs{padding:12px 18px 4px;color:var(--mute)}#crumbs a{color:var(--ink);cursor:pointer;text-decoration:none}#crumbs a:hover{text-decoration:underline}
+#tools{display:flex;gap:8px;flex-wrap:wrap;padding:6px 18px 10px;align-items:center}
+#q{padding:8px 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);min-width:180px}
+main{padding:0 18px 80px}
+.list{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.row{display:flex;gap:12px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}.row:last-child{border:0}.row:hover{background:var(--soft)}
+.ic{width:28px;text-align:center;font-size:20px}.nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.meta{color:var(--mute);font-size:13px;white-space:nowrap}.acts{display:flex;gap:4px}.acts button{background:none;border:0;color:var(--mute);padding:4px 7px;border-radius:8px}.acts button:hover{background:var(--line);color:var(--ink)}
+.empty{padding:30px;text-align:center;color:var(--mute)}
+#drop{position:fixed;inset:0;background:rgba(155,28,38,.12);border:3px dashed var(--red);display:none;align-items:center;justify-content:center;font-size:22px;color:var(--red);z-index:20}
+#view{position:fixed;inset:0;background:rgba(20,10,12,.86);display:none;z-index:30;align-items:center;justify-content:center;flex-direction:column}
+#view .top{position:absolute;top:0;left:0;right:0;display:flex;gap:10px;align-items:center;padding:12px 18px;color:#fff}#view .top span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#view img,#view video,#view iframe{max-width:94vw;max-height:84vh;border:0;background:#fff;border-radius:8px}#view iframe{width:90vw;height:84vh}
+#view pre{background:#fff;color:#222;padding:16px;border-radius:8px;max-width:90vw;max-height:84vh;overflow:auto;white-space:pre-wrap;margin:0}
+#up{position:fixed;right:16px;bottom:16px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;box-shadow:0 6px 24px rgba(0,0,0,.12);display:none;max-width:320px;font-size:14px;z-index:25}
+.bar{height:6px;background:var(--line);border-radius:3px;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--red);width:0}
+</style></head><body>
+<div id="login"><h1>Diablo AI</h1><p>Type the 6-digit PIN shown on your phone.</p>
+<input id="pin" inputmode="numeric" maxlength="6" autocomplete="off" autofocus><br><button class="btn" id="go">Open my files</button><div id="err"></div></div>
+
+<div id="app" class="hide">
+<header><h1>📱 Phone files</h1><input id="q" placeholder="Filter this folder"><button class="btn2" id="sort">Sort: name</button>
+<button class="btn2" id="mk">New folder</button><button class="btn2" id="upb">Upload</button><button class="btn2" id="zip">Download folder (zip)</button><input type="file" id="file" multiple class="hide"></header>
+<div id="crumbs"></div><main><div id="box" class="list"></div></main></div>
+<div id="drop">Drop files to upload here</div>
+<div id="view"><div class="top"><span id="vt"></span><button class="btn2" id="vd">Download</button><button class="btn2" id="vc">Close</button></div><div id="vb"></div></div>
+<div id="up"><div id="upt"></div><div class="bar"><i id="upi"></i></div></div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);let cur="",items=[],sortBy="name",busy=false;
+const IMG=/\.(jpe?g|png|gif|webp|bmp)$/i,VID=/\.(mp4|webm|3gp|m4v|mov)$/i,AUD=/\.(mp3|m4a|wav|ogg|aac|flac|opus)$/i,PDF=/\.pdf$/i,TXT=/\.(txt|md|csv|json|log|xml|html|js|ts|css|ini|conf|yml|yaml)$/i;
+const enc=encodeURIComponent;
+async function api(path,opt){const r=await fetch(path,opt);if(r.status===401&&path!=="/api/login"){showLogin();throw new Error("login")}return r}
+async function post(path,params){const r=await api("/api/"+path+"?"+new URLSearchParams(params),{method:"POST",headers:{"X-Diablo":"1"}});return r.json()}
+function showLogin(){$("#app").classList.add("hide");$("#login").classList.remove("hide");$("#pin").value="";$("#pin").focus()}
+async function login(){$("#err").textContent="";const r=await fetch("/api/login",{method:"POST",headers:{"X-Diablo":"1","Content-Type":"application/json"},body:JSON.stringify({pin:$("#pin").value})});
+ if(r.ok){$("#login").classList.add("hide");$("#app").classList.remove("hide");load("")}else{const j=await r.json().catch(()=>({}));$("#err").textContent=j.error||"Wrong PIN."}}
+$("#go").onclick=login;$("#pin").onkeydown=e=>{if(e.key==="Enter")login()};
+function size(n){if(n<1024)return n+" B";const u=["KB","MB","GB","TB"];let i=-1;do{n/=1024;i++}while(n>=1024&&i<3);return n.toFixed(n<10?1:0)+" "+u[i]}
+function icon(it){if(it.dir)return"📁";const n=it.name;return IMG.test(n)?"🖼️":VID.test(n)?"🎬":AUD.test(n)?"🎵":PDF.test(n)?"📕":/\.(docx?|odt|rtf)$/i.test(n)?"📘":/\.(xlsx?|csv)$/i.test(n)?"📗":/\.(pptx?)$/i.test(n)?"📙":/\.(zip|rar|7z|tar|gz)$/i.test(n)?"🗜️":/\.apk$/i.test(n)?"🤖":"📄"}
+async function load(p){const r=await api("/api/list?path="+enc(p));const j=await r.json();
+ if(j.error){$("#box").innerHTML="";const d=document.createElement("div");d.className="empty";d.textContent=j.error==="needs_all_files"?"On the phone, give Diablo the 'manage all files' switch first.":j.error;$("#box").append(d);return}
+ cur=j.path||"";items=j.items||[];$("#q").value="";render()}
+function render(){const q=$("#q").value.trim().toLowerCase();const box=$("#box");box.textContent="";
+ const c=$("#crumbs");c.textContent="";const parts=cur?cur.split("/"):[];const root=document.createElement("a");root.textContent="Phone";root.onclick=()=>load("");c.append(root);
+ parts.forEach((s,i)=>{c.append(" / ");const a=document.createElement("a");a.textContent=s;a.onclick=()=>load(parts.slice(0,i+1).join("/"));c.append(a)});
+ let list=items.filter(i=>!q||i.name.toLowerCase().includes(q));
+ list.sort((a,b)=>(b.dir-a.dir)||(sortBy==="date"?b.modified-a.modified:sortBy==="size"?b.size-a.size:a.name.localeCompare(b.name,undefined,{numeric:true})));
+ if(!list.length){const d=document.createElement("div");d.className="empty";d.textContent=q?"No match.":"This folder is empty.";box.append(d);return}
+ for(const it of list){const row=document.createElement("div");row.className="row";
+  const ic=document.createElement("div");ic.className="ic";ic.textContent=icon(it);
+  const nm=document.createElement("div");nm.className="nm";nm.textContent=it.name;nm.title=it.name;nm.onclick=()=>open(it);
+  const mt=document.createElement("div");mt.className="meta";mt.textContent=(it.dir?(it.count!=null?it.count+" items":""):size(it.size))+(it.modified?"  ·  "+new Date(it.modified).toLocaleDateString():"");
+  const ac=document.createElement("div");ac.className="acts";
+  const mk=(t,l,f)=>{const b=document.createElement("button");b.textContent=t;b.title=l;b.onclick=f;ac.append(b)};
+  mk(it.dir?"⬇ zip":"⬇","Download",()=>{location.href=(it.dir?"/api/zip?path=":"/api/file?dl=1&path=")+enc(it.path)});
+  mk("✏️","Rename",()=>rename(it));mk("🗑","Delete",()=>del(it));
+  row.append(ic,nm,mt,ac);box.append(row)}}
+function open(it){if(it.dir)return load(it.path);const u="/api/file?path="+enc(it.path);const n=it.name;
+ if(IMG.test(n)||VID.test(n)||AUD.test(n)||PDF.test(n)||TXT.test(n))return preview(it,u);location.href=u+"&dl=1"}
+async function preview(it,u){const v=$("#view"),b=$("#vb");b.textContent="";$("#vt").textContent=it.name;$("#vd").onclick=()=>{location.href=u+"&dl=1"};v.style.display="flex";
+ let e;if(IMG.test(it.name)){e=document.createElement("img");e.src=u}else if(VID.test(it.name)||AUD.test(it.name)){e=document.createElement("video");e.src=u;e.controls=true;e.autoplay=true}
+ else if(PDF.test(it.name)){e=document.createElement("iframe");e.src=u}
+ else{e=document.createElement("pre");e.textContent="Loading…";try{const r=await api(u);const t=await r.text();e.textContent=t.slice(0,300000)+(t.length>300000?"\n\n… (shortened)":"")}catch(x){e.textContent="Could not show this file."}}
+ b.append(e)}
+function closeView(){const v=$("#view");v.style.display="none";$("#vb").textContent=""}$("#vc").onclick=closeView;document.onkeydown=e=>{if(e.key==="Escape")closeView()};
+async function rename(it){const n=prompt("New name",it.name);if(!n||n===it.name)return;const j=await post("rename",{path:it.path,name:n});if(j.error)alert(j.error);load(cur)}
+async function del(it){if(!confirm("Delete “"+it.name+"”?\nIt goes to the Diablo recycle folder on the phone and can be restored for 30 days."))return;const j=await post("delete",{path:it.path});if(j.error)alert(j.error);load(cur)}
+$("#mk").onclick=async()=>{const n=prompt("Folder name");if(!n)return;const j=await post("mkdir",{path:cur,name:n});if(j.error)alert(j.error);load(cur)};
+$("#zip").onclick=()=>{location.href="/api/zip?path="+enc(cur)};
+$("#q").oninput=render;$("#sort").onclick=()=>{sortBy=sortBy==="name"?"date":sortBy==="date"?"size":"name";$("#sort").textContent="Sort: "+sortBy;render()};
+$("#upb").onclick=()=>$("#file").click();$("#file").onchange=e=>{upload([...e.target.files]);e.target.value=""};
+let dragN=0;addEventListener("dragenter",e=>{e.preventDefault();dragN++;$("#drop").style.display="flex"});addEventListener("dragleave",()=>{if(--dragN<=0){dragN=0;$("#drop").style.display="none"}});
+addEventListener("dragover",e=>e.preventDefault());addEventListener("drop",e=>{e.preventDefault();dragN=0;$("#drop").style.display="none";if(e.dataTransfer.files.length)upload([...e.dataTransfer.files])});
+function sendOne(f,folder,onp){return new Promise(res=>{const x=new XMLHttpRequest();x.open("POST","/api/upload?"+new URLSearchParams({path:folder,name:f.name}));x.setRequestHeader("X-Diablo","1");
+ x.upload.onprogress=e=>{if(e.lengthComputable)onp(e.loaded/e.total)};x.onload=()=>{try{res(JSON.parse(x.responseText))}catch(e){res({error:"failed"})}};x.onerror=()=>res({error:"The connection was lost."});x.send(f)})}
+async function upload(files){if(busy||!files.length)return;busy=true;const up=$("#up");up.style.display="block";const folder=cur;let bad=0;
+ for(let i=0;i<files.length;i++){$("#upt").textContent="Uploading "+(i+1)+" of "+files.length+": "+files[i].name;$("#upi").style.width="0";
+  const r=await sendOne(files[i],folder,p=>{$("#upi").style.width=Math.round(p*100)+"%"});if(r.error)bad++}
+ $("#upt").textContent=bad?bad+" file(s) failed.":"Done.";$("#upi").style.width="100%";setTimeout(()=>{up.style.display="none"},2500);busy=false;load(cur)}
+(async()=>{try{const r=await fetch("/api/list?path=");if(r.ok){$("#login").classList.add("hide");$("#app").classList.remove("hide");load("")}}catch(e){}})();
+</script></body></html>

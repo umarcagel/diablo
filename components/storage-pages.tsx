@@ -26,6 +26,8 @@ export function HomePage(p: {
   volumes: { name: string; free: number; total: number }[];
   onVolume: (name: string) => void;
   onCleanup: () => void;
+  onWifi: () => void;
+  onBackup: () => void;
 }) {
   const used = p.space ? p.space.total - p.space.free : 0;
   const pct = p.space && p.space.total ? Math.round((used / p.space.total) * 100) : 0;
@@ -95,6 +97,10 @@ export function HomePage(p: {
         <Line icon="auto-awesome" label="Free up space" onPress={p.onCleanup} />
         <View style={styles.sep} />
         <Line icon="pie-chart-outline" label="Manage storage" onPress={p.onStorage} />
+        <View style={styles.sep} />
+        <Line icon="wifi" label="Share files over Wi-Fi" onPress={p.onWifi} />
+        <View style={styles.sep} />
+        <Line icon="android" label="Back up installed apps" onPress={p.onBackup} />
         <View style={styles.sep} />
         <Line icon="delete-outline" label="Recycle folder" onPress={p.onRecycle} />
         <View style={styles.sep} />

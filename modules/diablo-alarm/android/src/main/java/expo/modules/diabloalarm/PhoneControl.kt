@@ -405,7 +405,7 @@ object PhoneControl {
     return JSONObject().put("volumes", arr).toString()
   }
 
-  private fun relOf(f: File): String {
+  internal fun relOf(f: File): String {
     val p = f.path
     for ((name, dir) in volumes) {
       if (p == dir.path) return name
@@ -827,7 +827,7 @@ object PhoneControl {
     return JSONObject().put("ok", true).put("path", relOf(out)).toString()
   }
 
-  private fun mimeOf(f: File): String {
+  internal fun mimeOf(f: File): String {
     val ext = f.extension.lowercase()
     if (ext == "apk") return "application/vnd.android.package-archive"
     return android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"

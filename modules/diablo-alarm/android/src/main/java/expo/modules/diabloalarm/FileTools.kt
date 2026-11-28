@@ -1,0 +1,165 @@
+package expo.modules.diabloalarm
+
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.os.Build
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
+
+/** Properties, checksums and backing up the installed apps' APK files. Nothing here changes or deletes an existing file. */
+object FileTools {
+  private fun err(msg: String) = JSONObject().put("error", msg).toString()
+
+  fun properties(path: String): String {
+    if (!PhoneControl.hasAllFiles()) return err("needs_all_files")
+    val f = PhoneControl.safe(path) ?: return err("That file is not available to Diablo AI.")
+    if (!f.exists()) return err("That file does not exist.")
+    val o = JSONObject()
+      .put("name", f.name)
+      .put("path", PhoneControl.relOf(f))
+      .put("dir", f.isDirectory)
+      .put("size", if (f.isDirectory) 0 else f.length())
+      .put("modified", f.lastModified())
+      .put("readable", f.canRead())
+      .put("writable", f.canWrite())
+      .put("hidden", f.name.startsWith("."))
+    if (f.isDirectory) {
+      o.put("items", f.list()?.size ?: 0)
+      return o.toString()
+    }
+    val mime = PhoneControl.mimeOf(f)
+    o.put("mime", if (mime == "*/*") "" else mime)
+    o.put("ext", f.extension.lowercase())
+    try {
+      if (mime.startsWith("image/")) {
+        val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(f.path, opts)
+        if (opts.outWidth > 0) o.put("width", opts.outWidth).put("height", opts.outHeight)
+      } else if (mime.startsWith("video/") || mime.startsWith("audio/")) {
+        val r = android.media.MediaMetadataRetriever()
+        try {
+          r.setDataSource(f.path)
+          r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.let { o.put("durationMs", it) }
+          r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()?.let { o.put("width", it) }
+          r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()?.let { o.put("height", it) }
+        } finally {
+          try { r.release() } catch (e: Exception) { }
+        }
+      }
+    } catch (e: Exception) {
+      // extra details are optional
+    }
+    return o.toString()
+  }
+
+  /** SHA-256 and MD5 of a file in one pass. */
+  fun checksum(path: String): String {
+    if (!PhoneControl.hasAllFiles()) return err("needs_all_files")
+    val f = PhoneControl.safe(path) ?: return err("That file is not available to Diablo AI.")
+    if (!f.isFile) return err("Only files have a checksum.")
+    return try {
+      val sha = MessageDigest.getInstance("SHA-256")
+      val md5 = MessageDigest.getInstance("MD5")
+      f.inputStream().use { ins ->
+        val buf = ByteArray(65536)
+        while (true) {
+          val n = ins.read(buf)
+          if (n < 0) break
+          sha.update(buf, 0, n)
+          md5.update(buf, 0, n)
+        }
+      }
+      fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+      JSONObject().put("ok", true).put("sha256", hex(sha.digest())).put("md5", hex(md5.digest())).put("size", f.length()).toString()
+    } catch (e: Exception) {
+      err("The file could not be read.")
+    }
+  }
+
+  private fun pkgInfo(pm: PackageManager, pkg: String) =
+    if (Build.VERSION.SDK_INT >= 33) pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0)) else @Suppress("DEPRECATION") pm.getPackageInfo(pkg, 0)
+
+  private fun apkFiles(ai: ApplicationInfo): List<File> {
+    val out = ArrayList<File>()
+    out.add(File(ai.sourceDir))
+    ai.splitSourceDirs?.forEach { out.add(File(it)) }
+    return out
+  }
+
+  /** Apps on the phone that have a launcher icon, with the size of their install files. */
+  fun installedApps(c: Context): String {
+    val pm = c.packageManager
+    val launch = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+    val pkgs = HashSet<String>()
+    try {
+      val res = if (Build.VERSION.SDK_INT >= 33) pm.queryIntentActivities(launch, PackageManager.ResolveInfoFlags.of(0)) else @Suppress("DEPRECATION") pm.queryIntentActivities(launch, 0)
+      for (r in res) pkgs.add(r.activityInfo.packageName)
+    } catch (e: Exception) {
+      // fall through with what we have
+    }
+    pkgs.remove(c.packageName)
+    val arr = JSONArray()
+    for (p in pkgs) {
+      try {
+        val pi = pkgInfo(pm, p)
+        val ai = pi.applicationInfo ?: continue
+        val files = apkFiles(ai)
+        arr.put(
+          JSONObject().put("package", p)
+            .put("label", pm.getApplicationLabel(ai).toString())
+            .put("version", pi.versionName ?: "")
+            .put("bytes", files.sumOf { if (it.exists()) it.length() else 0L })
+            .put("parts", files.size)
+            .put("system", (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0 && (ai.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0)
+            .put("updated", pi.lastUpdateTime)
+        )
+      } catch (e: Exception) {
+        // gone while listing
+      }
+    }
+    return JSONObject().put("ok", true).put("items", arr).toString()
+  }
+
+  private fun clean(s: String) = s.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trimStart('.').ifBlank { "app" }
+
+  /** Copies each app's APK into "Diablo app backups". Apps made of several parts get their own folder. */
+  fun backupApps(c: Context, pkgsJson: String): String {
+    if (!PhoneControl.hasAllFiles()) return err("needs_all_files")
+    val list = try { JSONArray(pkgsJson) } catch (e: Exception) { return err("The list of apps was not understood.") }
+    val pm = c.packageManager
+    val dest = File(PhoneControl.root, "Diablo app backups")
+    if (!dest.exists() && !dest.mkdirs()) return err("The backup folder could not be created.")
+    val done = JSONArray()
+    val failed = JSONArray()
+    for (i in 0 until minOf(list.length(), 400)) {
+      val p = list.optString(i)
+      try {
+        val pi = pkgInfo(pm, p)
+        val ai = pi.applicationInfo ?: throw IllegalStateException("not installed")
+        val label = pm.getApplicationLabel(ai).toString()
+        val base = clean(label) + "_" + clean(pi.versionName ?: "")
+        val files = apkFiles(ai).filter { it.exists() }
+        var bytes = 0L
+        val shown: String
+        if (files.size == 1) {
+          val t = PhoneControl.uniqueTarget(dest, "$base.apk")
+          files[0].copyTo(t)
+          bytes = t.length()
+          shown = PhoneControl.relOf(t)
+        } else {
+          val dir = PhoneControl.uniqueTarget(dest, base)
+          dir.mkdirs()
+          for (f in files) { val t = File(dir, f.name); f.copyTo(t); bytes += t.length() }
+          shown = PhoneControl.relOf(dir)
+        }
+        done.put(JSONObject().put("package", p).put("label", label).put("path", shown).put("bytes", bytes).put("parts", files.size))
+      } catch (e: Exception) {
+        failed.put(JSONObject().put("package", p).put("error", e.message ?: "failed"))
+      }
+    }
+    return JSONObject().put("ok", true).put("done", done).put("failed", failed).put("folder", PhoneControl.relOf(dest)).toString()
+  }
+}

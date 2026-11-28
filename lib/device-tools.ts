@@ -341,6 +341,8 @@ export async function executeDeviceTool(
       case "move_matching":
       case "make_folder":
       case "undo_file_move":
+      case "wifi_share":
+      case "copy_app_apks":
       case "unzip_file":
       case "zip_files":
       case "folder_size":

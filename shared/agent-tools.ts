@@ -349,6 +349,20 @@ export const TOOLS: readonly ToolSpec[] = [
     params: { path: { type: "string", description: "Path of the .zip file.", required: true, maxLength: 300 } },
   },
   {
+    name: "wifi_share",
+    description: "Turn Wi-Fi file sharing on or off so the user can see and manage the phone's files from a computer browser on the same Wi-Fi or this phone's hotspot. Starting shows an address and a 6-digit PIN on the phone; tell the user to open the Files screen to read them, or read them out if asked. Sharing stops by itself after 30 idle minutes.",
+    where: "device",
+    confirm: "ask",
+    params: { action: { type: "string", description: "start or stop.", required: true, enum: ["start", "stop"] } },
+  },
+  {
+    name: "copy_app_apks",
+    description: "Copy the install file (APK) of installed apps into the Diablo app backups folder, so they can be reinstalled later. Runs immediately and never overwrites. It keeps the app, not its data. Apps are named one per line.",
+    where: "device",
+    confirm: "none",
+    params: { apps: { type: "string", description: "App names, one per line. Use the word ALL for every non-system app.", required: true, maxLength: 4000 } },
+  },
+  {
     name: "zip_files",
     description: "Put several files or folders into ONE new .zip next to the first one. Runs immediately, never overwrites. Paths are separated by new lines.",
     where: "device",
