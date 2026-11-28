@@ -197,6 +197,15 @@ object PhoneControl {
   /** Resolves a user path inside shared storage. Other apps' private folders and Diablo's own recycle folder are off limits unless allowed. */
   internal fun safe(path: String, allowRecycle: Boolean = false): File? {
     val raw = path.trim()
+    for ((name, dir) in volumes) {
+      if (raw == name || raw.startsWith("$name/")) {
+        val vf = File(dir, raw.removePrefix(name).trimStart('/'))
+        val vc = try { vf.canonicalFile } catch (e: Exception) { return null }
+        val dc = try { dir.canonicalFile } catch (e: Exception) { return null }
+        if (vc.path != dc.path && !vc.path.startsWith(dc.path + "/")) return null
+        return vc
+      }
+    }
     val f = if (raw.startsWith("/")) File(raw) else File(root, raw)
     val canon = try { f.canonicalFile } catch (e: Exception) { return null }
     val rootCanon = root.canonicalFile
@@ -223,7 +232,7 @@ object PhoneControl {
   }
 
   private fun entry(f: File): JSONObject = JSONObject()
-    .put("path", f.path.removePrefix(root.path + "/"))
+    .put("path", relOf(f))
     .put("name", f.name)
     .put("dir", f.isDirectory)
     .put("size", if (f.isDirectory) 0 else f.length())
@@ -237,6 +246,7 @@ object PhoneControl {
     if (!d.isDirectory) return err("That is not a folder.")
     val items = (d.listFiles() ?: emptyArray()).filter { !it.name.startsWith(".") }.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() })).take(limit.coerceIn(1, 200))
     val arr = JSONArray()
+    if (path.isBlank()) for ((name, dir) in volumes) arr.put(JSONObject().put("path", name).put("name", name).put("dir", true).put("size", 0).put("modified", dir.lastModified()))
     items.forEach { arr.put(entry(it)) }
     return JSONObject().put("items", arr).toString()
   }
@@ -258,7 +268,7 @@ object PhoneControl {
         visited++
         if (f.name.startsWith(".")) continue
         if (f.isDirectory) {
-          val rel = f.path.removePrefix(root.path + "/")
+          val rel = relOf(f)
           if (rel == "Android/data" || rel == "Android/obb" || rel == "Diablo recycle") continue
           stack.add(f)
           continue
@@ -288,7 +298,7 @@ object PhoneControl {
         visited++
         if (f.name.startsWith(".")) continue
         if (f.isDirectory) {
-          val rel = f.path.removePrefix(root.path + "/")
+          val rel = relOf(f)
           if (rel == "Android/data" || rel == "Android/obb" || rel == "Diablo recycle") continue
           stack.add(f)
         } else if (f.length() > 100 * 1024) {
@@ -359,11 +369,50 @@ object PhoneControl {
         src.delete()
       } else return err("The folder could not be moved.")
     }
-    return JSONObject().put("ok", true).put("path", target.path.removePrefix(root.path + "/")).toString()
+    return JSONObject().put("ok", true).put("path", relOf(target)).toString()
   }
 
 
-  private fun relOf(f: File): String = f.path.removePrefix(root.path).trimStart('/')
+  /** Removable storage (SD card, USB drive) shows up as a top-level folder with its own name, such as "SD card". */
+  @Volatile private var volumes: Map<String, File> = emptyMap()
+
+  fun refreshVolumes(c: Context) {
+    if (Build.VERSION.SDK_INT < 30) return
+    try {
+      val sm = c.getSystemService(Context.STORAGE_SERVICE) as android.os.storage.StorageManager
+      val out = LinkedHashMap<String, File>()
+      for (v in sm.storageVolumes) {
+        if (v.isPrimary || !v.isRemovable || v.state != Environment.MEDIA_MOUNTED) continue
+        val dir = v.directory ?: continue
+        var label = (v.getDescription(c) ?: "").replace("/", " ").trim().ifEmpty { "SD card" }
+        var k = 2
+        while (out.containsKey(label)) label = "$label ${k++}"
+        out[label] = dir
+      }
+      volumes = out
+    } catch (e: Exception) {
+      volumes = emptyMap()
+    }
+  }
+
+  fun volumesJson(c: Context): String {
+    refreshVolumes(c)
+    val arr = JSONArray()
+    for ((name, dir) in volumes) {
+      val st = try { StatFs(dir.path) } catch (e: Exception) { null }
+      arr.put(JSONObject().put("name", name).put("free", st?.availableBytes ?: 0L).put("total", st?.totalBytes ?: 0L))
+    }
+    return JSONObject().put("volumes", arr).toString()
+  }
+
+  private fun relOf(f: File): String {
+    val p = f.path
+    for ((name, dir) in volumes) {
+      if (p == dir.path) return name
+      if (p.startsWith(dir.path + "/")) return name + "/" + p.removePrefix(dir.path + "/")
+    }
+    return p.removePrefix(root.path).trimStart('/')
+  }
 
   /** Full folder listing for the Files screen (no 200-item cap). */
   fun browse(path: String, showHidden: Boolean): String {
@@ -372,6 +421,11 @@ object PhoneControl {
     if (!d.isDirectory) return err("That is not a folder.")
     val kids = d.listFiles() ?: return err("That folder cannot be read.")
     val arr = JSONArray()
+    if (path.isBlank()) {
+      for ((name, dir) in volumes) {
+        arr.put(JSONObject().put("path", name).put("name", name).put("dir", true).put("size", 0).put("modified", dir.lastModified()).put("count", dir.list()?.size ?: 0))
+      }
+    }
     for (f in kids) {
       if (!showHidden && f.name.startsWith(".")) continue
       val rel = relOf(f)
@@ -596,6 +650,95 @@ object PhoneControl {
     return try { t.writeText(text); JSONObject().put("ok", true).put("path", relOf(t)).toString() } catch (e: Exception) { err("The file could not be created.") }
   }
 
+
+  // ---- APK files ----
+
+  fun canInstallApks(c: Context): Boolean = Build.VERSION.SDK_INT < 26 || c.packageManager.canRequestPackageInstalls()
+
+  fun openInstallSettings(c: Context) {
+    launchFirst(c, listOf(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + c.packageName))))
+  }
+
+  /** Name, package and version of each APK file, and whether (and which version) is already installed. */
+  fun apkInfo(c: Context, pathsJson: String): String {
+    needAccess()?.let { return it }
+    val list = try { JSONArray(pathsJson) } catch (e: Exception) { return err("The list of files was not understood.") }
+    val pm = c.packageManager
+    val out = JSONArray()
+    for (i in 0 until minOf(list.length(), 300)) {
+      val f = safe(list.optString(i)) ?: continue
+      if (!f.isFile) continue
+      val o = JSONObject().put("path", relOf(f))
+      try {
+        val info = if (Build.VERSION.SDK_INT >= 33) pm.getPackageArchiveInfo(f.path, android.content.pm.PackageManager.PackageInfoFlags.of(0)) else @Suppress("DEPRECATION") pm.getPackageArchiveInfo(f.path, 0)
+        if (info != null) {
+          val ai = info.applicationInfo
+          if (ai != null) { ai.sourceDir = f.path; ai.publicSourceDir = f.path }
+          o.put("package", info.packageName).put("version", info.versionName ?: "")
+          o.put("code", if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong())
+          o.put("label", ai?.let { pm.getApplicationLabel(it).toString() } ?: info.packageName)
+          try {
+            val inst = if (Build.VERSION.SDK_INT >= 33) pm.getPackageInfo(info.packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0)) else @Suppress("DEPRECATION") pm.getPackageInfo(info.packageName, 0)
+            o.put("installedVersion", inst.versionName ?: "")
+            o.put("installedCode", if (Build.VERSION.SDK_INT >= 28) inst.longVersionCode else @Suppress("DEPRECATION") inst.versionCode.toLong())
+          } catch (e: Exception) {
+            // not installed
+          }
+        } else o.put("broken", true)
+      } catch (e: Exception) {
+        o.put("broken", true)
+      }
+      out.put(o)
+    }
+    return JSONObject().put("ok", true).put("items", out).toString()
+  }
+
+  // ---- junk ----
+
+  /** Empty folders, thumbnail caches, temp files and empty files in shared storage. Only looks; deleting asks in the app. */
+  fun junkScan(): String {
+    needAccess()?.let { return it }
+    val empty = JSONArray()
+    val thumbs = JSONArray()
+    val temp = JSONArray()
+    val zero = JSONArray()
+    val deadline = System.currentTimeMillis() + 25000
+    var thumbBytes = 0L
+    var tempBytes = 0L
+    val stack = ArrayDeque<File>()
+    stack.add(root)
+    var visited = 0
+    while (stack.isNotEmpty() && visited < 300000 && System.currentTimeMillis() < deadline) {
+      val d = stack.removeLast()
+      val kids = d.listFiles() ?: continue
+      if (kids.isEmpty() && d != root && empty.length() < 500) empty.put(entry(d))
+      for (f in kids) {
+        visited++
+        val rel = relOf(f)
+        if (rel == "Android/data" || rel == "Android/obb" || rel == "Diablo recycle") continue
+        if (f.isDirectory) {
+          if (f.name == ".thumbnails" || f.name == "LOST.DIR") {
+            var sz = 0L
+            f.walkTopDown().forEach { if (it.isFile) sz += it.length() }
+            thumbBytes += sz
+            if (thumbs.length() < 200) thumbs.put(entry(f).put("size", sz))
+            continue
+          }
+          stack.add(f)
+          continue
+        }
+        val n = f.name.lowercase()
+        if (n.endsWith(".tmp") || n.endsWith(".temp") || n.endsWith(".crdownload") || n.endsWith(".part")) {
+          tempBytes += f.length()
+          if (temp.length() < 500) temp.put(entry(f))
+        } else if (f.length() == 0L && !f.name.startsWith(".") && zero.length() < 500) {
+          zero.put(entry(f))
+        }
+      }
+    }
+    return JSONObject().put("ok", true).put("empty", empty).put("thumbs", thumbs).put("temp", temp).put("zero", zero).put("thumbBytes", thumbBytes).put("tempBytes", tempBytes).toString()
+  }
+
   fun rename(path: String, newName: String): String {
     needAccess()?.let { return it }
     val src = safe(path) ?: return err("That file is not available to Diablo AI.")
@@ -604,7 +747,7 @@ object PhoneControl {
     val target = File(src.parentFile, name)
     if (target.exists()) return err("A file with that name already exists.")
     if (!src.renameTo(target)) return err("The file could not be renamed.")
-    return JSONObject().put("ok", true).put("path", target.path.removePrefix(root.path + "/")).toString()
+    return JSONObject().put("ok", true).put("path", relOf(target)).toString()
   }
 
   /** "Deleting" moves into the Diablo recycle folder, stamped with the date, so it can be restored for 30 days. */
@@ -617,7 +760,7 @@ object PhoneControl {
     val target = uniqueTarget(recycle, "${stamp}_${src.name}")
     // Remember where it came from so it can be put back.
     File(recycle, ".origins").mkdirs()
-    File(File(recycle, ".origins"), target.name + ".txt").writeText(src.path.removePrefix(root.path + "/"))
+    File(File(recycle, ".origins"), target.name + ".txt").writeText(relOf(src))
     if (!src.renameTo(target)) {
       if (src.isFile) {
         src.copyTo(target)
@@ -647,7 +790,7 @@ object PhoneControl {
     val target = uniqueTarget(dest, origin.substringAfterLast('/'))
     if (!f.renameTo(target)) return err("It could not be restored.")
     o.delete()
-    return JSONObject().put("ok", true).put("path", target.path.removePrefix(root.path + "/")).toString()
+    return JSONObject().put("ok", true).put("path", relOf(target)).toString()
   }
 
   /** Permanently clears recycle items older than the given number of days. Called quietly when the app starts. */
@@ -681,11 +824,12 @@ object PhoneControl {
       }
       add(src, "")
     }
-    return JSONObject().put("ok", true).put("path", out.path.removePrefix(root.path + "/")).toString()
+    return JSONObject().put("ok", true).put("path", relOf(out)).toString()
   }
 
   private fun mimeOf(f: File): String {
     val ext = f.extension.lowercase()
+    if (ext == "apk") return "application/vnd.android.package-archive"
     return android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
   }
 
@@ -725,7 +869,7 @@ object PhoneControl {
         visited++
         if (f.name.startsWith(".")) continue
         if (f.isDirectory) {
-          val rel = f.path.removePrefix(root.path + "/")
+          val rel = relOf(f)
           if (rel == "Android/data" || rel == "Android/obb" || rel == "Diablo recycle") continue
           stack.add(f)
           continue
@@ -773,7 +917,7 @@ object PhoneControl {
         }
         if (f.name.startsWith(".")) continue
         if (f.isDirectory) {
-          val rel = f.path.removePrefix(root.path + "/")
+          val rel = relOf(f)
           if (rel == "Android/data" || rel == "Android/obb" || rel == "Diablo recycle") continue
           stack.add(f)
           continue

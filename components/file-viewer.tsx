@@ -1,0 +1,166 @@
+import { MaterialIcons } from "@expo/vector-icons";
+import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
+import { useVideoPlayer, VideoView } from "expo-video";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { FlatList, Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+
+import { absolutePath } from "@/lib/storage-api";
+import { kindOf } from "@/shared/files";
+
+export type ViewItem = { path: string; name: string };
+
+const mmss = (s: number): string => {
+  const t = Math.max(0, Math.floor(s || 0));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+};
+
+function uriFor(path: string): string {
+  const abs = absolutePath(path);
+  return abs ? `file://${abs}` : "";
+}
+
+function Picture({ uri, w, h }: { uri: string; w: number; h: number }) {
+  return uri ? <Image source={{ uri }} resizeMode="contain" style={{ height: h, width: w }} /> : <Text style={styles.msg}>This picture could not be opened.</Text>;
+}
+
+function Clip({ uri, w, h, active }: { uri: string; w: number; h: number; active: boolean }) {
+  const player = useVideoPlayer(uri, (p) => {
+    p.loop = false;
+  });
+  useEffect(() => {
+    if (!active) player.pause();
+  }, [active, player]);
+  return <VideoView player={player} nativeControls contentFit="contain" style={{ height: h, width: w }} />;
+}
+
+function Song({ uri, name, active }: { uri: string; name: string; active: boolean }) {
+  const player = useAudioPlayer({ uri });
+  const st = useAudioPlayerStatus(player);
+  const [barW, setBarW] = useState(1);
+  useEffect(() => {
+    if (!active && st.playing) player.pause();
+  }, [active, st.playing, player]);
+  const dur = st.duration || 0;
+  const ratio = dur ? Math.min(1, (st.currentTime || 0) / dur) : 0;
+  return (
+    <View style={styles.song}>
+      <View style={styles.disc}>
+        <MaterialIcons name="music-note" size={64} color="#FFFFFF" />
+      </View>
+      <Text numberOfLines={2} style={styles.songName}>{name}</Text>
+      <Pressable accessibilityRole="adjustable" accessibilityLabel="Seek" onLayout={(e) => setBarW(e.nativeEvent.layout.width || 1)} onPress={(e) => dur && player.seekTo((e.nativeEvent.locationX / barW) * dur)} style={styles.track}>
+        <View style={[styles.fill, { width: `${ratio * 100}%` }]} />
+      </Pressable>
+      <Text style={styles.time}>{mmss(st.currentTime)} / {mmss(dur)}</Text>
+      <View style={styles.controls}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back 10 seconds" onPress={() => player.seekTo(Math.max(0, (st.currentTime || 0) - 10))} style={styles.small}>
+          <MaterialIcons name="replay-10" size={28} color="#FFFFFF" />
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={st.playing ? "Pause" : "Play"} onPress={() => (st.playing ? player.pause() : player.play())} style={styles.big}>
+          <MaterialIcons name={st.playing ? "pause" : "play-arrow"} size={40} color="#1F1D1B" />
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Forward 10 seconds" onPress={() => player.seekTo(Math.min(dur, (st.currentTime || 0) + 10))} style={styles.small}>
+          <MaterialIcons name="forward-10" size={28} color="#FFFFFF" />
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+/** Looks at pictures, plays videos and music inside Diablo. Swipe sideways for the next file of the same kind. */
+export function FileViewer({
+  items,
+  index,
+  onClose,
+  onShare,
+  onOpenOther,
+  onDelete,
+}: {
+  items: ViewItem[];
+  index: number;
+  onClose: () => void;
+  onShare: (path: string) => void;
+  onOpenOther: (path: string) => void;
+  onDelete: (path: string) => void;
+}) {
+  const { width, height } = useWindowDimensions();
+  const [at, setAt] = useState(index);
+  const ref = useRef<FlatList<ViewItem>>(null);
+  const cur = items[at];
+  const uris = useMemo(() => items.map((i) => uriFor(i.path)), [items]);
+  return (
+    <View style={styles.wrap}>
+      <FlatList
+        ref={ref}
+        data={items}
+        horizontal
+        pagingEnabled
+        initialScrollIndex={index}
+        getItemLayout={(_, i) => ({ index: i, length: width, offset: width * i })}
+        keyExtractor={(i) => i.path}
+        showsHorizontalScrollIndicator={false}
+        onMomentumScrollEnd={(e) => setAt(Math.round(e.nativeEvent.contentOffset.x / width))}
+        windowSize={3}
+        renderItem={({ item, index: i }) => {
+          const k = kindOf({ name: item.name, dir: false });
+          const near = Math.abs(i - at) <= 1;
+          return (
+            <View style={{ alignItems: "center", height, justifyContent: "center", width }}>
+              {!near ? null : k === "image" ? (
+                <Picture uri={uris[i]} w={width} h={height - 160} />
+              ) : k === "video" ? (
+                i === at ? <Clip uri={uris[i]} w={width} h={height - 160} active /> : null
+              ) : (
+                <Song uri={uris[i]} name={item.name} active={i === at} />
+              )}
+            </View>
+          );
+        }}
+      />
+      <View style={styles.top}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close viewer" onPress={onClose} style={styles.round}>
+          <MaterialIcons name="arrow-back" size={22} color="#FFFFFF" />
+        </Pressable>
+        <View style={{ flex: 1 }}>
+          <Text numberOfLines={1} style={styles.title}>{cur?.name}</Text>
+          <Text style={styles.count}>{at + 1} of {items.length}</Text>
+        </View>
+      </View>
+      <View style={styles.bottom}>
+        <Pressable accessibilityRole="button" onPress={() => cur && onShare(cur.path)} style={styles.act}>
+          <MaterialIcons name="share" size={22} color="#FFFFFF" />
+          <Text style={styles.actText}>Share</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={() => cur && onOpenOther(cur.path)} style={styles.act}>
+          <MaterialIcons name="open-in-new" size={22} color="#FFFFFF" />
+          <Text style={styles.actText}>Other app</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={() => cur && onDelete(cur.path)} style={styles.act}>
+          <MaterialIcons name="delete-outline" size={22} color="#FFFFFF" />
+          <Text style={styles.actText}>Delete</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { ...StyleSheet.absoluteFillObject, backgroundColor: "#0E0B0C", borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: "hidden" },
+  top: { alignItems: "center", flexDirection: "row", gap: 10, left: 0, padding: 14, position: "absolute", right: 0, top: 0 },
+  round: { alignItems: "center", backgroundColor: "rgba(255,255,255,0.14)", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
+  title: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
+  count: { color: "#BDB2B4", fontSize: 12 },
+  bottom: { bottom: 0, flexDirection: "row", justifyContent: "space-around", left: 0, paddingBottom: 18, paddingTop: 10, position: "absolute", right: 0 },
+  act: { alignItems: "center", gap: 2, minWidth: 70 },
+  actText: { color: "#FFFFFF", fontSize: 11 },
+  msg: { color: "#BDB2B4", fontSize: 14, paddingHorizontal: 30, textAlign: "center" },
+  song: { alignItems: "center", gap: 16, paddingHorizontal: 30, width: "100%" },
+  disc: { alignItems: "center", backgroundColor: "#9B1C26", borderRadius: 999, height: 150, justifyContent: "center", width: 150 },
+  songName: { color: "#FFFFFF", fontFamily: "serif", fontSize: 20, textAlign: "center" },
+  track: { backgroundColor: "rgba(255,255,255,0.2)", borderRadius: 999, height: 12, overflow: "hidden", width: "100%" },
+  fill: { backgroundColor: "#FFFFFF", height: 12 },
+  time: { color: "#BDB2B4", fontSize: 12 },
+  controls: { alignItems: "center", flexDirection: "row", gap: 24 },
+  small: { alignItems: "center", height: 48, justifyContent: "center", width: 48 },
+  big: { alignItems: "center", backgroundColor: "#FFFFFF", borderRadius: 999, height: 68, justifyContent: "center", width: 68 },
+});

@@ -274,6 +274,9 @@ object FileIndex {
       if (label.isNotEmpty()) { where.append(" AND label = ?"); args.add(label.lowercase()) }
       if (minBytes > 0) where.append(" AND size >= $minBytes")
       if (sinceDays > 0) where.append(" AND modified >= ${System.currentTimeMillis() - sinceDays * 86400000L}")
+      if (olderDays > 0) where.append(" AND modified > 0 AND modified <= ${System.currentTimeMillis() - olderDays * 86400000L}")
+      val folder = under.trim().trim('/')
+      if (folder.isNotEmpty() && !folder.contains('%') && !folder.contains('_')) { where.append(" AND path LIKE ?"); args.add("$folder/%") }
       val first = if (words.isNotEmpty()) "(lower(name) LIKE '%" + words[0].replace("'", "") + "%') DESC, " else ""
       val order = if (minBytes > 0) "size DESC" else "modified DESC"
       val items = JSONArray()
@@ -386,7 +389,7 @@ object FileIndex {
   }
 
   /** Files of one type (or "any"), sorted by "date", "size" or "name", a page at a time. */
-  fun categoryFiles(c: Context, kind: String, sort: String, offset: Int, limit: Int, minBytes: Long, sinceDays: Int): String {
+  fun categoryFiles(c: Context, kind: String, sort: String, offset: Int, limit: Int, minBytes: Long, sinceDays: Int, olderDays: Int, under: String): String {
     val db = open(c)
     try {
       val where = StringBuilder("1=1")
@@ -394,6 +397,9 @@ object FileIndex {
       if (kind.isNotEmpty() && kind != "any") { where.append(" AND kind = ?"); args.add(kind) }
       if (minBytes > 0) where.append(" AND size >= $minBytes")
       if (sinceDays > 0) where.append(" AND modified >= ${System.currentTimeMillis() - sinceDays * 86400000L}")
+      if (olderDays > 0) where.append(" AND modified > 0 AND modified <= ${System.currentTimeMillis() - olderDays * 86400000L}")
+      val folder = under.trim().trim('/')
+      if (folder.isNotEmpty() && !folder.contains('%') && !folder.contains('_')) { where.append(" AND path LIKE ?"); args.add("$folder/%") }
       val order = when (sort) { "size" -> "size DESC"; "name" -> "lower(name) ASC"; else -> "modified DESC" }
       val items = JSONArray()
       var total = 0L

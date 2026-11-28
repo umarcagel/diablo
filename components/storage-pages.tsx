@@ -2,6 +2,8 @@ import { MaterialIcons } from "@expo/vector-icons";
 import type { ComponentProps } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
+import { apkStatus, apkTitle, STATUS_TEXT, type ApkRow } from "@/shared/apk";
+import { totalSaving, type CleanupCard } from "@/shared/cleanup";
 import { CATEGORIES, categoryLabel, fitSegments, HIDDEN_COLOR, LARGE_BYTES, overview, reclaimable, sumBytes, wipesAGroup, type CategoryId, type DupGroup, type Stats } from "@/shared/storage-view";
 import { formatBytes } from "@/shared/phone-format";
 
@@ -21,6 +23,9 @@ export function HomePage(p: {
   onHistory: () => void;
   favs: { path: string; label: string }[];
   onFav: (path: string) => void;
+  volumes: { name: string; free: number; total: number }[];
+  onVolume: (name: string) => void;
+  onCleanup: () => void;
 }) {
   const used = p.space ? p.space.total - p.space.free : 0;
   const pct = p.space && p.space.total ? Math.round((used / p.space.total) * 100) : 0;
@@ -73,8 +78,22 @@ export function HomePage(p: {
         ) : null}
       </Pressable>
 
+      {p.volumes.map((v) => (
+        <Pressable key={v.name} accessibilityRole="button" onPress={() => p.onVolume(v.name)} style={styles.group}>
+          <Text style={styles.big}>{v.name}</Text>
+          <Text style={styles.hint}>{v.total ? `${formatBytes(v.total - v.free)} used of ${formatBytes(v.total)} · ${formatBytes(v.free)} free` : "Tap to open"}</Text>
+          {v.total ? (
+            <View style={styles.track}>
+              <View style={[styles.fill, { width: `${Math.max(2, Math.round(((v.total - v.free) / v.total) * 100))}%` }]} />
+            </View>
+          ) : null}
+        </Pressable>
+      ))}
+
       <Text style={styles.section}>Utilities</Text>
       <View style={styles.group}>
+        <Line icon="auto-awesome" label="Free up space" onPress={p.onCleanup} />
+        <View style={styles.sep} />
         <Line icon="pie-chart-outline" label="Manage storage" onPress={p.onStorage} />
         <View style={styles.sep} />
         <Line icon="delete-outline" label="Recycle folder" onPress={p.onRecycle} />
@@ -195,6 +214,98 @@ export function DuplicatesPage(p: { groups: DupGroup[] | null; selected: string[
             })}
           </View>
         ))}
+      </ScrollView>
+    </>
+  );
+}
+
+/** Suggestions for freeing space. Each card only opens a list to review; nothing is deleted from here. */
+export function CleanupPage({ cards, checking, onCard }: { cards: CleanupCard[]; checking: boolean; onCard: (c: CleanupCard) => void }) {
+  const total = totalSaving(cards);
+  return (
+    <ScrollView showsVerticalScrollIndicator={false}>
+      <View style={styles.group}>
+        <Text style={styles.big}>{checking ? "Looking for things to clear…" : total > 0 ? `Up to ${formatBytes(total)} could be freed` : "Your phone looks tidy"}</Text>
+        <Text style={styles.hint}>Tap a suggestion to review the files. Nothing is deleted until you choose and confirm, and deleted files wait 30 days in the recycle folder.</Text>
+      </View>
+      {cards.map((c) => (
+        <Pressable key={c.id} accessibilityRole="button" onPress={() => onCard(c)} style={styles.group}>
+          <View style={{ alignItems: "center", flexDirection: "row", gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.lineText}>{c.title}</Text>
+              <Text style={styles.hint}>{c.hint}</Text>
+            </View>
+            <View style={{ alignItems: "flex-end" }}>
+              <Text style={styles.big2}>{c.bytes ? formatBytes(c.bytes) : "—"}</Text>
+              <Text style={styles.hint}>{c.count.toLocaleString()} item{c.count === 1 ? "" : "s"}</Text>
+            </View>
+          </View>
+        </Pressable>
+      ))}
+    </ScrollView>
+  );
+}
+
+/** Install files with the app name, version and whether the app is already installed. */
+export function ApksPage({
+  rows,
+  selected,
+  allowed,
+  onToggle,
+  onInstall,
+  onSelectOld,
+  onDelete,
+  onAllow,
+}: {
+  rows: ApkRow[] | null;
+  selected: string[];
+  allowed: boolean;
+  onToggle: (path: string) => void;
+  onInstall: (path: string) => void;
+  onSelectOld: () => void;
+  onDelete: () => void;
+  onAllow: () => void;
+}) {
+  if (!rows) return <Text style={styles.hint}>Reading your install files…</Text>;
+  if (!rows.length) return <Text style={styles.hint}>No install files (.apk) found.</Text>;
+  const selBytes = rows.filter((r) => selected.includes(r.path)).reduce((n, r) => n + r.size, 0);
+  return (
+    <>
+      {!allowed ? (
+        <Pressable accessibilityRole="button" onPress={onAllow} style={[styles.group, { marginTop: 4 }]}>
+          <Text style={styles.lineText}>To install apps from here, Android needs one switch</Text>
+          <Text style={styles.hint}>Tap to open it, switch on “Allow from this source” for Diablo AI, then come back.</Text>
+        </Pressable>
+      ) : null}
+      <View style={styles.actions}>
+        <Pressable accessibilityRole="button" onPress={onSelectOld} style={styles.chip}>
+          <Text style={styles.chipText}>Select the ones I no longer need</Text>
+        </Pressable>
+        {selected.length ? (
+          <Pressable accessibilityRole="button" onPress={onDelete} style={[styles.chip, styles.chipOn]}>
+            <Text style={styles.chipTextOn}>Delete {selected.length} · {formatBytes(selBytes)}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      <ScrollView showsVerticalScrollIndicator={false}>
+        {rows.map((r) => {
+          const on = selected.includes(r.path);
+          const st = apkStatus(r);
+          return (
+            <View key={r.path} style={styles.dupRow}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Select" onPress={() => onToggle(r.path)}>
+                <MaterialIcons name={on ? "check-box" : "check-box-outline-blank"} size={24} color={on ? "#9B1C26" : "#A89597"} />
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={() => onInstall(r.path)} style={{ flex: 1 }}>
+                <Text numberOfLines={1} style={styles.lineText}>{apkTitle(r)}</Text>
+                <Text numberOfLines={1} style={styles.fine}>{STATUS_TEXT[st]}{r.installedVersion && st !== "new" ? ` (${r.installedVersion})` : ""} · {formatBytes(r.size)}</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={() => onInstall(r.path)} style={styles.chip}>
+                <Text style={styles.chipText}>{st === "installed" ? "Reinstall" : st === "update" ? "Update" : "Install"}</Text>
+              </Pressable>
+            </View>
+          );
+        })}
       </ScrollView>
     </>
   );

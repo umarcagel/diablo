@@ -51,6 +51,10 @@ export function nativeJson(name: string, ...args: unknown[]): NativeResult {
   return parseNative(call(name, ...args));
 }
 
+export function nativeString(name: string, ...args: unknown[]): string {
+  return String(call(name, ...args) ?? "");
+}
+
 export function nativeBool(name: string, ...args: unknown[]): boolean {
   return Boolean(call(name, ...args));
 }

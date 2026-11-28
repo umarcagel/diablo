@@ -33,13 +33,16 @@ import {
 } from "@/lib/files-api";
 import { canUndo, crumbs, describeItem, isEditable, isFavorite, isZip, toggleFavorite, type Favorite, type RenameOptions, filterItems, ICONS, joinPath, kindOf, opSummary, parentOf, sortItems, toggleIn, validName, type FileItem, type FileOp, type SortKey } from "@/shared/files";
 import { formatBytes } from "@/shared/phone-format";
-import { categoryFiles, categoryStats, duplicateGroups, prepareIndex, type LensSort } from "@/lib/storage-api";
+import { apkInfo, canInstallApks, categoryFiles, categoryStats, duplicateGroups, junkScan, openInstallSettings, prepareIndex, storageVolumes, type LensSort, type Volume } from "@/lib/storage-api";
+import { isRedundant, mergeApkInfo, type ApkRow } from "@/shared/apk";
+import { cleanupCards, DOWNLOAD_DAYS, SCREENSHOT_DAYS, VIDEO_DAYS, type CleanupCard, type CleanupInput } from "@/shared/cleanup";
 import { categoryLabel, LARGE_BYTES, reclaimable, sumBytes, type CategoryId, type DupGroup, type Stats } from "@/shared/storage-view";
-import { DuplicatesPage, HomePage, StoragePage } from "./storage-pages";
+import { ApksPage, CleanupPage, DuplicatesPage, HomePage, StoragePage } from "./storage-pages";
+import { FileViewer, type ViewItem } from "./file-viewer";
 import { BatchRename, MoreMenu, TextEditor } from "./files-overlays";
 
 type IconName = ComponentProps<typeof MaterialIcons>["name"];
-type Page = "home" | "files" | "storage" | "dups" | "recycle" | "history";
+type Page = "home" | "files" | "storage" | "dups" | "cleanup" | "apks" | "recycle" | "history";
 type Lens = { title: string; kind: string; sort: LensSort; minBytes: number; sinceDays: number; total: number; from: Page };
 type Prompt = { title: string; initial: string; ok: string; run: (value: string) => void } | null;
 type Clip = { kind: "copy" | "move"; paths: string[] } | null;
@@ -51,6 +54,7 @@ const SORTS: { key: SortKey; label: string }[] = [
   { key: "type", label: "Type" },
 ];
 const ROOT_URI = "file:///storage/emulated/0/";
+const EMPTY_CLEAN: CleanupInput = { dupCount: 0, dupBytes: 0, oldVideos: { count: 0, bytes: 0 }, oldScreenshots: { count: 0, bytes: 0 }, oldDownloads: { count: 0, bytes: 0 }, apks: { count: 0, bytes: 0 }, junk: { count: 0, bytes: 0 }, emptyFolders: 0 };
 
 export function FilesPanel({ onClose }: { onClose: () => void }) {
   const { height, width } = useWindowDimensions();
@@ -59,6 +63,13 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
   const [more, setMore] = useState(false);
   const [editor, setEditor] = useState<{ path: string; name: string; text: string } | null>(null);
   const [batch, setBatch] = useState(false);
+  const [volumes, setVolumes] = useState<Volume[]>([]);
+  const [viewer, setViewer] = useState<{ items: ViewItem[]; index: number } | null>(null);
+  const [apkRows, setApkRows] = useState<ApkRow[] | null>(null);
+  const [apkSel, setApkSel] = useState<string[]>([]);
+  const [cleanIn, setCleanIn] = useState<CleanupInput>(EMPTY_CLEAN);
+  const [checking, setChecking] = useState(false);
+  const cleanLists = useRef<Record<string, FileItem[]>>({});
   const [access, setAccess] = useState(hasAccess());
   const [page, setPage] = useState<Page>("home");
   const [lens, setLens] = useState<Lens | null>(null);
@@ -106,6 +117,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
       load(path);
       setSpace(storageLine());
       setStats(categoryStats());
+      setVolumes(storageVolumes());
       void prepareIndex().then(() => {
         setStats(categoryStats());
         setLargeBytes(sumBytes(categoryFiles("any", "size", 0, 300, LARGE_BYTES).items));
@@ -127,6 +139,10 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
   }, []);
 
   const goUp = useCallback((): boolean => {
+    if (viewer) {
+      setViewer(null);
+      return true;
+    }
     if (editor) {
       setEditor(null);
       return true;
@@ -141,7 +157,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
       setPage("storage");
       return true;
     }
-    if (page === "storage" || page === "recycle" || page === "history") {
+    if (page === "storage" || page === "recycle" || page === "history" || page === "cleanup" || page === "apks") {
       setPage("home");
       return true;
     }
@@ -167,7 +183,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
     }
     setPage("home");
     return true;
-  }, [page, selected.length, found, lens, path, load, editor, batch, more]);
+  }, [page, selected.length, found, lens, path, load, editor, batch, more, viewer]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -193,6 +209,15 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
       return;
     }
     if (isEditable(i.name)) return openEditor(i);
+    const vk = kindOf(i);
+    if (vk === "image" || vk === "video" || vk === "audio") {
+      const sib = shown.filter((x) => !x.dir && kindOf(x) === vk);
+      const at = Math.max(0, sib.findIndex((x) => x.path === i.path));
+      const from = Math.max(0, at - 30);
+      const win = sib.slice(from, at + 31);
+      setViewer({ items: win.map((x) => ({ path: x.path, name: x.name })), index: at - from });
+      return;
+    }
     const r = openItem(i.path, false);
     if (!r.ok) setNote(r.error ?? "No app on the phone can open that.");
   };
@@ -251,10 +276,99 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
   };
 
   const refreshHere = () => {
+    if (lens?.kind === "static") {
+      setSpace(storageLine());
+      return;
+    }
     if (lens) openLens(lens, true);
     else load(path);
     setSpace(storageLine());
   };
+
+  const loadApks = async (): Promise<ApkRow[]> => {
+    const r = categoryFiles("apk", "date", 0, 300);
+    const info = await apkInfo(r.items.map((x) => x.path));
+    return mergeApkInfo(r.items, info);
+  };
+  const goApks = (selectOld = false) => {
+    setPage("apks");
+    setApkSel([]);
+    setApkRows(null);
+    void loadApks().then((rows) => {
+      setApkRows(rows);
+      if (selectOld) setApkSel(rows.filter(isRedundant).map((x) => x.path));
+    });
+  };
+  const installApk = (p: string) => {
+    if (!canInstallApks()) return openInstallSettings();
+    const r = openItem(p, false);
+    if (!r.ok) setNote(r.error ?? "It could not be opened.");
+  };
+  const deleteApks = () =>
+    Alert.alert("Delete?", `${apkSel.length} install file${apkSel.length === 1 ? "" : "s"} will go to the recycle folder, where they stay for 30 days.`, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () => {
+          const gone: string[] = [];
+          for (const p of apkSel) if (trashItem(p).ok) gone.push(p);
+          setApkRows((cur) => (cur ?? []).filter((x) => !gone.includes(x.path)));
+          setApkSel([]);
+          setNote(`Moved ${gone.length} to the recycle folder.`);
+          setSpace(storageLine());
+        },
+      },
+    ]);
+  const onCat = (id: CategoryId) => (id === "apk" ? goApks() : goCategory(id));
+
+  const openStatic = (title: string, list: FileItem[]) => {
+    setLens({ title, kind: "static", sort: "date", minBytes: 0, sinceDays: 0, total: list.length, from: "cleanup" });
+    setFound(list);
+    setSelected([]);
+    setPage("files");
+  };
+
+  const goCleanup = () => {
+    setPage("cleanup");
+    setChecking(true);
+    setCleanIn(EMPTY_CLEAN);
+    cleanLists.current = {};
+    const lists = cleanLists.current;
+    const part = (items: FileItem[], total: number) => ({ count: total, bytes: sumBytes(items) });
+    void (async () => {
+      await prepareIndex(8000);
+      const vids = categoryFiles("video", "size", 0, 300, LARGE_BYTES, 0, VIDEO_DAYS);
+      const dls = categoryFiles("any", "size", 0, 300, 0, 0, DOWNLOAD_DAYS, "Download");
+      const shots = [categoryFiles("image", "date", 0, 300, 0, 0, SCREENSHOT_DAYS, "Pictures/Screenshots"), categoryFiles("image", "date", 0, 300, 0, 0, SCREENSHOT_DAYS, "DCIM/Screenshots")];
+      lists.videos = vids.items;
+      lists.downloads = dls.items;
+      lists.screenshots = [...shots[0].items, ...shots[1].items];
+      setCleanIn((c) => ({ ...c, oldVideos: part(vids.items, vids.total), oldDownloads: part(dls.items, dls.total), oldScreenshots: part(lists.screenshots, shots[0].total + shots[1].total) }));
+      const rows = await loadApks();
+      const old = rows.filter(isRedundant);
+      lists.apks = old;
+      setCleanIn((c) => ({ ...c, apks: { count: old.length, bytes: sumBytes(old) } }));
+      const junk = await junkScan();
+      if (junk) {
+        lists.junk = [...junk.temp, ...junk.thumbs, ...junk.zero];
+        lists.empty = junk.empty;
+        setCleanIn((c) => ({ ...c, junk: { count: junk.temp.length + junk.thumbs.length, bytes: junk.tempBytes + junk.thumbBytes }, emptyFolders: junk.empty.length + junk.zero.length }));
+      }
+      const groups = await duplicateGroups();
+      setDupGroups(groups);
+      const rc = reclaimable(groups);
+      setCleanIn((c) => ({ ...c, dupCount: rc.extras.length, dupBytes: rc.bytes }));
+      setChecking(false);
+    })();
+  };
+  const onCleanCard = (c: CleanupCard) => {
+    if (c.id === "duplicates") return goDups();
+    if (c.id === "apks") return goApks(true);
+    if (c.id === "empty") return openStatic(c.title, [...(cleanLists.current.empty ?? []), ...(cleanLists.current.zero ?? [])]);
+    openStatic(c.title, cleanLists.current[c.id] ?? []);
+  };
+  const thumbOk = (p: string) => !volumes.some((v) => p === v.name || p.startsWith(`${v.name}/`));
 
   // A "lens" is a list of files of one kind from anywhere on the phone (Images, Recent files, Large files…).
   const openLens = (l: Omit<Lens, "total"> | Lens, keepPage = false) => {
@@ -343,7 +457,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
   };
 
   // Deleting is the one action that always asks first. Files go to the recycle folder and stay for 30 days.
-  const remove = (paths: string[]) => {
+  const remove = (paths: string[], then?: () => void) => {
     const what = paths.length === 1 ? `“${paths[0].split("/").pop()}”` : `${paths.length} items`;
     Alert.alert("Delete?", `${what} will go to the recycle folder, where it stays for 30 days.`, [
       { text: "Cancel", style: "cancel" },
@@ -351,10 +465,13 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
         text: "Delete",
         style: "destructive",
         onPress: () => {
-          let ok = 0;
-          for (const p of paths) if (trashItem(p).ok) ok++;
-          setNote(`Moved ${ok} to the recycle folder.`);
+          const gone: string[] = [];
+          for (const p of paths) if (trashItem(p).ok) gone.push(p);
+          setNote(`Moved ${gone.length} to the recycle folder.`);
+          if (lens?.kind === "static") setFound((cur) => (cur ? cur.filter((i) => !gone.includes(i.path)) : cur));
+          setSelected([]);
           refreshHere();
+          then?.();
         },
       },
     ]);
@@ -382,7 +499,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
 
   const sel = selected.map(byPath).filter(Boolean) as FileItem[];
   const single = sel.length === 1 ? sel[0] : null;
-  const title = lens && page === "files" ? lens.title : page === "recycle" ? "Recycle folder" : page === "history" ? "Recent actions" : page === "storage" ? "Manage storage" : page === "dups" ? "Duplicate files" : page === "home" || !path ? "Files" : path.split("/").pop();
+  const title = lens && page === "files" ? lens.title : page === "cleanup" ? "Free up space" : page === "apks" ? "Install files" : page === "recycle" ? "Recycle folder" : page === "history" ? "Recent actions" : page === "storage" ? "Manage storage" : page === "dups" ? "Duplicate files" : page === "home" || !path ? "Files" : path.split("/").pop();
 
   return (
     <View style={StyleSheet.absoluteFill}>
@@ -416,7 +533,10 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
           <HomePage
             stats={stats}
             space={space}
-            onCategory={goCategory}
+            onCategory={onCat}
+            volumes={volumes}
+            onVolume={goFolder}
+            onCleanup={goCleanup}
             onRecent={() => openLens({ title: "Recent files", kind: "any", sort: "date", minBytes: 0, sinceDays: 30, from: "home" })}
             onDownloads={() => goFolder("Download")}
             onStorage={() => setPage("storage")}
@@ -433,10 +553,14 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
             largeBytes={largeBytes}
             dupBytes={dupBytes}
             loadingDups={dupLoading}
-            onCategory={goCategory}
+            onCategory={onCat}
             onLarge={() => openLens({ title: "Large files", kind: "any", sort: "size", minBytes: LARGE_BYTES, sinceDays: 0, from: "storage" })}
             onDups={goDups}
           />
+        ) : page === "cleanup" ? (
+          <CleanupPage cards={cleanupCards(cleanIn)} checking={checking} onCard={onCleanCard} />
+        ) : page === "apks" ? (
+          <ApksPage rows={apkRows} selected={apkSel} allowed={canInstallApks()} onToggle={(p) => setApkSel(toggleIn(apkSel, p))} onInstall={installApk} onSelectOld={() => setApkSel((apkRows ?? []).filter(isRedundant).map((x) => x.path))} onDelete={deleteApks} onAllow={openInstallSettings} />
         ) : page === "dups" ? (
           <DuplicatesPage
             groups={dupGroups}
@@ -537,7 +661,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
             ) : null}
 
             <View style={styles.sortRow}>
-              {lens
+              {lens && lens.kind !== "static"
                 ? (["date", "size", "name"] as LensSort[]).map((k) => (
                     <Pressable key={k} accessibilityRole="button" onPress={() => openLens({ ...lens, sort: k }, true)} style={[styles.chip, lens.sort === k && styles.chipOn]}>
                       <Text style={lens.sort === k ? styles.chipTextOn : styles.chipText}>{k === "date" ? "Newest" : k === "size" ? "Biggest" : "Name"}</Text>
@@ -585,7 +709,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
                   const cell = Math.floor((width - 36) / 3);
                   return (
                     <Pressable accessibilityRole="button" onPress={() => open(i)} onLongPress={() => setSelected(toggleIn(selected, i.path))} style={[styles.cell, { width: cell }, on && styles.rowOn]}>
-                      {k === "image" ? (
+                      {k === "image" && thumbOk(i.path) ? (
                         <Image source={{ uri: ROOT_URI + i.path }} resizeMethod="resize" style={{ backgroundColor: "#F1ECEC", borderRadius: 10, height: cell - 14, width: cell - 14 }} />
                       ) : (
                         <View style={{ alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 10, height: cell - 14, justifyContent: "center", width: cell - 14 }}>
@@ -606,7 +730,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
                   >
                     {selected.length ? (
                       <MaterialIcons name={on ? "check-circle" : "radio-button-unchecked"} size={24} color={on ? "#9B1C26" : "#A89597"} />
-                    ) : k === "image" ? (
+                    ) : k === "image" && thumbOk(i.path) ? (
                       <Image source={{ uri: ROOT_URI + i.path }} resizeMethod="resize" style={styles.thumb} />
                     ) : (
                       <MaterialIcons name={ICONS[k] as IconName} size={26} color={k === "folder" ? "#9B1C26" : "#7A6568"} />
@@ -658,6 +782,16 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
           </View>
         ) : null}
 
+        {viewer ? (
+          <FileViewer
+            items={viewer.items}
+            index={viewer.index}
+            onClose={() => setViewer(null)}
+            onShare={(p) => void openItem(p, true)}
+            onOpenOther={(p) => void openItem(p, false)}
+            onDelete={(p) => remove([p], () => setViewer(null))}
+          />
+        ) : null}
         {more ? (
           <MoreMenu
             onClose={() => setMore(false)}

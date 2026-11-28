@@ -213,7 +213,8 @@ class DiabloAlarmModule : Module() {
     Function("setFlashlight") { on: Boolean -> return@Function PhoneControl.setFlashlight(ctx(), on) }
     Function("openScreen") { name: String -> return@Function PhoneControl.openScreen(ctx(), name) }
 
-    Function("hasAllFiles") { return@Function PhoneControl.hasAllFiles() }
+    Function("hasAllFiles") { PhoneControl.refreshVolumes(ctx()); return@Function PhoneControl.hasAllFiles() }
+    Function("storageVolumes") { return@Function PhoneControl.volumesJson(ctx()) }
     Function("openAllFilesSettings") { PhoneControl.openAllFilesSettings(ctx()) }
     Function("listFiles") { path: String, limit: Int -> return@Function PhoneControl.list(path, limit) }
     Function("searchFiles") { q: String, kind: String, minBytes: Double, sinceDays: Int, folder: String, limit: Int ->
@@ -259,9 +260,14 @@ class DiabloAlarmModule : Module() {
       return@Function if (PhoneControl.hasAllFiles()) FileIndex.noteText(path) else "{\"error\":\"needs_all_files\"}"
     }
     Function("indexCategoryStats") { return@Function if (PhoneControl.hasAllFiles()) FileIndex.categoryStats(ctx()) else "{\"error\":\"needs_all_files\"}" }
-    Function("indexCategoryFiles") { kind: String, sort: String, offset: Int, limit: Int, minBytes: Double, sinceDays: Int ->
-      return@Function if (PhoneControl.hasAllFiles()) FileIndex.categoryFiles(ctx(), kind, sort, offset, limit, minBytes.toLong(), sinceDays) else "{\"error\":\"needs_all_files\"}"
+    Function("indexCategoryFiles") { kind: String, sort: String, offset: Int, limit: Int, minBytes: Double, sinceDays: Int, olderDays: Int, under: String ->
+      return@Function if (PhoneControl.hasAllFiles()) FileIndex.categoryFiles(ctx(), kind, sort, offset, limit, minBytes.toLong(), sinceDays, olderDays, under) else "{\"error\":\"needs_all_files\"}"
     }
+    AsyncFunction("apkInfo") { pathsJson: String -> return@AsyncFunction PhoneControl.apkInfo(ctx(), pathsJson) }
+    Function("absolutePath") { path: String -> return@Function (PhoneControl.safe(path)?.path ?: "") }
+    Function("canInstallApks") { return@Function PhoneControl.canInstallApks(ctx()) }
+    Function("openInstallSettings") { PhoneControl.openInstallSettings(ctx()) }
+    AsyncFunction("junkScan") { return@AsyncFunction PhoneControl.junkScan() }
     AsyncFunction("findDuplicatesAsync") { limit: Int -> return@AsyncFunction PhoneControl.duplicates(limit) }
     Function("indexClear") { FileIndex.clear(ctx()) }
 
