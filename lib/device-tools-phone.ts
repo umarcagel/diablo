@@ -215,6 +215,34 @@ export async function runPhoneControlTool(name: string, a: Args, confirm: Confir
         }
       }
     }
+    case "device_notes":
+    case "organize_notes": {
+      if (!nativeBool("hasAllFiles")) return needPermission("all_files", confirm);
+      const dn = await import("./devnotes");
+      const sh = await import("../shared/devnotes");
+      const loaded = dn.loadDeviceNotes();
+      if (!loaded.ok) return { ok: false, error: loaded.error, summary: "Could not look at the notes" };
+      const { notes, total, read } = loaded.data;
+      const note = read < total ? ` (Diablo has read ${read} of ${total} files so far; the rest are still being read in the background)` : "";
+      if (name === "organize_notes") {
+        const r = await dn.makeTidyCopy(notes);
+        return r.ok ? { ok: true, summary: r.text, result: { text: r.text } } : { ok: false, error: r.text, summary: r.text };
+      }
+      const act = String(a.action ?? "list");
+      const topic = typeof a.topic === "string" && a.topic !== "any" ? (a.topic as import("../shared/devnotes").TopicId) : undefined;
+      if (act === "topics") {
+        const t = sh.topicCounts(notes).map((x) => `${x.label}: ${x.count}`).join("\n");
+        return { ok: true, summary: `${notes.length} notes on the phone`, result: { text: (t || "No notes found.") + note } };
+      }
+      if (act === "read") {
+        const p = String(a.path ?? "");
+        const r = dn.readDeviceNote(p);
+        if (!r.ok) return { ok: false, error: r.error, summary: r.error ?? "Could not read it" };
+        return { ok: true, summary: `Read ${short(p.split("/").pop() ?? p, 40)}`, result: { text: r.text.slice(0, 8000), truncated: r.truncated || r.text.length > 8000 } };
+      }
+      const hits = act === "search" ? sh.searchDeviceNotes(notes, String(a.query ?? ""), topic) : notes.filter((n) => !topic || n.topic === topic);
+      return { ok: true, summary: `Found ${hits.length} note${hits.length === 1 ? "" : "s"}`, result: { total: hits.length, text: sh.describeNotes(hits) + note } };
+    }
     case "delete_file":
     case "open_file":
     case "share_file": {

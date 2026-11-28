@@ -11,7 +11,7 @@ export type Suggestion = {
   why: string; // shown to the user
   status: "pending" | "accepted" | "dismissed";
   /** Where it was spotted. Missing means a note. */
-  source?: "note" | "screenshot";
+  source?: "note" | "screenshot" | "file";
   taskId?: string; // set once accepted, so it can be undone
   createdAt: string;
 };
@@ -70,7 +70,7 @@ export function simpleHash(s: string): string {
   return (h >>> 0).toString(36);
 }
 
-export function scanNote(note: { id: string; title?: string; text: string }, now: Date, source: "note" | "screenshot" = "note"): Suggestion[] {
+export function scanNote(note: { id: string; title?: string; text: string }, now: Date, source: "note" | "screenshot" | "file" = "note"): Suggestion[] {
   const out: Suggestion[] = [];
   const title = (note.title || note.text.split("\n")[0] || "Untitled").slice(0, 80);
   const lines = `${note.title ?? ""}\n${note.text}`.split("\n").map((l) => l.trim()).filter(Boolean);
@@ -85,7 +85,12 @@ export function scanNote(note: { id: string; title?: string; text: string }, now
       noteTitle: title,
       snippet,
       dueDate: dates[0],
-      why: source === "screenshot" ? `Found in a screenshot (${title}): it mentions ${dates[0]}.` : `Found in your note “${title}”: it mentions ${dates[0]}.`,
+      why:
+        source === "screenshot"
+          ? `Found in a screenshot (${title}): it mentions ${dates[0]}.`
+          : source === "file"
+            ? `Found in the file “${title}” on your phone: it mentions ${dates[0]}.`
+            : `Found in your note “${title}”: it mentions ${dates[0]}.`,
       source,
       status: "pending",
       createdAt: now.toISOString(),

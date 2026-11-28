@@ -408,3 +408,10 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 - Tools: new copy_file, copy_files, move_files, copy_matching, move_matching, make_folder, undo_file_move; move_file, rename_file, restore_file, zip_file now confirm "none". delete_file, open_file, share_file still ask. Skill "files" instructions updated (no version bump: tools belong to the existing skill).
 - Deleting in the Files screen uses Alert.alert (2 buttons) then trash to Diablo recycle (30 days).
 - Not done / limits: SD card or USB volumes (safe() only allows primary storage root); no folder sizes; no drag and drop; notes reading/organizing across the device is the planned 1.44.0; not compiled or run on a device locally (CI compiles).
+
+## 1.44.0 — Notes on this phone
+- User: wants Diablo to read all txt/doc/docx on the device and organize notes from other apps.
+- Native (diablo-alarm FileIndex.kt): deep pass now reads .txt/.md/.docx first; readDocx joins runs and decodes XML entities; new `noteFiles(offset,limit,excerptChars)` (module fn `indexNotes`) and `noteText(path)` (`indexNoteText`, live read, line breaks kept, ≤60k chars, only txt/md/docx, blocks Android/data|obb). Excludes Documents/Diablo Notes by topic.
+- JS: shared/devnotes.ts (isNoteName, topicOf with word lists + "why", classify, searchDeviceNotes, tidyPlan, recentForTasks), lib/devnotes.ts (loadDeviceNotes pages 300 up to 3000, importAsNote, makeTidyCopy via transfer(copy), suggestFromFile, deviceNoteSuggestions hooked into lib/inbox.ts scan; switch diablo.devnotes.on, marker diablo.devnotes.since, last 30 days, chats and isSensitive skipped), components/device-notes-panel.tsx (menu "Notes on this phone").
+- Tools: device_notes (topics/list/search/read, read-only) and organize_notes (copy by topic, instant) in the files skill. Suggestion.source now includes "file".
+- Limits: old .doc/.rtf not read; Samsung Notes/Keep content is private to those apps; topics are keyword rules, not AI; index limited to 3000 notes in the screen; not compiled locally.

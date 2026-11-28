@@ -1,0 +1,235 @@
+import { MaterialIcons } from "@expo/vector-icons";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AppState, BackHandler, FlatList, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from "react-native";
+
+import { canReadDeviceNotes, deviceNotesScanOn, importAsNote, loadDeviceNotes, makeTidyCopy, readDeviceNote, refreshIndex, setDeviceNotesScan, suggestFromFile } from "@/lib/devnotes";
+import { openAccessSettings, openItem } from "@/lib/files-api";
+import { kv } from "@/lib/storage";
+import { excerptOf, searchDeviceNotes, TOPIC_NAMES, topicCounts, type Classified, type TopicId } from "@/shared/devnotes";
+import { formatBytes } from "@/shared/phone-format";
+
+const day = (ms: number) => (ms ? new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
+
+export function DeviceNotesPanel({ onClose }: { onClose: () => void }) {
+  const { height } = useWindowDimensions();
+  const [access, setAccess] = useState(canReadDeviceNotes());
+  const [notes, setNotes] = useState<Classified[]>([]);
+  const [total, setTotal] = useState(0);
+  const [read, setRead] = useState(0);
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [topic, setTopic] = useState<TopicId | "all">("all");
+  const [open, setOpen] = useState<Classified | null>(null);
+  const [body, setBody] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [scanOn, setScanOn] = useState(true);
+
+  const load = useCallback(() => {
+    const r = loadDeviceNotes();
+    if (r.ok) {
+      setNotes(r.data.notes);
+      setTotal(r.data.total);
+      setRead(r.data.read);
+      setError("");
+    } else setError(r.error === "needs_access" ? "" : r.error);
+  }, []);
+
+  useEffect(() => {
+    if (!access) return;
+    load();
+    void deviceNotesScanOn(kv).then(setScanOn);
+    // While the phone is still reading files in the background, look again every few seconds.
+    const t = setInterval(load, 6000);
+    return () => clearInterval(t);
+  }, [access, load]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "active") setAccess(canReadDeviceNotes());
+    });
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (open) setOpen(null);
+      else onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [open, onClose]);
+
+  const shown = useMemo(() => searchDeviceNotes(notes, query, topic === "all" ? undefined : topic), [notes, query, topic]);
+  const counts = useMemo(() => topicCounts(notes), [notes]);
+
+  const show = (n: Classified) => {
+    const r = readDeviceNote(n.path);
+    setBody(r.ok ? r.text : r.error ?? "That file could not be read.");
+    setOpen(n);
+    setNote("");
+  };
+
+  const tidy = async () => {
+    setBusy(true);
+    const r = await makeTidyCopy(notes);
+    setBusy(false);
+    setNote(r.text);
+  };
+
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close notes on this phone" onPress={onClose} style={styles.backdrop} />
+      <View style={[styles.panel, { height: Math.round(height * 0.92) }]}>
+        <View style={styles.header}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.eyebrow}>FROM OTHER APPS</Text>
+            <Text numberOfLines={1} style={styles.title}>{open ? open.title : "Notes on this phone"}</Text>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={open ? () => setOpen(null) : onClose} style={styles.close}>
+            <MaterialIcons name={open ? "arrow-back" : "close"} size={22} color="#2E1A1C" />
+          </Pressable>
+        </View>
+
+        {!access ? (
+          <View style={styles.card}>
+            <Text style={styles.value}>Diablo needs one switch to read your files</Text>
+            <Text style={styles.hint}>Android asks you to allow “access to manage all files” for Diablo AI. Everything is read on the phone. Nothing goes to an AI unless you ask a question about it.</Text>
+            <Pressable accessibilityRole="button" onPress={openAccessSettings} style={styles.primary}>
+              <Text style={styles.primaryText}>Open the switch</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => setAccess(canReadDeviceNotes())} style={styles.secondary}>
+              <Text style={styles.secondaryText}>I switched it on</Text>
+            </Pressable>
+          </View>
+        ) : open ? (
+          <>
+            <Text style={styles.hint}>{TOPIC_NAMES[open.topic]}{open.why.length ? ` (because of: ${open.why.join(", ")})` : ""} · /{open.path} · {formatBytes(open.size)} · {day(open.modified)}</Text>
+            <ScrollView style={styles.body}>
+              <Text selectable style={styles.bodyText}>{body}</Text>
+            </ScrollView>
+            <View style={styles.actions}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={async () => {
+                  const r = await importAsNote(kv, open);
+                  setNote(r.ok ? "Saved a copy in your Diablo notes." : r.error ?? "It did not work.");
+                }}
+                style={styles.primarySmall}
+              >
+                <Text style={styles.primaryText}>Save as a Diablo note</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={async () => {
+                  const r = await suggestFromFile(kv, open);
+                  setNote(r.error ? r.error : r.found ? `Found ${r.found} possible task${r.found === 1 ? "" : "s"}. Check Tasks & inbox.` : "No dates to act on were found.");
+                }}
+                style={styles.chip}
+              >
+                <Text style={styles.chipText}>Find tasks in it</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={() => { const r = openItem(open.path, false); if (!r.ok) setNote(r.error ?? "No app can open it."); }} style={styles.chip}>
+                <Text style={styles.chipText}>Open in another app</Text>
+              </Pressable>
+            </View>
+          </>
+        ) : (
+          <>
+            <Text style={styles.hint}>
+              {total ? `${total} text and Word files found${read < total ? ` · read ${read} so far, the rest are being read quietly in the background` : ""}.` : "Looking for notes…"}
+            </Text>
+            <View style={styles.search}>
+              <MaterialIcons name="search" size={20} color="#7A6568" />
+              <TextInput value={query} onChangeText={setQuery} placeholder="Search by what is written inside" placeholderTextColor="#A89597" style={styles.searchInput} />
+              <Pressable accessibilityRole="button" accessibilityLabel="Look again" onPress={() => { refreshIndex(); load(); }}>
+                <MaterialIcons name="refresh" size={22} color="#7A6568" />
+              </Pressable>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.topics} contentContainerStyle={{ gap: 6 }}>
+              <Pressable accessibilityRole="button" onPress={() => setTopic("all")} style={[styles.chip, topic === "all" && styles.chipOn]}>
+                <Text style={topic === "all" ? styles.chipTextOn : styles.chipText}>All {notes.length}</Text>
+              </Pressable>
+              {counts.map((c) => (
+                <Pressable key={c.topic} accessibilityRole="button" onPress={() => setTopic(c.topic)} style={[styles.chip, topic === c.topic && styles.chipOn]}>
+                  <Text style={topic === c.topic ? styles.chipTextOn : styles.chipText}>{c.label} {c.count}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+            {error ? <Text style={[styles.hint, { color: "#9B1C26" }]}>{error}</Text> : null}
+            <FlatList
+              data={shown}
+              keyExtractor={(n) => n.path}
+              style={{ flex: 1 }}
+              initialNumToRender={15}
+              windowSize={9}
+              ListEmptyComponent={<Text style={[styles.hint, { marginTop: 24, textAlign: "center" }]}>{total && read < total ? "Still reading your files. Check back in a moment." : "No notes found."}</Text>}
+              renderItem={({ item: n }) => (
+                <Pressable accessibilityRole="button" onPress={() => show(n)} style={styles.row}>
+                  <MaterialIcons name="description" size={24} color="#9B1C26" />
+                  <View style={{ flex: 1 }}>
+                    <Text numberOfLines={1} style={styles.value}>{n.title}</Text>
+                    <Text numberOfLines={2} style={styles.hint}>{n.text ? excerptOf(n.text, 120) : "Not read yet"}</Text>
+                    <Text numberOfLines={1} style={styles.tiny}>{TOPIC_NAMES[n.topic]} · {n.folder || "Phone"} · {day(n.modified)}</Text>
+                  </View>
+                </Pressable>
+              )}
+            />
+            <View style={styles.footer}>
+              <View style={{ alignItems: "center", flexDirection: "row", gap: 8 }}>
+                <Switch
+                  value={scanOn}
+                  onValueChange={(v) => {
+                    setScanOn(v);
+                    void setDeviceNotesScan(kv, v);
+                  }}
+                />
+                <Text style={[styles.hint, { flex: 1 }]}>Look for dates and tasks in new files (chats and anything with passwords are skipped). You always say yes first.</Text>
+              </View>
+              <Pressable accessibilityRole="button" disabled={busy || !notes.length} onPress={() => void tidy()} style={[styles.secondary, (busy || !notes.length) && { opacity: 0.5 }]}>
+                <Text style={styles.secondaryText}>{busy ? "Copying…" : "Make a tidy copy by topic"}</Text>
+              </Pressable>
+            </View>
+          </>
+        )}
+        {note ? (
+          <Pressable onPress={() => setNote("")} style={styles.note}>
+            <Text style={styles.noteText}>{note}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
+  panel: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, padding: 18, paddingBottom: 12, position: "absolute", right: 0 },
+  header: { alignItems: "center", flexDirection: "row", gap: 10, marginBottom: 8 },
+  eyebrow: { color: "#9B1C26", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
+  title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 26, marginTop: 2 },
+  close: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
+  value: { color: "#2E1A1C", fontSize: 15 },
+  hint: { color: "#7A6568", fontSize: 12, lineHeight: 18 },
+  tiny: { color: "#A89597", fontSize: 11, marginTop: 2 },
+  card: { backgroundColor: "#FBF7F7", borderRadius: 16, gap: 8, marginTop: 8, padding: 14 },
+  primary: { alignItems: "center", backgroundColor: "#9B1C26", borderRadius: 999, marginTop: 6, paddingVertical: 12 },
+  primarySmall: { alignItems: "center", backgroundColor: "#9B1C26", borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10 },
+  primaryText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
+  secondary: { alignItems: "center", borderColor: "#E6D9DA", borderRadius: 999, borderWidth: 1, paddingVertical: 11 },
+  secondaryText: { color: "#2E1A1C", fontSize: 14, fontWeight: "600" },
+  search: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, flexDirection: "row", gap: 6, marginTop: 8, paddingHorizontal: 12 },
+  searchInput: { color: "#2E1A1C", flex: 1, fontSize: 14, paddingVertical: 8 },
+  topics: { flexGrow: 0, marginVertical: 8 },
+  chip: { backgroundColor: "#F9F8F5", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
+  chipOn: { backgroundColor: "#9B1C26" },
+  chipText: { color: "#2E1A1C", fontSize: 12, fontWeight: "600" },
+  chipTextOn: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
+  row: { alignItems: "flex-start", flexDirection: "row", gap: 12, paddingHorizontal: 4, paddingVertical: 10 },
+  body: { backgroundColor: "#FBF7F7", borderRadius: 16, flex: 1, marginTop: 8, padding: 14 },
+  bodyText: { color: "#2E1A1C", fontSize: 14, lineHeight: 21 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
+  footer: { gap: 8, marginTop: 6 },
+  note: { backgroundColor: "#2E1A1C", borderRadius: 14, marginTop: 6, padding: 10 },
+  noteText: { color: "#FFFFFF", fontSize: 13 },
+});

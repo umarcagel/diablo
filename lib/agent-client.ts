@@ -40,6 +40,8 @@ export type AgentProgress =
 const MAX_STEPS = 6;
 
 const TOOL_LABELS: Record<string, string> = {
+  device_notes: "Looking through your notes",
+  organize_notes: "Sorting your notes into topics",
   copy_file: "Copying files",
   copy_files: "Copying files",
   move_files: "Moving files",

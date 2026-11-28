@@ -341,6 +341,8 @@ export async function executeDeviceTool(
       case "move_matching":
       case "make_folder":
       case "undo_file_move":
+      case "device_notes":
+      case "organize_notes":
       case "rename_file":
       case "delete_file":
       case "restore_file":

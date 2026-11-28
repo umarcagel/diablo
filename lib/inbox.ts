@@ -54,7 +54,7 @@ async function screenshotSuggestions(kv: KV, now: Date): Promise<Suggestion[]> {
 export async function scanNotesForTasks(kv: KV): Promise<number> {
   const now = new Date();
   const notes = visibleNotes(await loadNotes(kv));
-  const fresh = [...notes.flatMap((n) => scanNote(n, now)), ...(await screenshotSuggestions(kv, now))];
+  const fresh = [...notes.flatMap((n) => scanNote(n, now)), ...(await screenshotSuggestions(kv, now)), ...(await (await import("./devnotes")).deviceNoteSuggestions(kv, now).catch(() => []))];
   const before = await loadInbox(kv);
   const merged = mergeSuggestions(before, fresh, now);
   await save(kv, merged);

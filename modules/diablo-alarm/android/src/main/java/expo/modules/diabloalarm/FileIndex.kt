@@ -152,7 +152,7 @@ object FileIndex {
     phase = "reading"
     val deadline = System.currentTimeMillis() + 4 * 60 * 1000L
     val pending = ArrayList<Triple<String, String, String>>() // path, name, kind
-    db.rawQuery("SELECT path, name, kind FROM files WHERE deep = 0 ORDER BY modified DESC LIMIT 600", null).use { cur ->
+    db.rawQuery("SELECT path, name, kind FROM files WHERE deep = 0 ORDER BY (CASE WHEN lower(name) LIKE '%.txt' OR lower(name) LIKE '%.md' OR lower(name) LIKE '%.docx' THEN 0 ELSE 1 END), modified DESC LIMIT 600", null).use { cur ->
       while (cur.moveToNext()) pending.add(Triple(cur.getString(0), cur.getString(1), cur.getString(2)))
     }
     val ocr = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -237,7 +237,7 @@ object FileIndex {
   private fun readDocx(f: File): String {
     java.util.zip.ZipFile(f).use { z ->
       val e = z.getEntry("word/document.xml") ?: return ""
-      return z.getInputStream(e).bufferedReader().readText().replace("</w:p>", "\n").replace(Regex("<[^>]+>"), " ")
+      return z.getInputStream(e).bufferedReader().readText().replace("</w:p>", "\n").replace("<w:tab/>", " ").replace(Regex("<[^>]+>"), "").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'")
     }
   }
 
@@ -317,6 +317,56 @@ object FileIndex {
       return JSONObject().put("items", items).toString()
     } finally {
       db.close()
+    }
+  }
+
+
+  private val noteWhere = "(lower(name) LIKE '%.txt' OR lower(name) LIKE '%.md' OR lower(name) LIKE '%.docx') AND path NOT LIKE 'Documents/Diablo Notes by topic/%' AND path NOT LIKE 'Android/media/%/cache/%'"
+
+  /** Text, Markdown and Word files anywhere on the phone, newest first, with the start of what was read inside (for the Notes on this phone screen). */
+  fun noteFiles(c: Context, offset: Int, limit: Int, excerptChars: Int): String {
+    val db = open(c)
+    try {
+      val items = JSONArray()
+      var total = 0L
+      var read = 0L
+      db.rawQuery("SELECT COUNT(*), SUM(CASE WHEN deep > 0 THEN 1 ELSE 0 END) FROM files WHERE $noteWhere", null).use { cur ->
+        if (cur.moveToFirst()) { total = cur.getLong(0); read = cur.getLong(1) }
+      }
+      db.rawQuery(
+        "SELECT path, name, size, modified, text, deep FROM files WHERE $noteWhere ORDER BY modified DESC LIMIT ? OFFSET ?",
+        arrayOf(limit.coerceIn(1, 400).toString(), maxOf(0, offset).toString())
+      ).use { cur ->
+        while (cur.moveToNext()) {
+          items.put(
+            JSONObject().put("path", cur.getString(0)).put("name", cur.getString(1)).put("size", cur.getLong(2)).put("modified", cur.getLong(3))
+              .put("text", (cur.getString(4) ?: "").take(excerptChars.coerceIn(0, 3000))).put("read", cur.getInt(5) == 1)
+          )
+        }
+      }
+      return JSONObject().put("items", items).put("total", total).put("read", read).toString()
+    } finally {
+      db.close()
+    }
+  }
+
+  /** The whole text of one text or Word file, with line breaks kept (up to 60,000 characters), read from the file itself. */
+  fun noteText(path: String): String {
+    val f = try { File(root, path).canonicalFile } catch (e: Exception) { return JSONObject().put("error", "That file is not available.").toString() }
+    val rc = root.canonicalPath
+    val rel = f.path.removePrefix("$rc/")
+    if (!f.path.startsWith("$rc/") || rel.startsWith("Android/data/") || rel.startsWith("Android/obb/") || !f.isFile) {
+      return JSONObject().put("error", "That file is not available.").toString()
+    }
+    val ext = f.extension.lowercase()
+    if (ext != "txt" && ext != "md" && ext != "docx") return JSONObject().put("error", "Only text, Markdown and Word files can be read here.").toString()
+    if (f.length() > 8L * 1024 * 1024) return JSONObject().put("error", "That file is too big to read here.").toString()
+    return try {
+      val raw = if (ext == "docx") readDocx(f) else f.readText()
+      val text = raw.replace("\r\n", "\n").replace(Regex("[ \\t]+"), " ").replace(Regex("\n{3,}"), "\n\n").trim()
+      JSONObject().put("text", text.take(60000)).put("truncated", text.length > 60000).toString()
+    } catch (e: Throwable) {
+      JSONObject().put("error", "That file could not be read.").toString()
     }
   }
 

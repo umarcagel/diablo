@@ -46,7 +46,7 @@ describe("phone control tools", () => {
       expect(allowedToolsFor(["web"]).includes(n)).toBe(false);
     }
     // Copying and moving are instant on purpose; deleting is the only file change that asks.
-    for (const n of ["move_file", "copy_file", "copy_files", "move_files", "copy_matching", "move_matching", "rename_file", "zip_file", "make_folder", "undo_file_move"]) {
+    for (const n of ["move_file", "copy_file", "copy_files", "move_files", "copy_matching", "move_matching", "rename_file", "zip_file", "make_folder", "undo_file_move", "device_notes", "organize_notes"]) {
       expect(getTool(n)?.confirm).toBe("none");
       expect(allowedToolsFor(["web"]).includes(n)).toBe(false);
       expect(allowedToolsFor(["files"]).includes(n)).toBe(true);

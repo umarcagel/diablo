@@ -50,6 +50,7 @@ import { SharePanel } from "@/components/share-panel";
 import { attachmentFromShared, cleanSharedFiles, onShareReceived, takeShare } from "@/lib/share-intake";
 import { isImage, isPdf, linkIn, noteFromShare, taskTitleFromShare, type ShareAction, type SharePayload } from "@/shared/share";
 import { setPdfMakerOpener } from "@/lib/pdf-maker-events";
+import { DeviceNotesPanel } from "@/components/device-notes-panel";
 import { FilesPanel } from "@/components/files-panel";
 import { NotesPanel } from "@/components/notes-panel";
 import { startNotesAutoSync } from "@/lib/notes-autosync";
@@ -102,7 +103,7 @@ import { dress, greeting, parseStyleCommand, personaPromptLines, styleConfirmati
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type VoiceState = "idle" | "listening" | "processing" | "speaking" | "error";
-type MenuItem = "inbox" | "notes" | "files" | "whatsnew" | "guide" | "workspace" | "model" | "skills" | "browser" | "google" | "monitor" | "voice" | "alarms" | "activity" | "shortcuts" | "data" | "about";
+type MenuItem = "inbox" | "notes" | "files" | "devnotes" | "whatsnew" | "guide" | "workspace" | "model" | "skills" | "browser" | "google" | "monitor" | "voice" | "alarms" | "activity" | "shortcuts" | "data" | "about";
 
 const COMPOSER_MAX = 180;
 const MAX_RECORD_SECONDS = 60;
@@ -127,13 +128,14 @@ const PRIMARY_MENU: MenuItem[] = ["workspace", "browser", "alarms", "model"];
 const menuItems: {
   id: MenuItem;
   label: string;
-  icon: "note-alt" | "chat" | "tune" | "mic" | "storage" | "info" | "extension" | "alarm" | "history" | "auto-awesome" | "cloud" | "visibility" | "public" | "folder";
+  icon: "note-alt" | "chat" | "tune" | "mic" | "storage" | "info" | "extension" | "alarm" | "history" | "auto-awesome" | "cloud" | "visibility" | "public" | "folder" | "description";
 }[] = [
   { id: "workspace", label: "Workspace", icon: "chat" },
   { id: "model", label: "AI providers", icon: "tune" },
   { id: "inbox", label: "Tasks & inbox", icon: "note-alt" },
   { id: "notes", label: "Notes", icon: "note-alt" },
   { id: "files", label: "Files", icon: "folder" },
+  { id: "devnotes", label: "Notes on this phone", icon: "description" },
   { id: "skills", label: "Skills", icon: "extension" },
   { id: "google", label: "Google & backups", icon: "cloud" },
   { id: "browser", label: "Browser", icon: "public" },
@@ -228,6 +230,7 @@ export default function HomeScreen() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
+  const [devNotesOpen, setDevNotesOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [pdfMakerOpen, setPdfMakerOpen] = useState(false);
   const [pdfMakerInitial, setPdfMakerInitial] = useState<{ uri: string; name: string }[] | undefined>(undefined);
@@ -1159,7 +1162,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!conversation) return;
-    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || googleOpen || monitorOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || shortcutsOpen || notesOpen || filesOpen || inboxOpen || pdfMakerOpen || infoPage) return;
+    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || googleOpen || monitorOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || shortcutsOpen || notesOpen || filesOpen || devNotesOpen || inboxOpen || pdfMakerOpen || infoPage) return;
     // Give the speaker a moment to release the audio so the recogniser can start cleanly.
     const t = setTimeout(() => {
       if (conversationRef.current) {
@@ -1169,7 +1172,7 @@ export default function HomeScreen() {
     }, missedTurns.current > 0 ? 1500 : 900);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, googleOpen, monitorOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, shortcutsOpen, notesOpen, filesOpen, inboxOpen, pdfMakerOpen, infoPage]);
+  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, googleOpen, monitorOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, shortcutsOpen, notesOpen, filesOpen, devNotesOpen, inboxOpen, pdfMakerOpen, infoPage]);
 
   useEffect(() => {
     if (!pending || countdown === null) return;
@@ -1328,6 +1331,8 @@ export default function HomeScreen() {
       setNotesOpen(true);
     } else if (item === "files") {
       setFilesOpen(true);
+    } else if (item === "devnotes") {
+      setDevNotesOpen(true);
     } else if (item === "inbox") {
       setInboxOpen(true);
     } else if (item === "whatsnew") {
@@ -1750,6 +1755,7 @@ export default function HomeScreen() {
         {shortcutsOpen ? <ShortcutsPanel onClose={() => setShortcutsOpen(false)} /> : null}
         {notesOpen ? <NotesPanel onClose={() => setNotesOpen(false)} /> : null}
         {filesOpen ? <FilesPanel onClose={() => setFilesOpen(false)} /> : null}
+        {devNotesOpen ? <DeviceNotesPanel onClose={() => setDevNotesOpen(false)} /> : null}
         {inboxOpen ? <InboxPanel onClose={() => setInboxOpen(false)} /> : null}
         {pdfMakerOpen ? <PdfMakerPanel initial={pdfMakerInitial} onClose={() => { setPdfMakerOpen(false); setPdfMakerInitial(undefined); }} /> : null}
         {attachSheetOpen ? <AttachSheet onChoose={chooseAttach} onClose={() => setAttachSheetOpen(false)} /> : null}
