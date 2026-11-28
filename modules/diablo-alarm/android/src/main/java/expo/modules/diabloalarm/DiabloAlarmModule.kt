@@ -270,6 +270,21 @@ class DiabloAlarmModule : Module() {
     AsyncFunction("docRead") { path: String -> return@AsyncFunction DocReader.read(path) }
     AsyncFunction("pdfInfo") { path: String -> return@AsyncFunction DocReader.pdfInfo(path) }
     AsyncFunction("pdfPage") { path: String, page: Int, width: Int -> return@AsyncFunction DocReader.pdfPage(ctx(), path, page, width) }
+    AsyncFunction("unpackArchive") { path: String, password: String -> return@AsyncFunction ArchiveTools.unpack(path, password) }
+    AsyncFunction("zipProtected") { paths: String, name: String, password: String -> return@AsyncFunction ArchiveTools.zipProtected(paths, name, password) }
+    Function("vaultStatus") { return@Function Vault.status() }
+    AsyncFunction("vaultSetup") { pw: String -> return@AsyncFunction Vault.setup(pw) }
+    AsyncFunction("vaultUnlock") { pw: String -> return@AsyncFunction Vault.unlock(pw) }
+    Function("vaultLock") { Vault.lock() }
+    Function("vaultList") { return@Function Vault.list() }
+    AsyncFunction("vaultAdd") { paths: String -> return@AsyncFunction Vault.add(paths) }
+    AsyncFunction("vaultExtract") { ids: String, dest: String -> return@AsyncFunction Vault.extract(ids, dest) }
+    Function("vaultDelete") { ids: String -> return@Function Vault.delete(ids) }
+    AsyncFunction("vaultPeek") { id: String -> return@AsyncFunction Vault.peek(id) }
+    Function("hasUsageAccess") { return@Function FileTools.hasUsageAccess(ctx()) }
+    Function("openUsageSettings") { FileTools.openUsageSettings(ctx()) }
+    Function("openAppDetails") { pkg: String -> FileTools.openAppDetails(ctx(), pkg) }
+    AsyncFunction("appSizes") { return@AsyncFunction FileTools.appSizes(ctx()) }
     Function("wifiShareStart") { return@Function WifiShare.start(ctx()) }
     Function("wifiShareStop") { WifiShare.stop(ctx()) }
     Function("wifiShareStatus") { return@Function WifiShare.status() }

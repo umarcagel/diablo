@@ -1,10 +1,11 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, AppState, FlatList, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
-import { backupApps, fileChecksum, fileProperties, folderSize, installedApps, wifiStart, wifiStatus, wifiStop, type FileProps, type InstalledApp, type WifiStatus } from "@/lib/files-api";
+import { appSizes, backupApps, fileChecksum, fileProperties, folderSize, hasUsageAccess, installedApps, openAppDetails, openUsageSettings, vaultAdd, vaultDelete, vaultExtract, vaultList, vaultLock, vaultPeek, vaultSetup, vaultStatus, vaultUnlock, wifiStart, wifiStatus, wifiStop, type AppSize, type FileProps, type InstalledApp, type VaultItem, type WifiStatus } from "@/lib/files-api";
 import { backupSummary, totalAppBytes, visibleApps } from "@/shared/app-backup";
 import { toggleIn } from "@/shared/files";
+import { appTotal, passwordProblem, sortApps, takeOutSummary, vaultShownName } from "@/shared/vault";
 import { formatBytes } from "@/shared/phone-format";
 
 /** Share the phone's files with a computer browser on the same Wi-Fi or hotspot. */
@@ -211,6 +212,258 @@ export function BackupPage({ onOpenFolder }: { onOpenFolder: (folder: string) =>
   );
 }
 
+/** Asks for a password (archives, protected zips). */
+export function PasswordPrompt({ title, hint, button, error, onSubmit, onCancel }: { title: string; hint?: string; button: string; error?: string; onSubmit: (pw: string) => void; onCancel: () => void }) {
+  const [pw, setPw] = useState("");
+  return (
+    <View style={styles.promptWrap}>
+      <View style={styles.promptCard}>
+        <Text style={styles.value}>{title}</Text>
+        {hint ? <Text style={[styles.hint, { marginTop: 4 }]}>{hint}</Text> : null}
+        <TextInput value={pw} onChangeText={setPw} secureTextEntry autoFocus autoCapitalize="none" autoCorrect={false} placeholder="Password" placeholderTextColor="#A89597" style={styles.field} onSubmitEditing={() => pw && onSubmit(pw)} />
+        {error ? <Text style={[styles.hint, { color: "#9B1C26" }]}>{error}</Text> : null}
+        <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
+          <Pressable accessibilityRole="button" onPress={onCancel} style={[styles.secondary, { flex: 1 }]}>
+            <Text style={styles.secondaryText}>Cancel</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={() => pw && onSubmit(pw)} style={[styles.primary, { flex: 1, marginTop: 6 }]}>
+            <Text style={styles.primaryText}>{button}</Text>
+          </Pressable>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** A private, password-locked place for files. Files are encrypted on the phone; a forgotten password cannot be recovered. */
+export function VaultPage({ pending, onPendingDone, onNote, onRefresh }: { pending: string[] | null; onPendingDone: () => void; onNote: (t: string) => void; onRefresh: () => void }) {
+  const [st, setSt] = useState(() => vaultStatus());
+  const [items, setItems] = useState<VaultItem[]>([]);
+  const [sel, setSel] = useState<string[]>([]);
+  const [pw, setPw] = useState("");
+  const [pw2, setPw2] = useState("");
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [peek, setPeek] = useState<{ name: string; uri?: string; text?: string; error?: string } | null>(null);
+
+  const reload = () => {
+    const l = vaultList();
+    if (l.ok) setItems(l.items);
+    else if (l.error === "locked") setSt({ exists: true, unlocked: false });
+  };
+  // Lock when the person leaves the screen or the app, and notice the automatic lock after 5 quiet minutes.
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s !== "active") {
+        vaultLock();
+        setSt(vaultStatus());
+        setItems([]);
+      }
+    });
+    return () => {
+      sub.remove();
+      vaultLock();
+    };
+  }, []);
+  const addPending = async (paths: string[]) => {
+    setBusy(true);
+    const r = await vaultAdd(paths);
+    setBusy(false);
+    onPendingDone();
+    if (r.ok) {
+      const added = Number(r.data?.added ?? 0);
+      const failed = Number(r.data?.failed ?? 0);
+      onNote(`${added} file${added === 1 ? "" : "s"} moved into the vault${failed ? `, ${failed} could not be` : ""}.`);
+      onRefresh();
+    } else onNote(r.error ?? "It did not work.");
+    reload();
+  };
+  useEffect(() => {
+    if (st.unlocked) {
+      reload();
+      if (pending?.length) void addPending(pending);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [st.unlocked]);
+
+  const open = async () => {
+    setMsg("");
+    if (!st.exists) {
+      const bad = passwordProblem(pw, pw2);
+      if (bad) return setMsg(bad);
+    }
+    setBusy(true);
+    const r = st.exists ? await vaultUnlock(pw) : await vaultSetup(pw);
+    setBusy(false);
+    if (!r.ok) return setMsg(r.error === "wrong_password" ? "That is not the vault password." : r.error ?? "It did not work.");
+    setPw("");
+    setPw2("");
+    setSt(vaultStatus());
+  };
+  const takeOut = async () => {
+    setBusy(true);
+    const r = await vaultExtract(sel, "");
+    setBusy(false);
+    setSel([]);
+    if (r.ok) {
+      onNote(takeOutSummary(Number(r.data?.done ?? 0), Number(r.data?.failed ?? 0)) + " They went back to the folders they came from.");
+      onRefresh();
+    } else onNote(r.error ?? "It did not work.");
+    reload();
+  };
+  const remove = () => {
+    Alert.alert("Delete from the vault?", `${sel.length} file${sel.length === 1 ? "" : "s"} will be deleted for good. They are not kept in the recycle folder.`, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () => {
+          vaultDelete(sel);
+          setSel([]);
+          reload();
+        },
+      },
+    ]);
+  };
+  const look = async (it: VaultItem) => {
+    const r = await vaultPeek(it.id);
+    if (r.ok) setPeek({ name: it.name, uri: r.data?.kind === "image" ? String(r.data.uri) : undefined, text: r.data?.kind === "text" ? String(r.data.text) : undefined });
+    else setPeek({ name: it.name, error: r.error ?? "It could not be opened." });
+  };
+
+  if (!st.unlocked) {
+    return (
+      <View style={{ gap: 10 }}>
+        <Text style={styles.value}>{st.exists ? "Enter your vault password" : "Make a private vault"}</Text>
+        {!st.exists ? (
+          <Text style={styles.hint}>Files you put in the vault are locked with a password only you know. Choose one you will remember: if it is forgotten, the files cannot be opened again, by anyone. Uninstalling Diablo does not delete the vault, but without the password it stays locked.</Text>
+        ) : null}
+        {pending?.length ? <Text style={styles.hint}>Open the vault to move {pending.length} selected item{pending.length === 1 ? "" : "s"} into it.</Text> : null}
+        <TextInput value={pw} onChangeText={setPw} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder="Password" placeholderTextColor="#A89597" style={styles.field} />
+        {!st.exists ? <TextInput value={pw2} onChangeText={setPw2} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder="Type it again" placeholderTextColor="#A89597" style={styles.field} /> : null}
+        {msg ? <Text style={[styles.hint, { color: "#9B1C26" }]}>{msg}</Text> : null}
+        <Pressable accessibilityRole="button" disabled={busy || !pw} onPress={() => void open()} style={[styles.primary, (busy || !pw) && { opacity: 0.6 }]}>
+          <Text style={styles.primaryText}>{busy ? "Working…" : st.exists ? "Unlock" : "Create vault"}</Text>
+        </Pressable>
+      </View>
+    );
+  }
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}>
+        <Text style={[styles.hint, { flex: 1 }]}>{busy ? "Working…" : `${items.length} file${items.length === 1 ? "" : "s"} in the vault. It locks by itself after 5 quiet minutes.`}</Text>
+        <Pressable accessibilityRole="button" onPress={() => { vaultLock(); setSt(vaultStatus()); setItems([]); }} style={styles.chip}>
+          <Text style={styles.chipText}>Lock now</Text>
+        </Pressable>
+      </View>
+      <FlatList
+        data={items}
+        keyExtractor={(i) => i.id}
+        style={{ flex: 1 }}
+        renderItem={({ item }) => {
+          const on = sel.includes(item.id);
+          return (
+            <Pressable accessibilityRole="button" onPress={() => (sel.length ? setSel(toggleIn(sel, item.id)) : void look(item))} onLongPress={() => setSel(toggleIn(sel, item.id))} style={styles.appRow}>
+              <MaterialIcons name={on ? "check-box" : "lock"} size={24} color={on ? "#9B1C26" : "#A89597"} />
+              <View style={{ flex: 1 }}>
+                <Text numberOfLines={1} style={styles.value}>{vaultShownName(item.name)}</Text>
+                <Text numberOfLines={1} style={styles.fine}>{formatBytes(item.size)}{item.name.includes("/") ? ` · in ${item.name.split("/").slice(0, -1).join("/")}` : ""}</Text>
+              </View>
+            </Pressable>
+          );
+        }}
+        ListEmptyComponent={<Text style={[styles.hint, { textAlign: "center", marginTop: 24 }]}>The vault is empty. In Files, select some files and tap “Vault”.</Text>}
+      />
+      {sel.length ? (
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void takeOut()} style={[styles.primary, { flex: 1 }]}>
+            <Text style={styles.primaryText}>Take out ({sel.length})</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={remove} style={[styles.secondary, { flex: 1 }]}>
+            <Text style={styles.secondaryText}>Delete</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <Text style={styles.fine}>Tap a picture or text file to look at it. Press and hold to select files.</Text>
+      )}
+      {peek ? (
+        <View style={styles.promptWrap}>
+          <View style={[styles.promptCard, { maxHeight: "85%" }]}>
+            <Text numberOfLines={1} style={styles.value}>{vaultShownName(peek.name)}</Text>
+            {peek.uri ? <Image source={{ uri: peek.uri }} resizeMode="contain" style={{ height: 360, marginTop: 10, width: "100%" }} /> : null}
+            {peek.text !== undefined ? <ScrollView style={{ marginTop: 10, maxHeight: 360 }}><Text selectable style={styles.value}>{peek.text}</Text></ScrollView> : null}
+            {peek.error ? <Text style={[styles.hint, { marginTop: 8 }]}>{peek.error}</Text> : null}
+            <Pressable accessibilityRole="button" onPress={() => setPeek(null)} style={[styles.primary, { marginTop: 12 }]}>
+              <Text style={styles.primaryText}>Close</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** How much space each app really uses. Android only shares this once the person switches on "usage access" for Diablo. */
+export function AppSizesPage() {
+  const [allowed, setAllowed] = useState(() => hasUsageAccess());
+  const [rows, setRows] = useState<AppSize[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [showSystem, setShowSystem] = useState(false);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "active") setAllowed(hasUsageAccess());
+    });
+    return () => sub.remove();
+  }, []);
+  useEffect(() => {
+    if (!allowed) return;
+    void appSizes().then((r) => {
+      if (r.ok) {
+        setRows(r.items);
+        setTotal(r.total);
+      } else setErr(r.error ?? "It did not work.");
+    });
+  }, [allowed]);
+  if (!allowed) {
+    return (
+      <View style={{ gap: 12 }}>
+        <Text style={styles.value}>See what each app uses</Text>
+        <Text style={styles.hint}>Android keeps app sizes private. To show them, Diablo needs the “usage access” switch. Tap the button, choose Diablo AI in the list and switch it on. Diablo only reads sizes: it does not see what you do in other apps.</Text>
+        <Pressable accessibilityRole="button" onPress={openUsageSettings} style={styles.primary}>
+          <Text style={styles.primaryText}>Open the setting</Text>
+        </Pressable>
+      </View>
+    );
+  }
+  if (err) return <Text style={styles.hint}>{err}</Text>;
+  if (!rows) return <Text style={[styles.hint, { textAlign: "center", marginTop: 30 }]}>Measuring your apps…</Text>;
+  const list = sortApps(rows, showSystem);
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}>
+        <Text style={[styles.hint, { flex: 1 }]}>All apps together use {formatBytes(total)}. Tap an app to open its settings, where you can clear its cache.</Text>
+        <Pressable accessibilityRole="button" onPress={() => setShowSystem(!showSystem)} style={[styles.chip, showSystem && styles.chipOn]}>
+          <Text style={showSystem ? styles.chipTextOn : styles.chipText}>Built-in</Text>
+        </Pressable>
+      </View>
+      <FlatList
+        data={list}
+        keyExtractor={(a) => a.package}
+        renderItem={({ item: a }) => (
+          <Pressable accessibilityRole="button" onPress={() => openAppDetails(a.package)} style={styles.appRow}>
+            <View style={{ flex: 1 }}>
+              <Text numberOfLines={1} style={styles.value}>{a.label}</Text>
+              <Text numberOfLines={1} style={styles.fine}>App {formatBytes(a.app)} · Data {formatBytes(a.data)} · Cache {formatBytes(a.cache)}</Text>
+            </View>
+            <Text style={styles.value}>{formatBytes(appTotal(a))}</Text>
+          </Pressable>
+        )}
+      />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   full: { ...StyleSheet.absoluteFillObject, backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 16 },
   head: { alignItems: "center", flexDirection: "row", gap: 10, marginBottom: 14 },
@@ -235,5 +488,6 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: "#9B1C26" },
   chipText: { color: "#2E1A1C", fontSize: 12, fontWeight: "600" },
   chipTextOn: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
+  field: { backgroundColor: "#F9F8F5", borderRadius: 12, color: "#2E1A1C", fontSize: 15, marginTop: 10, paddingHorizontal: 12, paddingVertical: 10 },
   appRow: { alignItems: "center", flexDirection: "row", gap: 12, minHeight: 52, paddingVertical: 6 },
 });

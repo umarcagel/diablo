@@ -28,6 +28,9 @@ import java.io.File
  */
 object FileIndex {
   private val root: File get() = Environment.getExternalStorageDirectory()
+
+  /** Real file for an index path; memory-card files start with the card's name. */
+  private fun abs(rel: String): File = PhoneControl.safe(rel, true) ?: File(root, rel)
   @Volatile private var running = false
   @Volatile private var phase = "idle"
   @Volatile private var lastRun = 0L
@@ -87,6 +90,7 @@ object FileIndex {
     Thread {
       try {
         val app = c.applicationContext
+        PhoneControl.refreshVolumes(app)
         val db = open(app)
         try {
           scan(db)
@@ -112,31 +116,37 @@ object FileIndex {
       while (cur.moveToNext()) known[cur.getString(0)] = Pair(cur.getLong(1), cur.getLong(2))
     }
     val seen = HashSet<String>()
-    val rootPath = root.path + "/"
-    val stack = ArrayDeque<File>()
-    stack.add(root)
+    val roots = ArrayList<Pair<String, File>>()
+    roots.add(Pair("", root))
+    for ((n, d) in PhoneControl.volumeDirs()) roots.add(Pair(n, d))
     var visited = 0
     db.beginTransaction()
     try {
-      while (stack.isNotEmpty() && visited < 400000) {
-        val d = stack.removeLast()
-        for (f in d.listFiles() ?: continue) {
-          visited++
-          if (f.name.startsWith(".")) continue
-          val rel = f.path.removePrefix(rootPath)
-          if (f.isDirectory) {
-            if (rel == "Android/data" || rel == "Android/obb" || rel == "Diablo recycle") continue
-            stack.add(f)
-            continue
+      for ((prefix, base) in roots) {
+        val basePath = base.path + "/"
+        val stack = ArrayDeque<File>()
+        stack.add(base)
+        while (stack.isNotEmpty() && visited < 400000) {
+          val d = stack.removeLast()
+          for (f in d.listFiles() ?: continue) {
+            visited++
+            if (f.name.startsWith(".")) continue
+            val sub = f.path.removePrefix(basePath)
+            val rel = if (prefix.isEmpty()) sub else "$prefix/$sub"
+            if (f.isDirectory) {
+              if (sub == "Android/data" || sub == "Android/obb" || rel == "Diablo recycle") continue
+              stack.add(f)
+              continue
+            }
+            seen.add(rel)
+            val old = known[rel]
+            if (old != null && old.first == f.length() && old.second == f.lastModified()) continue
+            val kind = kindOf(f.name)
+            db.execSQL(
+              "INSERT OR REPLACE INTO files (path, name, kind, size, modified, label, text, deep) VALUES (?,?,?,?,?,?,?,0)",
+              arrayOf<Any>(rel, f.name, kind, f.length(), f.lastModified(), labelFor(rel, f.name, kind, ""), "")
+            )
           }
-          seen.add(rel)
-          val old = known[rel]
-          if (old != null && old.first == f.length() && old.second == f.lastModified()) continue
-          val kind = kindOf(f.name)
-          db.execSQL(
-            "INSERT OR REPLACE INTO files (path, name, kind, size, modified, label, text, deep) VALUES (?,?,?,?,?,?,?,0)",
-            arrayOf<Any>(rel, f.name, kind, f.length(), f.lastModified(), labelFor(rel, f.name, kind, ""), "")
-          )
         }
       }
       for (p in known.keys) if (p !in seen) db.execSQL("DELETE FROM files WHERE path = ?", arrayOf<Any>(p))
@@ -160,7 +170,7 @@ object FileIndex {
     try {
       for ((rel, name, kind) in pending) {
         if (System.currentTimeMillis() > deadline) break
-        val f = File(root, rel)
+        val f = abs(rel)
         val ext = name.substringAfterLast('.', "").lowercase()
         var text = ""
         var done = 1
@@ -282,7 +292,7 @@ object FileIndex {
       db.rawQuery("SELECT path, name, kind, size, modified, label, text FROM files WHERE $where ORDER BY $first$order LIMIT ${limit.coerceIn(1, 60) * 2}", args.toTypedArray()).use { cur ->
         while (cur.moveToNext()) {
           val path = cur.getString(0)
-          if (!File(root, path).exists()) { stale.add(path); continue }
+          if (!abs(path).exists()) { stale.add(path); continue }
           total++
           if (items.length() >= limit.coerceIn(1, 60)) continue
           val text = cur.getString(6) ?: ""
@@ -376,7 +386,11 @@ object FileIndex {
     val db = open(c)
     try {
       val cats = JSONObject()
-      db.rawQuery("SELECT kind, COUNT(*), COALESCE(SUM(size), 0) FROM files GROUP BY kind", null).use { cur ->
+      // The storage bar is about the phone's own storage, so files on a memory card are left out of these totals.
+      val skip = StringBuilder()
+      val skipArgs = ArrayList<String>()
+      for (n in PhoneControl.volumeDirs().keys) { skip.append(" AND substr(path, 1, ${n.length + 1}) != ?"); skipArgs.add("$n/") }
+      db.rawQuery("SELECT kind, COUNT(*), COALESCE(SUM(size), 0) FROM files WHERE 1=1$skip GROUP BY kind", skipArgs.toTypedArray()).use { cur ->
         while (cur.moveToNext()) cats.put(cur.getString(0), JSONObject().put("count", cur.getLong(1)).put("bytes", cur.getLong(2)))
       }
       return JSONObject().put("categories", cats).put("running", running).toString()

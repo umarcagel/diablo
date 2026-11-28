@@ -162,4 +162,55 @@ object FileTools {
     }
     return JSONObject().put("ok", true).put("done", done).put("failed", failed).put("folder", PhoneControl.relOf(dest)).toString()
   }
+
+  // ---- how much space each app really uses (needs the "usage access" switch) ----
+
+  fun hasUsageAccess(c: Context): Boolean = try {
+    val ops = c.getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
+    val mode = if (Build.VERSION.SDK_INT >= 29) ops.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), c.packageName)
+      else @Suppress("DEPRECATION") ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), c.packageName)
+    mode == android.app.AppOpsManager.MODE_ALLOWED
+  } catch (e: Exception) {
+    false
+  }
+
+  fun openUsageSettings(c: Context) {
+    try {
+      c.startActivity(android.content.Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: Exception) {
+      // no settings screen to open
+    }
+  }
+
+  fun openAppDetails(c: Context, pkg: String) {
+    try {
+      c.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: Exception) {
+      // no settings screen to open
+    }
+  }
+
+  /** App size, data and cache for every installed app, biggest first. */
+  fun appSizes(c: Context): String {
+    if (!hasUsageAccess(c)) return err("needs_usage_access")
+    if (Build.VERSION.SDK_INT < 26) return err("This needs Android 8 or newer.")
+    val pm = c.packageManager
+    val ssm = c.getSystemService(Context.STORAGE_STATS_SERVICE) as android.app.usage.StorageStatsManager
+    val me = android.os.Process.myUserHandle()
+    val arr = JSONArray()
+    var total = 0L
+    val apps = if (Build.VERSION.SDK_INT >= 33) pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0)) else @Suppress("DEPRECATION") pm.getInstalledApplications(0)
+    for (ai in apps) {
+      try {
+        val st = ssm.queryStatsForPackage(android.os.storage.StorageManager.UUID_DEFAULT, ai.packageName, me)
+        val all = st.appBytes + st.dataBytes
+        if (all <= 0) continue
+        total += all
+        arr.put(JSONObject().put("package", ai.packageName).put("label", pm.getApplicationLabel(ai).toString()).put("app", st.appBytes).put("data", st.dataBytes - st.cacheBytes).put("cache", st.cacheBytes).put("system", (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0))
+      } catch (e: Exception) {
+        // some apps cannot be measured
+      }
+    }
+    return JSONObject().put("ok", true).put("items", arr).put("total", total).toString()
+  }
 }

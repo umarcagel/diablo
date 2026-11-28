@@ -16,6 +16,7 @@ import {
   saveText,
   unzipItem,
   zipPaths,
+  zipWithPassword,
   canUseFiles,
   hasAccess,
   listRecycle,
@@ -31,7 +32,7 @@ import {
   trashItem,
   undoOp,
 } from "@/lib/files-api";
-import { canUndo, crumbs, describeItem, isEditable, isFavorite, isZip, toggleFavorite, type Favorite, type RenameOptions, filterItems, ICONS, joinPath, kindOf, opSummary, parentOf, sortItems, toggleIn, validName, type FileItem, type FileOp, type SortKey } from "@/shared/files";
+import { canUndo, crumbs, describeItem, isEditable, isFavorite, isArchive, toggleFavorite, type Favorite, type RenameOptions, filterItems, ICONS, joinPath, kindOf, opSummary, parentOf, sortItems, toggleIn, validName, type FileItem, type FileOp, type SortKey } from "@/shared/files";
 import { formatBytes } from "@/shared/phone-format";
 import { apkInfo, canInstallApks, categoryFiles, categoryStats, duplicateGroups, junkScan, openInstallSettings, prepareIndex, storageVolumes, type LensSort, type Volume } from "@/lib/storage-api";
 import { isRedundant, mergeApkInfo, type ApkRow } from "@/shared/apk";
@@ -42,10 +43,10 @@ import { FileViewer, type ViewItem } from "./file-viewer";
 import { DocViewer } from "./doc-viewer";
 import { docKind } from "@/shared/docs";
 import { BatchRename, MoreMenu, TextEditor } from "./files-overlays";
-import { BackupPage, DetailsSheet, WifiSharePanel } from "./files-extras";
+import { AppSizesPage, BackupPage, DetailsSheet, PasswordPrompt, VaultPage, WifiSharePanel } from "./files-extras";
 
 type IconName = ComponentProps<typeof MaterialIcons>["name"];
-type Page = "home" | "files" | "storage" | "dups" | "cleanup" | "apks" | "backup" | "recycle" | "history";
+type Page = "home" | "files" | "storage" | "dups" | "cleanup" | "apks" | "backup" | "vault" | "appsizes" | "recycle" | "history";
 type Lens = { title: string; kind: string; sort: LensSort; minBytes: number; sinceDays: number; total: number; from: Page };
 type Prompt = { title: string; initial: string; ok: string; run: (value: string) => void } | null;
 type Clip = { kind: "copy" | "move"; paths: string[] } | null;
@@ -70,6 +71,8 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
   const [docView, setDocView] = useState<{ path: string; name: string } | null>(null);
   const [viewer, setViewer] = useState<{ items: ViewItem[]; index: number } | null>(null);
   const [wifi, setWifi] = useState(false);
+  const [vaultPending, setVaultPending] = useState<string[] | null>(null);
+  const [pwAsk, setPwAsk] = useState<{ kind: "unpack" | "zip"; paths: string[]; error?: string } | null>(null);
   const [detailsPath, setDetailsPath] = useState<string | null>(null);
   const [apkRows, setApkRows] = useState<ApkRow[] | null>(null);
   const [apkSel, setApkSel] = useState<string[]>([]);
@@ -153,6 +156,10 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
       setEditor(null);
       return true;
     }
+    if (pwAsk) {
+      setPwAsk(null);
+      return true;
+    }
     if (docView) {
       setDocView(null);
       return true;
@@ -172,7 +179,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
       setPage("storage");
       return true;
     }
-    if (page === "storage" || page === "recycle" || page === "history" || page === "cleanup" || page === "apks" || page === "backup") {
+    if (page === "storage" || page === "recycle" || page === "history" || page === "cleanup" || page === "apks" || page === "backup" || page === "vault" || page === "appsizes") {
       setPage("home");
       return true;
     }
@@ -198,7 +205,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
     }
     setPage("home");
     return true;
-  }, [page, selected.length, found, lens, path, load, editor, batch, more, viewer, wifi, detailsPath, docView]);
+  }, [page, selected.length, found, lens, path, load, editor, batch, more, viewer, wifi, detailsPath, docView, pwAsk]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -215,8 +222,8 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
   const open = (i: FileItem) => {
     if (selected.length) return setSelected(toggleIn(selected, i.path));
     if (i.dir) return load(i.path);
-    if (isZip(i.name)) {
-      Alert.alert(i.name, "What would you like to do with this zip file?", [
+    if (isArchive(i.name)) {
+      Alert.alert(i.name, "What would you like to do with this archive?", [
         { text: "Unzip here", onPress: () => void unzipHere(i.path) },
         { text: "Open with another app", onPress: () => void openItem(i.path, false) },
         { text: "Cancel", style: "cancel" },
@@ -238,13 +245,34 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
     if (!r.ok) setNote(r.error ?? "No app on the phone can open that.");
   };
 
-  const unzipHere = async (p: string) => {
+  const unzipHere = async (p: string, password = "") => {
     setBusy(true);
-    const r = await unzipItem(p);
+    const r = await unzipItem(p, password);
     setBusy(false);
+    if (!r.ok && (r.error === "password_needed" || r.error === "wrong_password")) {
+      setPwAsk({ kind: "unpack", paths: [p], error: r.error === "wrong_password" ? "That password did not work." : undefined });
+      return;
+    }
     setNote(r.ok ? `Unzipped ${Number(r.data?.files ?? 0)} file${Number(r.data?.files ?? 0) === 1 ? "" : "s"} into the folder “${String(r.data?.path ?? "").split("/").pop()}”.` : r.error ?? "It did not work.");
     refreshHere();
   };
+
+  const zipProtected = async (paths: string[], password: string) => {
+    setBusy(true);
+    const r = await zipWithPassword(paths, password);
+    setBusy(false);
+    setNote(r.ok ? `Made the protected zip “${String(r.data?.path ?? "").split("/").pop()}”. Keep the password safe: it cannot be recovered.` : r.error ?? "It did not work.");
+    refreshHere();
+  };
+
+  const zipChoice = (paths: string[]) => {
+    Alert.alert("Zip", "Make a normal zip, or one that needs a password to open?", [
+      { text: "Normal zip", onPress: () => void zip(paths) },
+      { text: "With a password", onPress: () => setPwAsk({ kind: "zip", paths }) },
+      { text: "Cancel", style: "cancel" },
+    ]);
+  };
+
 
   const openEditor = (i: { path: string; name: string }) => {
     const r = readText(i.path);
@@ -512,7 +540,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
 
   const sel = selected.map(byPath).filter(Boolean) as FileItem[];
   const single = sel.length === 1 ? sel[0] : null;
-  const title = lens && page === "files" ? lens.title : page === "cleanup" ? "Free up space" : page === "apks" ? "Install files" : page === "backup" ? "Back up apps" : page === "recycle" ? "Recycle folder" : page === "history" ? "Recent actions" : page === "storage" ? "Manage storage" : page === "dups" ? "Duplicate files" : page === "home" || !path ? "Files" : path.split("/").pop();
+  const title = lens && page === "files" ? lens.title : page === "cleanup" ? "Free up space" : page === "apks" ? "Install files" : page === "backup" ? "Back up apps" : page === "vault" ? "Private vault" : page === "appsizes" ? "What each app uses" : page === "recycle" ? "Recycle folder" : page === "history" ? "Recent actions" : page === "storage" ? "Manage storage" : page === "dups" ? "Duplicate files" : page === "home" || !path ? "Files" : path.split("/").pop();
 
   return (
     <View style={StyleSheet.absoluteFill}>
@@ -552,6 +580,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
             onCleanup={goCleanup}
             onWifi={() => setWifi(true)}
             onBackup={() => setPage("backup")}
+            onVault={() => setPage("vault")}
             onRecent={() => openLens({ title: "Recent files", kind: "any", sort: "date", minBytes: 0, sinceDays: 30, from: "home" })}
             onDownloads={() => goFolder("Download")}
             onStorage={() => setPage("storage")}
@@ -571,11 +600,16 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
             onCategory={onCat}
             onLarge={() => openLens({ title: "Large files", kind: "any", sort: "size", minBytes: LARGE_BYTES, sinceDays: 0, from: "storage" })}
             onDups={goDups}
+            onApps={() => setPage("appsizes")}
           />
         ) : page === "cleanup" ? (
           <CleanupPage cards={cleanupCards(cleanIn)} checking={checking} onCard={onCleanCard} />
         ) : page === "backup" ? (
           <BackupPage onOpenFolder={goFolder} />
+        ) : page === "vault" ? (
+          <VaultPage pending={vaultPending} onPendingDone={() => setVaultPending(null)} onNote={setNote} onRefresh={refreshHere} />
+        ) : page === "appsizes" ? (
+          <AppSizesPage />
         ) : page === "apks" ? (
           <ApksPage rows={apkRows} selected={apkSel} allowed={canInstallApks()} onToggle={(p) => setApkSel(toggleIn(apkSel, p))} onInstall={installApk} onSelectOld={() => setApkSel((apkRows ?? []).filter(isRedundant).map((x) => x.path))} onDelete={deleteApks} onAllow={openInstallSettings} />
         ) : page === "dups" ? (
@@ -789,8 +823,9 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
             <BarBtn icon="select-all" label="All" onPress={() => setSelected(shown.map((s) => s.path))} />
             <BarBtn icon="content-copy" label="Copy" onPress={() => { setClip({ kind: "copy", paths: selected }); setSelected([]); setNote("Open the folder you want, then tap Copy here."); }} />
             <BarBtn icon="drive-file-move" label="Move" onPress={() => { setClip({ kind: "move", paths: selected }); setSelected([]); setNote("Open the folder you want, then tap Move here."); }} />
-            <BarBtn icon="folder-zip" label="Zip" onPress={() => void zip(selected)} />
-            {single && isZip(single.name) ? <BarBtn icon="unarchive" label="Unzip" onPress={() => void unzipHere(single.path)} /> : null}
+            <BarBtn icon="folder-zip" label="Zip" onPress={() => zipChoice(selected)} />
+            <BarBtn icon="lock" label="Vault" onPress={() => { setVaultPending(selected); setSelected([]); setPage("vault"); }} />
+            {single && isArchive(single.name) ? <BarBtn icon="unarchive" label="Unzip" onPress={() => void unzipHere(single.path)} /> : null}
             {single ? <BarBtn icon="drive-file-rename-outline" label="Rename" onPress={() => rename(single)} /> : null}
             {sel.length > 1 && !lens ? <BarBtn icon="drive-file-rename-outline" label="Rename all" onPress={() => setBatch(true)} /> : null}
             {single && !single.dir ? <BarBtn icon="share" label="Share" onPress={() => openItem(single.path, true)} /> : null}
@@ -807,6 +842,21 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
             onShare={(p) => void openItem(p, true)}
             onOpenOther={(p) => void openItem(p, false)}
             onDelete={(p) => remove([p], () => setViewer(null))}
+          />
+        ) : null}
+        {pwAsk ? (
+          <PasswordPrompt
+            title={pwAsk.kind === "unpack" ? "This archive needs a password" : "Choose a password for the zip"}
+            hint={pwAsk.kind === "zip" ? "Anyone opening the zip needs it. It cannot be recovered if forgotten." : undefined}
+            button={pwAsk.kind === "unpack" ? "Open" : "Make zip"}
+            error={pwAsk.error}
+            onCancel={() => setPwAsk(null)}
+            onSubmit={(pw) => {
+              const a = pwAsk;
+              setPwAsk(null);
+              if (a.kind === "unpack") void unzipHere(a.paths[0], pw);
+              else void zipProtected(a.paths, pw);
+            }}
           />
         ) : null}
         {docView ? <DocViewer path={docView.path} name={docView.name} onClose={() => setDocView(null)} onShare={() => void openItem(docView.path, true)} onOther={() => void openItem(docView.path, false)} /> : null}

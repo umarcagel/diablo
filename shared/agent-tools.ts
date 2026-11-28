@@ -343,7 +343,7 @@ export const TOOLS: readonly ToolSpec[] = [
   },
   {
     name: "unzip_file",
-    description: "Open a .zip file: its contents go into a new folder named after it, next to the zip. Runs immediately, never overwrites. RAR and 7z are not supported.",
+    description: "Open a .zip, .7z or older .rar file: its contents go into a new folder named after it, next to the archive. Runs immediately, never overwrites. Password-protected archives cannot be opened by this tool; the user does that in the Files screen.",
     where: "device",
     confirm: "none",
     params: { path: { type: "string", description: "Path of the .zip file.", required: true, maxLength: 300 } },

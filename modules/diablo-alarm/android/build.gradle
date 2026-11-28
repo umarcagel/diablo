@@ -24,4 +24,9 @@ dependencies {
   implementation "com.google.mlkit:image-labeling:17.0.9"
   // Edits existing PDFs (page numbers) without flattening them to pictures.
   implementation "com.tom-roush:pdfbox-android:2.0.27.0"
+  // Opening RAR (older format) and 7z files, and zip files with a password.
+  implementation "net.lingala.zip4j:zip4j:2.11.5"
+  implementation "org.apache.commons:commons-compress:1.26.2"
+  implementation "org.tukaani:xz:1.9"
+  implementation "com.github.junrar:junrar:7.5.5"
 }

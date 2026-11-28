@@ -376,6 +376,8 @@ object PhoneControl {
   /** Removable storage (SD card, USB drive) shows up as a top-level folder with its own name, such as "SD card". */
   @Volatile private var volumes: Map<String, File> = emptyMap()
 
+  internal fun volumeDirs(): Map<String, File> = volumes
+
   fun refreshVolumes(c: Context) {
     if (Build.VERSION.SDK_INT < 30) return
     try {

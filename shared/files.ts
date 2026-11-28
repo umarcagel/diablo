@@ -153,6 +153,8 @@ export function wantsFilesScreen(text: string): boolean {
 // ---- zip, text files ----
 
 export const isZip = (name: string): boolean => name.toLowerCase().endsWith(".zip");
+/** Archives Diablo can open: zip (also with a password), 7z and the older RAR format. */
+export const isArchive = (name: string): boolean => /\.(zip|7z|rar)$/i.test(name);
 const EDITABLE = ["txt", "md", "log", "csv", "json", "xml", "html", "htm", "ini", "conf", "yaml", "yml", "vcf", "ics"];
 export const isEditable = (name: string): boolean => EDITABLE.includes(extOf(name));
 

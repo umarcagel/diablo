@@ -160,8 +160,11 @@ export function storageLine(): { free: number; total: number } | null {
 
 // ---- zip, folder sizes, text files, batch rename, favorites ----
 
-export async function unzipItem(path: string): Promise<NativeResult> {
-  return callAsync("unzipFile", path);
+export async function unzipItem(path: string, password = ""): Promise<NativeResult> {
+  return callAsync("unpackArchive", path, password);
+}
+export async function zipWithPassword(paths: string[], password: string, name = ""): Promise<NativeResult> {
+  return callAsync("zipProtected", JSON.stringify(paths), name, password);
 }
 export async function zipPaths(paths: string[], name = ""): Promise<NativeResult> {
   return callAsync("zipMany", JSON.stringify(paths), name);
@@ -284,4 +287,41 @@ export async function pdfInfo(path: string): Promise<{ ok: boolean; pages?: numb
 export async function pdfPage(path: string, page: number, width: number): Promise<string | null> {
   const r = await callAsync("pdfPage", path, page, width);
   return r.ok ? String(r.data?.path ?? "") || null : null;
+}
+
+// ---- private vault ----
+
+export type VaultItem = { id: string; name: string; size: number; from: string; added: number };
+export function vaultStatus(): { exists: boolean; unlocked: boolean } {
+  const r = nativeJson("vaultStatus");
+  return { exists: Boolean(r.ok && r.data?.exists), unlocked: Boolean(r.ok && r.data?.unlocked) };
+}
+export const vaultSetup = (pw: string) => callAsync("vaultSetup", pw);
+export const vaultUnlock = (pw: string) => callAsync("vaultUnlock", pw);
+export function vaultLock(): void {
+  nativeJson("vaultLock");
+}
+export function vaultList(): { ok: boolean; items: VaultItem[]; error?: string } {
+  const r = nativeJson("vaultList");
+  return r.ok ? { ok: true, items: (r.data?.items ?? []) as VaultItem[] } : { ok: false, items: [], error: r.error };
+}
+export const vaultAdd = (paths: string[]) => callAsync("vaultAdd", JSON.stringify(paths));
+export const vaultExtract = (ids: string[], dest = "") => callAsync("vaultExtract", JSON.stringify(ids), dest);
+export const vaultDelete = (ids: string[]) => nativeJson("vaultDelete", JSON.stringify(ids));
+export const vaultPeek = (id: string) => callAsync("vaultPeek", id);
+
+// ---- what each app uses ----
+
+export type AppSize = { package: string; label: string; app: number; data: number; cache: number; system: boolean };
+export const hasUsageAccess = (): boolean => nativeBool("hasUsageAccess");
+export const openUsageSettings = (): void => {
+  nativeJson("openUsageSettings");
+};
+export const openAppDetails = (pkg: string): void => {
+  nativeJson("openAppDetails", pkg);
+};
+export async function appSizes(): Promise<{ ok: boolean; items: AppSize[]; total: number; needsAccess?: boolean; error?: string }> {
+  const r = await callAsync("appSizes");
+  if (!r.ok) return { ok: false, items: [], total: 0, needsAccess: r.error === "needs_usage_access", error: r.error };
+  return { ok: true, items: (r.data?.items ?? []) as AppSize[], total: Number(r.data?.total ?? 0) };
 }

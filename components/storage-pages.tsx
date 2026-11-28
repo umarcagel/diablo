@@ -28,6 +28,7 @@ export function HomePage(p: {
   onCleanup: () => void;
   onWifi: () => void;
   onBackup: () => void;
+  onVault: () => void;
 }) {
   const used = p.space ? p.space.total - p.space.free : 0;
   const pct = p.space && p.space.total ? Math.round((used / p.space.total) * 100) : 0;
@@ -102,6 +103,8 @@ export function HomePage(p: {
         <View style={styles.sep} />
         <Line icon="android" label="Back up installed apps" onPress={p.onBackup} />
         <View style={styles.sep} />
+        <Line icon="lock-outline" label="Private vault" onPress={p.onVault} />
+        <View style={styles.sep} />
         <Line icon="delete-outline" label="Recycle folder" onPress={p.onRecycle} />
         <View style={styles.sep} />
         <Line icon="history" label="Recent actions" onPress={p.onHistory} />
@@ -130,6 +133,7 @@ export function StoragePage(p: {
   onCategory: (id: CategoryId) => void;
   onLarge: () => void;
   onDups: () => void;
+  onApps: () => void;
 }) {
   if (!p.stats || !p.space) return <Text style={styles.hint}>Counting your files…</Text>;
   const used = p.space.total - p.space.free;
@@ -161,7 +165,12 @@ export function StoragePage(p: {
             <Text style={styles.hint}>{formatBytes(o.unseenBytes)}</Text>
           </View>
         ) : null}
-        <Text style={styles.fine}>Diablo can only see your own files. Apps and the system are private to Android, so that last line is whatever is left over.</Text>
+        <Pressable accessibilityRole="button" onPress={p.onApps} style={styles.statRow}>
+          <View style={[styles.dot, { backgroundColor: HIDDEN_COLOR }]} />
+          <Text style={styles.lineText}>What each app uses</Text>
+          <MaterialIcons name="chevron-right" size={20} color="#A89597" />
+        </Pressable>
+        <Text style={styles.fine}>Without the usage-access switch Diablo can only see your own files, so apps and the system show as one leftover line. “What each app uses” shows the apps when you allow it.</Text>
       </View>
 
       <View style={styles.pair}>
