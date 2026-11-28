@@ -370,6 +370,45 @@ object FileIndex {
     }
   }
 
+
+  /** How many files and how many bytes there are of each type, from the index (same files Diablo can read). */
+  fun categoryStats(c: Context): String {
+    val db = open(c)
+    try {
+      val cats = JSONObject()
+      db.rawQuery("SELECT kind, COUNT(*), COALESCE(SUM(size), 0) FROM files GROUP BY kind", null).use { cur ->
+        while (cur.moveToNext()) cats.put(cur.getString(0), JSONObject().put("count", cur.getLong(1)).put("bytes", cur.getLong(2)))
+      }
+      return JSONObject().put("categories", cats).put("running", running).toString()
+    } finally {
+      db.close()
+    }
+  }
+
+  /** Files of one type (or "any"), sorted by "date", "size" or "name", a page at a time. */
+  fun categoryFiles(c: Context, kind: String, sort: String, offset: Int, limit: Int, minBytes: Long, sinceDays: Int): String {
+    val db = open(c)
+    try {
+      val where = StringBuilder("1=1")
+      val args = ArrayList<String>()
+      if (kind.isNotEmpty() && kind != "any") { where.append(" AND kind = ?"); args.add(kind) }
+      if (minBytes > 0) where.append(" AND size >= $minBytes")
+      if (sinceDays > 0) where.append(" AND modified >= ${System.currentTimeMillis() - sinceDays * 86400000L}")
+      val order = when (sort) { "size" -> "size DESC"; "name" -> "lower(name) ASC"; else -> "modified DESC" }
+      val items = JSONArray()
+      var total = 0L
+      db.rawQuery("SELECT COUNT(*) FROM files WHERE $where", args.toTypedArray()).use { cur -> if (cur.moveToFirst()) total = cur.getLong(0) }
+      db.rawQuery("SELECT path, name, size, modified FROM files WHERE $where ORDER BY $order LIMIT ${limit.coerceIn(1, 300)} OFFSET ${maxOf(0, offset)}", args.toTypedArray()).use { cur ->
+        while (cur.moveToNext()) {
+          items.put(JSONObject().put("path", cur.getString(0)).put("name", cur.getString(1)).put("dir", false).put("size", cur.getLong(2)).put("modified", cur.getLong(3)))
+        }
+      }
+      return JSONObject().put("items", items).put("total", total).toString()
+    } finally {
+      db.close()
+    }
+  }
+
   fun clear(c: Context) {
     val db = open(c)
     try { db.execSQL("DELETE FROM files") } finally { db.close() }

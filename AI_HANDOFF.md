@@ -415,3 +415,11 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 - JS: shared/devnotes.ts (isNoteName, topicOf with word lists + "why", classify, searchDeviceNotes, tidyPlan, recentForTasks), lib/devnotes.ts (loadDeviceNotes pages 300 up to 3000, importAsNote, makeTidyCopy via transfer(copy), suggestFromFile, deviceNoteSuggestions hooked into lib/inbox.ts scan; switch diablo.devnotes.on, marker diablo.devnotes.since, last 30 days, chats and isSensitive skipped), components/device-notes-panel.tsx (menu "Notes on this phone").
 - Tools: device_notes (topics/list/search/read, read-only) and organize_notes (copy by topic, instant) in the files skill. Suggestion.source now includes "file".
 - Limits: old .doc/.rtf not read; Samsung Notes/Keep content is private to those apps; topics are keyword rules, not AI; index limited to 3000 notes in the screen; not compiled locally.
+
+## 1.45.0 — Files home + storage manager
+- User showed Samsung My Files (type tiles, Recent, Downloads, Manage storage with Duplicate/Large files) and asked for the same.
+- Native: FileIndex `categoryStats` / `categoryFiles(kind, sort date|size|name, offset, limit, minBytes, sinceDays)` (module fns indexCategoryStats, indexCategoryFiles), AsyncFunction `findDuplicatesAsync`; duplicates limit cap 30→100.
+- JS: shared/storage-view.ts (CATEGORIES, overview, reclaimable, wipesAGroup), lib/storage-api.ts (prepareIndex waits for the quick listing, categoryStats, categoryFiles, duplicateGroups), components/storage-pages.tsx (HomePage, StoragePage, DuplicatesPage), components/files-panel.tsx now starts on page "home"; "lens" = list of files by kind from the index (Images, Recent 30 days, Large ≥100 MB) rendered with the same selection bar; pages home/files/storage/dups/recycle/history, hardware Back walks up.
+- Apps/System sizes are not visible to apps: shown as one grey "Apps, system and other" remainder = used − seen. Index only knows files from the last listing (prepareIndex runs on open).
+- Duplicate deletion asks via Alert (2 buttons) and goes to the recycle folder; keeps the oldest of each set; warns if every copy of a set is selected.
+- Not compiled locally; tests: storage-view.

@@ -6,7 +6,7 @@ import { nativeAlarm } from "./alarm-native";
 const OPS_KEY = "diablo.fileops.v1";
 
 type Native = Record<string, (...args: never[]) => unknown>;
-async function callAsync(name: string, ...args: unknown[]): Promise<NativeResult> {
+export async function callAsync(name: string, ...args: unknown[]): Promise<NativeResult> {
   const n = nativeAlarm() as unknown as Native | null;
   const fn = n?.[name] as ((...a: unknown[]) => unknown) | undefined;
   if (!fn) return { ok: false, error: "This build of the app cannot do that yet." };

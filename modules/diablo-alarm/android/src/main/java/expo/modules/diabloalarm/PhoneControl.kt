@@ -311,7 +311,7 @@ object PhoneControl {
         g.forEach { ga.put(entry(it)) }
         groups.put(JSONObject().put("size", size).put("files", ga))
         found++
-        if (found >= limit.coerceIn(1, 30)) return JSONObject().put("groups", groups).toString()
+        if (found >= limit.coerceIn(1, 100)) return JSONObject().put("groups", groups).toString()
       }
     }
     return JSONObject().put("groups", groups).toString()

@@ -1,0 +1,218 @@
+import { MaterialIcons } from "@expo/vector-icons";
+import type { ComponentProps } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+
+import { CATEGORIES, categoryLabel, fitSegments, HIDDEN_COLOR, LARGE_BYTES, overview, reclaimable, sumBytes, wipesAGroup, type CategoryId, type DupGroup, type Stats } from "@/shared/storage-view";
+import { formatBytes } from "@/shared/phone-format";
+
+type IconName = ComponentProps<typeof MaterialIcons>["name"];
+export type Space = { free: number; total: number } | null;
+
+/** The first page of Files: shortcuts by type, recent files, downloads and the storage card. */
+export function HomePage(p: {
+  stats: Stats | null;
+  space: Space;
+  onCategory: (id: CategoryId) => void;
+  onRecent: () => void;
+  onDownloads: () => void;
+  onStorage: () => void;
+  onBrowse: () => void;
+  onRecycle: () => void;
+  onHistory: () => void;
+}) {
+  const used = p.space ? p.space.total - p.space.free : 0;
+  const pct = p.space && p.space.total ? Math.round((used / p.space.total) * 100) : 0;
+  return (
+    <ScrollView showsVerticalScrollIndicator={false}>
+      <View style={styles.tiles}>
+        {CATEGORIES.filter((c) => c.id !== "archive" && c.id !== "other").map((c) => (
+          <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={c.label} onPress={() => p.onCategory(c.id)} style={styles.tile}>
+            <View style={[styles.circle, { backgroundColor: c.tint }]}>
+              <MaterialIcons name={c.icon as IconName} size={26} color={c.color} />
+            </View>
+            <Text style={styles.tileLabel}>{c.label}</Text>
+            {p.stats ? <Text style={styles.tileCount}>{(p.stats[c.id]?.count ?? 0).toLocaleString()}</Text> : null}
+          </Pressable>
+        ))}
+      </View>
+
+      <View style={styles.group}>
+        <Line icon="schedule" label="Recent files" onPress={p.onRecent} />
+        <View style={styles.sep} />
+        <Line icon="download" label="Downloads" onPress={p.onDownloads} />
+        <View style={styles.sep} />
+        <Line icon="folder" label="All files on this phone" onPress={p.onBrowse} />
+      </View>
+
+      <Pressable accessibilityRole="button" onPress={p.onStorage} style={styles.group}>
+        <Text style={styles.big}>Internal storage</Text>
+        <Text style={styles.hint}>{p.space ? `${pct}% used` : "Checking…"}</Text>
+        {p.space ? (
+          <>
+            <View style={styles.track}>
+              <View style={[styles.fill, { width: `${Math.max(2, pct)}%` }]} />
+            </View>
+            <Text style={styles.hint}>{formatBytes(used)} / {formatBytes(p.space.total)} · Tap for what is using it</Text>
+          </>
+        ) : null}
+      </Pressable>
+
+      <Text style={styles.section}>Utilities</Text>
+      <View style={styles.group}>
+        <Line icon="pie-chart-outline" label="Manage storage" onPress={p.onStorage} />
+        <View style={styles.sep} />
+        <Line icon="delete-outline" label="Recycle folder" onPress={p.onRecycle} />
+        <View style={styles.sep} />
+        <Line icon="history" label="Recent actions" onPress={p.onHistory} />
+      </View>
+    </ScrollView>
+  );
+}
+
+function Line({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={styles.line}>
+      <MaterialIcons name={icon} size={22} color="#7A6568" />
+      <Text style={styles.lineText}>{label}</Text>
+      <MaterialIcons name="chevron-right" size={22} color="#A89597" />
+    </Pressable>
+  );
+}
+
+/** What is using the space, by type, with Large files and Duplicate files like Samsung's Manage storage. */
+export function StoragePage(p: {
+  stats: Stats | null;
+  space: Space;
+  largeBytes: number | null;
+  dupBytes: number | null;
+  loadingDups: boolean;
+  onCategory: (id: CategoryId) => void;
+  onLarge: () => void;
+  onDups: () => void;
+}) {
+  if (!p.stats || !p.space) return <Text style={styles.hint}>Counting your files…</Text>;
+  const used = p.space.total - p.space.free;
+  const o = overview(p.stats, used, p.space.total);
+  const segs = fitSegments(o.segments);
+  return (
+    <ScrollView showsVerticalScrollIndicator={false}>
+      <View style={styles.group}>
+        <Text style={styles.big}>{o.usedPct}% used</Text>
+        <Text style={styles.hint}>{formatBytes(used)} / {formatBytes(p.space.total)}</Text>
+        <View style={styles.bar}>
+          {segs.map((s, i) => (
+            <View key={i} style={{ backgroundColor: s.color, flex: s.frac }} />
+          ))}
+          <View style={{ flex: Math.max(0, 1 - segs.reduce((n, s) => n + s.frac, 0)) }} />
+        </View>
+        {o.rows.map((r) => (
+          <Pressable key={r.id} accessibilityRole="button" onPress={() => p.onCategory(r.id)} style={styles.statRow}>
+            <View style={[styles.dot, { backgroundColor: r.color }]} />
+            <Text style={styles.lineText}>{r.label}</Text>
+            <Text style={styles.hint}>{r.count.toLocaleString()} · {formatBytes(r.bytes)}</Text>
+            <MaterialIcons name="chevron-right" size={20} color="#A89597" />
+          </Pressable>
+        ))}
+        {o.unseenBytes > 0 ? (
+          <View style={styles.statRow}>
+            <View style={[styles.dot, { backgroundColor: HIDDEN_COLOR }]} />
+            <Text style={styles.lineText}>Apps, system and other</Text>
+            <Text style={styles.hint}>{formatBytes(o.unseenBytes)}</Text>
+          </View>
+        ) : null}
+        <Text style={styles.fine}>Diablo can only see your own files. Apps and the system are private to Android, so that last line is whatever is left over.</Text>
+      </View>
+
+      <View style={styles.pair}>
+        <Pressable accessibilityRole="button" onPress={p.onDups} style={[styles.group, styles.half]}>
+          <MaterialIcons name="content-copy" size={22} color="#7A6568" />
+          <Text style={styles.lineText}>Duplicate files</Text>
+          <Text style={styles.big2}>{p.loadingDups ? "Checking…" : p.dupBytes == null ? "Tap to check" : formatBytes(p.dupBytes)}</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={p.onLarge} style={[styles.group, styles.half]}>
+          <MaterialIcons name="insert-drive-file" size={22} color="#7A6568" />
+          <Text style={styles.lineText}>Large files</Text>
+          <Text style={styles.big2}>{p.largeBytes == null ? "…" : formatBytes(p.largeBytes)}</Text>
+        </Pressable>
+      </View>
+      <Text style={styles.fine}>Large files are 100 MB or more.</Text>
+    </ScrollView>
+  );
+}
+
+/** Duplicate groups with a one-tap "select the extras". The oldest copy of each is kept. Deleting asks first, in the panel. */
+export function DuplicatesPage(p: { groups: DupGroup[] | null; selected: string[]; onToggle: (path: string) => void; onSelectExtras: () => void; onDelete: () => void }) {
+  if (!p.groups) return <Text style={styles.hint}>Looking for identical files. This can take a minute on a full phone…</Text>;
+  if (!p.groups.length) return <Text style={styles.hint}>No duplicate files found.</Text>;
+  const r = reclaimable(p.groups);
+  const selBytes = sumBytes(p.groups.flatMap((g) => g.files).filter((f) => p.selected.includes(f.path)));
+  const wipes = wipesAGroup(p.groups, p.selected);
+  return (
+    <>
+      <Text style={styles.hint}>{p.groups.length} sets of identical files. Keeping one of each frees {formatBytes(r.bytes)}.</Text>
+      <View style={styles.actions}>
+        <Pressable accessibilityRole="button" onPress={p.onSelectExtras} style={styles.chip}>
+          <Text style={styles.chipText}>Select the extras</Text>
+        </Pressable>
+        {p.selected.length ? (
+          <Pressable accessibilityRole="button" onPress={p.onDelete} style={[styles.chip, styles.chipOn]}>
+            <Text style={styles.chipTextOn}>Delete {p.selected.length} · {formatBytes(selBytes)}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      {wipes ? <Text style={[styles.hint, { color: "#9B1C26" }]}>Careful: every copy of at least one file is selected, so nothing would be left of it.</Text> : null}
+      <ScrollView showsVerticalScrollIndicator={false}>
+        {p.groups.map((g, i) => (
+          <View key={i} style={styles.dupGroup}>
+            <Text style={styles.hint}>{formatBytes(g.size)} each · {g.files.length} copies</Text>
+            {g.files.map((f) => {
+              const on = p.selected.includes(f.path);
+              return (
+                <Pressable key={f.path} accessibilityRole="button" onPress={() => p.onToggle(f.path)} style={styles.dupRow}>
+                  <MaterialIcons name={on ? "check-box" : "check-box-outline-blank"} size={24} color={on ? "#9B1C26" : "#A89597"} />
+                  <View style={{ flex: 1 }}>
+                    <Text numberOfLines={1} style={styles.lineText}>{f.name}</Text>
+                    <Text numberOfLines={1} style={styles.fine}>{f.path.split("/").slice(0, -1).join("/") || "Phone"} · {f.modified ? new Date(f.modified).toLocaleDateString() : ""}</Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
+      </ScrollView>
+    </>
+  );
+}
+
+export { LARGE_BYTES, categoryLabel };
+
+const styles = StyleSheet.create({
+  tiles: { flexDirection: "row", justifyContent: "space-between", marginTop: 6 },
+  tile: { alignItems: "center", flex: 1, gap: 4 },
+  circle: { alignItems: "center", borderRadius: 999, height: 58, justifyContent: "center", width: 58 },
+  tileLabel: { color: "#2E1A1C", fontSize: 12, textAlign: "center" },
+  tileCount: { color: "#A89597", fontSize: 11 },
+  group: { backgroundColor: "#F7F5F5", borderRadius: 20, gap: 4, marginTop: 14, padding: 14 },
+  line: { alignItems: "center", flexDirection: "row", gap: 12, minHeight: 46 },
+  lineText: { color: "#1F1D1B", flex: 1, fontSize: 15 },
+  sep: { backgroundColor: "#E8E1E2", height: StyleSheet.hairlineWidth },
+  big: { color: "#1F1D1B", fontFamily: "serif", fontSize: 22 },
+  big2: { color: "#1F1D1B", fontFamily: "serif", fontSize: 18, marginTop: 4 },
+  hint: { color: "#7A6568", fontSize: 12, lineHeight: 18 },
+  fine: { color: "#A89597", fontSize: 11, lineHeight: 16, marginTop: 6 },
+  section: { color: "#7A6568", fontSize: 13, fontWeight: "700", marginLeft: 6, marginTop: 18 },
+  track: { backgroundColor: "#E6E1F0", borderRadius: 999, height: 14, marginTop: 8, overflow: "hidden" },
+  fill: { backgroundColor: "#9B1C26", borderRadius: 999, height: 14 },
+  bar: { backgroundColor: "#ECE7E8", borderRadius: 999, flexDirection: "row", height: 16, marginVertical: 10, overflow: "hidden" },
+  statRow: { alignItems: "center", flexDirection: "row", gap: 10, minHeight: 40 },
+  dot: { borderRadius: 999, height: 12, width: 12 },
+  pair: { flexDirection: "row", gap: 12 },
+  half: { flex: 1 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginVertical: 8 },
+  chip: { backgroundColor: "#F9F8F5", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
+  chipOn: { backgroundColor: "#9B1C26" },
+  chipText: { color: "#2E1A1C", fontSize: 12, fontWeight: "600" },
+  chipTextOn: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
+  dupGroup: { backgroundColor: "#F7F5F5", borderRadius: 16, marginTop: 10, padding: 12 },
+  dupRow: { alignItems: "center", flexDirection: "row", gap: 10, minHeight: 46 },
+});

@@ -23,9 +23,13 @@ import {
 } from "@/lib/files-api";
 import { crumbs, describeItem, filterItems, ICONS, joinPath, kindOf, opSummary, parentOf, sortItems, toggleIn, validName, type FileItem, type FileOp, type SortKey } from "@/shared/files";
 import { formatBytes } from "@/shared/phone-format";
+import { categoryFiles, categoryStats, duplicateGroups, prepareIndex, type LensSort } from "@/lib/storage-api";
+import { categoryLabel, LARGE_BYTES, reclaimable, sumBytes, type CategoryId, type DupGroup, type Stats } from "@/shared/storage-view";
+import { DuplicatesPage, HomePage, StoragePage } from "./storage-pages";
 
 type IconName = ComponentProps<typeof MaterialIcons>["name"];
-type Page = "files" | "recycle" | "history";
+type Page = "home" | "files" | "storage" | "dups" | "recycle" | "history";
+type Lens = { title: string; kind: string; sort: LensSort; minBytes: number; sinceDays: number; total: number; from: Page };
 type Prompt = { title: string; initial: string; ok: string; run: (value: string) => void } | null;
 type Clip = { kind: "copy" | "move"; paths: string[] } | null;
 
@@ -40,7 +44,13 @@ const ROOT_URI = "file:///storage/emulated/0/";
 export function FilesPanel({ onClose }: { onClose: () => void }) {
   const { height } = useWindowDimensions();
   const [access, setAccess] = useState(hasAccess());
-  const [page, setPage] = useState<Page>("files");
+  const [page, setPage] = useState<Page>("home");
+  const [lens, setLens] = useState<Lens | null>(null);
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [largeBytes, setLargeBytes] = useState<number | null>(null);
+  const [dupGroups, setDupGroups] = useState<DupGroup[] | null>(null);
+  const [dupLoading, setDupLoading] = useState(false);
+  const [dupSel, setDupSel] = useState<string[]>([]);
   const [path, setPath] = useState("");
   const [items, setItems] = useState<FileItem[]>([]);
   const [error, setError] = useState("");
@@ -79,6 +89,11 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
     if (access) {
       load(path);
       setSpace(storageLine());
+      setStats(categoryStats());
+      void prepareIndex().then(() => {
+        setStats(categoryStats());
+        setLargeBytes(sumBytes(categoryFiles("any", "size", 0, 300, LARGE_BYTES).items));
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [access, hidden]);
@@ -91,12 +106,24 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
   }, []);
 
   const goUp = useCallback((): boolean => {
-    if (page !== "files") {
-      setPage("files");
+    if (page === "dups") {
+      setDupSel([]);
+      setPage("storage");
       return true;
     }
+    if (page === "storage" || page === "recycle" || page === "history") {
+      setPage("home");
+      return true;
+    }
+    if (page === "home") return false;
     if (selected.length) {
       setSelected([]);
+      return true;
+    }
+    if (lens) {
+      setLens(null);
+      setFound(null);
+      setPage(lens.from);
       return true;
     }
     if (found) {
@@ -108,8 +135,9 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
       load(parentOf(path));
       return true;
     }
-    return false;
-  }, [page, selected.length, found, path, load]);
+    setPage("home");
+    return true;
+  }, [page, selected.length, found, lens, path, load]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -119,8 +147,9 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
     return () => sub.remove();
   }, [goUp, onClose]);
 
-  const shown = useMemo(() => sortItems(filterItems(found ?? items, found ? "" : query), sort, desc), [items, found, query, sort, desc]);
+  const shown = useMemo(() => (lens && found ? found : sortItems(filterItems(found ?? items, found ? "" : query), sort, desc)), [items, found, query, sort, desc, lens]);
   const byPath = (p: string) => (found ?? items).find((i) => i.path === p);
+  const dupBytes = dupGroups ? reclaimable(dupGroups).bytes : null;
 
   const open = (i: FileItem) => {
     if (selected.length) return setSelected(toggleIn(selected, i.path));
@@ -130,8 +159,56 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
   };
 
   const refreshHere = () => {
-    load(path);
+    if (lens) openLens(lens, true);
+    else load(path);
     setSpace(storageLine());
+  };
+
+  // A "lens" is a list of files of one kind from anywhere on the phone (Images, Recent files, Large files…).
+  const openLens = (l: Omit<Lens, "total"> | Lens, keepPage = false) => {
+    const r = categoryFiles(l.kind, l.sort, 0, 200, l.minBytes, l.sinceDays);
+    setLens({ ...l, total: r.total });
+    setFound(r.items);
+    setSelected([]);
+    setQuery("");
+    if (!keepPage) setPage("files");
+  };
+  const moreLens = () => {
+    if (!lens || !found) return;
+    const r = categoryFiles(lens.kind, lens.sort, found.length, 200, lens.minBytes, lens.sinceDays);
+    setFound([...found, ...r.items]);
+  };
+  const goCategory = (id: CategoryId) => openLens({ title: categoryLabel(id), kind: id, sort: "date", minBytes: 0, sinceDays: 0, from: page });
+  const goFolder = (p: string) => {
+    setLens(null);
+    setPage("files");
+    load(p);
+  };
+  const goDups = () => {
+    setPage("dups");
+    if (dupGroups || dupLoading) return;
+    setDupLoading(true);
+    void duplicateGroups().then((g) => {
+      setDupGroups(g);
+      setDupLoading(false);
+    });
+  };
+  const deleteDups = () => {
+    Alert.alert("Delete?", `${dupSel.length} file${dupSel.length === 1 ? "" : "s"} will go to the recycle folder, where they stay for 30 days.`, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () => {
+          const gone: string[] = [];
+          for (const p of dupSel) if (trashItem(p).ok) gone.push(p);
+          setDupGroups((gs) => (gs ?? []).map((g) => ({ ...g, files: g.files.filter((f) => !gone.includes(f.path)) })).filter((g) => g.files.length > 1));
+          setDupSel([]);
+          setNote(`Moved ${gone.length} to the recycle folder.`);
+          setSpace(storageLine());
+        },
+      },
+    ]);
   };
 
   const paste = async () => {
@@ -214,7 +291,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
 
   const sel = selected.map(byPath).filter(Boolean) as FileItem[];
   const single = sel.length === 1 ? sel[0] : null;
-  const title = page === "recycle" ? "Recycle folder" : page === "history" ? "Recent actions" : path ? path.split("/").pop() : "Files";
+  const title = lens && page === "files" ? lens.title : page === "recycle" ? "Recycle folder" : page === "history" ? "Recent actions" : page === "storage" ? "Manage storage" : page === "dups" ? "Duplicate files" : page === "home" || !path ? "Files" : path.split("/").pop();
 
   return (
     <View style={StyleSheet.absoluteFill}>
@@ -224,7 +301,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
           <View style={{ flex: 1 }}>
             <Text style={styles.eyebrow}>{page === "files" ? "THIS PHONE" : "FILES"}</Text>
             <Text numberOfLines={1} style={styles.title}>{title}</Text>
-            {page === "files" && space ? <Text style={styles.hint}>{formatBytes(space.free)} free of {formatBytes(space.total)}</Text> : null}
+            {(page === "files" || page === "home") && space ? <Text style={styles.hint}>{formatBytes(space.free)} free of {formatBytes(space.total)}</Text> : null}
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.close}>
             <MaterialIcons name="close" size={22} color="#2E1A1C" />
@@ -244,6 +321,37 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
               <Text style={styles.secondaryText}>I switched it on</Text>
             </Pressable>
           </View>
+        ) : page === "home" ? (
+          <HomePage
+            stats={stats}
+            space={space}
+            onCategory={goCategory}
+            onRecent={() => openLens({ title: "Recent files", kind: "any", sort: "date", minBytes: 0, sinceDays: 30, from: "home" })}
+            onDownloads={() => goFolder("Download")}
+            onStorage={() => setPage("storage")}
+            onBrowse={() => goFolder("")}
+            onRecycle={showRecycle}
+            onHistory={() => void showHistory()}
+          />
+        ) : page === "storage" ? (
+          <StoragePage
+            stats={stats}
+            space={space}
+            largeBytes={largeBytes}
+            dupBytes={dupBytes}
+            loadingDups={dupLoading}
+            onCategory={goCategory}
+            onLarge={() => openLens({ title: "Large files", kind: "any", sort: "size", minBytes: LARGE_BYTES, sinceDays: 0, from: "storage" })}
+            onDups={goDups}
+          />
+        ) : page === "dups" ? (
+          <DuplicatesPage
+            groups={dupGroups}
+            selected={dupSel}
+            onToggle={(p) => setDupSel(toggleIn(dupSel, p))}
+            onSelectExtras={() => setDupSel(dupGroups ? reclaimable(dupGroups).extras.map((e) => e.path) : [])}
+            onDelete={deleteDups}
+          />
         ) : page === "recycle" ? (
           <ScrollView>
             <Text style={styles.hint}>Deleted files stay here for 30 days. Tap Restore to put one back.</Text>
@@ -300,6 +408,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
           </ScrollView>
         ) : (
           <>
+            {!lens ? (
             <View style={styles.tools}>
               <View style={styles.search}>
                 <MaterialIcons name="search" size={20} color="#7A6568" />
@@ -321,7 +430,9 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
               <ToolBtn icon="delete-outline" label="Recycle folder" onPress={showRecycle} />
               <ToolBtn icon="history" label="Recent actions" onPress={() => void showHistory()} />
             </View>
+            ) : null}
 
+            {!lens ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.crumbs} contentContainerStyle={{ alignItems: "center" }}>
               {crumbs(path).map((c, i, a) => (
                 <View key={c.path || "root"} style={{ alignItems: "center", flexDirection: "row" }}>
@@ -332,9 +443,17 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
                 </View>
               ))}
             </ScrollView>
+            ) : null}
 
             <View style={styles.sortRow}>
-              {SORTS.map((s) => (
+              {lens
+                ? (["date", "size", "name"] as LensSort[]).map((k) => (
+                    <Pressable key={k} accessibilityRole="button" onPress={() => openLens({ ...lens, sort: k }, true)} style={[styles.chip, lens.sort === k && styles.chipOn]}>
+                      <Text style={lens.sort === k ? styles.chipTextOn : styles.chipText}>{k === "date" ? "Newest" : k === "size" ? "Biggest" : "Name"}</Text>
+                    </Pressable>
+                  ))
+                : null}
+              {!lens ? SORTS.map((s) => (
                 <Pressable
                   key={s.key}
                   accessibilityRole="button"
@@ -343,14 +462,14 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
                 >
                   <Text style={[styles.chipText, sort === s.key && styles.chipTextOn]}>{s.label}{sort === s.key ? (desc ? " ↓" : " ↑") : ""}</Text>
                 </Pressable>
-              ))}
+              )) : null}
               {query.trim().length >= 2 && !found ? (
                 <Pressable accessibilityRole="button" onPress={runSearch} style={[styles.chip, styles.chipOn]}>
                   <Text style={styles.chipTextOn}>Search all subfolders</Text>
                 </Pressable>
               ) : null}
             </View>
-            {found ? <Text style={styles.hint}>{found.length ? `Found ${found.length}${found.length >= 100 ? "+" : ""} in this folder and below.` : "Nothing found."}</Text> : null}
+            {lens ? <Text style={styles.hint}>{lens.total.toLocaleString()} file{lens.total === 1 ? "" : "s"}{lens.minBytes ? ` of 100 MB or more · ${formatBytes(sumBytes(found ?? []))} shown` : ""}</Text> : found ? <Text style={styles.hint}>{found.length ? `Found ${found.length}${found.length >= 100 ? "+" : ""} in this folder and below.` : "Nothing found."}</Text> : null}
             {error ? <Text style={[styles.hint, { color: "#9B1C26" }]}>{error}</Text> : null}
 
             <FlatList
@@ -360,6 +479,11 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
               style={{ flex: 1 }}
               initialNumToRender={20}
               windowSize={9}
+              ListFooterComponent={lens && found && found.length < lens.total ? (
+                <Pressable accessibilityRole="button" onPress={moreLens} style={[styles.chip, { alignSelf: "center", marginVertical: 12 }]}>
+                  <Text style={styles.chipText}>Show more ({(lens.total - found.length).toLocaleString()} left)</Text>
+                </Pressable>
+              ) : null}
               ListEmptyComponent={error ? null : <Text style={[styles.hint, { marginTop: 24, textAlign: "center" }]}>This folder is empty.</Text>}
               renderItem={({ item: i }) => {
                 const k = kindOf(i);
