@@ -1,0 +1,254 @@
+import { MaterialIcons } from "@expo/vector-icons";
+import { useEffect, useRef, useState } from "react";
+import { FlatList, Image, PixelRatio, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type ViewToken } from "react-native";
+
+import { pdfInfo, pdfPage, readDocument, type DocData } from "@/lib/files-api";
+import { colLetter, docKind, FONT_STEPS, pageHeight, PDF_ZOOMS, step, widest } from "@/shared/docs";
+
+type Props = { path: string; name: string; onClose: () => void; onShare: () => void; onOther: () => void };
+
+function PdfPageView({ path, index, width, height }: { path: string; index: number; width: number; height: number }) {
+  const [uri, setUri] = useState<string | null>(null);
+  const [bad, setBad] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setUri(null);
+    void pdfPage(path, index, Math.round(width * PixelRatio.get())).then((p) => {
+      if (!live) return;
+      if (p) setUri("file://" + p);
+      else setBad(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [path, index, width]);
+  return (
+    <View style={[styles.page, { height, width }]}>
+      {uri ? <Image source={{ uri }} style={{ height, width }} resizeMode="contain" /> : <Text style={styles.msg}>{bad ? "This page could not be drawn." : "Drawing page " + (index + 1) + "…"}</Text>}
+    </View>
+  );
+}
+
+function PdfView({ path, height }: { path: string; height: number }) {
+  const { width: sw } = useWindowDimensions();
+  const [info, setInfo] = useState<{ pages: number; sizes: [number, number][] } | null>(null);
+  const [err, setErr] = useState("");
+  const [zoom, setZoom] = useState<number>(1);
+  const [at, setAt] = useState(1);
+  useEffect(() => {
+    void pdfInfo(path).then((r) => (r.ok && r.pages ? setInfo({ pages: r.pages, sizes: r.sizes ?? [] }) : setErr(r.error ?? "This PDF has no pages.")));
+  }, [path]);
+  const onView = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+    const first = viewableItems.find((v) => v.index != null);
+    if (first?.index != null) setAt(first.index + 1);
+  }).current;
+  if (err) return <Text style={styles.msg}>{err}</Text>;
+  if (!info) return <Text style={styles.msg}>Opening…</Text>;
+  const w = sw * zoom;
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={styles.zoomBar}>
+        <Text style={styles.count}>Page {at} of {info.pages}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Zoom out" onPress={() => setZoom(step(PDF_ZOOMS, zoom as 1, -1))} style={styles.zbtn}>
+          <MaterialIcons name="remove" size={22} color="#FFFFFF" />
+        </Pressable>
+        <Text style={styles.count}>{Math.round(zoom * 100)}%</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Zoom in" onPress={() => setZoom(step(PDF_ZOOMS, zoom as 1, 1))} style={styles.zbtn}>
+          <MaterialIcons name="add" size={22} color="#FFFFFF" />
+        </Pressable>
+      </View>
+      <ScrollView horizontal nestedScrollEnabled style={{ flex: 1 }} contentContainerStyle={{ width: w }}>
+        <FlatList
+          data={Array.from({ length: info.pages }, (_, i) => i)}
+          keyExtractor={(i) => String(i)}
+          style={{ height: height - 52, width: w }}
+          initialNumToRender={2}
+          windowSize={5}
+          maxToRenderPerBatch={2}
+          removeClippedSubviews
+          onViewableItemsChanged={onView}
+          viewabilityConfig={{ itemVisiblePercentThreshold: 40 }}
+          ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
+          renderItem={({ item }) => <PdfPageView path={path} index={item} width={w} height={pageHeight(info.sizes[item], w)} />}
+        />
+      </ScrollView>
+    </View>
+  );
+}
+
+function DocxView({ doc, size }: { doc: Extract<DocData, { kind: "docx" }>; size: number }) {
+  return (
+    <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 90 }}>
+      {doc.blocks.map((b, i) => {
+        if (b.t === "tbl") {
+          const rows = b.rows ?? [];
+          const cols = widest(rows);
+          return (
+            <ScrollView key={i} horizontal style={{ marginVertical: 10 }}>
+              <View style={styles.table}>
+                {rows.map((r, ri) => (
+                  <View key={ri} style={{ flexDirection: "row" }}>
+                    {Array.from({ length: cols }, (_, ci) => (
+                      <Text key={ci} selectable style={[styles.cell, { fontSize: size - 2, width: 140 }]}>{r[ci] ?? ""}</Text>
+                    ))}
+                  </View>
+                ))}
+              </View>
+            </ScrollView>
+          );
+        }
+        if (b.t === "h") return <Text key={i} selectable style={[styles.head, { fontSize: size + Math.max(0, 8 - 2 * (b.l ?? 1)) }]}>{b.x}</Text>;
+        if (b.t === "li") return <Text key={i} selectable style={[styles.body, { fontSize: size, paddingLeft: 14 }]}>•  {b.x}</Text>;
+        return <Text key={i} selectable style={[styles.body, { fontSize: size }]}>{b.x}</Text>;
+      })}
+      {doc.truncated ? <Text style={styles.msg}>This document is very long, so only the first part is shown. Use “Other app” for the rest.</Text> : null}
+      {doc.pictures > 0 ? <Text style={styles.note}>This document has {doc.pictures} picture{doc.pictures === 1 ? "" : "s"} and a layout that Diablo does not draw. Use “Other app” to see it exactly.</Text> : null}
+    </ScrollView>
+  );
+}
+
+function XlsxView({ doc, size }: { doc: Extract<DocData, { kind: "xlsx" }>; size: number }) {
+  const [tab, setTab] = useState(0);
+  const sheet = doc.sheets[Math.min(tab, doc.sheets.length - 1)];
+  if (!sheet) return <Text style={styles.msg}>This workbook is empty.</Text>;
+  const cols = widest(sheet.rows);
+  return (
+    <View style={{ flex: 1 }}>
+      <ScrollView horizontal style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, padding: 10 }}>
+        {doc.sheets.map((s, i) => (
+          <Pressable key={s.name + i} accessibilityRole="button" onPress={() => setTab(i)} style={[styles.tab, i === tab && styles.tabOn]}>
+            <Text style={i === tab ? styles.tabTextOn : styles.tabText}>{s.name}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+      <ScrollView horizontal>
+        <ScrollView contentContainerStyle={{ paddingBottom: 90 }}>
+          <View style={{ flexDirection: "row" }}>
+            <Text style={[styles.cellHead, { width: 40 }]} />
+            {Array.from({ length: cols }, (_, c) => (
+              <Text key={c} style={[styles.cellHead, { width: 120 }]}>{colLetter(c)}</Text>
+            ))}
+          </View>
+          {sheet.rows.map((r, ri) => (
+            <View key={ri} style={{ flexDirection: "row" }}>
+              <Text style={[styles.cellHead, { width: 40 }]}>{ri + 1}</Text>
+              {Array.from({ length: cols }, (_, c) => (
+                <Text key={c} numberOfLines={3} style={[styles.cell, { fontSize: size - 2, width: 120 }]}>{r[c] ?? ""}</Text>
+              ))}
+            </View>
+          ))}
+          {sheet.totalRows > sheet.rows.length ? <Text style={styles.note}>Showing the first {sheet.rows.length} of {sheet.totalRows} rows.</Text> : null}
+          <Text style={styles.note}>Numbers show as stored: dates appear as serial numbers and formulas show their last saved result.</Text>
+        </ScrollView>
+      </ScrollView>
+    </View>
+  );
+}
+
+function PptxView({ doc, size }: { doc: Extract<DocData, { kind: "pptx" }>; size: number }) {
+  return (
+    <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 90, gap: 10 }}>
+      {doc.slides.map((s) => (
+        <View key={s.n} style={styles.slide}>
+          <Text style={styles.slideNo}>Slide {s.n}</Text>
+          {s.lines.length ? (
+            s.lines.map((l, i) => (
+              <Text key={i} selectable style={[i === 0 ? styles.head : styles.body, { fontSize: i === 0 ? size + 3 : size }]}>{l}</Text>
+            ))
+          ) : (
+            <Text style={styles.note}>No text on this slide.</Text>
+          )}
+        </View>
+      ))}
+      <Text style={styles.note}>Pictures, shapes and animations are not drawn. Use “Other app” to see the slides exactly.</Text>
+    </ScrollView>
+  );
+}
+
+/** Reads PDF, Word, Excel and PowerPoint files inside Diablo. A simplified view, not an exact copy of the layout. */
+export function DocViewer({ path, name, onClose, onShare, onOther }: Props) {
+  const { height } = useWindowDimensions();
+  const kind = docKind(name);
+  const [doc, setDoc] = useState<DocData | null>(null);
+  const [err, setErr] = useState("");
+  const [size, setSize] = useState<number>(15);
+  useEffect(() => {
+    if (!kind || kind === "pdf") return;
+    void readDocument(path).then((r) => (r.ok && r.doc ? setDoc(r.doc) : setErr(r.error ?? "It could not be read.")));
+  }, [path, kind]);
+  return (
+    <View style={styles.wrap}>
+      <View style={styles.top}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.round}>
+          <MaterialIcons name="arrow-back" size={22} color="#FFFFFF" />
+        </Pressable>
+        <Text numberOfLines={1} style={styles.title}>{name}</Text>
+        {kind && kind !== "pdf" ? (
+          <>
+            <Pressable accessibilityRole="button" accessibilityLabel="Smaller text" onPress={() => setSize(step(FONT_STEPS, size as 15, -1))} style={styles.zbtn}>
+              <Text style={styles.az}>A−</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Bigger text" onPress={() => setSize(step(FONT_STEPS, size as 15, 1))} style={styles.zbtn}>
+              <Text style={styles.az}>A+</Text>
+            </Pressable>
+          </>
+        ) : null}
+      </View>
+      <View style={styles.body2}>
+        {kind === "pdf" ? (
+          <PdfView path={path} height={height - 130} />
+        ) : err ? (
+          <Text style={styles.msg}>{err}</Text>
+        ) : !doc ? (
+          <Text style={styles.msg}>Opening…</Text>
+        ) : doc.kind === "docx" ? (
+          <View style={styles.paper}><DocxView doc={doc} size={size} /></View>
+        ) : doc.kind === "xlsx" ? (
+          <View style={styles.paper}><XlsxView doc={doc} size={size} /></View>
+        ) : (
+          <PptxView doc={doc} size={size} />
+        )}
+      </View>
+      <View style={styles.bottom}>
+        <Pressable accessibilityRole="button" onPress={onShare} style={styles.act}>
+          <MaterialIcons name="share" size={22} color="#FFFFFF" />
+          <Text style={styles.actText}>Share</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={onOther} style={styles.act}>
+          <MaterialIcons name="open-in-new" size={22} color="#FFFFFF" />
+          <Text style={styles.actText}>Other app</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { ...StyleSheet.absoluteFillObject, backgroundColor: "#1B1516", borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: "hidden" },
+  top: { alignItems: "center", flexDirection: "row", gap: 8, padding: 14 },
+  round: { alignItems: "center", backgroundColor: "rgba(255,255,255,0.14)", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
+  title: { color: "#FFFFFF", flex: 1, fontSize: 15, fontWeight: "600" },
+  zbtn: { alignItems: "center", backgroundColor: "rgba(255,255,255,0.14)", borderRadius: 999, height: 38, justifyContent: "center", minWidth: 38, paddingHorizontal: 6 },
+  az: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
+  zoomBar: { alignItems: "center", flexDirection: "row", gap: 10, height: 52, justifyContent: "flex-end", paddingHorizontal: 14 },
+  count: { color: "#E9DEDF", fontSize: 12 },
+  body2: { flex: 1 },
+  paper: { backgroundColor: "#FFFFFF", borderRadius: 16, flex: 1, marginHorizontal: 10, overflow: "hidden" },
+  page: { alignItems: "center", backgroundColor: "#FFFFFF", justifyContent: "center", overflow: "hidden" },
+  msg: { color: "#9C8C8E", fontSize: 14, padding: 24, textAlign: "center" },
+  note: { color: "#7A6568", fontSize: 12, lineHeight: 18, padding: 12 },
+  head: { color: "#1F1D1B", fontFamily: "serif", fontWeight: "700", marginBottom: 6, marginTop: 12 },
+  body: { color: "#2E1A1C", lineHeight: 24, marginBottom: 8 },
+  table: { borderColor: "#E6D9DA", borderWidth: 1 },
+  cell: { borderColor: "#E6D9DA", borderWidth: StyleSheet.hairlineWidth, color: "#2E1A1C", padding: 6 },
+  cellHead: { backgroundColor: "#F5ECE8", borderColor: "#E6D9DA", borderWidth: StyleSheet.hairlineWidth, color: "#7A6568", fontSize: 11, padding: 6, textAlign: "center" },
+  tab: { backgroundColor: "#F5ECE8", borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
+  tabOn: { backgroundColor: "#9B1C26" },
+  tabText: { color: "#2E1A1C", fontSize: 13 },
+  tabTextOn: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  slide: { backgroundColor: "#FFFFFF", borderRadius: 14, padding: 16 },
+  slideNo: { color: "#9B1C26", fontSize: 11, fontWeight: "700", letterSpacing: 1, marginBottom: 6 },
+  bottom: { backgroundColor: "rgba(0,0,0,0.3)", flexDirection: "row", justifyContent: "space-around", paddingVertical: 10 },
+  act: { alignItems: "center", gap: 2 },
+  actText: { color: "#FFFFFF", fontSize: 11 },
+});

@@ -2,6 +2,8 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { FlatList, Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
 import { absolutePath } from "@/lib/storage-api";
@@ -19,8 +21,65 @@ function uriFor(path: string): string {
   return abs ? `file://${abs}` : "";
 }
 
+/** A picture you can pinch to zoom, drag around when zoomed, and double-tap to zoom in and out. */
 function Picture({ uri, w, h }: { uri: string; w: number; h: number }) {
-  return uri ? <Image source={{ uri }} resizeMode="contain" style={{ height: h, width: w }} /> : <Text style={styles.msg}>This picture could not be opened.</Text>;
+  const scale = useSharedValue(1);
+  const saved = useSharedValue(1);
+  const tx = useSharedValue(0);
+  const ty = useSharedValue(0);
+  const sx = useSharedValue(0);
+  const sy = useSharedValue(0);
+  const reset = () => {
+    "worklet";
+    scale.value = withTiming(1);
+    saved.value = 1;
+    tx.value = withTiming(0);
+    ty.value = withTiming(0);
+    sx.value = 0;
+    sy.value = 0;
+  };
+  const pinch = Gesture.Pinch()
+    .onUpdate((e) => {
+      scale.value = Math.min(6, Math.max(0.7, saved.value * e.scale));
+    })
+    .onEnd(() => {
+      if (scale.value < 1) reset();
+      else saved.value = scale.value;
+    });
+  const pan = Gesture.Pan()
+    .manualActivation(true)
+    .onTouchesMove((_e, mgr) => {
+      if (scale.value > 1.02) mgr.activate();
+      else mgr.fail();
+    })
+    .onUpdate((e) => {
+      const mx = (w * scale.value - w) / 2;
+      const my = (h * scale.value - h) / 2;
+      tx.value = Math.min(mx, Math.max(-mx, sx.value + e.translationX));
+      ty.value = Math.min(my, Math.max(-my, sy.value + e.translationY));
+    })
+    .onEnd(() => {
+      sx.value = tx.value;
+      sy.value = ty.value;
+    });
+  const dbl = Gesture.Tap()
+    .numberOfTaps(2)
+    .onEnd(() => {
+      if (scale.value > 1.02) reset();
+      else {
+        scale.value = withTiming(2.5);
+        saved.value = 2.5;
+      }
+    });
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: tx.value }, { translateY: ty.value }, { scale: scale.value }] }));
+  if (!uri) return <Text style={styles.msg}>This picture could not be opened.</Text>;
+  return (
+    <GestureDetector gesture={Gesture.Simultaneous(pinch, pan, dbl)}>
+      <Animated.View style={[{ height: h, width: w }, style]}>
+        <Image source={{ uri }} resizeMode="contain" style={{ height: h, width: w }} />
+      </Animated.View>
+    </GestureDetector>
+  );
 }
 
 function Clip({ uri, w, h, active }: { uri: string; w: number; h: number; active: boolean }) {

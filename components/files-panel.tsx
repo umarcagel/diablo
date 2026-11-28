@@ -39,6 +39,8 @@ import { cleanupCards, DOWNLOAD_DAYS, SCREENSHOT_DAYS, VIDEO_DAYS, type CleanupC
 import { categoryLabel, LARGE_BYTES, reclaimable, sumBytes, type CategoryId, type DupGroup, type Stats } from "@/shared/storage-view";
 import { ApksPage, CleanupPage, DuplicatesPage, HomePage, StoragePage } from "./storage-pages";
 import { FileViewer, type ViewItem } from "./file-viewer";
+import { DocViewer } from "./doc-viewer";
+import { docKind } from "@/shared/docs";
 import { BatchRename, MoreMenu, TextEditor } from "./files-overlays";
 import { BackupPage, DetailsSheet, WifiSharePanel } from "./files-extras";
 
@@ -65,6 +67,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
   const [editor, setEditor] = useState<{ path: string; name: string; text: string } | null>(null);
   const [batch, setBatch] = useState(false);
   const [volumes, setVolumes] = useState<Volume[]>([]);
+  const [docView, setDocView] = useState<{ path: string; name: string } | null>(null);
   const [viewer, setViewer] = useState<{ items: ViewItem[]; index: number } | null>(null);
   const [wifi, setWifi] = useState(false);
   const [detailsPath, setDetailsPath] = useState<string | null>(null);
@@ -150,6 +153,10 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
       setEditor(null);
       return true;
     }
+    if (docView) {
+      setDocView(null);
+      return true;
+    }
     if (wifi || detailsPath) {
       setWifi(false);
       setDetailsPath(null);
@@ -191,7 +198,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
     }
     setPage("home");
     return true;
-  }, [page, selected.length, found, lens, path, load, editor, batch, more, viewer]);
+  }, [page, selected.length, found, lens, path, load, editor, batch, more, viewer, wifi, detailsPath, docView]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -217,6 +224,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
       return;
     }
     if (isEditable(i.name)) return openEditor(i);
+    if (docKind(i.name)) return setDocView({ path: i.path, name: i.name });
     const vk = kindOf(i);
     if (vk === "image" || vk === "video" || vk === "audio") {
       const sib = shown.filter((x) => !x.dir && kindOf(x) === vk);
@@ -801,6 +809,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
             onDelete={(p) => remove([p], () => setViewer(null))}
           />
         ) : null}
+        {docView ? <DocViewer path={docView.path} name={docView.name} onClose={() => setDocView(null)} onShare={() => void openItem(docView.path, true)} onOther={() => void openItem(docView.path, false)} /> : null}
         {more ? (
           <MoreMenu
             onClose={() => setMore(false)}

@@ -264,3 +264,24 @@ export async function backupApps(packages: string[]): Promise<{ ok: boolean; res
   const r = await callAsync("backupApps", JSON.stringify(packages));
   return r.ok ? { ok: true, result: r.data as unknown as BackupResult } : { ok: false, error: r.error };
 }
+
+// ---- reading documents ----
+
+export type DocBlock = { t: "h" | "p" | "li" | "tbl"; l?: number; x?: string; rows?: string[][] };
+export type DocData =
+  | { kind: "docx"; blocks: DocBlock[]; truncated: boolean; pictures: number }
+  | { kind: "xlsx"; sheets: { name: string; rows: string[][]; totalRows: number }[]; truncated: boolean }
+  | { kind: "pptx"; slides: { n: number; lines: string[] }[] };
+
+export async function readDocument(path: string): Promise<{ ok: boolean; doc?: DocData; error?: string }> {
+  const r = await callAsync("docRead", path);
+  return r.ok ? { ok: true, doc: r.data as unknown as DocData } : { ok: false, error: r.error };
+}
+export async function pdfInfo(path: string): Promise<{ ok: boolean; pages?: number; sizes?: [number, number][]; error?: string }> {
+  const r = await callAsync("pdfInfo", path);
+  return r.ok ? { ok: true, pages: Number(r.data?.pages ?? 0), sizes: (r.data?.sizes ?? []) as [number, number][] } : { ok: false, error: r.error };
+}
+export async function pdfPage(path: string, page: number, width: number): Promise<string | null> {
+  const r = await callAsync("pdfPage", path, page, width);
+  return r.ok ? String(r.data?.path ?? "") || null : null;
+}
