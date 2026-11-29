@@ -128,11 +128,8 @@ object ArchiveTools {
               override fun read(b: ByteArray, off: Int, len: Int): Int = arc.read(b, off, len)
             }
           }
-        } catch (x: IllegalStateException) {
-          throw x
-        } catch (x: Exception) {
-          // junrar reports a wrong password as a checksum or read error, not as its own error.
-          if (password.isNotEmpty() && (h.isEncrypted || arc.mainHeader?.isEncrypted == true)) throw WrongPassword()
+        } catch (x: java.io.IOException) {
+          if (password.isNotEmpty()) throw WrongPassword()
           throw x
         }
       }
@@ -153,8 +150,11 @@ object ArchiveTools {
         if (h.isEncrypted && password.isEmpty()) throw NeedPassword()
         try {
           sink.write(h.fileName, h.isDirectory) { arc.getInputStream(h) }
-        } catch (x: java.io.IOException) {
-          if (password.isNotEmpty()) throw WrongPassword()
+        } catch (x: IllegalStateException) {
+          throw x
+        } catch (x: Exception) {
+          // junrar reports a wrong password as a checksum or read error, not as its own error.
+          if (password.isNotEmpty() && (h.isEncrypted || arc.mainHeader?.isEncrypted == true)) throw WrongPassword()
           throw x
         }
       }
