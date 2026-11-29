@@ -459,3 +459,13 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 - PhoneControl.trash now sets mtime to now, writes .origins after success, catches copy failures, refuses cross-volume folders; purgeRecycle/listRecycle use `recycledAt()` (timestamp parsed from the recycle file name, fallback mtime) so old files were being purged at next launch before this fix.
 - Heavy natives converted from Function to AsyncFunction: searchFiles, findDuplicates, moveFile, zipPath, spaceReport, searchContent, pdfAddPageNumbers, pdfImagesToPdf, pdfTextToPdf, pdfToImages. JS callers use `callAsync` (device-tools-phone.ts, files-api.ts `search`/`zipItem` now async).
 - Vault: all mutating ops synchronized on one lock; vaultDelete is AsyncFunction; status() no longer refreshes the auto-lock timer; no ghost index entry if saveIndex fails.
+
+## 1.52.0 — audit fixes batch 2
+- WifiShare.kt hardened: open-socket tracking (Stop closes all), 16-connection cap, local-address-only clients, header deadline (slowloris), login needs X-Diablo, synchronized per-address lockout (5 wrong -> 60 s), idle timer only moved by authenticated requests, foreground service always calls startForeground first.
+- PhoneControl.zip/zipMany: unique entry names ("name (2).ext"), partial zip deleted on failure. ArchiveTools: StatFs check (keeps ~500 MB spare) while unpacking. DocReader.pdfPage: cache check inside lock, writes `.part` then renames.
+- FileIndex: WAL mode, 20 s timeouts on ML Kit Tasks.await, per-root scan cap, rows of an unreadable root are kept, noteText uses PhoneControl.safe (SD notes open).
+- Manifest: PackageWatchReceiver and BootReceiver exported=false (system broadcasts still arrive).
+- agent-client: humanTool() fallback label for tools without TOOL_LABELS entry.
+- Deliberately unchanged: vault crypto parameters (would break existing vaults), startup OCR pass not throttled.
+- Known open: unmounted SD card makes safe("<volume>/...") fall through to internal storage; RAR wrong password often reported as damaged. Remaining audits: app/ + components/, shared/ logic, server/.
+

@@ -608,18 +608,35 @@ object PhoneControl {
     val base = name.trim().ifEmpty { if (srcs.size == 1) srcs[0].name else "Archive" }.removeSuffix(".zip").replace("/", "_")
     val out = uniqueTarget(srcs[0].parentFile ?: root, "$base.zip")
     var count = 0
-    ZipOutputStream(FileOutputStream(out)).use { z ->
-      fun add(f: File, prefix: String) {
-        if (f.isDirectory) {
-          for (k in f.listFiles() ?: emptyArray()) add(k, prefix + f.name + "/")
-        } else {
-          z.putNextEntry(ZipEntry(prefix + f.name))
-          FileInputStream(f).use { it.copyTo(z) }
-          z.closeEntry()
-          count++
-        }
+    val used = HashSet<String>()
+    // Two items can share a name (a.jpg from two folders); the second one gets " (2)" so the zip never fails or loses a file.
+    fun entryName(n: String): String {
+      if (used.add(n)) return n
+      val dot = n.lastIndexOf('.').let { if (it > n.lastIndexOf('/')) it else -1 }
+      var i = 2
+      while (true) {
+        val c = if (dot > 0) n.substring(0, dot) + " ($i)" + n.substring(dot) else "$n ($i)"
+        if (used.add(c)) return c
+        i++
       }
-      for (f in srcs) if (f.canonicalPath != out.canonicalPath) add(f, "")
+    }
+    try {
+      ZipOutputStream(FileOutputStream(out)).use { z ->
+        fun add(f: File, prefix: String) {
+          if (f.isDirectory) {
+            for (k in f.listFiles() ?: emptyArray()) add(k, prefix + f.name + "/")
+          } else {
+            z.putNextEntry(ZipEntry(entryName(prefix + f.name)))
+            FileInputStream(f).use { it.copyTo(z) }
+            z.closeEntry()
+            count++
+          }
+        }
+        for (f in srcs) if (f.canonicalPath != out.canonicalPath) add(f, "")
+      }
+    } catch (e: Exception) {
+      try { out.delete() } catch (x: Exception) { }
+      return err("The zip could not be made. There may not be enough space.")
     }
     return JSONObject().put("ok", true).put("path", relOf(out)).put("files", count).toString()
   }
@@ -836,17 +853,22 @@ object PhoneControl {
     val src = safe(path) ?: return err("That file is not available to Diablo AI.")
     if (!src.exists()) return err("That does not exist.")
     val out = uniqueTarget(src.parentFile ?: root, src.name + ".zip")
-    ZipOutputStream(FileOutputStream(out)).use { z ->
-      fun add(f: File, prefix: String) {
-        if (f.isDirectory) {
-          for (k in f.listFiles() ?: emptyArray()) add(k, prefix + f.name + "/")
-        } else {
-          z.putNextEntry(ZipEntry(prefix + f.name))
-          FileInputStream(f).use { it.copyTo(z) }
-          z.closeEntry()
+    try {
+      ZipOutputStream(FileOutputStream(out)).use { z ->
+        fun add(f: File, prefix: String) {
+          if (f.isDirectory) {
+            for (k in f.listFiles() ?: emptyArray()) add(k, prefix + f.name + "/")
+          } else {
+            z.putNextEntry(ZipEntry(prefix + f.name))
+            FileInputStream(f).use { it.copyTo(z) }
+            z.closeEntry()
+          }
         }
+        add(src, "")
       }
-      add(src, "")
+    } catch (e: Exception) {
+      try { out.delete() } catch (x: Exception) { }
+      return err("The zip could not be made. There may not be enough space.")
     }
     return JSONObject().put("ok", true).put("path", relOf(out)).toString()
   }

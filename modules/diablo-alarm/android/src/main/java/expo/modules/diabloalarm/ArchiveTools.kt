@@ -20,6 +20,8 @@ object ArchiveTools {
 
   private class Sink(val out: File) {
     val canon: String = out.canonicalPath
+    private var sinceCheck = 0L
+    private fun spaceLeft(): Boolean = try { android.os.StatFs(out.path).availableBytes > 500L * 1024 * 1024 } catch (e: Exception) { true }
     var count = 0
     var bytes = 0L
     fun target(name: String): File? {
@@ -34,6 +36,7 @@ object ArchiveTools {
       val t = target(name) ?: return
       if (dir) { t.mkdirs(); return }
       if (count >= MAX_FILES) throw IllegalStateException("too many")
+      if (!spaceLeft()) throw IllegalStateException("no space")
       t.parentFile?.mkdirs()
       src().use { ins ->
         FileOutputStream(t).use { o ->
@@ -43,7 +46,9 @@ object ArchiveTools {
             if (n < 0) break
             o.write(buf, 0, n)
             bytes += n
+            sinceCheck += n
             if (bytes > MAX_BYTES) throw IllegalStateException("too big")
+            if (sinceCheck > 32L * 1024 * 1024) { sinceCheck = 0; if (!spaceLeft()) throw IllegalStateException("no space") }
           }
         }
       }
@@ -73,7 +78,7 @@ object ArchiveTools {
     } catch (e: WrongPassword) {
       failure = "wrong_password"
     } catch (e: IllegalStateException) {
-      failure = if (e.message == "too many") "This archive holds too many files to open here." else "This archive is too large to open here."
+      failure = when (e.message) { "too many" -> "This archive holds too many files to open here."; "no space" -> "There is not enough free space on the phone to open this archive. Free up some space first."; else -> "This archive is too large to open here." }
     } catch (e: Throwable) {
       failure = if (e.javaClass.simpleName.contains("V5")) "This RAR file uses the newer RAR5 format, which Diablo cannot open yet." else "That archive could not be opened. It may be damaged."
     }

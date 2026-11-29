@@ -76,9 +76,10 @@ object DocReader {
     dir.mkdirs()
     val key = Integer.toHexString((f.path + f.lastModified() + f.length()).hashCode())
     val out = File(dir, "${key}_${page}_$w.jpg")
-    if (out.exists() && out.length() > 0) return JSONObject().put("ok", true).put("path", out.path).toString()
     return try {
       synchronized(pdfLock) {
+        // The check happens inside the lock, and pages are written under a temporary name, so a half-drawn page is never handed out.
+        if (out.exists() && out.length() > 0) return JSONObject().put("ok", true).put("path", out.path).toString()
         ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
           val r = PdfRenderer(fd)
           try {
@@ -89,8 +90,10 @@ object DocReader {
               val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
               Canvas(bmp).drawColor(Color.WHITE)
               p.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-              FileOutputStream(out).use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+              val tmp = File(dir, out.name + ".part")
+              FileOutputStream(tmp).use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }
               bmp.recycle()
+              if (!tmp.renameTo(out)) { tmp.delete(); return err("That page could not be drawn.") }
             } finally {
               p.close()
             }

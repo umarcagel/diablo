@@ -39,6 +39,12 @@ export type AgentProgress =
 
 const MAX_STEPS = 6;
 
+// Tools without a hand-written label show their name in plain words ("copy_app_apks" -> "Copy app apks").
+function humanTool(name: string): string {
+  const t = String(name || "").replace(/_/g, " ").trim();
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : "Working";
+}
+
 const TOOL_LABELS: Record<string, string> = {
   unzip_file: "Opening the zip",
   wifi_share: "Setting up Wi-Fi sharing",
@@ -168,7 +174,7 @@ export async function runAgentTurn(opts: {
     // Run device tools one at a time, in order, and answer every call.
     for (const call of result.calls as ToolCall[]) {
       if (opts.isCancelled?.()) throw new Error("Cancelled");
-      opts.onProgress?.({ phase: "tool", step, label: TOOL_LABELS[call.name] ?? "Working" });
+      opts.onProgress?.({ phase: "tool", step, label: TOOL_LABELS[call.name] ?? humanTool(call.name) });
       const outcome = await executeDeviceTool(call, deviceContext);
       trace.push(outcome.trace);
       executed.push({ name: call.name, arguments: call.arguments, ok: outcome.trace.ok });

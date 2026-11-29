@@ -30,6 +30,7 @@ import java.net.Socket
 import java.net.URLDecoder
 import java.security.SecureRandom
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -107,8 +108,10 @@ class WifiServer(val pin: String) {
   private val pool = Executors.newCachedThreadPool()
   private val tokens = java.util.Collections.synchronizedSet(HashSet<String>())
   private val rnd = SecureRandom()
-  private var failures = 0
-  private var lockedUntil = 0L
+  private val open = java.util.Collections.synchronizedSet(HashSet<Socket>())
+  private val active = AtomicInteger(0)
+  private class Strikes(var count: Int = 0, var until: Long = 0L)
+  private val strikes = HashMap<String, Strikes>()
 
   fun start(): Boolean {
     for (p in 8080..8095) {
@@ -126,7 +129,17 @@ class WifiServer(val pin: String) {
       while (running) {
         try {
           val c = s.accept()
-          pool.execute { handle(c) }
+          val a = c.inetAddress
+          // Only devices on a local network may connect; anything coming in from the wider internet is dropped.
+          if (a == null || !(a.isSiteLocalAddress || a.isLinkLocalAddress || a.isLoopbackAddress) || active.get() >= 16) {
+            try { c.close() } catch (e: Exception) { }
+            continue
+          }
+          active.incrementAndGet()
+          open.add(c)
+          pool.execute {
+            try { handle(c) } finally { open.remove(c); active.decrementAndGet() }
+          }
         } catch (e: Exception) {
           if (!running) break
         }
@@ -138,13 +151,15 @@ class WifiServer(val pin: String) {
   fun stop() {
     running = false
     try { sock?.close() } catch (e: Exception) { }
+    synchronized(open) { for (c in open) try { c.close() } catch (e: Exception) { } }
     try { pool.shutdownNow() } catch (e: Exception) { }
     tokens.clear()
   }
 
-  private fun readLine(inp: InputStream): String? {
+  private fun readLine(inp: InputStream, deadline: Long = Long.MAX_VALUE): String? {
     val sb = StringBuilder()
     while (true) {
+      if (System.currentTimeMillis() > deadline) return null
       val b = inp.read()
       if (b < 0) return if (sb.isEmpty()) null else sb.toString()
       if (b == 10) return sb.toString().trimEnd('\r')
@@ -197,23 +212,24 @@ class WifiServer(val pin: String) {
 
   private fun handle(s: Socket) {
     try {
-      s.soTimeout = 60000
+      s.soTimeout = 15000
+      val headDeadline = System.currentTimeMillis() + 20000
       val inp = BufferedInputStream(s.getInputStream(), 16384)
       val out = BufferedOutputStream(s.getOutputStream(), 65536)
-      val reqLine = readLine(inp) ?: return
+      val reqLine = readLine(inp, headDeadline) ?: return
       val parts = reqLine.split(' ')
       if (parts.size < 3) return
       val method = parts[0]
       val target = parts[1]
       val h = HashMap<String, String>()
       while (true) {
-        val l = readLine(inp) ?: return
+        val l = readLine(inp, headDeadline) ?: return
         if (l.isEmpty()) break
         val i = l.indexOf(':')
         if (i > 0) h[l.substring(0, i).trim().lowercase()] = l.substring(i + 1).trim()
         if (h.size > 60) return
       }
-      lastActive = System.currentTimeMillis()
+      s.soTimeout = 60000
       // Refuses look-alike host names (DNS rebinding): only the phone's address or localhost is accepted.
       if (!hostOk.matches(h["host"] ?: "")) { send(out, 403, "text/plain", "Forbidden".toByteArray()); return }
       val path = target.substringBefore('?')
@@ -226,24 +242,37 @@ class WifiServer(val pin: String) {
         return
       }
       if (method == "POST" && path == "/api/login") {
-        if (System.currentTimeMillis() < lockedUntil) { json(out, 429, jerr("Too many wrong PINs. Wait a minute.")); return }
+        if (h["x-diablo"] != "1") { json(out, 403, jerr("Forbidden")); return }
+        val who = s.inetAddress?.hostAddress ?: "?"
         val body = if (len in 1..2048) String(readExactly(inp, len.toInt()), Charsets.UTF_8) else ""
         val given = try { JSONObject(body).optString("pin") } catch (e: Exception) { "" }
-        if (given.isNotEmpty() && java.security.MessageDigest.isEqual(given.toByteArray(), pin.toByteArray())) {
-          failures = 0
-          val raw = ByteArray(24); rnd.nextBytes(raw)
-          val tok = raw.joinToString("") { "%02x".format(it) }
-          tokens.add(tok)
-          json(out, 200, "{\"ok\":true}", "Set-Cookie: dt=$tok; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800\r\n")
-        } else {
-          failures++
-          if (failures >= 5) { lockedUntil = System.currentTimeMillis() + 60000; failures = 0 }
-          json(out, 401, jerr("Wrong PIN."))
+        val now = System.currentTimeMillis()
+        val verdict: Int = synchronized(strikes) {
+          val st = strikes.getOrPut(who) { Strikes() }
+          if (strikes.size > 200) strikes.entries.removeAll { it.value.until < now && it.value.count == 0 }
+          if (now < st.until) 429
+          else if (given.isNotEmpty() && java.security.MessageDigest.isEqual(given.toByteArray(), pin.toByteArray())) { st.count = 0; 200 }
+          else {
+            st.count++
+            if (st.count >= 5) { st.until = now + 60000; st.count = 0 }
+            401
+          }
+        }
+        when (verdict) {
+          200 -> {
+            val raw = ByteArray(24); rnd.nextBytes(raw)
+            val tok = raw.joinToString("") { "%02x".format(it) }
+            tokens.add(tok)
+            json(out, 200, "{\"ok\":true}", "Set-Cookie: dt=$tok; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800\r\n")
+          }
+          429 -> json(out, 429, jerr("Too many wrong PINs. Wait a minute."))
+          else -> json(out, 401, jerr("Wrong PIN."))
         }
         return
       }
       val tok = cookieToken(h)
       if (tok == null || !tokens.contains(tok)) { json(out, 401, jerr("login")); return }
+      lastActive = System.currentTimeMillis()
       if (method == "POST" && h["x-diablo"] != "1") { json(out, 403, jerr("Forbidden")); return }
 
       when {
@@ -385,6 +414,7 @@ class WifiShareService : Service() {
       val s = WifiShare.server
       if (s == null || !s.running) { stopSelf(); return }
       if (System.currentTimeMillis() - s.lastActive > 30 * 60 * 1000L) { WifiShare.stop(this@WifiShareService); return }
+      try { wake?.let { if (!it.isHeld) it.acquire(60 * 60 * 1000L) } } catch (e: Exception) { }
       handler.postDelayed(this, 60000)
     }
   }
@@ -398,7 +428,6 @@ class WifiShareService : Service() {
       return START_NOT_STICKY
     }
     val s = WifiShare.server
-    if (s == null || !s.running) { stopSelf(); return START_NOT_STICKY }
     WifiServer.appCtx = applicationContext
     val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     if (Build.VERSION.SDK_INT >= 26) {
@@ -408,7 +437,7 @@ class WifiShareService : Service() {
     }
     val open = PendingIntent.getActivity(this, 6, packageManager.getLaunchIntentForPackage(packageName) ?: Intent(), PendingIntent.FLAG_IMMUTABLE)
     val stop = PendingIntent.getService(this, 7, Intent(this, WifiShareService::class.java).setAction(WifiShare.ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
-    val where = WifiShare.addresses().firstOrNull()?.let { "http://$it:${s.port}" } ?: "Connect to Wi-Fi or turn on your hotspot"
+    val where = if (s == null || !s.running) "Sharing has stopped" else WifiShare.addresses().firstOrNull()?.let { "http://$it:${s.port}" } ?: "Connect to Wi-Fi or turn on your hotspot"
     val n: Notification = NotificationCompat.Builder(this, "diablo_wifi_share")
       .setSmallIcon(android.R.drawable.ic_menu_share)
       .setContentTitle("Sharing files over Wi-Fi")
@@ -422,6 +451,7 @@ class WifiShareService : Service() {
     } catch (e: Exception) {
       return START_NOT_STICKY
     }
+    if (s == null || !s.running) { stopSelf(); return START_NOT_STICKY }
     try {
       if (wake == null) {
         wake = (getSystemService(Context.POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "diablo:wifishare").also { it.acquire(60 * 60 * 1000L) }

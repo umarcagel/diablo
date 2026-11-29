@@ -37,6 +37,8 @@ object FileIndex {
 
   private fun open(c: Context): SQLiteDatabase {
     val db = SQLiteDatabase.openOrCreateDatabase(File(c.filesDir, "diablo_index.db"), null)
+    // Readers (search, storage numbers) must not be locked out while the long scan writes.
+    try { db.enableWriteAheadLogging() } catch (e: Exception) { }
     db.execSQL("CREATE TABLE IF NOT EXISTS files (path TEXT PRIMARY KEY, name TEXT, kind TEXT, size INTEGER, modified INTEGER, label TEXT, text TEXT, deep INTEGER DEFAULT 0)")
     db.execSQL("CREATE INDEX IF NOT EXISTS idx_files_kind ON files(kind)")
     return db
@@ -119,10 +121,12 @@ object FileIndex {
     val roots = ArrayList<Pair<String, File>>()
     roots.add(Pair("", root))
     for ((n, d) in PhoneControl.volumeDirs()) roots.add(Pair(n, d))
-    var visited = 0
+    val unreadable = ArrayList<String>()
     db.beginTransaction()
     try {
       for ((prefix, base) in roots) {
+        var visited = 0
+        if (prefix.isNotEmpty() && (base.listFiles() == null)) { unreadable.add("$prefix/"); continue }
         val basePath = base.path + "/"
         val stack = ArrayDeque<File>()
         stack.add(base)
@@ -149,7 +153,8 @@ object FileIndex {
           }
         }
       }
-      for (p in known.keys) if (p !in seen) db.execSQL("DELETE FROM files WHERE path = ?", arrayOf<Any>(p))
+      // A memory card that is briefly unreadable keeps its rows instead of having them wiped.
+      for (p in known.keys) if (p !in seen && unreadable.none { p.startsWith(it) }) db.execSQL("DELETE FROM files WHERE path = ?", arrayOf<Any>(p))
       db.setTransactionSuccessful()
     } finally {
       db.endTransaction()
@@ -185,8 +190,8 @@ object FileIndex {
             val bmp = decode(f)
             if (bmp != null) {
               val img = InputImage.fromBitmap(bmp, 0)
-              val words = Tasks.await(ocr.process(img)).text
-              val tags = Tasks.await(labeler.process(img)).joinToString(" ") { it.text }
+              val words = Tasks.await(ocr.process(img), 20, java.util.concurrent.TimeUnit.SECONDS).text
+              val tags = Tasks.await(labeler.process(img), 20, java.util.concurrent.TimeUnit.SECONDS).joinToString(" ") { it.text }
               text = (if (tags.isNotBlank()) "shows: $tags\n" else "") + words
               bmp.recycle()
             }
@@ -231,7 +236,7 @@ object FileIndex {
             val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             Canvas(bmp).drawColor(-1)
             page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-            sb.append(Tasks.await(ocr.process(InputImage.fromBitmap(bmp, 0))).text).append(' ')
+            sb.append(Tasks.await(ocr.process(InputImage.fromBitmap(bmp, 0)), 20, java.util.concurrent.TimeUnit.SECONDS).text).append(' ')
             bmp.recycle()
           } finally {
             page.close()
@@ -362,12 +367,8 @@ object FileIndex {
 
   /** The whole text of one text or Word file, with line breaks kept (up to 60,000 characters), read from the file itself. */
   fun noteText(path: String): String {
-    val f = try { File(root, path).canonicalFile } catch (e: Exception) { return JSONObject().put("error", "That file is not available.").toString() }
-    val rc = root.canonicalPath
-    val rel = f.path.removePrefix("$rc/")
-    if (!f.path.startsWith("$rc/") || rel.startsWith("Android/data/") || rel.startsWith("Android/obb/") || !f.isFile) {
-      return JSONObject().put("error", "That file is not available.").toString()
-    }
+    val f = PhoneControl.safe(path) ?: return JSONObject().put("error", "That file is not available.").toString()
+    if (!f.isFile) return JSONObject().put("error", "That file is not available.").toString()
     val ext = f.extension.lowercase()
     if (ext != "txt" && ext != "md" && ext != "docx") return JSONObject().put("error", "Only text, Markdown and Word files can be read here.").toString()
     if (f.length() > 8L * 1024 * 1024) return JSONObject().put("error", "That file is too big to read here.").toString()
