@@ -36,3 +36,33 @@ export function colLetter(i: number): string {
 
 /** Longest row, so every row of a sheet can be drawn with the same number of cells. */
 export const widest = (rows: string[][]): number => rows.reduce((n, r) => Math.max(n, r.length), 0);
+
+type TextDoc =
+  | { kind: "docx"; blocks: { t: string; x?: string; rows?: string[][] }[] }
+  | { kind: "xlsx"; sheets: { name: string; rows: string[][] }[] }
+  | { kind: "pptx"; slides: { n: number; lines: string[] }[] };
+
+/** The words of an opened Word, Excel or PowerPoint file as plain text, for reading aloud, notes and task finding. */
+export function docText(doc: TextDoc, maxChars = 60000): string {
+  const out: string[] = [];
+  if (doc.kind === "docx") {
+    for (const b of doc.blocks) {
+      if (b.t === "tbl") for (const r of b.rows ?? []) out.push(r.filter((c) => c.trim()).join(", "));
+      else if (b.x && b.x.trim()) out.push(b.t === "li" ? `- ${b.x.trim()}` : b.x.trim());
+    }
+  } else if (doc.kind === "xlsx") {
+    for (const sh of doc.sheets) {
+      out.push(sh.name);
+      for (const r of sh.rows) {
+        const line = r.filter((c) => c.trim()).join(", ");
+        if (line) out.push(line);
+      }
+    }
+  } else {
+    for (const sl of doc.slides) {
+      out.push(`Slide ${sl.n}`);
+      for (const l of sl.lines) if (l.trim()) out.push(l.trim());
+    }
+  }
+  return out.join("\n").slice(0, maxChars);
+}

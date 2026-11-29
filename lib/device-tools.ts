@@ -341,6 +341,9 @@ export async function executeDeviceTool(
       case "move_matching":
       case "make_folder":
       case "undo_file_move":
+      case "read_document_aloud":
+      case "keep_document_as_note":
+      case "find_document_tasks":
       case "wifi_share":
       case "copy_app_apks":
       case "unzip_file":

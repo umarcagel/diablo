@@ -349,6 +349,27 @@ export const TOOLS: readonly ToolSpec[] = [
     params: { path: { type: "string", description: "Path of the .zip file.", required: true, maxLength: 300 } },
   },
   {
+    name: "read_document_aloud",
+    description: "Read a PDF, Word (.docx), Excel (.xlsx) or PowerPoint (.pptx) file on the phone aloud, from the start. Runs immediately. The user can say pause, resume or stop. Scanned PDFs with no text cannot be read.",
+    where: "device",
+    confirm: "none",
+    params: { path: { type: "string", description: "Path of the document, or its name to look up.", required: true, maxLength: 300 } },
+  },
+  {
+    name: "keep_document_as_note",
+    description: "Keep a copy of the text of a PDF, Word, Excel or PowerPoint file as a Diablo note (it then appears in Notes and syncs to Drive if that is on). The original file is not changed.",
+    where: "device",
+    confirm: "none",
+    params: { path: { type: "string", description: "Path of the document, or its name to look up.", required: true, maxLength: 300 } },
+  },
+  {
+    name: "find_document_tasks",
+    description: "Look inside a PDF, Word, Excel or PowerPoint file for dates and to-dos and put them in Tasks & inbox as questions the user can accept or ignore. Nothing becomes a task by itself.",
+    where: "device",
+    confirm: "none",
+    params: { path: { type: "string", description: "Path of the document, or its name to look up.", required: true, maxLength: 300 } },
+  },
+  {
     name: "wifi_share",
     description: "Turn Wi-Fi file sharing on or off so the user can see and manage the phone's files from a computer browser on the same Wi-Fi or this phone's hotspot. Starting shows an address and a 6-digit PIN on the phone; tell the user to open the Files screen to read them, or read them out if asked. Sharing stops by itself after 30 idle minutes.",
     where: "device",

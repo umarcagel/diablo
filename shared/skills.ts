@@ -166,7 +166,7 @@ export const SKILLS: readonly Skill[] = [
     version: 1,
     prerequisites:
       "Needs Android's “All files access” switch for Diablo AI (the app opens that screen). It cannot see other apps' private data. File names stay on the phone unless you ask the AI about them.",
-    tools: ["list_folder", "find_files", "find_duplicates", "list_recycle", "move_file", "copy_file", "copy_files", "move_files", "copy_matching", "move_matching", "make_folder", "undo_file_move", "device_notes", "organize_notes", "unzip_file", "zip_files", "wifi_share", "copy_app_apks", "folder_size", "create_text_file", "batch_rename", "rename_file", "delete_file", "restore_file", "zip_file", "open_file", "share_file", "space_report", "cleanup_group", "tidy_downloads", "undo_tidy", "search_inside_files", "share_best_match", "smart_find", "file_index"],
+    tools: ["list_folder", "find_files", "find_duplicates", "list_recycle", "move_file", "copy_file", "copy_files", "move_files", "copy_matching", "move_matching", "make_folder", "undo_file_move", "device_notes", "organize_notes", "unzip_file", "read_document_aloud", "keep_document_as_note", "find_document_tasks", "zip_files", "wifi_share", "copy_app_apks", "folder_size", "create_text_file", "batch_rename", "rename_file", "delete_file", "restore_file", "zip_file", "open_file", "share_file", "space_report", "cleanup_group", "tidy_downloads", "undo_tidy", "search_inside_files", "share_best_match", "smart_find", "file_index"],
     confirmation: "ask-before-changes",
     defaultOff: true,
     instructions:

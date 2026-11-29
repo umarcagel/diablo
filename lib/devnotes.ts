@@ -113,9 +113,14 @@ export async function deviceNoteSuggestions(kv: KV, now: Date): Promise<Suggesti
 export async function suggestFromFile(kv: KV, n: Pick<Classified, "path" | "title">): Promise<{ ok: boolean; found: number; error?: string }> {
   const r = readDeviceNote(n.path);
   if (!r.ok) return { ok: false, found: 0, error: r.error };
-  if (isSensitive(r.text)) return { ok: true, found: 0, error: "That file looks like it holds passwords or card numbers, so Diablo skipped it." };
+  return suggestFromText(kv, n.path, n.title, r.text);
+}
+
+/** Looks for dates and to-dos in any text that came from a file and adds them to Tasks & inbox as questions. */
+export async function suggestFromText(kv: KV, key: string, title: string, text: string): Promise<{ ok: boolean; found: number; error?: string }> {
+  if (isSensitive(text)) return { ok: true, found: 0, error: "That file looks like it holds passwords or card numbers, so Diablo skipped it." };
   const now = new Date();
-  const fresh = scanNote({ id: `file-${simpleHash(n.path)}`, title: n.title, text: r.text }, now, "file");
+  const fresh = scanNote({ id: `file-${simpleHash(key)}`, title, text }, now, "file");
   const inbox = await import("./inbox");
   const before = await inbox.loadInbox(kv);
   const known = new Set(before.map((s) => s.id));

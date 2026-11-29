@@ -3,6 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { FlatList, Image, PixelRatio, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type ViewToken } from "react-native";
 
 import { pdfInfo, pdfPage, readDocument, type DocData } from "@/lib/files-api";
+import { kv } from "@/lib/storage";
+import { findDocumentTasks, readDocumentAloud, saveDocumentAsNote } from "@/lib/doc-actions";
+import { controlReader, readerStatus } from "@/lib/reader";
 import { colLetter, docKind, FONT_STEPS, pageHeight, PDF_ZOOMS, step, widest } from "@/shared/docs";
 
 type Props = { path: string; name: string; onClose: () => void; onShare: () => void; onOther: () => void };
@@ -172,6 +175,25 @@ export function DocViewer({ path, name, onClose, onShare, onOther }: Props) {
   const [doc, setDoc] = useState<DocData | null>(null);
   const [err, setErr] = useState("");
   const [size, setSize] = useState<number>(15);
+  const [msg, setMsg] = useState("");
+  const [working, setWorking] = useState(false);
+  const run = (job: () => Promise<{ ok: boolean; error?: string; message?: string }>) => {
+    if (working) return;
+    setWorking(true);
+    setMsg("");
+    void job()
+      .then((r) => setMsg(r.ok ? (r.message ?? "Done.") : (r.error ?? "That did not work.")))
+      .catch(() => setMsg("That did not work."))
+      .finally(() => setWorking(false));
+  };
+  const toggleRead = () => {
+    if (readerStatus().state === "playing") {
+      controlReader("stop");
+      setMsg("Stopped reading.");
+      return;
+    }
+    run(() => readDocumentAloud(path, name));
+  };
   useEffect(() => {
     if (!kind || kind === "pdf") return;
     void readDocument(path).then((r) => (r.ok && r.doc ? setDoc(r.doc) : setErr(r.error ?? "It could not be read.")));
@@ -209,7 +231,20 @@ export function DocViewer({ path, name, onClose, onShare, onOther }: Props) {
           <PptxView doc={doc} size={size} />
         )}
       </View>
+      {msg ? <Text style={styles.toast}>{msg}</Text> : null}
       <View style={styles.bottom}>
+        <Pressable accessibilityRole="button" onPress={toggleRead} style={styles.act}>
+          <MaterialIcons name="volume-up" size={22} color="#FFFFFF" />
+          <Text style={styles.actText}>Read aloud</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={() => run(() => saveDocumentAsNote(kv, path, name))} style={styles.act}>
+          <MaterialIcons name="note-add" size={22} color="#FFFFFF" />
+          <Text style={styles.actText}>Save as note</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={() => run(() => findDocumentTasks(kv, path, name))} style={styles.act}>
+          <MaterialIcons name="checklist" size={22} color="#FFFFFF" />
+          <Text style={styles.actText}>Find tasks</Text>
+        </Pressable>
         <Pressable accessibilityRole="button" onPress={onShare} style={styles.act}>
           <MaterialIcons name="share" size={22} color="#FFFFFF" />
           <Text style={styles.actText}>Share</Text>
@@ -250,5 +285,6 @@ const styles = StyleSheet.create({
   slideNo: { color: "#9B1C26", fontSize: 11, fontWeight: "700", letterSpacing: 1, marginBottom: 6 },
   bottom: { backgroundColor: "rgba(0,0,0,0.3)", flexDirection: "row", justifyContent: "space-around", paddingVertical: 10 },
   act: { alignItems: "center", gap: 2 },
+  toast: { backgroundColor: "rgba(0,0,0,0.45)", color: "#FFFFFF", fontSize: 13, paddingHorizontal: 14, paddingVertical: 8, textAlign: "center" },
   actText: { color: "#FFFFFF", fontSize: 11 },
 });

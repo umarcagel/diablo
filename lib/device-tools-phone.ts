@@ -216,6 +216,19 @@ export async function runPhoneControlTool(name: string, a: Args, confirm: Confir
         }
       }
     }
+    case "read_document_aloud":
+    case "keep_document_as_note":
+    case "find_document_tasks": {
+      if (!nativeBool("hasAllFiles")) return needPermission("all_files", confirm);
+      const path = await resolveFile(String(a.path), "document");
+      const fileName = (path ?? "").split("/").pop() ?? "";
+      const { docKind } = await import("../shared/docs");
+      if (!path || !docKind(fileName)) return { ok: false, error: `I could not find a PDF, Word, Excel or PowerPoint file matching “${short(String(a.path), 40)}”.`, summary: "Could not find that document" };
+      const acts = await import("./doc-actions");
+      const { kv } = await import("./storage");
+      const r = name === "read_document_aloud" ? await acts.readDocumentAloud(path, fileName) : name === "keep_document_as_note" ? await acts.saveDocumentAsNote(kv, path, fileName) : await acts.findDocumentTasks(kv, path, fileName);
+      return r.ok ? { ok: true, summary: r.message ?? "Done", result: { done: true, file: fileName, note: r.message } } : { ok: false, error: r.error ?? "It did not work.", summary: r.error ?? "It did not work" };
+    }
     case "wifi_share":
     case "copy_app_apks":
     case "unzip_file":
