@@ -481,3 +481,7 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 ## 1.55.0 — documents are connected
 - shared/docs.ts docText(); lib/doc-actions.ts (documentText, readDocumentAloud, saveDocumentAsNote, findDocumentTasks); devnotes.suggestFromText shared with suggestFromFile; DocViewer bottom bar: Read aloud / Save as note / Find tasks + toast line. Voice tools read_document_aloud, keep_document_as_note, find_document_tasks (wired in agent-tools, device-tools, device-tools-phone, labels, skills Files list). PDFs on a memory card cannot be read aloud/saved yet (uses file:///storage/emulated/0/ + path).
 - Next planned: step 2 one wording/error style + same Share/delete everywhere; step 3 more tests (files, reminders, vault).
+
+## 1.56.0 — one set of words, more checks
+- shared/wording.ts (WORDS.otherApp/failed, failText). Generic fallbacks "It did not work" unified to "That did not work."; "Open in another app"/"Open with another app" -> "Other app". tests/integration.test.ts checks every device tool is dispatched, labelled (new ones), skills list real tools, reminders sane. zip_file label added.
+- Not done: unified colours/spacing across screens; Share/delete flows differ by screen (media viewer, files, notes bin) on purpose or not yet audited.

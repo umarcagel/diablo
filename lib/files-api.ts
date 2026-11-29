@@ -13,7 +13,7 @@ export async function callAsync(name: string, ...args: unknown[]): Promise<Nativ
   try {
     return parseNative(await fn.apply(n, args));
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "It did not work." };
+    return { ok: false, error: e instanceof Error ? e.message : "That did not work." };
   }
 }
 
@@ -85,7 +85,7 @@ export async function search(query: string, folder: string): Promise<FileItem[]>
 export type TransferResult = { ok: boolean; done: number; failed: number; text: string; error?: string };
 
 function finish(kind: "copy" | "move", r: NativeResult, dest: string): TransferResult {
-  if (!r.ok) return { ok: false, done: 0, failed: 0, text: r.error ?? "It did not work.", error: r.error };
+  if (!r.ok) return { ok: false, done: 0, failed: 0, text: r.error ?? "That did not work.", error: r.error };
   const pairs = (r.data?.done ?? []) as [string, string][];
   const failed = Array.isArray(r.data?.failed) ? (r.data?.failed as unknown[]).length : Number(r.data?.failedCount ?? 0);
   void record(kind, pairs, failed);

@@ -158,7 +158,7 @@ export function BackupPage({ onOpenFolder }: { onOpenFolder: (folder: string) =>
     setBusy(true);
     const r = await backupApps(chosen);
     setBusy(false);
-    if (!r.ok || !r.result) return setResult({ text: r.error ?? "It did not work.", folder: "" });
+    if (!r.ok || !r.result) return setResult({ text: r.error ?? "That did not work.", folder: "" });
     const parts = r.result.done.filter((d) => d.parts > 1).length;
     setResult({ text: backupSummary(r.result.done.length, r.result.failed.length, parts), folder: r.result.folder });
     setChosen([]);
@@ -275,7 +275,7 @@ export function VaultPage({ pending, onPendingDone, onNote, onRefresh }: { pendi
       const failed = Number(r.data?.failed ?? 0);
       onNote(`${added} file${added === 1 ? "" : "s"} moved into the vault${failed ? `, ${failed} could not be` : ""}.`);
       onRefresh();
-    } else onNote(r.error ?? "It did not work.");
+    } else onNote(r.error ?? "That did not work.");
     reload();
   };
   useEffect(() => {
@@ -295,7 +295,7 @@ export function VaultPage({ pending, onPendingDone, onNote, onRefresh }: { pendi
     setBusy(true);
     const r = st.exists ? await vaultUnlock(pw) : await vaultSetup(pw);
     setBusy(false);
-    if (!r.ok) return setMsg(r.error === "wrong_password" ? "That is not the vault password." : r.error ?? "It did not work.");
+    if (!r.ok) return setMsg(r.error === "wrong_password" ? "That is not the vault password." : r.error ?? "That did not work.");
     setPw("");
     setPw2("");
     setSt(vaultStatus());
@@ -308,7 +308,7 @@ export function VaultPage({ pending, onPendingDone, onNote, onRefresh }: { pendi
     if (r.ok) {
       onNote(takeOutSummary(Number(r.data?.done ?? 0), Number(r.data?.failed ?? 0)) + " They went back to the folders they came from.");
       onRefresh();
-    } else onNote(r.error ?? "It did not work.");
+    } else onNote(r.error ?? "That did not work.");
     reload();
   };
   const remove = () => {
@@ -423,7 +423,7 @@ export function AppSizesPage() {
       if (r.ok) {
         setRows(r.items);
         setTotal(r.total);
-      } else setErr(r.error ?? "It did not work.");
+      } else setErr(r.error ?? "That did not work.");
     });
   }, [allowed]);
   if (!allowed) {

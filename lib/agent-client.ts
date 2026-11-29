@@ -47,6 +47,7 @@ function humanTool(name: string): string {
 
 const TOOL_LABELS: Record<string, string> = {
   unzip_file: "Opening the zip",
+  zip_file: "Making the zip",
   read_document_aloud: "Getting the document ready to read",
   keep_document_as_note: "Saving it as a note",
   find_document_tasks: "Looking for tasks in the document",

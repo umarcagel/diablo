@@ -225,7 +225,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
     if (isArchive(i.name)) {
       Alert.alert(i.name, "What would you like to do with this archive?", [
         { text: "Unzip here", onPress: () => void unzipHere(i.path) },
-        { text: "Open with another app", onPress: () => void openItem(i.path, false) },
+        { text: "Other app", onPress: () => void openItem(i.path, false) },
         { text: "Cancel", style: "cancel" },
       ]);
       return;
@@ -253,7 +253,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
       setPwAsk({ kind: "unpack", paths: [p], error: r.error === "wrong_password" ? "That password did not work." : undefined });
       return;
     }
-    setNote(r.ok ? `Unzipped ${Number(r.data?.files ?? 0)} file${Number(r.data?.files ?? 0) === 1 ? "" : "s"} into the folder “${String(r.data?.path ?? "").split("/").pop()}”.` : r.error ?? "It did not work.");
+    setNote(r.ok ? `Unzipped ${Number(r.data?.files ?? 0)} file${Number(r.data?.files ?? 0) === 1 ? "" : "s"} into the folder “${String(r.data?.path ?? "").split("/").pop()}”.` : r.error ?? "That did not work.");
     refreshHere();
   };
 
@@ -261,7 +261,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
     setBusy(true);
     const r = await zipWithPassword(paths, password);
     setBusy(false);
-    setNote(r.ok ? `Made the protected zip “${String(r.data?.path ?? "").split("/").pop()}”. Keep the password safe: it cannot be recovered.` : r.error ?? "It did not work.");
+    setNote(r.ok ? `Made the protected zip “${String(r.data?.path ?? "").split("/").pop()}”. Keep the password safe: it cannot be recovered.` : r.error ?? "That did not work.");
     refreshHere();
   };
 
@@ -283,7 +283,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
   const newTextFile = () =>
     askName("New text file", "Notes.txt", "Create", (name) => {
       const r = createText(path, name.trim());
-      if (!r.ok) return setNote(r.error ?? "It did not work.");
+      if (!r.ok) return setNote(r.error ?? "That did not work.");
       refreshHere();
       openEditor({ path: String(r.data?.path), name: String(r.data?.path).split("/").pop() ?? name });
     });
@@ -480,7 +480,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
     askName("New folder", "", "Create", (name) => {
       if (!validName(name)) return setNote("That name is not allowed.");
       const r = makeFolder(path, name.trim());
-      setNote(r.ok ? `Created “${name.trim()}”.` : r.error ?? "It did not work.");
+      setNote(r.ok ? `Created “${name.trim()}”.` : r.error ?? "That did not work.");
       refreshHere();
     });
 
@@ -488,7 +488,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
     askName("Rename", i.name, "Rename", (name) => {
       if (!validName(name)) return setNote("That name is not allowed.");
       const r = renameItem(i.path, name.trim());
-      setNote(r.ok ? "Renamed." : r.error ?? "It did not work.");
+      setNote(r.ok ? "Renamed." : r.error ?? "That did not work.");
       refreshHere();
     });
 
@@ -496,7 +496,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
     setBusy(true);
     const r = await zipPaths(paths);
     setBusy(false);
-    setNote(r.ok ? `Made “${String(r.data?.path ?? "").split("/").pop()}” with ${Number(r.data?.files ?? 0)} file${Number(r.data?.files ?? 0) === 1 ? "" : "s"}.` : r.error ?? "It did not work.");
+    setNote(r.ok ? `Made “${String(r.data?.path ?? "").split("/").pop()}” with ${Number(r.data?.files ?? 0)} file${Number(r.data?.files ?? 0) === 1 ? "" : "s"}.` : r.error ?? "That did not work.");
     refreshHere();
   };
 
@@ -640,7 +640,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
                   accessibilityRole="button"
                   onPress={() => {
                     const x = restoreItem(r.name);
-                    setNote(x.ok ? "Put it back." : x.error ?? "It did not work.");
+                    setNote(x.ok ? "Put it back." : x.error ?? "That did not work.");
                     setRecycle(listRecycle());
                   }}
                   style={styles.chip}

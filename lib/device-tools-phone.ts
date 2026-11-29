@@ -58,7 +58,7 @@ async function change(
   if (!(await confirm(question))) return declined(declineText);
   const r = run();
   if (!r.ok && r.needs) return needPermission(r.needs as "write_settings" | "dnd", confirm);
-  if (!r.ok) return { ok: false, error: r.error ?? "It did not work.", summary: r.error ?? "It did not work" };
+  if (!r.ok) return { ok: false, error: r.error ?? "That did not work.", summary: r.error ?? "That did not work." };
   return { ok: true, summary: okSummary, result: { done: true } };
 }
 
@@ -205,14 +205,14 @@ export async function runPhoneControlTool(name: string, a: Args, confirm: Confir
           return wrap(await files.undoLastMove());
         case "make_folder": {
           const r = files.makeFolder(String(a.parent ?? ""), String(a.name));
-          return r.ok ? { ok: true, summary: `Created the folder ${short(String(a.name), 40)}`, result: r.data ?? { done: true } } : { ok: false, error: r.error ?? "It did not work.", summary: r.error ?? "It did not work" };
+          return r.ok ? { ok: true, summary: `Created the folder ${short(String(a.name), 40)}`, result: r.data ?? { done: true } } : { ok: false, error: r.error ?? "That did not work.", summary: r.error ?? "That did not work." };
         }
         default: {
           const p = String(a.path ?? a.name ?? "");
           const nm = short(p.split("/").pop() ?? p, 40);
           const r = name === "rename_file" ? files.renameItem(p, String(a.new_name)) : name === "restore_file" ? files.restoreItem(p) : await files.zipItem(p);
           const done = name === "rename_file" ? `Renamed ${nm}` : name === "restore_file" ? `Restored ${nm}` : `Zipped ${nm}`;
-          return r.ok ? { ok: true, summary: done, result: r.data ?? { done: true } } : { ok: false, error: r.error ?? "It did not work.", summary: r.error ?? "It did not work" };
+          return r.ok ? { ok: true, summary: done, result: r.data ?? { done: true } } : { ok: false, error: r.error ?? "That did not work.", summary: r.error ?? "That did not work." };
         }
       }
     }
@@ -227,7 +227,7 @@ export async function runPhoneControlTool(name: string, a: Args, confirm: Confir
       const acts = await import("./doc-actions");
       const { kv } = await import("./storage");
       const r = name === "read_document_aloud" ? await acts.readDocumentAloud(path, fileName) : name === "keep_document_as_note" ? await acts.saveDocumentAsNote(kv, path, fileName) : await acts.findDocumentTasks(kv, path, fileName);
-      return r.ok ? { ok: true, summary: r.message ?? "Done", result: { done: true, file: fileName, note: r.message } } : { ok: false, error: r.error ?? "It did not work.", summary: r.error ?? "It did not work" };
+      return r.ok ? { ok: true, summary: r.message ?? "Done", result: { done: true, file: fileName, note: r.message } } : { ok: false, error: r.error ?? "That did not work.", summary: r.error ?? "That did not work." };
     }
     case "wifi_share":
     case "copy_app_apks":
@@ -239,7 +239,7 @@ export async function runPhoneControlTool(name: string, a: Args, confirm: Confir
       if (!nativeBool("hasAllFiles")) return needPermission("all_files", confirm);
       const files = await import("./files-api");
       const lines = (v: unknown) => String(v ?? "").split("\n").map((x) => x.trim()).filter(Boolean);
-      const bad = (e?: string): PhoneToolOutcome => ({ ok: false, error: e ?? "It did not work.", summary: e ?? "It did not work" });
+      const bad = (e?: string): PhoneToolOutcome => ({ ok: false, error: e ?? "That did not work.", summary: e ?? "That did not work." });
       if (name === "wifi_share") {
         if (a.action === "stop") {
           files.wifiStop();
@@ -327,7 +327,7 @@ export async function runPhoneControlTool(name: string, a: Args, confirm: Confir
       const m = map[name];
       if (!(await confirm(m.q))) return declined(m.no);
       const r = m.run();
-      if (!r.ok) return { ok: false, error: r.error ?? "It did not work.", summary: r.error ?? "It did not work" };
+      if (!r.ok) return { ok: false, error: r.error ?? "That did not work.", summary: r.error ?? "That did not work." };
       return { ok: true, summary: m.done, result: r.data ?? { done: true } };
     }
     default:

@@ -113,7 +113,7 @@ export function DeviceNotesPanel({ onClose }: { onClose: () => void }) {
                 accessibilityRole="button"
                 onPress={async () => {
                   const r = await importAsNote(kv, open);
-                  setNote(r.ok ? "Saved a copy in your Diablo notes." : r.error ?? "It did not work.");
+                  setNote(r.ok ? "Saved a copy in your Diablo notes." : r.error ?? "That did not work.");
                 }}
                 style={styles.primarySmall}
               >
@@ -130,7 +130,7 @@ export function DeviceNotesPanel({ onClose }: { onClose: () => void }) {
                 <Text style={styles.chipText}>Find tasks in it</Text>
               </Pressable>
               <Pressable accessibilityRole="button" onPress={() => { const r = openItem(open.path, false); if (!r.ok) setNote(r.error ?? "No app can open it."); }} style={styles.chip}>
-                <Text style={styles.chipText}>Open in another app</Text>
+                <Text style={styles.chipText}>Other app</Text>
               </Pressable>
             </View>
           </>
