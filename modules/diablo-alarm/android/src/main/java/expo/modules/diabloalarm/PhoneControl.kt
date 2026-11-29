@@ -206,6 +206,8 @@ object PhoneControl {
         return vc
       }
     }
+    val first = raw.trimStart('/').substringBefore('/')
+    if (!raw.startsWith("/") && first in seenVolumeNames && !File(root, first).exists()) return null
     val f = if (raw.startsWith("/")) File(raw) else File(root, raw)
     val canon = try { f.canonicalFile } catch (e: Exception) { return null }
     val rootCanon = root.canonicalFile
@@ -378,6 +380,9 @@ object PhoneControl {
 
   internal fun volumeDirs(): Map<String, File> = volumes
 
+  // Names of memory cards seen since the app started. A card pulled out must not turn "SD card/..." into a new folder on the phone.
+  private val seenVolumeNames = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
   fun refreshVolumes(c: Context) {
     if (Build.VERSION.SDK_INT < 30) return
     try {
@@ -392,6 +397,7 @@ object PhoneControl {
         out[label] = dir
       }
       volumes = out
+      seenVolumeNames.addAll(out.keys)
     } catch (e: Exception) {
       volumes = emptyMap()
     }

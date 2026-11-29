@@ -474,3 +474,6 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 - server/agent/web-tools.ts: redirects followed by hand and every hop re-checked with isSafePublicUrl; bodies read through readCapped (stream, 400k chars); also blocks 100.64/10 and >=224.x. server/routers.ts: ai.chat now rate limited (chatLimiter 30/min).
 - app/(tabs)/index.tsx: one BackHandler registered once, closes top-most overlay via backClosers ref. Files/DeviceNotes/Browser keep their own handlers (registered later or no flag here).
 - Audited with no change needed: shared/reminders.ts and alarms.ts (pure, local time, no DST issue in Lagos), all setInterval timers clean up.
+
+## 1.54.0
+- PhoneControl.safe refuses "<card name>/..." when that card was seen earlier but is gone (seenVolumeNames). ArchiveTools.rar maps junrar open/read errors to WrongPassword when a password was given.

@@ -128,8 +128,11 @@ object ArchiveTools {
               override fun read(b: ByteArray, off: Int, len: Int): Int = arc.read(b, off, len)
             }
           }
-        } catch (x: java.io.IOException) {
-          if (password.isNotEmpty()) throw WrongPassword()
+        } catch (x: IllegalStateException) {
+          throw x
+        } catch (x: Exception) {
+          // junrar reports a wrong password as a checksum or read error, not as its own error.
+          if (password.isNotEmpty() && (h.isEncrypted || arc.mainHeader?.isEncrypted == true)) throw WrongPassword()
           throw x
         }
       }
@@ -137,7 +140,13 @@ object ArchiveTools {
   }
 
   private fun rar(src: File, password: String, sink: Sink) {
-    val a = if (password.isEmpty()) com.github.junrar.Archive(src) else com.github.junrar.Archive(src, password)
+    val a = try {
+      if (password.isEmpty()) com.github.junrar.Archive(src) else com.github.junrar.Archive(src, password)
+    } catch (e: Exception) {
+      // With a password given, failing to open at all almost always means the password was wrong (encrypted file names).
+      if (password.isNotEmpty() && !e.javaClass.simpleName.contains("V5")) throw WrongPassword()
+      throw e
+    }
     a.use { arc ->
       if (arc.mainHeader?.isEncrypted == true && password.isEmpty()) throw NeedPassword()
       for (h in arc.fileHeaders) {
