@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   AppState,
+  BackHandler,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -836,6 +837,36 @@ export default function HomeScreen() {
   };
 
   const [attachSheetOpen, setAttachSheetOpen] = useState(false);
+  // Hardware Back closes the top-most open panel instead of leaving the app. It is registered once and reads the
+  // latest state from a ref; panels with their own Back handling (Files, Notes on this phone, Browser) register later or
+  // report nothing open here, so they keep first say.
+  const backClosers = useRef<Array<() => void>>([]);
+  backClosers.current = [
+    attachSheetOpen ? () => setAttachSheetOpen(false) : null,
+    pdfMakerOpen ? () => { setPdfMakerOpen(false); setPdfMakerInitial(undefined); } : null,
+    inboxOpen ? () => setInboxOpen(false) : null,
+    notesOpen ? () => setNotesOpen(false) : null,
+    shortcutsOpen ? () => setShortcutsOpen(false) : null,
+    activityOpen ? () => setActivityOpen(false) : null,
+    alarmsOpen ? () => setAlarmsOpen(false) : null,
+    monitorOpen ? () => setMonitorOpen(false) : null,
+    googleOpen ? () => setGoogleOpen(false) : null,
+    skillsOpen ? () => setSkillsOpen(false) : null,
+    providersOpen ? () => setProvidersOpen(false) : null,
+    voicePanelOpen ? () => setVoicePanelOpen(false) : null,
+    dataPanelOpen ? () => setDataPanelOpen(false) : null,
+    moreOpen ? () => setMoreOpen(false) : null,
+    menuOpen ? () => setMenuOpen(false) : null,
+  ].filter((x): x is () => void => !!x);
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      const top = backClosers.current[0];
+      if (!top) return false;
+      top();
+      return true;
+    });
+    return () => sub.remove();
+  }, []);
   const addFiles = async () => {
     try {
       const room = 4 - attachments.length;

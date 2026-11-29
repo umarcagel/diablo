@@ -10,6 +10,7 @@ import { z } from "zod";
 
 const agentLimiter = createRateLimiter(40, 60_000);
 const voiceLimiter = createRateLimiter(20, 60_000);
+const chatLimiter = createRateLimiter(30, 60_000);
 
 function clientKey(req: { ip?: string; socket?: { remoteAddress?: string } }) {
   return req.ip ?? req.socket?.remoteAddress ?? "unknown";
@@ -158,7 +159,10 @@ export const appRouter = router({
           model: z.string().trim().max(200).optional(),
         }),
       )
-      .mutation(({ input }) => askOpenRouter(input.messages, input.model)),
+      .mutation(({ input, ctx }) => {
+        enforceLimit(chatLimiter, ctx.req, "assistant");
+        return askOpenRouter(input.messages, input.model);
+      }),
 
     /**
      * One step of the typed action loop. Returns a final answer, or the

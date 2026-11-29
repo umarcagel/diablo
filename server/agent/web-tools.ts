@@ -30,7 +30,7 @@ export function isSafePublicUrl(raw: string): URL | null {
   if (!h.includes(".") || h === "localhost" || h.endsWith(".local") || h.endsWith(".internal")) return null;
   if (/^\d+\.\d+\.\d+\.\d+$/.test(h)) {
     const [a, b] = h.split(".").map(Number);
-    if (a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)) return null;
+    if (a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224) return null;
   }
   if (h.startsWith("[")) return null; // IPv6 literals are not needed
   return u;
@@ -56,10 +56,44 @@ async function timedFetch(fetchImpl: typeof fetch, url: string, init: RequestIni
   const c = new AbortController();
   const t = setTimeout(() => c.abort(), TIMEOUT_MS);
   try {
-    return await fetchImpl(url, { ...init, signal: c.signal, redirect: "follow" });
+    // Redirects are followed by hand so every hop is checked: a public page must not bounce us to a private address.
+    let cur = url;
+    for (let hop = 0; hop < 5; hop++) {
+      const res = await fetchImpl(cur, { ...init, signal: c.signal, redirect: "manual" });
+      const loc = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+      if (!loc) return res;
+      let next: URL | null = null;
+      try {
+        next = isSafePublicUrl(new URL(loc, cur).toString());
+      } catch {
+        next = null;
+      }
+      if (!next) throw new Error("unsafe redirect");
+      cur = next.toString();
+    }
+    throw new Error("too many redirects");
   } finally {
     clearTimeout(t);
   }
+}
+
+/** Reads at most `max` characters of a body, so a huge or endless page cannot use up memory. */
+async function readCapped(res: Response, max: number): Promise<string> {
+  const body = res.body as ReadableStream<Uint8Array> | null | undefined;
+  if (!body || typeof body.getReader !== "function") return (await res.text()).slice(0, max);
+  const reader = body.getReader();
+  const dec = new TextDecoder();
+  let out = "";
+  try {
+    while (out.length < max) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      out += dec.decode(value, { stream: true });
+    }
+  } finally {
+    try { await reader.cancel(); } catch { /* already closed */ }
+  }
+  return out.slice(0, max);
 }
 
 type Hit = { title: string; url: string; snippet: string };
@@ -111,7 +145,7 @@ export async function runWebTool(
         const res = await timedFetch(fetchImpl, `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}`, {
           headers: { "User-Agent": "Mozilla/5.0 (Android 14; Mobile) DiabloAI", Accept: "text/html" },
         });
-        if (res.ok) hits = parseDuckDuckGo(await res.text());
+        if (res.ok) hits = parseDuckDuckGo(await readCapped(res, MAX_BYTES));
       } catch {
         /* fall back below */
       }
@@ -135,7 +169,7 @@ export async function runWebTool(
       if (!res.ok) return fail(`The page answered with status ${res.status}.`, `Couldn't open ${u.hostname} (${res.status})`);
       const type = res.headers.get("content-type") ?? "";
       if (!/text\/|json|xml/i.test(type)) return fail("That address is not a text page.", `${u.hostname} is not a text page`);
-      const raw = (await res.text()).slice(0, MAX_BYTES);
+      const raw = await readCapped(res, MAX_BYTES);
       const text = (/html/i.test(type) ? htmlToText(raw) : raw).slice(0, MAX_TEXT);
       if (!text) return fail("The page had no readable text.", `${u.hostname} had no readable text`);
       return { ok: true, result: { ok: true, url: u.toString(), text: wrapUntrusted(text), truncated: raw.length >= MAX_BYTES, note: UNTRUSTED }, summary: `Read ${u.hostname}` };

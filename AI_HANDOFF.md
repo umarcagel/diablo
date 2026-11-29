@@ -469,3 +469,8 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 - Deliberately unchanged: vault crypto parameters (would break existing vaults), startup OCR pass not throttled.
 - Known open: unmounted SD card makes safe("<volume>/...") fall through to internal storage; RAR wrong password often reported as damaged. Remaining audits: app/ + components/, shared/ logic, server/.
 
+
+## 1.53.0 — audit: server + screens
+- server/agent/web-tools.ts: redirects followed by hand and every hop re-checked with isSafePublicUrl; bodies read through readCapped (stream, 400k chars); also blocks 100.64/10 and >=224.x. server/routers.ts: ai.chat now rate limited (chatLimiter 30/min).
+- app/(tabs)/index.tsx: one BackHandler registered once, closes top-most overlay via backClosers ref. Files/DeviceNotes/Browser keep their own handlers (registered later or no flag here).
+- Audited with no change needed: shared/reminders.ts and alarms.ts (pure, local time, no DST issue in Lagos), all setInterval timers clean up.
