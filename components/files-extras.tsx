@@ -34,7 +34,7 @@ export function WifiSharePanel({ onClose, onNeedAccess }: { onClose: () => void;
     <View style={styles.full}>
       <View style={styles.head}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onClose} style={styles.round}>
-          <MaterialIcons name="arrow-back" size={22} color="#2E1A1C" />
+          <MaterialIcons name="arrow-back" size={22} color="#1F1D1B" />
         </Pressable>
         <Text style={styles.title}>Share files over Wi-Fi</Text>
       </View>
@@ -46,7 +46,7 @@ export function WifiSharePanel({ onClose, onNeedAccess }: { onClose: () => void;
               <Text key={u} selectable style={styles.url}>{u}</Text>
             ))
           ) : (
-            <Text style={[styles.hint, { color: "#9B1C26" }]}>This phone is not on a Wi-Fi network yet. Connect to Wi-Fi, or switch on your hotspot and connect the computer to it.</Text>
+            <Text style={[styles.hint, { color: "#A31621" }]}>This phone is not on a Wi-Fi network yet. Connect to Wi-Fi, or switch on your hotspot and connect the computer to it.</Text>
           )}
           <Text style={styles.hint}>Then type this PIN:</Text>
           <Text selectable style={styles.pin}>{st.pin}</Text>
@@ -64,7 +64,7 @@ export function WifiSharePanel({ onClose, onNeedAccess }: { onClose: () => void;
           </Pressable>
         </View>
       )}
-      {msg ? <Text style={[styles.hint, { color: "#9B1C26", marginTop: 10 }]}>{msg}</Text> : null}
+      {msg ? <Text style={[styles.hint, { color: "#A31621", marginTop: 10 }]}>{msg}</Text> : null}
     </View>
   );
 }
@@ -125,7 +125,7 @@ export function DetailsSheet({ path, onClose }: { path: string; onClose: () => v
                 <Text selectable style={styles.mono}>{sum.md5}</Text>
               </>
             ) : null}
-            {sum?.error ? <Text style={[styles.hint, { color: "#9B1C26" }]}>{sum.error}</Text> : null}
+            {sum?.error ? <Text style={[styles.hint, { color: "#A31621" }]}>{sum.error}</Text> : null}
             {!size && !sum?.sha256 ? (
               <Pressable accessibilityRole="button" onPress={() => void calc()} disabled={working} style={styles.secondary}>
                 <Text style={styles.secondaryText}>{working ? "Working…" : p.dir ? "Work out total size" : "Work out checksum"}</Text>
@@ -167,7 +167,7 @@ export function BackupPage({ onOpenFolder }: { onOpenFolder: (folder: string) =>
     <View style={{ flex: 1 }}>
       <Text style={styles.hint}>Saves each app’s install file (APK) in the “Diablo app backups” folder. This keeps the app itself, not its chats, logins or game progress.</Text>
       <View style={styles.searchRow}>
-        <TextInput value={q} onChangeText={setQ} placeholder="Find an app" placeholderTextColor="#A89597" style={styles.search} />
+        <TextInput value={q} onChangeText={setQ} placeholder="Find an app" placeholderTextColor="#A19D96" style={styles.search} />
         <Pressable accessibilityRole="button" onPress={() => setShowSystem(!showSystem)} style={[styles.chip, showSystem && styles.chipOn]}>
           <Text style={showSystem ? styles.chipTextOn : styles.chipText}>Built-in apps</Text>
         </Pressable>
@@ -193,7 +193,7 @@ export function BackupPage({ onOpenFolder }: { onOpenFolder: (folder: string) =>
           const on = chosen.includes(a.package);
           return (
             <Pressable accessibilityRole="button" onPress={() => setChosen(toggleIn(chosen, a.package))} style={styles.appRow}>
-              <MaterialIcons name={on ? "check-box" : "check-box-outline-blank"} size={24} color={on ? "#9B1C26" : "#A89597"} />
+              <MaterialIcons name={on ? "check-box" : "check-box-outline-blank"} size={24} color={on ? "#A31621" : "#A19D96"} />
               <View style={{ flex: 1 }}>
                 <Text numberOfLines={1} style={styles.value}>{a.label}</Text>
                 <Text numberOfLines={1} style={styles.fine}>{a.version || "—"} · {formatBytes(a.bytes)}{a.parts > 1 ? ` · ${a.parts} parts` : ""}</Text>
@@ -220,8 +220,8 @@ export function PasswordPrompt({ title, hint, button, error, onSubmit, onCancel 
       <View style={styles.promptCard}>
         <Text style={styles.value}>{title}</Text>
         {hint ? <Text style={[styles.hint, { marginTop: 4 }]}>{hint}</Text> : null}
-        <TextInput value={pw} onChangeText={setPw} secureTextEntry autoFocus autoCapitalize="none" autoCorrect={false} placeholder="Password" placeholderTextColor="#A89597" style={styles.field} onSubmitEditing={() => pw && onSubmit(pw)} />
-        {error ? <Text style={[styles.hint, { color: "#9B1C26" }]}>{error}</Text> : null}
+        <TextInput value={pw} onChangeText={setPw} secureTextEntry autoFocus autoCapitalize="none" autoCorrect={false} placeholder="Password" placeholderTextColor="#A19D96" style={styles.field} onSubmitEditing={() => pw && onSubmit(pw)} />
+        {error ? <Text style={[styles.hint, { color: "#A31621" }]}>{error}</Text> : null}
         <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
           <Pressable accessibilityRole="button" onPress={onCancel} style={[styles.secondary, { flex: 1 }]}>
             <Text style={styles.secondaryText}>Cancel</Text>
@@ -340,9 +340,9 @@ export function VaultPage({ pending, onPendingDone, onNote, onRefresh }: { pendi
           <Text style={styles.hint}>Files you put in the vault are locked with a password only you know. Choose one you will remember: if it is forgotten, the files cannot be opened again, by anyone. Uninstalling Diablo does not delete the vault, but without the password it stays locked.</Text>
         ) : null}
         {pending?.length ? <Text style={styles.hint}>Open the vault to move {pending.length} selected item{pending.length === 1 ? "" : "s"} into it.</Text> : null}
-        <TextInput value={pw} onChangeText={setPw} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder="Password" placeholderTextColor="#A89597" style={styles.field} />
-        {!st.exists ? <TextInput value={pw2} onChangeText={setPw2} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder="Type it again" placeholderTextColor="#A89597" style={styles.field} /> : null}
-        {msg ? <Text style={[styles.hint, { color: "#9B1C26" }]}>{msg}</Text> : null}
+        <TextInput value={pw} onChangeText={setPw} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder="Password" placeholderTextColor="#A19D96" style={styles.field} />
+        {!st.exists ? <TextInput value={pw2} onChangeText={setPw2} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder="Type it again" placeholderTextColor="#A19D96" style={styles.field} /> : null}
+        {msg ? <Text style={[styles.hint, { color: "#A31621" }]}>{msg}</Text> : null}
         <Pressable accessibilityRole="button" disabled={busy || !pw} onPress={() => void open()} style={[styles.primary, (busy || !pw) && { opacity: 0.6 }]}>
           <Text style={styles.primaryText}>{busy ? "Working…" : st.exists ? "Unlock" : "Create vault"}</Text>
         </Pressable>
@@ -365,7 +365,7 @@ export function VaultPage({ pending, onPendingDone, onNote, onRefresh }: { pendi
           const on = sel.includes(item.id);
           return (
             <Pressable accessibilityRole="button" onPress={() => (sel.length ? setSel(toggleIn(sel, item.id)) : void look(item))} onLongPress={() => setSel(toggleIn(sel, item.id))} style={styles.appRow}>
-              <MaterialIcons name={on ? "check-box" : "lock"} size={24} color={on ? "#9B1C26" : "#A89597"} />
+              <MaterialIcons name={on ? "check-box" : "lock"} size={24} color={on ? "#A31621" : "#A19D96"} />
               <View style={{ flex: 1 }}>
                 <Text numberOfLines={1} style={styles.value}>{vaultShownName(item.name)}</Text>
                 <Text numberOfLines={1} style={styles.fine}>{formatBytes(item.size)}{item.name.includes("/") ? ` · in ${item.name.split("/").slice(0, -1).join("/")}` : ""}</Text>
@@ -470,25 +470,25 @@ const styles = StyleSheet.create({
   head: { alignItems: "center", flexDirection: "row", gap: 10, marginBottom: 14 },
   round: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
   title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 22 },
-  value: { color: "#2E1A1C", fontSize: 15 },
-  hint: { color: "#7A6568", fontSize: 13, lineHeight: 19 },
-  fine: { color: "#7A6568", fontSize: 12 },
-  mono: { color: "#2E1A1C", fontFamily: "monospace", fontSize: 11 },
-  url: { color: "#9B1C26", fontSize: 22, fontWeight: "700" },
-  pin: { color: "#2E1A1C", fontSize: 40, fontWeight: "700", letterSpacing: 8 },
-  primary: { alignItems: "center", backgroundColor: "#9B1C26", borderRadius: 999, marginTop: 6, paddingVertical: 12 },
+  value: { color: "#1F1D1B", fontSize: 15 },
+  hint: { color: "#77736D", fontSize: 13, lineHeight: 19 },
+  fine: { color: "#77736D", fontSize: 12 },
+  mono: { color: "#1F1D1B", fontFamily: "monospace", fontSize: 11 },
+  url: { color: "#A31621", fontSize: 22, fontWeight: "700" },
+  pin: { color: "#1F1D1B", fontSize: 40, fontWeight: "700", letterSpacing: 8 },
+  primary: { alignItems: "center", backgroundColor: "#A31621", borderRadius: 999, marginTop: 6, paddingVertical: 12 },
   primaryText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
-  secondary: { alignItems: "center", borderColor: "#E6D9DA", borderRadius: 999, borderWidth: 1, marginTop: 6, paddingVertical: 11 },
-  secondaryText: { color: "#2E1A1C", fontSize: 14, fontWeight: "600" },
+  secondary: { alignItems: "center", borderColor: "#E7E4DE", borderRadius: 999, borderWidth: 1, marginTop: 6, paddingVertical: 11 },
+  secondaryText: { color: "#1F1D1B", fontSize: 14, fontWeight: "600" },
   promptWrap: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.35)", borderTopLeftRadius: 28, borderTopRightRadius: 28, justifyContent: "center", padding: 24 },
   promptCard: { backgroundColor: "#FFFFFF", borderRadius: 20, elevation: 6, padding: 18 },
-  card: { backgroundColor: "#FBF7F7", borderRadius: 16, gap: 8, marginVertical: 8, padding: 14 },
+  card: { backgroundColor: "#F9F8F5", borderRadius: 16, gap: 8, marginVertical: 8, padding: 14 },
   searchRow: { alignItems: "center", flexDirection: "row", gap: 6, marginVertical: 8 },
-  search: { backgroundColor: "#F9F8F5", borderRadius: 999, color: "#2E1A1C", flex: 1, fontSize: 13, paddingHorizontal: 12, paddingVertical: 8 },
+  search: { backgroundColor: "#F9F8F5", borderRadius: 999, color: "#1F1D1B", flex: 1, fontSize: 13, paddingHorizontal: 12, paddingVertical: 8 },
   chip: { backgroundColor: "#F9F8F5", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
-  chipOn: { backgroundColor: "#9B1C26" },
-  chipText: { color: "#2E1A1C", fontSize: 12, fontWeight: "600" },
+  chipOn: { backgroundColor: "#A31621" },
+  chipText: { color: "#1F1D1B", fontSize: 12, fontWeight: "600" },
   chipTextOn: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
-  field: { backgroundColor: "#F9F8F5", borderRadius: 12, color: "#2E1A1C", fontSize: 15, marginTop: 10, paddingHorizontal: 12, paddingVertical: 10 },
+  field: { backgroundColor: "#F9F8F5", borderRadius: 12, color: "#1F1D1B", fontSize: 15, marginTop: 10, paddingHorizontal: 12, paddingVertical: 10 },
   appRow: { alignItems: "center", flexDirection: "row", gap: 12, minHeight: 52, paddingVertical: 6 },
 });

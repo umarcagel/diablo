@@ -116,9 +116,9 @@ export function HomePage(p: {
 function Line({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={styles.line}>
-      <MaterialIcons name={icon} size={22} color="#7A6568" />
+      <MaterialIcons name={icon} size={22} color="#77736D" />
       <Text style={styles.lineText}>{label}</Text>
-      <MaterialIcons name="chevron-right" size={22} color="#A89597" />
+      <MaterialIcons name="chevron-right" size={22} color="#A19D96" />
     </Pressable>
   );
 }
@@ -155,7 +155,7 @@ export function StoragePage(p: {
             <View style={[styles.dot, { backgroundColor: r.color }]} />
             <Text style={styles.lineText}>{r.label}</Text>
             <Text style={styles.hint}>{r.count.toLocaleString()} · {formatBytes(r.bytes)}</Text>
-            <MaterialIcons name="chevron-right" size={20} color="#A89597" />
+            <MaterialIcons name="chevron-right" size={20} color="#A19D96" />
           </Pressable>
         ))}
         {o.unseenBytes > 0 ? (
@@ -168,19 +168,19 @@ export function StoragePage(p: {
         <Pressable accessibilityRole="button" onPress={p.onApps} style={styles.statRow}>
           <View style={[styles.dot, { backgroundColor: HIDDEN_COLOR }]} />
           <Text style={styles.lineText}>What each app uses</Text>
-          <MaterialIcons name="chevron-right" size={20} color="#A89597" />
+          <MaterialIcons name="chevron-right" size={20} color="#A19D96" />
         </Pressable>
         <Text style={styles.fine}>Without the usage-access switch Diablo can only see your own files, so apps and the system show as one leftover line. “What each app uses” shows the apps when you allow it.</Text>
       </View>
 
       <View style={styles.pair}>
         <Pressable accessibilityRole="button" onPress={p.onDups} style={[styles.group, styles.half]}>
-          <MaterialIcons name="content-copy" size={22} color="#7A6568" />
+          <MaterialIcons name="content-copy" size={22} color="#77736D" />
           <Text style={styles.lineText}>Duplicate files</Text>
           <Text style={styles.big2}>{p.loadingDups ? "Checking…" : p.dupBytes == null ? "Tap to check" : formatBytes(p.dupBytes)}</Text>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={p.onLarge} style={[styles.group, styles.half]}>
-          <MaterialIcons name="insert-drive-file" size={22} color="#7A6568" />
+          <MaterialIcons name="insert-drive-file" size={22} color="#77736D" />
           <Text style={styles.lineText}>Large files</Text>
           <Text style={styles.big2}>{p.largeBytes == null ? "…" : formatBytes(p.largeBytes)}</Text>
         </Pressable>
@@ -210,7 +210,7 @@ export function DuplicatesPage(p: { groups: DupGroup[] | null; selected: string[
           </Pressable>
         ) : null}
       </View>
-      {wipes ? <Text style={[styles.hint, { color: "#9B1C26" }]}>Careful: every copy of at least one file is selected, so nothing would be left of it.</Text> : null}
+      {wipes ? <Text style={[styles.hint, { color: "#A31621" }]}>Careful: every copy of at least one file is selected, so nothing would be left of it.</Text> : null}
       <ScrollView showsVerticalScrollIndicator={false}>
         {p.groups.map((g, i) => (
           <View key={i} style={styles.dupGroup}>
@@ -219,7 +219,7 @@ export function DuplicatesPage(p: { groups: DupGroup[] | null; selected: string[
               const on = p.selected.includes(f.path);
               return (
                 <Pressable key={f.path} accessibilityRole="button" onPress={() => p.onToggle(f.path)} style={styles.dupRow}>
-                  <MaterialIcons name={on ? "check-box" : "check-box-outline-blank"} size={24} color={on ? "#9B1C26" : "#A89597"} />
+                  <MaterialIcons name={on ? "check-box" : "check-box-outline-blank"} size={24} color={on ? "#A31621" : "#A19D96"} />
                   <View style={{ flex: 1 }}>
                     <Text numberOfLines={1} style={styles.lineText}>{f.name}</Text>
                     <Text numberOfLines={1} style={styles.fine}>{f.path.split("/").slice(0, -1).join("/") || "Phone"} · {f.modified ? new Date(f.modified).toLocaleDateString() : ""}</Text>
@@ -309,7 +309,7 @@ export function ApksPage({
           return (
             <View key={r.path} style={styles.dupRow}>
               <Pressable accessibilityRole="button" accessibilityLabel="Select" onPress={() => onToggle(r.path)}>
-                <MaterialIcons name={on ? "check-box" : "check-box-outline-blank"} size={24} color={on ? "#9B1C26" : "#A89597"} />
+                <MaterialIcons name={on ? "check-box" : "check-box-outline-blank"} size={24} color={on ? "#A31621" : "#A19D96"} />
               </Pressable>
               <Pressable accessibilityRole="button" onPress={() => onInstall(r.path)} style={{ flex: 1 }}>
                 <Text numberOfLines={1} style={styles.lineText}>{apkTitle(r)}</Text>
@@ -332,29 +332,29 @@ const styles = StyleSheet.create({
   tiles: { flexDirection: "row", justifyContent: "space-between", marginTop: 6 },
   tile: { alignItems: "center", flex: 1, gap: 4 },
   circle: { alignItems: "center", borderRadius: 999, height: 58, justifyContent: "center", width: 58 },
-  tileLabel: { color: "#2E1A1C", fontSize: 12, textAlign: "center" },
-  tileCount: { color: "#A89597", fontSize: 11 },
-  group: { backgroundColor: "#F7F5F5", borderRadius: 20, gap: 4, marginTop: 14, padding: 14 },
+  tileLabel: { color: "#1F1D1B", fontSize: 12, textAlign: "center" },
+  tileCount: { color: "#A19D96", fontSize: 11 },
+  group: { backgroundColor: "#F9F8F5", borderRadius: 20, gap: 4, marginTop: 14, padding: 14 },
   line: { alignItems: "center", flexDirection: "row", gap: 12, minHeight: 46 },
   lineText: { color: "#1F1D1B", flex: 1, fontSize: 15 },
-  sep: { backgroundColor: "#E8E1E2", height: StyleSheet.hairlineWidth },
+  sep: { backgroundColor: "#E7E4DE", height: StyleSheet.hairlineWidth },
   big: { color: "#1F1D1B", fontFamily: "serif", fontSize: 22 },
   big2: { color: "#1F1D1B", fontFamily: "serif", fontSize: 18, marginTop: 4 },
-  hint: { color: "#7A6568", fontSize: 12, lineHeight: 18 },
-  fine: { color: "#A89597", fontSize: 11, lineHeight: 16, marginTop: 6 },
-  section: { color: "#7A6568", fontSize: 13, fontWeight: "700", marginLeft: 6, marginTop: 18 },
+  hint: { color: "#77736D", fontSize: 12, lineHeight: 18 },
+  fine: { color: "#A19D96", fontSize: 11, lineHeight: 16, marginTop: 6 },
+  section: { color: "#77736D", fontSize: 13, fontWeight: "700", marginLeft: 6, marginTop: 18 },
   track: { backgroundColor: "#E6E1F0", borderRadius: 999, height: 14, marginTop: 8, overflow: "hidden" },
-  fill: { backgroundColor: "#9B1C26", borderRadius: 999, height: 14 },
-  bar: { backgroundColor: "#ECE7E8", borderRadius: 999, flexDirection: "row", height: 16, marginVertical: 10, overflow: "hidden" },
+  fill: { backgroundColor: "#A31621", borderRadius: 999, height: 14 },
+  bar: { backgroundColor: "#F0EEE9", borderRadius: 999, flexDirection: "row", height: 16, marginVertical: 10, overflow: "hidden" },
   statRow: { alignItems: "center", flexDirection: "row", gap: 10, minHeight: 40 },
   dot: { borderRadius: 999, height: 12, width: 12 },
   pair: { flexDirection: "row", gap: 12 },
   half: { flex: 1 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginVertical: 8 },
   chip: { backgroundColor: "#F9F8F5", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
-  chipOn: { backgroundColor: "#9B1C26" },
-  chipText: { color: "#2E1A1C", fontSize: 12, fontWeight: "600" },
+  chipOn: { backgroundColor: "#A31621" },
+  chipText: { color: "#1F1D1B", fontSize: 12, fontWeight: "600" },
   chipTextOn: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
-  dupGroup: { backgroundColor: "#F7F5F5", borderRadius: 16, marginTop: 10, padding: 12 },
+  dupGroup: { backgroundColor: "#F9F8F5", borderRadius: 16, marginTop: 10, padding: 12 },
   dupRow: { alignItems: "center", flexDirection: "row", gap: 10, minHeight: 46 },
 });

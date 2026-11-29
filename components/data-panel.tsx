@@ -201,7 +201,7 @@ export function DataPanel({ onClose, onConversationChanged }: Props) {
             <Text style={styles.title}>Your data</Text>
           </View>
           <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close data panel" onPress={onClose} style={styles.close}>
-            <MaterialIcons name="close" size={22} color="#B3202A" />
+            <MaterialIcons name="close" size={22} color="#A31621" />
           </Pressable>
         </View>
 
@@ -266,7 +266,7 @@ export function DataPanel({ onClose, onConversationChanged }: Props) {
               setPending(null);
             }}
             placeholder="Paste a Diablo backup here"
-            placeholderTextColor="#8C7A7D"
+            placeholderTextColor="#77736D"
             style={styles.paste}
             value={importText}
           />
@@ -304,8 +304,8 @@ export function DataPanel({ onClose, onConversationChanged }: Props) {
               accessibilityLabel="Search what I remember"
               onChangeText={setMemQuery}
               placeholder="Search memories…"
-              placeholderTextColor="#8C7A7D"
-              style={{ backgroundColor: "#FFFFFF", borderColor: "#E6D3D3", borderRadius: 12, borderWidth: 1, color: "#231113", fontSize: 15, marginBottom: 8, paddingHorizontal: 12, paddingVertical: 8 }}
+              placeholderTextColor="#77736D"
+              style={{ backgroundColor: "#FFFFFF", borderColor: "#E7E4DE", borderRadius: 12, borderWidth: 1, color: "#1F1D1B", fontSize: 15, marginBottom: 8, paddingHorizontal: 12, paddingVertical: 8 }}
               value={memQuery}
             />
           ) : null}
@@ -362,22 +362,22 @@ const styles = StyleSheet.create({
     right: 0,
   },
   header: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: 12 },
-  eyebrow: { color: "#9B1C26", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
+  eyebrow: { color: "#A31621", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
   title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 26, marginTop: 2 },
   close: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
-  section: { color: "#B3202A", fontSize: 13, fontWeight: "700", letterSpacing: 1, marginBottom: 8, marginTop: 20, textTransform: "uppercase" },
-  body: { color: "#7A6568", fontSize: 14, lineHeight: 21 },
-  hint: { color: "#7A6568", fontSize: 12, lineHeight: 18, marginTop: 6 },
+  section: { color: "#A31621", fontSize: 13, fontWeight: "700", letterSpacing: 1, marginBottom: 8, marginTop: 20, textTransform: "uppercase" },
+  body: { color: "#77736D", fontSize: 14, lineHeight: 21 },
+  hint: { color: "#77736D", fontSize: 12, lineHeight: 18, marginTop: 6 },
   status: { color: "#2E9E5B", fontSize: 13, lineHeight: 19, marginTop: 12 },
   primary: { alignItems: "center", backgroundColor: "#A31621", borderRadius: 999, marginTop: 8, paddingVertical: 14 },
   primaryText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
-  secondary: { alignItems: "center", backgroundColor: "#F9F8F5", borderColor: "#E6D3D3", borderRadius: 999, borderWidth: 1, marginTop: 8, paddingVertical: 13 },
-  secondaryText: { color: "#B3202A", fontSize: 14, fontWeight: "600" },
-  paste: { backgroundColor: "#F9F8F5", borderColor: "#E6D3D3", borderRadius: 16, borderWidth: 1, color: "#231113", fontSize: 13, maxHeight: 120, minHeight: 64, padding: 12, textAlignVertical: "top" },
+  secondary: { alignItems: "center", backgroundColor: "#F9F8F5", borderColor: "#E7E4DE", borderRadius: 999, borderWidth: 1, marginTop: 8, paddingVertical: 13 },
+  secondaryText: { color: "#A31621", fontSize: 14, fontWeight: "600" },
+  paste: { backgroundColor: "#F9F8F5", borderColor: "#E7E4DE", borderRadius: 16, borderWidth: 1, color: "#1F1D1B", fontSize: 13, maxHeight: 120, minHeight: 64, padding: 12, textAlignVertical: "top" },
   preview: { backgroundColor: "#F9F8F5", borderRadius: 16, marginTop: 10, padding: 12 },
   memory: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 16, flexDirection: "row", gap: 8, marginBottom: 8, padding: 12 },
-  memoryText: { color: "#2E1A1C", fontSize: 14, lineHeight: 20 },
+  memoryText: { color: "#1F1D1B", fontSize: 14, lineHeight: 20 },
   forget: { alignItems: "center", height: 40, justifyContent: "center", width: 40 },
-  danger: { alignItems: "center", borderColor: "#C2475F", borderRadius: 999, borderWidth: 1, paddingVertical: 13 },
+  danger: { alignItems: "center", borderColor: "#B4233C", borderRadius: 999, borderWidth: 1, paddingVertical: 13 },
   dangerText: { color: "#B4233C", fontSize: 14, fontWeight: "600" },
 });

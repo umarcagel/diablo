@@ -558,7 +558,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
             {(page === "files" || page === "home") && space ? <Text style={styles.hint}>{formatBytes(space.free)} free of {formatBytes(space.total)}</Text> : null}
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.close}>
-            <MaterialIcons name="close" size={22} color="#2E1A1C" />
+            <MaterialIcons name="close" size={22} color="#1F1D1B" />
           </Pressable>
         </View>
 
@@ -631,7 +631,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
             {recycle.length === 0 ? <Text style={[styles.hint, { marginTop: 16 }]}>Nothing here.</Text> : null}
             {recycle.map((r) => (
               <View key={r.name} style={styles.row}>
-                <MaterialIcons name="delete-outline" size={24} color="#7A6568" />
+                <MaterialIcons name="delete-outline" size={24} color="#77736D" />
                 <View style={styles.rowText}>
                   <Text numberOfLines={1} style={styles.value}>{r.name}</Text>
                   <Text style={styles.hint}>{formatBytes(r.size)}</Text>
@@ -656,7 +656,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
             {ops.length === 0 ? <Text style={[styles.hint, { marginTop: 16 }]}>Nothing yet.</Text> : null}
             {ops.map((o) => (
               <View key={o.id} style={styles.row}>
-                <MaterialIcons name={o.kind === "copy" ? "content-copy" : "drive-file-move"} size={24} color="#7A6568" />
+                <MaterialIcons name={o.kind === "copy" ? "content-copy" : "drive-file-move"} size={24} color="#77736D" />
                 <View style={styles.rowText}>
                   <Text numberOfLines={2} style={styles.value}>{opSummary(o)}</Text>
                   <Text style={styles.hint}>{new Date(o.at).toLocaleString()}{o.undone ? " · undone" : ""}</Text>
@@ -684,7 +684,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
             {!lens ? (
             <View style={styles.tools}>
               <View style={styles.search}>
-                <MaterialIcons name="search" size={20} color="#7A6568" />
+                <MaterialIcons name="search" size={20} color="#77736D" />
                 <TextInput
                   value={query}
                   onChangeText={(t) => {
@@ -694,7 +694,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
                   onSubmitEditing={runSearch}
                   returnKeyType="search"
                   placeholder="Filter here · press search to look inside all subfolders"
-                  placeholderTextColor="#A89597"
+                  placeholderTextColor="#A19D96"
                   style={styles.searchInput}
                 />
               </View>
@@ -710,7 +710,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
                   <Pressable accessibilityRole="button" onPress={() => load(c.path)}>
                     <Text style={[styles.crumb, i === a.length - 1 && styles.crumbHere]}>{c.label}</Text>
                   </Pressable>
-                  {i < a.length - 1 ? <MaterialIcons name="chevron-right" size={18} color="#A89597" /> : null}
+                  {i < a.length - 1 ? <MaterialIcons name="chevron-right" size={18} color="#A19D96" /> : null}
                 </View>
               ))}
             </ScrollView>
@@ -741,7 +741,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
               ) : null}
             </View>
             {lens ? <Text style={styles.hint}>{lens.total.toLocaleString()} file{lens.total === 1 ? "" : "s"}{lens.minBytes ? ` of 100 MB or more · ${formatBytes(sumBytes(found ?? []))} shown` : ""}</Text> : found ? <Text style={styles.hint}>{found.length ? `Found ${found.length}${found.length >= 100 ? "+" : ""} in this folder and below.` : "Nothing found."}</Text> : null}
-            {error ? <Text style={[styles.hint, { color: "#9B1C26" }]}>{error}</Text> : null}
+            {error ? <Text style={[styles.hint, { color: "#A31621" }]}>{error}</Text> : null}
 
             <FlatList
               key={grid ? "grid" : "list"}
@@ -766,13 +766,13 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
                   return (
                     <Pressable accessibilityRole="button" onPress={() => open(i)} onLongPress={() => setSelected(toggleIn(selected, i.path))} style={[styles.cell, { width: cell }, on && styles.rowOn]}>
                       {k === "image" && thumbOk(i.path) ? (
-                        <Image source={{ uri: ROOT_URI + i.path }} resizeMethod="resize" style={{ backgroundColor: "#F1ECEC", borderRadius: 10, height: cell - 14, width: cell - 14 }} />
+                        <Image source={{ uri: ROOT_URI + i.path }} resizeMethod="resize" style={{ backgroundColor: "#F0EEE9", borderRadius: 10, height: cell - 14, width: cell - 14 }} />
                       ) : (
                         <View style={{ alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 10, height: cell - 14, justifyContent: "center", width: cell - 14 }}>
-                          <MaterialIcons name={ICONS[k] as IconName} size={36} color={k === "folder" ? "#9B1C26" : "#7A6568"} />
+                          <MaterialIcons name={ICONS[k] as IconName} size={36} color={k === "folder" ? "#A31621" : "#77736D"} />
                         </View>
                       )}
-                      {selected.length ? <MaterialIcons name={on ? "check-circle" : "radio-button-unchecked"} size={20} color={on ? "#9B1C26" : "#FFFFFF"} style={styles.cellCheck} /> : null}
+                      {selected.length ? <MaterialIcons name={on ? "check-circle" : "radio-button-unchecked"} size={20} color={on ? "#A31621" : "#FFFFFF"} style={styles.cellCheck} /> : null}
                       <Text numberOfLines={2} style={styles.cellName}>{i.name}</Text>
                     </Pressable>
                   );
@@ -785,17 +785,17 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
                     style={[styles.row, on && styles.rowOn]}
                   >
                     {selected.length ? (
-                      <MaterialIcons name={on ? "check-circle" : "radio-button-unchecked"} size={24} color={on ? "#9B1C26" : "#A89597"} />
+                      <MaterialIcons name={on ? "check-circle" : "radio-button-unchecked"} size={24} color={on ? "#A31621" : "#A19D96"} />
                     ) : k === "image" && thumbOk(i.path) ? (
                       <Image source={{ uri: ROOT_URI + i.path }} resizeMethod="resize" style={styles.thumb} />
                     ) : (
-                      <MaterialIcons name={ICONS[k] as IconName} size={26} color={k === "folder" ? "#9B1C26" : "#7A6568"} />
+                      <MaterialIcons name={ICONS[k] as IconName} size={26} color={k === "folder" ? "#A31621" : "#77736D"} />
                     )}
                     <View style={styles.rowText}>
                       <Text numberOfLines={1} style={styles.value}>{i.name}</Text>
                       <Text numberOfLines={1} style={styles.hint}>{found ? `${parentOf(i.path) || "Phone"} · ` : ""}{describeItem(i, formatBytes)}</Text>
                     </View>
-                    {i.dir && !selected.length ? <MaterialIcons name="chevron-right" size={22} color="#A89597" /> : null}
+                    {i.dir && !selected.length ? <MaterialIcons name="chevron-right" size={22} color="#A19D96" /> : null}
                   </Pressable>
                 );
               }}
@@ -932,14 +932,14 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
 function ToolBtn({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.toolBtn}>
-      <MaterialIcons name={icon} size={22} color="#2E1A1C" />
+      <MaterialIcons name={icon} size={22} color="#1F1D1B" />
     </Pressable>
   );
 }
 function BarBtn({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.barBtn}>
-      <MaterialIcons name={icon} size={22} color="#2E1A1C" />
+      <MaterialIcons name={icon} size={22} color="#1F1D1B" />
       <Text style={styles.barLabel}>{label}</Text>
     </Pressable>
   );
@@ -949,43 +949,43 @@ const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
   panel: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, padding: 18, paddingBottom: 12, position: "absolute", right: 0 },
   header: { alignItems: "center", flexDirection: "row", gap: 10, marginBottom: 8 },
-  eyebrow: { color: "#9B1C26", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
+  eyebrow: { color: "#A31621", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
   title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 26, marginTop: 2 },
   close: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
-  value: { color: "#2E1A1C", fontSize: 15 },
-  hint: { color: "#7A6568", fontSize: 12, lineHeight: 18 },
-  card: { backgroundColor: "#FBF7F7", borderRadius: 16, gap: 8, marginTop: 8, padding: 14 },
-  primary: { alignItems: "center", backgroundColor: "#9B1C26", borderRadius: 999, marginTop: 6, paddingVertical: 12 },
-  primarySmall: { alignItems: "center", backgroundColor: "#9B1C26", borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9 },
+  value: { color: "#1F1D1B", fontSize: 15 },
+  hint: { color: "#77736D", fontSize: 12, lineHeight: 18 },
+  card: { backgroundColor: "#F9F8F5", borderRadius: 16, gap: 8, marginTop: 8, padding: 14 },
+  primary: { alignItems: "center", backgroundColor: "#A31621", borderRadius: 999, marginTop: 6, paddingVertical: 12 },
+  primarySmall: { alignItems: "center", backgroundColor: "#A31621", borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9 },
   primaryText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
-  secondary: { alignItems: "center", borderColor: "#E6D9DA", borderRadius: 999, borderWidth: 1, paddingVertical: 11 },
-  secondaryText: { color: "#2E1A1C", fontSize: 14, fontWeight: "600" },
+  secondary: { alignItems: "center", borderColor: "#E7E4DE", borderRadius: 999, borderWidth: 1, paddingVertical: 11 },
+  secondaryText: { color: "#1F1D1B", fontSize: 14, fontWeight: "600" },
   tools: { alignItems: "center", flexDirection: "row", gap: 4 },
   search: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, flex: 1, flexDirection: "row", gap: 6, paddingHorizontal: 12 },
-  searchInput: { color: "#2E1A1C", flex: 1, fontSize: 13, paddingVertical: 8 },
+  searchInput: { color: "#1F1D1B", flex: 1, fontSize: 13, paddingVertical: 8 },
   toolBtn: { alignItems: "center", height: 40, justifyContent: "center", width: 36 },
   crumbs: { flexGrow: 0, marginTop: 6, maxHeight: 34 },
-  crumb: { color: "#7A6568", fontSize: 13, paddingVertical: 6 },
+  crumb: { color: "#77736D", fontSize: 13, paddingVertical: 6 },
   crumbHere: { color: "#1F1D1B", fontWeight: "700" },
   sortRow: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 4, marginTop: 4 },
   chip: { backgroundColor: "#F9F8F5", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
-  chipOn: { backgroundColor: "#9B1C26" },
-  chipText: { color: "#2E1A1C", fontSize: 12, fontWeight: "600" },
+  chipOn: { backgroundColor: "#A31621" },
+  chipText: { color: "#1F1D1B", fontSize: 12, fontWeight: "600" },
   chipTextOn: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
   row: { alignItems: "center", borderRadius: 12, flexDirection: "row", gap: 12, minHeight: 56, paddingHorizontal: 6, paddingVertical: 6 },
-  rowOn: { backgroundColor: "#FBEFEF" },
+  rowOn: { backgroundColor: "#F9F8F5" },
   rowText: { flex: 1 },
   cell: { alignItems: "center", borderRadius: 12, padding: 7 },
   cellCheck: { position: "absolute", right: 12, top: 12 },
-  cellName: { color: "#2E1A1C", fontSize: 12, marginTop: 4, textAlign: "center" },
-  thumb: { backgroundColor: "#F1ECEC", borderRadius: 6, height: 28, width: 28 },
-  note: { backgroundColor: "#2E1A1C", borderRadius: 14, marginTop: 6, padding: 10 },
+  cellName: { color: "#1F1D1B", fontSize: 12, marginTop: 4, textAlign: "center" },
+  thumb: { backgroundColor: "#F0EEE9", borderRadius: 6, height: 28, width: 28 },
+  note: { backgroundColor: "#1F1D1B", borderRadius: 14, marginTop: 6, padding: 10 },
   noteText: { color: "#FFFFFF", fontSize: 13 },
-  bar: { alignItems: "center", backgroundColor: "#FBF7F7", borderRadius: 16, flexDirection: "row", flexWrap: "wrap", gap: 2, marginTop: 8, paddingHorizontal: 8, paddingVertical: 6 },
-  barText: { color: "#2E1A1C", flexGrow: 1, fontSize: 14, fontWeight: "700", paddingHorizontal: 6 },
+  bar: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 16, flexDirection: "row", flexWrap: "wrap", gap: 2, marginTop: 8, paddingHorizontal: 8, paddingVertical: 6 },
+  barText: { color: "#1F1D1B", flexGrow: 1, fontSize: 14, fontWeight: "700", paddingHorizontal: 6 },
   barBtn: { alignItems: "center", minWidth: 44, paddingHorizontal: 2 },
-  barLabel: { color: "#2E1A1C", fontSize: 10 },
+  barLabel: { color: "#1F1D1B", fontSize: 10 },
   promptWrap: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.35)", borderTopLeftRadius: 28, borderTopRightRadius: 28, justifyContent: "center", padding: 24 },
   promptCard: { backgroundColor: "#FFFFFF", borderRadius: 20, elevation: 6, padding: 18 },
-  promptInput: { borderBottomColor: "#9B1C26", borderBottomWidth: 2, color: "#1F1D1B", fontSize: 16, marginTop: 10, paddingVertical: 6 },
+  promptInput: { borderBottomColor: "#A31621", borderBottomWidth: 2, color: "#1F1D1B", fontSize: 16, marginTop: 10, paddingVertical: 6 },
 });

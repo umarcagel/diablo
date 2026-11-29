@@ -23,7 +23,7 @@ export function TranscriptReview({
   return (
     <View style={styles.card}>
       <View style={styles.headerRow}>
-        <MaterialIcons name="hearing" size={16} color="#B3202A" />
+        <MaterialIcons name="hearing" size={16} color="#A31621" />
         <Text style={styles.label}>I heard</Text>
         {secondsLeft !== null ? (
           <Text style={styles.countdown}>Sending in {secondsLeft}s</Text>
@@ -36,7 +36,7 @@ export function TranscriptReview({
         onFocus={onEditStart}
         style={styles.input}
         value={transcript}
-        placeholderTextColor="#8C7A7D"
+        placeholderTextColor="#77736D"
       />
       <View style={styles.actions}>
         <Pressable android_disableSound
@@ -129,18 +129,18 @@ export function VoiceErrorCard({
 const styles = StyleSheet.create({
   card: {
     backgroundColor: "#FFFFFF",
-    borderColor: "#D9C3C6",
+    borderColor: "#E7E4DE",
     borderRadius: 20,
     borderWidth: 1,
     marginBottom: 10,
     padding: 14,
   },
-  errorCard: { borderColor: "#C2475F" },
+  errorCard: { borderColor: "#B4233C" },
   headerRow: { alignItems: "center", flexDirection: "row", gap: 6, marginBottom: 6 },
-  label: { color: "#B3202A", flex: 1, fontSize: 13, fontWeight: "700", letterSpacing: 0.4 },
-  countdown: { color: "#7A6568", fontSize: 12 },
+  label: { color: "#A31621", flex: 1, fontSize: 13, fontWeight: "700", letterSpacing: 0.4 },
+  countdown: { color: "#77736D", fontSize: 12 },
   input: {
-    color: "#231113",
+    color: "#1F1D1B",
     fontSize: 16,
     lineHeight: 22,
     maxHeight: 110,
@@ -148,12 +148,12 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     textAlignVertical: "top",
   },
-  detail: { color: "#3A2325", fontSize: 14, lineHeight: 20 },
-  reassure: { color: "#7A6568", fontSize: 12, marginTop: 4 },
+  detail: { color: "#1F1D1B", fontSize: 14, lineHeight: 20 },
+  reassure: { color: "#77736D", fontSize: 12, marginTop: 4 },
   actions: { flexDirection: "row", gap: 8, justifyContent: "flex-end", marginTop: 10 },
   button: { alignItems: "center", borderRadius: 999, justifyContent: "center", minHeight: 40, paddingHorizontal: 18 },
   primary: { backgroundColor: "#A31621" },
   primaryText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
-  secondary: { backgroundColor: "#F9F8F5", borderColor: "#E6D3D3", borderWidth: 1 },
-  secondaryText: { color: "#B3202A", fontSize: 14, fontWeight: "600" },
+  secondary: { backgroundColor: "#F9F8F5", borderColor: "#E7E4DE", borderWidth: 1 },
+  secondaryText: { color: "#A31621", fontSize: 14, fontWeight: "600" },
 });

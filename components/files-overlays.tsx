@@ -25,7 +25,7 @@ export function MoreMenu({ items, onClose }: { items: MoreItem[]; onClose: () =>
             }}
             style={styles.menuRow}
           >
-            <MaterialIcons name={m.icon} size={22} color="#7A6568" />
+            <MaterialIcons name={m.icon} size={22} color="#77736D" />
             <Text style={styles.menuText}>{m.label}</Text>
           </Pressable>
         ))}
@@ -43,7 +43,7 @@ export function TextEditor({ name, initial, onSave, onClose }: { name: string; i
     <View style={styles.full}>
       <View style={styles.editHead}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onClose} style={styles.round}>
-          <MaterialIcons name="arrow-back" size={22} color="#2E1A1C" />
+          <MaterialIcons name="arrow-back" size={22} color="#1F1D1B" />
         </Pressable>
         <Text numberOfLines={1} style={styles.editTitle}>{name}{dirty ? " •" : ""}</Text>
         <Pressable
@@ -115,7 +115,7 @@ export function BatchRename({
         <Text style={[styles.hint, { marginTop: 8 }]}>Preview</Text>
         <ScrollView style={{ maxHeight: 150 }}>
           {plan.slice(0, 8).map((p) => (
-            <Text key={p.path} numberOfLines={1} style={[styles.hint, !p.ok && { color: "#A89597" }]}>{p.from} → {p.ok ? p.to : p.why}</Text>
+            <Text key={p.path} numberOfLines={1} style={[styles.hint, !p.ok && { color: "#A19D96" }]}>{p.from} → {p.ok ? p.to : p.why}</Text>
           ))}
           {plan.length > 8 ? <Text style={styles.hint}>…and {plan.length - 8} more</Text> : null}
         </ScrollView>
@@ -142,17 +142,17 @@ const styles = StyleSheet.create({
   editHead: { alignItems: "center", flexDirection: "row", gap: 10, marginBottom: 8 },
   round: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
   editTitle: { color: "#1F1D1B", flex: 1, fontFamily: "serif", fontSize: 20 },
-  save: { backgroundColor: "#9B1C26", borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10 },
+  save: { backgroundColor: "#A31621", borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10 },
   saveText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
-  editor: { backgroundColor: "#FBF7F7", borderRadius: 16, color: "#2E1A1C", flex: 1, fontSize: 15, lineHeight: 22, padding: 14 },
-  hint: { color: "#7A6568", fontSize: 12, lineHeight: 18, marginTop: 6 },
+  editor: { backgroundColor: "#F9F8F5", borderRadius: 16, color: "#1F1D1B", flex: 1, fontSize: 15, lineHeight: 22, padding: 14 },
+  hint: { color: "#77736D", fontSize: 12, lineHeight: 18, marginTop: 6 },
   card: { backgroundColor: "#FFFFFF", borderRadius: 20, elevation: 6, padding: 18 },
   cardTitle: { color: "#1F1D1B", fontFamily: "serif", fontSize: 20 },
-  input: { backgroundColor: "#F9F8F5", borderRadius: 12, color: "#2E1A1C", fontSize: 15, marginTop: 8, paddingHorizontal: 12, paddingVertical: 9 },
+  input: { backgroundColor: "#F9F8F5", borderRadius: 12, color: "#1F1D1B", fontSize: 15, marginTop: 8, paddingHorizontal: 12, paddingVertical: 9 },
   chip: { backgroundColor: "#F9F8F5", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
-  chipOn: { backgroundColor: "#9B1C26" },
-  chipText: { color: "#2E1A1C", fontSize: 12, fontWeight: "600" },
+  chipOn: { backgroundColor: "#A31621" },
+  chipText: { color: "#1F1D1B", fontSize: 12, fontWeight: "600" },
   chipTextOn: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
-  primary: { alignItems: "center", backgroundColor: "#9B1C26", borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10 },
+  primary: { alignItems: "center", backgroundColor: "#A31621", borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10 },
   primaryText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
 });

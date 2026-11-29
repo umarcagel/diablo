@@ -23,7 +23,7 @@ export function PdfMakerPanel({ onClose, initial }: { onClose: () => void; initi
       setList(r.list);
       if (r.left) Alert.alert("Limit reached", `${r.left} picture${r.left === 1 ? " was" : "s were"} left out. One PDF holds up to ${MAX_PICTURES}.`);
     } catch (e) {
-      Alert.alert("Couldn't open the gallery", e instanceof Error ? e.message : "Something went wrong.");
+      Alert.alert("Couldn't open the gallery", e instanceof Error ? e.message : "That did not work.");
     }
   };
 
@@ -36,7 +36,7 @@ export function PdfMakerPanel({ onClose, initial }: { onClose: () => void; initi
       setDone(r);
       void cleanPictureCache(list);
     } catch (e) {
-      Alert.alert("The PDF wasn't made", e instanceof Error ? e.message : "Something went wrong.");
+      Alert.alert("The PDF wasn't made", e instanceof Error ? e.message : "That did not work.");
     } finally {
       setBusy(false);
     }
@@ -61,7 +61,7 @@ export function PdfMakerPanel({ onClose, initial }: { onClose: () => void; initi
             <Text style={styles.title}>{done ? "Done" : list.length ? `${list.length} picture${list.length === 1 ? "" : "s"}` : "Choose pictures"}</Text>
           </View>
           <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={busy ? "Stop" : "Close"} onPress={close} style={styles.close}>
-            <MaterialIcons name={busy ? "stop" : "close"} size={22} color="#B3202A" />
+            <MaterialIcons name={busy ? "stop" : "close"} size={22} color="#A31621" />
           </Pressable>
         </View>
 
@@ -99,13 +99,13 @@ export function PdfMakerPanel({ onClose, initial }: { onClose: () => void; initi
                     <Image source={{ uri: item.uri }} style={styles.thumb} resizeMode="cover" />
                     <Text style={styles.itemName} numberOfLines={1}>{item.name}</Text>
                     <Pressable android_disableSound disabled={busy} accessibilityRole="button" accessibilityLabel="Move up" onPress={() => setList((l) => movePicture(l, index, index - 1))} style={styles.icon}>
-                      <MaterialIcons name="keyboard-arrow-up" size={24} color="#7A6568" />
+                      <MaterialIcons name="keyboard-arrow-up" size={24} color="#77736D" />
                     </Pressable>
                     <Pressable android_disableSound disabled={busy} accessibilityRole="button" accessibilityLabel="Move down" onPress={() => setList((l) => movePicture(l, index, index + 1))} style={styles.icon}>
-                      <MaterialIcons name="keyboard-arrow-down" size={24} color="#7A6568" />
+                      <MaterialIcons name="keyboard-arrow-down" size={24} color="#77736D" />
                     </Pressable>
                     <Pressable android_disableSound disabled={busy} accessibilityRole="button" accessibilityLabel="Remove" onPress={() => setList((l) => removePicture(l, index))} style={styles.icon}>
-                      <MaterialIcons name="close" size={20} color="#B3202A" />
+                      <MaterialIcons name="close" size={20} color="#A31621" />
                     </Pressable>
                   </View>
                 )}
@@ -117,7 +117,7 @@ export function PdfMakerPanel({ onClose, initial }: { onClose: () => void; initi
               </Pressable>
               {list.length ? (
                 <>
-                  <TextInput value={name} onChangeText={setName} editable={!busy} placeholder="Name for the PDF (optional)" placeholderTextColor="#A8979A" style={styles.input} maxLength={60} />
+                  <TextInput value={name} onChangeText={setName} editable={!busy} placeholder="Name for the PDF (optional)" placeholderTextColor="#A19D96" style={styles.input} maxLength={60} />
                   <Pressable android_disableSound disabled={busy} accessibilityRole="button" onPress={() => void make()} style={[styles.chipOn, busy && { opacity: 0.6 }]}>
                     <Text style={styles.chipOnText}>{busy ? progress : `Make PDF from ${list.length}`}</Text>
                   </Pressable>
@@ -135,23 +135,23 @@ const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
   panel: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, padding: 20, paddingBottom: 24, position: "absolute", right: 0 },
   header: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: 10 },
-  eyebrow: { color: "#9B1C26", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
+  eyebrow: { color: "#A31621", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
   title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 26, marginTop: 2 },
   close: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
-  hint: { color: "#7A6568", fontSize: 14, lineHeight: 21 },
+  hint: { color: "#77736D", fontSize: 14, lineHeight: 21 },
   empty: { flex: 1, paddingTop: 8 },
   item: { alignItems: "center", flexDirection: "row", gap: 8, paddingVertical: 6 },
-  num: { color: "#7A6568", fontSize: 12, textAlign: "right", width: 26 },
-  thumb: { backgroundColor: "#F3E4E4", borderRadius: 8, height: 48, width: 48 },
-  itemName: { color: "#2E1A1C", flex: 1, fontSize: 13 },
+  num: { color: "#77736D", fontSize: 12, textAlign: "right", width: 26 },
+  thumb: { backgroundColor: "#F0EEE9", borderRadius: 8, height: 48, width: 48 },
+  itemName: { color: "#1F1D1B", flex: 1, fontSize: 13 },
   icon: { alignItems: "center", height: 36, justifyContent: "center", width: 32 },
   footer: { gap: 10, paddingTop: 10 },
-  input: { backgroundColor: "#FBF7F7", borderRadius: 14, color: "#2E1A1C", fontSize: 15, paddingHorizontal: 14, paddingVertical: 10 },
+  input: { backgroundColor: "#F9F8F5", borderRadius: 14, color: "#1F1D1B", fontSize: 15, paddingHorizontal: 14, paddingVertical: 10 },
   row: { alignItems: "center", flexDirection: "row", gap: 8, marginTop: 12 },
-  chip: { alignItems: "center", backgroundColor: "#F3E4E4", borderRadius: 999, paddingHorizontal: 16, paddingVertical: 12 },
-  chipText: { color: "#2E1A1C", fontSize: 14, fontWeight: "600" },
-  chipOn: { alignItems: "center", backgroundColor: "#9B1C26", borderRadius: 999, paddingHorizontal: 16, paddingVertical: 12 },
+  chip: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 999, paddingHorizontal: 16, paddingVertical: 12 },
+  chipText: { color: "#1F1D1B", fontSize: 14, fontWeight: "600" },
+  chipOn: { alignItems: "center", backgroundColor: "#A31621", borderRadius: 999, paddingHorizontal: 16, paddingVertical: 12 },
   chipOnText: { color: "#FFFFFF", fontSize: 14, fontWeight: "600" },
-  doneBox: { backgroundColor: "#FBF7F7", borderRadius: 16, padding: 16 },
-  doneText: { color: "#2E1A1C", fontSize: 15, lineHeight: 22 },
+  doneBox: { backgroundColor: "#F9F8F5", borderRadius: 16, padding: 16 },
+  doneText: { color: "#1F1D1B", fontSize: 15, lineHeight: 22 },
 });

@@ -5,7 +5,12 @@ export const LOOK = {
   card: "#FFFFFF",
   ink: "#1F1D1B",
   soft: "#4A4743",
-  muted: "#85817B",
+  muted: "#77736D",
+  /** Placeholders and disabled text. */
+  faint: "#A19D96",
+  /** Quiet unselected icons and secondary labels. */
+  quiet: "#85817B",
+  good: "#2E9E5B",
   line: "#E7E4DE",
   chip: "#F0EEE9",
   bubble: "#EFEDE8",

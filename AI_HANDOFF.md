@@ -488,3 +488,7 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 
 ## 1.57.0 — spoken progress
 - shared/narration.ts narrationLine(label, elapsedMs, spokenSoFar): quiet <5 s, max 2, skips "Working". index.tsx runTurnInner narrateStep uses Speech.speak directly (not the SpeechQueue, to avoid voiceState flips mid-turn); skipped while the reader is playing.
+
+## 1.58.0 — one look
+- constants/look.ts is the palette (accent #A31621, danger, muted #77736D, faint, quiet, good). All components + index.tsx swept to it; tests/look.test.ts fails on any other hex colour (add new ones to ALLOWED on purpose). Notes delete prompt now matches Files ("Delete?"/Cancel/Delete). "Something went wrong." -> "That did not work.".
+- Spacing/radii NOT unified (needs on-device visual review). Dark viewers keep their own dark base (#1F1D1B now).

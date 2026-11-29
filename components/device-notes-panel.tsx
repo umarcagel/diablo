@@ -87,7 +87,7 @@ export function DeviceNotesPanel({ onClose }: { onClose: () => void }) {
             <Text numberOfLines={1} style={styles.title}>{open ? open.title : "Notes on this phone"}</Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={open ? () => setOpen(null) : onClose} style={styles.close}>
-            <MaterialIcons name={open ? "arrow-back" : "close"} size={22} color="#2E1A1C" />
+            <MaterialIcons name={open ? "arrow-back" : "close"} size={22} color="#1F1D1B" />
           </Pressable>
         </View>
 
@@ -140,10 +140,10 @@ export function DeviceNotesPanel({ onClose }: { onClose: () => void }) {
               {total ? `${total} text and Word files found${read < total ? ` · read ${read} so far, the rest are being read quietly in the background` : ""}.` : "Looking for notes…"}
             </Text>
             <View style={styles.search}>
-              <MaterialIcons name="search" size={20} color="#7A6568" />
-              <TextInput value={query} onChangeText={setQuery} placeholder="Search by what is written inside" placeholderTextColor="#A89597" style={styles.searchInput} />
+              <MaterialIcons name="search" size={20} color="#77736D" />
+              <TextInput value={query} onChangeText={setQuery} placeholder="Search by what is written inside" placeholderTextColor="#A19D96" style={styles.searchInput} />
               <Pressable accessibilityRole="button" accessibilityLabel="Look again" onPress={() => { refreshIndex(); load(); }}>
-                <MaterialIcons name="refresh" size={22} color="#7A6568" />
+                <MaterialIcons name="refresh" size={22} color="#77736D" />
               </Pressable>
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.topics} contentContainerStyle={{ gap: 6 }}>
@@ -156,7 +156,7 @@ export function DeviceNotesPanel({ onClose }: { onClose: () => void }) {
                 </Pressable>
               ))}
             </ScrollView>
-            {error ? <Text style={[styles.hint, { color: "#9B1C26" }]}>{error}</Text> : null}
+            {error ? <Text style={[styles.hint, { color: "#A31621" }]}>{error}</Text> : null}
             <FlatList
               data={shown}
               keyExtractor={(n) => n.path}
@@ -166,7 +166,7 @@ export function DeviceNotesPanel({ onClose }: { onClose: () => void }) {
               ListEmptyComponent={<Text style={[styles.hint, { marginTop: 24, textAlign: "center" }]}>{total && read < total ? "Still reading your files. Check back in a moment." : "No notes found."}</Text>}
               renderItem={({ item: n }) => (
                 <Pressable accessibilityRole="button" onPress={() => show(n)} style={styles.row}>
-                  <MaterialIcons name="description" size={24} color="#9B1C26" />
+                  <MaterialIcons name="description" size={24} color="#A31621" />
                   <View style={{ flex: 1 }}>
                     <Text numberOfLines={1} style={styles.value}>{n.title}</Text>
                     <Text numberOfLines={2} style={styles.hint}>{n.text ? excerptOf(n.text, 120) : "Not read yet"}</Text>
@@ -206,30 +206,30 @@ const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
   panel: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, padding: 18, paddingBottom: 12, position: "absolute", right: 0 },
   header: { alignItems: "center", flexDirection: "row", gap: 10, marginBottom: 8 },
-  eyebrow: { color: "#9B1C26", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
+  eyebrow: { color: "#A31621", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
   title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 26, marginTop: 2 },
   close: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
-  value: { color: "#2E1A1C", fontSize: 15 },
-  hint: { color: "#7A6568", fontSize: 12, lineHeight: 18 },
-  tiny: { color: "#A89597", fontSize: 11, marginTop: 2 },
-  card: { backgroundColor: "#FBF7F7", borderRadius: 16, gap: 8, marginTop: 8, padding: 14 },
-  primary: { alignItems: "center", backgroundColor: "#9B1C26", borderRadius: 999, marginTop: 6, paddingVertical: 12 },
-  primarySmall: { alignItems: "center", backgroundColor: "#9B1C26", borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10 },
+  value: { color: "#1F1D1B", fontSize: 15 },
+  hint: { color: "#77736D", fontSize: 12, lineHeight: 18 },
+  tiny: { color: "#A19D96", fontSize: 11, marginTop: 2 },
+  card: { backgroundColor: "#F9F8F5", borderRadius: 16, gap: 8, marginTop: 8, padding: 14 },
+  primary: { alignItems: "center", backgroundColor: "#A31621", borderRadius: 999, marginTop: 6, paddingVertical: 12 },
+  primarySmall: { alignItems: "center", backgroundColor: "#A31621", borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10 },
   primaryText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
-  secondary: { alignItems: "center", borderColor: "#E6D9DA", borderRadius: 999, borderWidth: 1, paddingVertical: 11 },
-  secondaryText: { color: "#2E1A1C", fontSize: 14, fontWeight: "600" },
+  secondary: { alignItems: "center", borderColor: "#E7E4DE", borderRadius: 999, borderWidth: 1, paddingVertical: 11 },
+  secondaryText: { color: "#1F1D1B", fontSize: 14, fontWeight: "600" },
   search: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, flexDirection: "row", gap: 6, marginTop: 8, paddingHorizontal: 12 },
-  searchInput: { color: "#2E1A1C", flex: 1, fontSize: 14, paddingVertical: 8 },
+  searchInput: { color: "#1F1D1B", flex: 1, fontSize: 14, paddingVertical: 8 },
   topics: { flexGrow: 0, marginVertical: 8 },
   chip: { backgroundColor: "#F9F8F5", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
-  chipOn: { backgroundColor: "#9B1C26" },
-  chipText: { color: "#2E1A1C", fontSize: 12, fontWeight: "600" },
+  chipOn: { backgroundColor: "#A31621" },
+  chipText: { color: "#1F1D1B", fontSize: 12, fontWeight: "600" },
   chipTextOn: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
   row: { alignItems: "flex-start", flexDirection: "row", gap: 12, paddingHorizontal: 4, paddingVertical: 10 },
-  body: { backgroundColor: "#FBF7F7", borderRadius: 16, flex: 1, marginTop: 8, padding: 14 },
-  bodyText: { color: "#2E1A1C", fontSize: 14, lineHeight: 21 },
+  body: { backgroundColor: "#F9F8F5", borderRadius: 16, flex: 1, marginTop: 8, padding: 14 },
+  bodyText: { color: "#1F1D1B", fontSize: 14, lineHeight: 21 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
   footer: { gap: 8, marginTop: 6 },
-  note: { backgroundColor: "#2E1A1C", borderRadius: 14, marginTop: 6, padding: 10 },
+  note: { backgroundColor: "#1F1D1B", borderRadius: 14, marginTop: 6, padding: 10 },
   noteText: { color: "#FFFFFF", fontSize: 13 },
 });

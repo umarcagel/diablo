@@ -43,7 +43,7 @@ export function ShortcutsPanel({ onClose }: { onClose: () => void }) {
             <Text style={styles.title}>Learned shortcuts</Text>
           </View>
           <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close shortcuts" onPress={onClose} style={styles.close}>
-            <MaterialIcons name="close" size={22} color="#B3202A" />
+            <MaterialIcons name="close" size={22} color="#A31621" />
           </Pressable>
         </View>
         <ScrollView style={{ maxHeight: 460 }}>
@@ -61,7 +61,7 @@ export function ShortcutsPanel({ onClose }: { onClose: () => void }) {
                 setOn(v);
                 void setLearningOn(v);
               }}
-              trackColor={{ true: "#B3202A", false: "#D9CFCF" }}
+              trackColor={{ true: "#A31621", false: "#E7E4DE" }}
             />
           </View>
 
@@ -98,13 +98,13 @@ const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
   panel: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, padding: 22, paddingBottom: 32, position: "absolute", right: 0 },
   header: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: 12 },
-  eyebrow: { color: "#9B1C26", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
+  eyebrow: { color: "#A31621", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
   title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 26, marginTop: 2 },
   close: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
-  label: { color: "#B3202A", fontSize: 13, fontWeight: "700", letterSpacing: 1, marginBottom: 8, marginTop: 18, textTransform: "uppercase" },
+  label: { color: "#A31621", fontSize: 13, fontWeight: "700", letterSpacing: 1, marginBottom: 8, marginTop: 18, textTransform: "uppercase" },
   row: { alignItems: "center", flexDirection: "row", gap: 10, paddingVertical: 8 },
-  value: { color: "#2E1A1C", fontSize: 15 },
-  hint: { color: "#7A6568", fontSize: 12, lineHeight: 18 },
-  btn: { alignItems: "center", backgroundColor: "#F3E4E4", borderRadius: 14, paddingVertical: 13 },
-  btnText: { color: "#2E1A1C", fontSize: 14, fontWeight: "600" },
+  value: { color: "#1F1D1B", fontSize: 15 },
+  hint: { color: "#77736D", fontSize: 12, lineHeight: 18 },
+  btn: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 14, paddingVertical: 13 },
+  btnText: { color: "#1F1D1B", fontSize: 14, fontWeight: "600" },
 });

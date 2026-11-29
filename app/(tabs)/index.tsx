@@ -287,7 +287,7 @@ export default function HomeScreen() {
         else setAttachments((cur) => [...cur, ...added].slice(0, 4));
       }
     } catch (error) {
-      Alert.alert("Couldn't do that", error instanceof Error ? error.message : "Something went wrong.");
+      Alert.alert("Couldn't do that", error instanceof Error ? error.message : "That did not work.");
     }
     closeShare();
   };
@@ -1434,28 +1434,28 @@ export default function HomeScreen() {
           <View>
             <View className="mb-10 flex-row items-center gap-3">
               <View className="h-3 w-3 rounded-full bg-[#A31621]" />
-              <Text className="text-sm font-semibold uppercase tracking-[2px] text-[#B3202A]">
+              <Text className="text-sm font-semibold uppercase tracking-[2px] text-[#A31621]">
                 Diablo AI
               </Text>
             </View>
 
-            <Text className="max-w-sm text-5xl font-bold leading-[58px] text-[#231113]">
+            <Text className="max-w-sm text-5xl font-bold leading-[58px] text-[#1F1D1B]">
               Talk to your agent.
             </Text>
-            <Text className="mt-5 max-w-sm text-lg leading-7 text-[#7A6568]">
+            <Text className="mt-5 max-w-sm text-lg leading-7 text-[#77736D]">
               A capable assistant designed around your voice, with text as a
               quiet backup.
             </Text>
           </View>
 
           <View>
-            <View className="mb-8 rounded-[28px] border border-[#E6D3D3] bg-[#FFFFFF] p-5">
+            <View className="mb-8 rounded-[28px] border border-[#E7E4DE] bg-[#FFFFFF] p-5">
               <View className="mb-4 flex-row items-center justify-between">
-                <Text className="text-base font-semibold text-[#231113]">
+                <Text className="text-base font-semibold text-[#1F1D1B]">
                   Ready when you are
                 </Text>
               </View>
-              <Text className="text-base leading-6 text-[#7A6568]">
+              <Text className="text-base leading-6 text-[#77736D]">
                 Diablo needs a free AI key to think. After you tap Get Started, create one with these buttons, then paste it in the menu under AI providers.
               </Text>
               <KeyLinks />
@@ -1615,11 +1615,11 @@ export default function HomeScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={`Remove ${a.name}`}
                   onPress={() => setAttachments((cur) => cur.filter((_, j) => j !== i))}
-                  style={{ alignItems: "center", backgroundColor: "#F3E4E4", borderRadius: 999, flexDirection: "row", gap: 6, paddingHorizontal: 12, paddingVertical: 6 }}
+                  style={{ alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 999, flexDirection: "row", gap: 6, paddingHorizontal: 12, paddingVertical: 6 }}
                 >
                   <MaterialIcons name={a.kind === "image" ? "image" : a.kind === "video" ? "movie" : "description"} size={16} color="#A31621" />
-                  <Text style={{ color: "#2E1A1C", fontSize: 13, maxWidth: 170 }} numberOfLines={1}>{a.name}</Text>
-                  <MaterialIcons name="close" size={16} color="#7A6568" />
+                  <Text style={{ color: "#1F1D1B", fontSize: 13, maxWidth: 170 }} numberOfLines={1}>{a.name}</Text>
+                  <MaterialIcons name="close" size={16} color="#77736D" />
                 </Pressable>
               ))}
             </View>

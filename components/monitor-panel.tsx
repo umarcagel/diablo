@@ -64,7 +64,7 @@ export function MonitorPanel({ onClose, onReport }: { onClose: () => void; onRep
             <Text style={styles.title}>Daily price watch</Text>
           </View>
           <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.close}>
-            <MaterialIcons name="close" size={22} color="#B3202A" />
+            <MaterialIcons name="close" size={22} color="#A31621" />
           </Pressable>
         </View>
         <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
@@ -138,7 +138,7 @@ const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
   panel: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, maxHeight: "92%", padding: 22, paddingBottom: 12, position: "absolute", right: 0 },
   header: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: 8 },
-  eyebrow: { color: "#9B1C26", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
+  eyebrow: { color: "#A31621", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
   title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 26, marginTop: 2 },
   close: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
   status: { backgroundColor: "#F0EEE9", borderRadius: 12, color: "#1F1D1B", fontSize: 14, lineHeight: 20, marginBottom: 6, padding: 12 },

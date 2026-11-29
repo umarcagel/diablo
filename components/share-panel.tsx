@@ -17,7 +17,7 @@ export function SharePanel({ payload, onChoose, onClose }: { payload: SharePaylo
             <Text style={styles.title}>{shareTitle(kind, payload)}</Text>
           </View>
           <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.close}>
-            <MaterialIcons name="close" size={22} color="#B3202A" />
+            <MaterialIcons name="close" size={22} color="#A31621" />
           </Pressable>
         </View>
         {preview ? <Text style={styles.preview} numberOfLines={5}>{preview}</Text> : null}
@@ -38,11 +38,11 @@ const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
   panel: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, gap: 10, left: 0, padding: 20, paddingBottom: 28, position: "absolute", right: 0 },
   header: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
-  eyebrow: { color: "#9B1C26", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
+  eyebrow: { color: "#A31621", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
   title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 24, marginTop: 2 },
   close: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
-  preview: { backgroundColor: "#FBF7F7", borderRadius: 14, color: "#2E1A1C", fontSize: 14, lineHeight: 20, padding: 12 },
-  hint: { color: "#7A6568", fontSize: 12, lineHeight: 18 },
-  btn: { alignItems: "center", backgroundColor: "#F3E4E4", borderRadius: 999, paddingVertical: 14 },
-  btnText: { color: "#2E1A1C", fontSize: 15, fontWeight: "600" },
+  preview: { backgroundColor: "#F9F8F5", borderRadius: 14, color: "#1F1D1B", fontSize: 14, lineHeight: 20, padding: 12 },
+  hint: { color: "#77736D", fontSize: 12, lineHeight: 18 },
+  btn: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 999, paddingVertical: 14 },
+  btnText: { color: "#1F1D1B", fontSize: 15, fontWeight: "600" },
 });

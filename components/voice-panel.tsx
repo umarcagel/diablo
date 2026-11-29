@@ -53,7 +53,7 @@ export function VoicePanel({ directMode, directLabel, settings, onChange, onClos
             <Text style={styles.title}>Voice</Text>
           </View>
           <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close voice settings" onPress={onClose} style={styles.close}>
-            <MaterialIcons name="close" size={22} color="#B3202A" />
+            <MaterialIcons name="close" size={22} color="#A31621" />
           </Pressable>
         </View>
 
@@ -76,7 +76,7 @@ export function VoicePanel({ directMode, directLabel, settings, onChange, onClos
           <View style={[styles.dot, { backgroundColor: !directMode && status.isLoading ? "#D98A0B" : healthy ? "#2E9E5B" : "#B4233C" }]} />
           <Text style={styles.value}>{providerText}</Text>
           <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Check again" onPress={() => void (directMode ? undefined : status.refetch())} hitSlop={8}>
-            <MaterialIcons name="refresh" size={20} color="#B3202A" />
+            <MaterialIcons name="refresh" size={20} color="#A31621" />
           </Pressable>
         </View>
 
@@ -144,8 +144,8 @@ export function VoicePanel({ directMode, directLabel, settings, onChange, onClos
           maxLength={30}
           onEndEditing={(e) => onChange({ ...settings, personaAddress: cleanAddress(e.nativeEvent.text) })}
           placeholder="my lord"
-          placeholderTextColor="#9A8F8F"
-          style={{ backgroundColor: "#FFFFFF", borderColor: "#E6D3D3", borderRadius: 12, borderWidth: 1, color: "#231113", fontSize: 15, marginTop: 6, paddingHorizontal: 12, paddingVertical: 8 }}
+          placeholderTextColor="#85817B"
+          style={{ backgroundColor: "#FFFFFF", borderColor: "#E7E4DE", borderRadius: 12, borderWidth: 1, color: "#1F1D1B", fontSize: 15, marginTop: 6, paddingHorizontal: 12, paddingVertical: 8 }}
         />
         <View style={styles.switchRow}>
           <View style={{ flex: 1 }}>
@@ -192,7 +192,7 @@ export function VoicePanel({ directMode, directLabel, settings, onChange, onClos
           <Text style={styles.hint}>Nothing recorded yet. Details appear here after you use the microphone. They never include audio, transcripts or keys.</Text>
         ) : (
           diagnostics.map((d) => (
-            <Text key={d.at + d.stage} style={[styles.diag, { color: d.ok ? "#7A6568" : "#B4233C" }]}>
+            <Text key={d.at + d.stage} style={[styles.diag, { color: d.ok ? "#77736D" : "#B4233C" }]}>
               {d.at.slice(11, 19)} · {d.stage} · {d.ok ? "ok" : "failed"}
               {d.reason ? ` · ${d.reason}` : ""}
               {d.bytes !== undefined ? ` · ${Math.round(d.bytes / 1024)} KB` : ""}
@@ -209,16 +209,16 @@ const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
   panel: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, padding: 22, paddingBottom: 32, position: "absolute", right: 0 },
   header: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: 12 },
-  eyebrow: { color: "#9B1C26", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
+  eyebrow: { color: "#A31621", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
   title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 26, marginTop: 2 },
   close: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
-  label: { color: "#B3202A", fontSize: 13, fontWeight: "700", letterSpacing: 1, marginBottom: 8, marginTop: 18, textTransform: "uppercase" },
+  label: { color: "#A31621", fontSize: 13, fontWeight: "700", letterSpacing: 1, marginBottom: 8, marginTop: 18, textTransform: "uppercase" },
   row: { alignItems: "center", flexDirection: "row", gap: 10 },
   dot: { borderRadius: 999, height: 10, width: 10 },
-  value: { color: "#2E1A1C", flex: 1, fontSize: 15 },
-  hint: { color: "#7A6568", fontSize: 12, lineHeight: 18, marginTop: 3 },
-  offBtn: { alignItems: "center", backgroundColor: "#F3E4E4", borderRadius: 14, paddingVertical: 13 },
-  offText: { color: "#2E1A1C", fontSize: 14, fontWeight: "600" },
+  value: { color: "#1F1D1B", flex: 1, fontSize: 15 },
+  hint: { color: "#77736D", fontSize: 12, lineHeight: 18, marginTop: 3 },
+  offBtn: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 14, paddingVertical: 13 },
+  offText: { color: "#1F1D1B", fontSize: 14, fontWeight: "600" },
   switchRow: { alignItems: "center", flexDirection: "row", gap: 12, marginTop: 16 },
   diag: { fontSize: 12, lineHeight: 18 },
 });

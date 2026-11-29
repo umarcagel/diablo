@@ -166,7 +166,7 @@ export async function runMonitors(): Promise<{ ok: true; report: string } | { ok
         sections.push(r.section);
         states[w.id] = r.state;
       } catch (e) {
-        const msg = e instanceof Error ? e.message : "Something went wrong.";
+        const msg = e instanceof Error ? e.message : "That did not work.";
         sections.push({ label: w.label, entries: [], checked: 0, error: msg });
         states[w.id] = { ...st, lastError: msg };
       }

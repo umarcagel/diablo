@@ -37,8 +37,8 @@ type Props = {
   onStepCap: (n: number) => void;
 };
 
-const RED = "#B3202A";
-const INK = "#231113";
+const RED = "#A31621";
+const INK = "#1F1D1B";
 
 /** Diablo's browser: tabs, address bar and the page. Rendered whenever a tab exists; kept laid out (but off screen) when hidden so Diablo can still read it. */
 export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
@@ -161,7 +161,7 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
             returnKeyType="go"
             selectTextOnFocus
             placeholder="Search or type an address"
-            placeholderTextColor="#9A8F8F"
+            placeholderTextColor="#85817B"
             style={styles.addressInput}
           />
         </View>
@@ -220,7 +220,7 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
           {voice.review}
           {voice.state === "listening" ? (
             <View style={styles.card}>
-              <Text style={[styles.cardText, !voice.live && { color: "#8A7E7E" }]} numberOfLines={4}>{voice.live || `Listening… ${voice.seconds}s`}</Text>
+              <Text style={[styles.cardText, !voice.live && { color: "#85817B" }]} numberOfLines={4}>{voice.live || `Listening… ${voice.seconds}s`}</Text>
             </View>
           ) : null}
           {!voice.review && voice.state !== "listening" && voice.reply && voice.reply !== dismissedReply ? (
@@ -454,34 +454,34 @@ const styles = StyleSheet.create({
   offscreen: { left: -5000, right: 5000 },
   topBar: { alignItems: "center", flexDirection: "row", gap: 6, paddingHorizontal: 8, paddingVertical: 6 },
   iconBtn: { alignItems: "center", height: 40, justifyContent: "center", width: 40 },
-  addressBox: { backgroundColor: "#F4EFEF", borderRadius: 999, flex: 1, paddingHorizontal: 14 },
+  addressBox: { backgroundColor: "#F0EEE9", borderRadius: 999, flex: 1, paddingHorizontal: 14 },
   addressInput: { color: INK, fontSize: 15, paddingVertical: 8 },
   progress: { backgroundColor: RED, height: 2 },
-  bottomBar: { alignItems: "center", borderTopColor: "#EEE5E5", borderTopWidth: 1, flexDirection: "row", gap: 4, paddingHorizontal: 8, paddingVertical: 6 },
+  bottomBar: { alignItems: "center", borderTopColor: "#E7E4DE", borderTopWidth: 1, flexDirection: "row", gap: 4, paddingHorizontal: 8, paddingVertical: 6 },
   askBtn: { alignItems: "center", backgroundColor: RED, borderRadius: 999, flex: 1, flexDirection: "row", gap: 6, justifyContent: "center", marginHorizontal: 4, paddingVertical: 10 },
   askText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
   tabsBtn: { alignItems: "center", borderColor: INK, borderRadius: 6, borderWidth: 2, height: 26, justifyContent: "center", marginHorizontal: 8, width: 26 },
   tabsText: { color: INK, fontSize: 13, fontWeight: "700" },
   missing: { alignItems: "center", flex: 1, justifyContent: "center", padding: 24 },
-  missingText: { color: "#6B5F5F", fontSize: 15, lineHeight: 22, textAlign: "center" },
-  toast: { alignSelf: "center", backgroundColor: "#231113", borderRadius: 12, top: 12, paddingHorizontal: 14, paddingVertical: 8, position: "absolute" },
+  missingText: { color: "#4A4743", fontSize: 15, lineHeight: 22, textAlign: "center" },
+  toast: { alignSelf: "center", backgroundColor: "#1F1D1B", borderRadius: 12, top: 12, paddingHorizontal: 14, paddingVertical: 8, position: "absolute" },
   toastText: { color: "#FFFFFF", fontSize: 13 },
   voiceLayer: { bottom: 10, gap: 8, left: 10, position: "absolute", right: 10 },
-  card: { backgroundColor: "#FFFFFF", borderColor: "#E8DCDC", borderRadius: 16, borderWidth: 1, elevation: 4, paddingHorizontal: 14, paddingVertical: 10 },
+  card: { backgroundColor: "#FFFFFF", borderColor: "#E7E4DE", borderRadius: 16, borderWidth: 1, elevation: 4, paddingHorizontal: 14, paddingVertical: 10 },
   cardText: { color: INK, fontSize: 15, lineHeight: 21 },
   micRow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
-  mic: { alignItems: "center", backgroundColor: "#FFFFFF", borderColor: "#E8DCDC", borderRadius: 999, borderWidth: 1, elevation: 6, height: 52, justifyContent: "center", width: 52 },
+  mic: { alignItems: "center", backgroundColor: "#FFFFFF", borderColor: "#E7E4DE", borderRadius: 999, borderWidth: 1, elevation: 6, height: 52, justifyContent: "center", width: 52 },
   stopPill: { alignItems: "center", backgroundColor: RED, borderRadius: 999, elevation: 6, flexDirection: "row", gap: 4, paddingHorizontal: 14, paddingVertical: 10 },
   stopText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
   capRow: { alignItems: "center", flexDirection: "row", paddingVertical: 10 },
-  capBtn: { alignItems: "center", borderColor: "#E8DCDC", borderRadius: 999, borderWidth: 1, height: 34, justifyContent: "center", width: 34 },
+  capBtn: { alignItems: "center", borderColor: "#E7E4DE", borderRadius: 999, borderWidth: 1, height: 34, justifyContent: "center", width: 34 },
   sheetBackdrop: { backgroundColor: "rgba(0,0,0,0.35)", flex: 1, justifyContent: "flex-end" },
   sheet: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18 },
   sheetTitle: { color: INK, fontSize: 18, fontWeight: "700", marginBottom: 8 },
-  sheetNote: { color: "#6B5F5F", fontSize: 13, lineHeight: 19, marginTop: 10 },
+  sheetNote: { color: "#4A4743", fontSize: 13, lineHeight: 19, marginTop: 10 },
   tabRow: { alignItems: "center", flexDirection: "row", paddingVertical: 10 },
   tabTitle: { color: INK, fontSize: 16, fontWeight: "600" },
-  tabUrl: { color: "#8A7E7E", fontSize: 13 },
+  tabUrl: { color: "#85817B", fontSize: 13 },
   newTab: { alignItems: "center", flexDirection: "row", gap: 8, paddingVertical: 12 },
   newTabText: { color: RED, fontSize: 15, fontWeight: "700" },
 });

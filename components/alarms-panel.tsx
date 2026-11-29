@@ -107,7 +107,7 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
             <Text style={styles.title}>Talking alarms</Text>
           </View>
           <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close alarms" onPress={onClose} style={styles.close}>
-            <MaterialIcons name="close" size={22} color="#B3202A" />
+            <MaterialIcons name="close" size={22} color="#A31621" />
           </Pressable>
         </View>
         <ScrollView style={{ maxHeight: 460 }}>
@@ -117,15 +117,15 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
           <Text style={styles.hint}>Works without internet or an AI key.</Text>
           <View style={styles.pickRow}>
             <View style={styles.stepper}>
-              <Pressable android_disableSound accessibilityLabel="Hour up" onPress={() => setH12((h) => (h % 12) + 1)} style={styles.stepBtn}><MaterialIcons name="keyboard-arrow-up" size={26} color="#B3202A" /></Pressable>
+              <Pressable android_disableSound accessibilityLabel="Hour up" onPress={() => setH12((h) => (h % 12) + 1)} style={styles.stepBtn}><MaterialIcons name="keyboard-arrow-up" size={26} color="#A31621" /></Pressable>
               <Text style={styles.big}>{h12}</Text>
-              <Pressable android_disableSound accessibilityLabel="Hour down" onPress={() => setH12((h) => (h === 1 ? 12 : h - 1))} style={styles.stepBtn}><MaterialIcons name="keyboard-arrow-down" size={26} color="#B3202A" /></Pressable>
+              <Pressable android_disableSound accessibilityLabel="Hour down" onPress={() => setH12((h) => (h === 1 ? 12 : h - 1))} style={styles.stepBtn}><MaterialIcons name="keyboard-arrow-down" size={26} color="#A31621" /></Pressable>
             </View>
             <Text style={styles.big}>:</Text>
             <View style={styles.stepper}>
-              <Pressable android_disableSound accessibilityLabel="Minutes up" onPress={() => setMin((m) => (m + 5) % 60)} style={styles.stepBtn}><MaterialIcons name="keyboard-arrow-up" size={26} color="#B3202A" /></Pressable>
+              <Pressable android_disableSound accessibilityLabel="Minutes up" onPress={() => setMin((m) => (m + 5) % 60)} style={styles.stepBtn}><MaterialIcons name="keyboard-arrow-up" size={26} color="#A31621" /></Pressable>
               <Text style={styles.big}>{min < 10 ? `0${min}` : min}</Text>
-              <Pressable android_disableSound accessibilityLabel="Minutes down" onPress={() => setMin((m) => (m + 55) % 60)} style={styles.stepBtn}><MaterialIcons name="keyboard-arrow-down" size={26} color="#B3202A" /></Pressable>
+              <Pressable android_disableSound accessibilityLabel="Minutes down" onPress={() => setMin((m) => (m + 55) % 60)} style={styles.stepBtn}><MaterialIcons name="keyboard-arrow-down" size={26} color="#A31621" /></Pressable>
             </View>
             <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={pm ? "PM, tap for AM" : "AM, tap for PM"} onPress={() => setPm((v) => !v)} style={styles.ampm}>
               <Text style={styles.btnText}>{pm ? "PM" : "AM"}</Text>
@@ -142,7 +142,7 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
             accessibilityLabel="Alarm label"
             onChangeText={setNewLabel}
             placeholder="Label (optional)"
-            placeholderTextColor="#8C7A7D"
+            placeholderTextColor="#77736D"
             style={styles.labelInput}
             value={newLabel}
           />
@@ -187,7 +187,7 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
                 setBriefingOn(v);
                 void saveBriefingOn(v);
               }}
-              trackColor={{ true: "#B3202A", false: "#D9CFCF" }}
+              trackColor={{ true: "#A31621", false: "#E7E4DE" }}
             />
           </View>
 
@@ -199,7 +199,7 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
                 <Text style={styles.value}>{f.label}</Text>
                 <Text style={styles.hint}>{f.hint}</Text>
               </View>
-              <Switch value={flavors.includes(f.id)} onValueChange={(v) => toggleFlavor(f.id, v)} trackColor={{ true: "#B3202A", false: "#D9CFCF" }} />
+              <Switch value={flavors.includes(f.id)} onValueChange={(v) => toggleFlavor(f.id, v)} trackColor={{ true: "#A31621", false: "#E7E4DE" }} />
             </View>
           ))}
 
@@ -216,20 +216,20 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
           <Text style={styles.label}>Melody</Text>
           <Text style={styles.hint}>“Mix” starts with the ones that fit your level and moves to more urgent ones the longer the alarm rings. Tap the speaker to hear one.</Text>
           <Pressable android_disableSound accessibilityRole="button" accessibilityState={{ selected: style.melody === 0 }} onPress={() => changeStyle({ ...style, melody: 0 })} style={[styles.row, { paddingVertical: 10 }]}>
-            <MaterialIcons name={style.melody === 0 ? "radio-button-checked" : "radio-button-unchecked"} size={22} color="#B3202A" />
+            <MaterialIcons name={style.melody === 0 ? "radio-button-checked" : "radio-button-unchecked"} size={22} color="#A31621" />
             <Text style={[styles.value, { flex: 1 }]}>Mix (recommended)</Text>
           </Pressable>
           {MELODIES.map((m) => (
             <View key={m.n} style={styles.row}>
               <Pressable android_disableSound accessibilityRole="button" accessibilityState={{ selected: style.melody === m.n }} onPress={() => changeStyle({ ...style, melody: m.n })} style={{ alignItems: "center", flex: 1, flexDirection: "row", gap: 10 }}>
-                <MaterialIcons name={style.melody === m.n ? "radio-button-checked" : "radio-button-unchecked"} size={22} color="#B3202A" />
+                <MaterialIcons name={style.melody === m.n ? "radio-button-checked" : "radio-button-unchecked"} size={22} color="#A31621" />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.value}>{m.name}</Text>
                   <Text style={styles.hint}>{m.group === "gentle" ? "Gentle" : m.group === "bright" ? "Bright" : "Urgent"}</Text>
                 </View>
               </Pressable>
               <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={`Hear ${m.name}`} hitSlop={8} onPress={() => preview(m.n)} style={styles.close}>
-                <MaterialIcons name="volume-up" size={20} color="#B3202A" />
+                <MaterialIcons name="volume-up" size={20} color="#A31621" />
               </Pressable>
             </View>
           ))}
@@ -273,7 +273,7 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
                   setNote("This build can't do that yet.");
                 }
               }}
-              trackColor={{ true: "#B3202A", false: "#D9CFCF" }}
+              trackColor={{ true: "#A31621", false: "#E7E4DE" }}
             />
           </View>
           <Text style={[styles.hint, { marginTop: 6 }]}>
@@ -290,21 +290,21 @@ const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
   panel: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, padding: 22, paddingBottom: 32, position: "absolute", right: 0 },
   header: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: 12 },
-  eyebrow: { color: "#9B1C26", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
+  eyebrow: { color: "#A31621", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
   title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 26, marginTop: 2 },
   close: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
-  label: { color: "#B3202A", fontSize: 13, fontWeight: "700", letterSpacing: 1, marginBottom: 8, marginTop: 18, textTransform: "uppercase" },
+  label: { color: "#A31621", fontSize: 13, fontWeight: "700", letterSpacing: 1, marginBottom: 8, marginTop: 18, textTransform: "uppercase" },
   row: { alignItems: "center", flexDirection: "row", gap: 10, paddingVertical: 8 },
-  value: { color: "#2E1A1C", fontSize: 15 },
-  hint: { color: "#7A6568", fontSize: 12, lineHeight: 18 },
+  value: { color: "#1F1D1B", fontSize: 15 },
+  hint: { color: "#77736D", fontSize: 12, lineHeight: 18 },
   pickRow: { alignItems: "center", flexDirection: "row", gap: 10, justifyContent: "center", marginTop: 8 },
   stepper: { alignItems: "center" },
-  stepBtn: { alignItems: "center", backgroundColor: "#F3E4E4", borderRadius: 12, height: 36, justifyContent: "center", width: 64 },
-  big: { color: "#231113", fontSize: 32, fontWeight: "700", minWidth: 44, textAlign: "center" },
-  ampm: { alignItems: "center", backgroundColor: "#F3E4E4", borderRadius: 12, justifyContent: "center", marginLeft: 8, paddingHorizontal: 18, paddingVertical: 14 },
-  chipBtn: { alignItems: "center", backgroundColor: "#F3E4E4", borderRadius: 999, flex: 1, paddingVertical: 10 },
+  stepBtn: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 12, height: 36, justifyContent: "center", width: 64 },
+  big: { color: "#1F1D1B", fontSize: 32, fontWeight: "700", minWidth: 44, textAlign: "center" },
+  ampm: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 12, justifyContent: "center", marginLeft: 8, paddingHorizontal: 18, paddingVertical: 14 },
+  chipBtn: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 999, flex: 1, paddingVertical: 10 },
   chipOn: { backgroundColor: "#A31621" },
-  labelInput: { backgroundColor: "#FFFFFF", borderColor: "#E6D3D3", borderRadius: 12, borderWidth: 1, color: "#231113", fontSize: 15, marginTop: 8, paddingHorizontal: 12, paddingVertical: 8 },
-  btn: { alignItems: "center", backgroundColor: "#F3E4E4", borderRadius: 14, paddingVertical: 13 },
-  btnText: { color: "#2E1A1C", fontSize: 14, fontWeight: "600" },
+  labelInput: { backgroundColor: "#FFFFFF", borderColor: "#E7E4DE", borderRadius: 12, borderWidth: 1, color: "#1F1D1B", fontSize: 15, marginTop: 8, paddingHorizontal: 12, paddingVertical: 8 },
+  btn: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 14, paddingVertical: 13 },
+  btnText: { color: "#1F1D1B", fontSize: 14, fontWeight: "600" },
 });

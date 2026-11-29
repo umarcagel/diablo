@@ -12,7 +12,7 @@ export function AttachSheet({ onChoose, onClose }: { onChoose: (c: AttachChoice)
         {ATTACH_CHOICES.map((c) => (
           <Pressable key={c.id} android_disableSound accessibilityRole="button" onPress={() => onChoose(c.id)} style={styles.row}>
             <View style={styles.iconWrap}>
-              <MaterialIcons name={c.icon as keyof typeof MaterialIcons.glyphMap} size={22} color="#9B1C26" />
+              <MaterialIcons name={c.icon as keyof typeof MaterialIcons.glyphMap} size={22} color="#A31621" />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.label}>{c.label}</Text>
@@ -33,9 +33,9 @@ const styles = StyleSheet.create({
   panel: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, gap: 4, left: 0, padding: 20, paddingBottom: 28, position: "absolute", right: 0 },
   title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 24, marginBottom: 8 },
   row: { alignItems: "center", flexDirection: "row", gap: 14, paddingVertical: 12 },
-  iconWrap: { alignItems: "center", backgroundColor: "#F3E4E4", borderRadius: 999, height: 44, justifyContent: "center", width: 44 },
-  label: { color: "#2E1A1C", fontSize: 16, fontWeight: "600" },
-  hint: { color: "#7A6568", fontSize: 12, marginTop: 1 },
+  iconWrap: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 999, height: 44, justifyContent: "center", width: 44 },
+  label: { color: "#1F1D1B", fontSize: 16, fontWeight: "600" },
+  hint: { color: "#77736D", fontSize: 12, marginTop: 1 },
   cancel: { alignItems: "center", marginTop: 6, paddingVertical: 12 },
-  cancelText: { color: "#7A6568", fontSize: 15, fontWeight: "600" },
+  cancelText: { color: "#77736D", fontSize: 15, fontWeight: "600" },
 });
