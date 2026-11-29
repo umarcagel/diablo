@@ -485,3 +485,6 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 ## 1.56.0 — one set of words, more checks
 - shared/wording.ts (WORDS.otherApp/failed, failText). Generic fallbacks "It did not work" unified to "That did not work."; "Open in another app"/"Open with another app" -> "Other app". tests/integration.test.ts checks every device tool is dispatched, labelled (new ones), skills list real tools, reminders sane. zip_file label added.
 - Not done: unified colours/spacing across screens; Share/delete flows differ by screen (media viewer, files, notes bin) on purpose or not yet audited.
+
+## 1.57.0 — spoken progress
+- shared/narration.ts narrationLine(label, elapsedMs, spokenSoFar): quiet <5 s, max 2, skips "Working". index.tsx runTurnInner narrateStep uses Speech.speak directly (not the SpeechQueue, to avoid voiceState flips mid-turn); skipped while the reader is playing.

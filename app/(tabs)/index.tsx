@@ -85,6 +85,7 @@ import { HOME_URL } from "@/shared/browser";
 import { MonitorPanel } from "@/components/monitor-panel";
 import { allowedToolsFor, skillPrompt } from "@/shared/skills";
 import { defaultSettings, loadSettings, saveSettings, type DiabloSettings } from "@/lib/settings";
+import { narrationLine } from "@/shared/narration";
 import { addNote, addTask, kv, loadMessages, saveMessages, selectMemoryLines } from "@/lib/storage";
 import { trpc } from "@/lib/trpc";
 import {
@@ -657,6 +658,21 @@ export default function HomeScreen() {
         const last = history[history.length - 1];
         if (last && last.role === "user") history[history.length - 1] = { ...last, attachments: atts };
       }
+      // Spoken updates ("One moment. Opening the zip.") only when a voice turn is slow, and at most twice.
+      const turnStart = Date.now();
+      let narrated = 0;
+      const narrateStep = (p: { phase: string; label?: string }) => {
+        if (kind !== "voice" || p.phase !== "tool" || !p.label) return;
+        if (!settingsRef.current.speakReplies && !conversationRef.current) return;
+        const line = narrationLine(p.label, Date.now() - turnStart, narrated);
+        if (!line) return;
+        void import("@/lib/reader").then((r) => {
+          if (r.readerStatus().state === "playing") return;
+          narrated++;
+          voiceNow.current = voiceSettings(settingsRef.current.personaStyle, settingsRef.current.deeperVoice);
+          Speech.speak(line, { language: "en-US", rate: voiceNow.current.rate, pitch: voiceNow.current.pitch });
+        }).catch(() => undefined);
+      };
       const allowedNow = allowedToolsFor(settingsRef.current.enabledSkills);
       const browsing = allowedNow.includes("browser_click") && (browser.get().tabs.length > 0 || /\b(browser|website|web ?site|webpage|online|price|prices|cheapest|compare|research|amazon|jumia|konga|google|youtube|[a-z0-9-]+\.(com|org|net|ng|io))\b/i.test(text));
       if (browsing) browser.beginTask(settingsRef.current.browserStepCap);
@@ -677,7 +693,7 @@ export default function HomeScreen() {
         allowedTools: allowedToolsFor(settingsRef.current.enabledSkills),
         skillLines: skillPrompt(settingsRef.current.enabledSkills),
         personaLines: [primeDirectiveLine(), ...personaPromptLines(settingsRef.current.personaStyle, settingsRef.current.personaAddress, lastAssistantReply())],
-        onProgress: (p) => (touchTurn.current?.(), setProgress(p.phase === "tool" ? `${p.label}…` : waitingLine(settingsRef.current.personaStyle, settingsRef.current.personaAddress))),
+        onProgress: (p) => (touchTurn.current?.(), narrateStep(p), setProgress(p.phase === "tool" ? `${p.label}…` : waitingLine(settingsRef.current.personaStyle, settingsRef.current.personaAddress))),
       });
       const traceMessages = result.trace
         .filter((t) => t.summary)
