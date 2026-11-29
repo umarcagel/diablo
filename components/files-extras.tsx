@@ -318,9 +318,10 @@ export function VaultPage({ pending, onPendingDone, onNote, onRefresh }: { pendi
         text: "Delete",
         style: "destructive",
         onPress: () => {
-          vaultDelete(sel);
-          setSel([]);
-          reload();
+          void vaultDelete(sel).then(() => {
+            setSel([]);
+            reload();
+          });
         },
       },
     ]);

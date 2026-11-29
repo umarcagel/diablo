@@ -217,11 +217,11 @@ class DiabloAlarmModule : Module() {
     Function("storageVolumes") { return@Function PhoneControl.volumesJson(ctx()) }
     Function("openAllFilesSettings") { PhoneControl.openAllFilesSettings(ctx()) }
     Function("listFiles") { path: String, limit: Int -> return@Function PhoneControl.list(path, limit) }
-    Function("searchFiles") { q: String, kind: String, minBytes: Double, sinceDays: Int, folder: String, limit: Int ->
-      return@Function PhoneControl.search(q, kind, minBytes.toLong(), sinceDays, folder, limit)
+    AsyncFunction("searchFiles") { q: String, kind: String, minBytes: Double, sinceDays: Int, folder: String, limit: Int ->
+      return@AsyncFunction PhoneControl.search(q, kind, minBytes.toLong(), sinceDays, folder, limit)
     }
-    Function("findDuplicates") { limit: Int -> return@Function PhoneControl.duplicates(limit) }
-    Function("moveFile") { from: String, to: String -> return@Function PhoneControl.move(from, to) }
+    AsyncFunction("findDuplicates") { limit: Int -> return@AsyncFunction PhoneControl.duplicates(limit) }
+    AsyncFunction("moveFile") { from: String, to: String -> return@AsyncFunction PhoneControl.move(from, to) }
     Function("browseFolder") { path: String, showHidden: Boolean -> return@Function PhoneControl.browse(path, showHidden) }
     Function("makeFolder") { parent: String, name: String -> return@Function PhoneControl.makeFolder(parent, name) }
     AsyncFunction("transferMany") { pathsJson: String, toFolder: String, copy: Boolean -> return@AsyncFunction PhoneControl.transferMany(pathsJson, toFolder, copy) }
@@ -239,11 +239,11 @@ class DiabloAlarmModule : Module() {
     Function("listRecycle") { return@Function PhoneControl.listRecycle() }
     Function("restoreFile") { name: String -> return@Function PhoneControl.restore(name) }
     Function("purgeRecycle") { days: Int -> return@Function PhoneControl.purgeRecycle(days) }
-    Function("zipPath") { path: String -> return@Function PhoneControl.zip(path) }
+    AsyncFunction("zipPath") { path: String -> return@AsyncFunction PhoneControl.zip(path) }
     Function("openFile") { path: String, share: Boolean -> return@Function PhoneControl.openFile(ctx(), path, share) }
 
-    Function("spaceReport") { return@Function PhoneControl.spaceReport() }
-    Function("searchContent") { q: String, folder: String, limit: Int -> return@Function PhoneControl.searchContent(q, folder, limit) }
+    AsyncFunction("spaceReport") { return@AsyncFunction PhoneControl.spaceReport() }
+    AsyncFunction("searchContent") { q: String, folder: String, limit: Int -> return@AsyncFunction PhoneControl.searchContent(q, folder, limit) }
 
     Function("indexRefresh") { deep: Boolean -> return@Function if (PhoneControl.hasAllFiles()) FileIndex.refresh(ctx(), deep) else "{\"error\":\"needs_all_files\"}" }
     Function("indexStatus") { return@Function FileIndex.status(ctx()) }
@@ -279,9 +279,8 @@ class DiabloAlarmModule : Module() {
     Function("vaultList") { return@Function Vault.list() }
     AsyncFunction("vaultAdd") { paths: String -> return@AsyncFunction Vault.add(paths) }
     AsyncFunction("vaultExtract") { ids: String, dest: String -> return@AsyncFunction Vault.extract(ids, dest) }
-    Function("vaultDelete") { ids: String -> return@Function Vault.delete(ids) }
+    AsyncFunction("vaultDelete") { ids: String -> return@AsyncFunction Vault.delete(ids) }
     AsyncFunction("vaultPeek") { id: String -> return@AsyncFunction Vault.peek(id) }
-    Function("hasUsageAccess") { return@Function FileTools.hasUsageAccess(ctx()) }
     Function("openUsageSettings") { FileTools.openUsageSettings(ctx()) }
     Function("openAppDetails") { pkg: String -> FileTools.openAppDetails(ctx(), pkg) }
     AsyncFunction("appSizes") { return@AsyncFunction FileTools.appSizes(ctx()) }
@@ -296,10 +295,10 @@ class DiabloAlarmModule : Module() {
     AsyncFunction("findDuplicatesAsync") { limit: Int -> return@AsyncFunction PhoneControl.duplicates(limit) }
     Function("indexClear") { FileIndex.clear(ctx()) }
 
-    Function("pdfAddPageNumbers") { path: String, position: String, start: Int, style: String -> return@Function PdfTools.addPageNumbers(ctx(), path, position, start, style) }
-    Function("pdfImagesToPdf") { pathsJson: String, name: String -> return@Function PdfTools.imagesToPdf(pathsJson, name) }
-    Function("pdfTextToPdf") { text: String, title: String -> return@Function PdfTools.textToPdf(text, title) }
-    Function("pdfToImages") { path: String, format: String -> return@Function PdfTools.pdfToImages(path, format) }
+    AsyncFunction("pdfAddPageNumbers") { path: String, position: String, start: Int, style: String -> return@AsyncFunction PdfTools.addPageNumbers(ctx(), path, position, start, style) }
+    AsyncFunction("pdfImagesToPdf") { pathsJson: String, name: String -> return@AsyncFunction PdfTools.imagesToPdf(pathsJson, name) }
+    AsyncFunction("pdfTextToPdf") { text: String, title: String -> return@AsyncFunction PdfTools.textToPdf(text, title) }
+    AsyncFunction("pdfToImages") { path: String, format: String -> return@AsyncFunction PdfTools.pdfToImages(path, format) }
 
     Function("guardianScan") { limit: Int -> return@Function Guardian.scan(ctx(), limit) }
     Function("guardianCheckApp") { q: String -> return@Function Guardian.checkApp(ctx(), q) }

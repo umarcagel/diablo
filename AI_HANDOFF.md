@@ -454,3 +454,8 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 - FileTools: hasUsageAccess/openUsageSettings/openAppDetails/appSizes (StorageStatsManager, PACKAGE_USAGE_STATS in manifest). FileIndex scans primary + removable volumes (rel path = "<volume>/..."), categoryStats excludes volume files; `abs(rel)` replaces File(root, rel).
 - JS: shared/vault.ts, files-extras.tsx (PasswordPrompt, VaultPage, AppSizesPage), files-panel wiring (pages vault/appsizes, zipChoice, pwAsk).
 - Not compiled/run. Risk: Kotlin API details of zip4j/commons-compress/junrar; R8 is not enabled for release (check if that changes).
+
+## 1.51.0 — audit fixes batch 1 (full audit report was given to the user; batch 2 = Wi-Fi share hardening + smaller items)
+- PhoneControl.trash now sets mtime to now, writes .origins after success, catches copy failures, refuses cross-volume folders; purgeRecycle/listRecycle use `recycledAt()` (timestamp parsed from the recycle file name, fallback mtime) so old files were being purged at next launch before this fix.
+- Heavy natives converted from Function to AsyncFunction: searchFiles, findDuplicates, moveFile, zipPath, spaceReport, searchContent, pdfAddPageNumbers, pdfImagesToPdf, pdfTextToPdf, pdfToImages. JS callers use `callAsync` (device-tools-phone.ts, files-api.ts `search`/`zipItem` now async).
+- Vault: all mutating ops synchronized on one lock; vaultDelete is AsyncFunction; status() no longer refreshes the auto-lock timer; no ghost index entry if saveIndex fails.

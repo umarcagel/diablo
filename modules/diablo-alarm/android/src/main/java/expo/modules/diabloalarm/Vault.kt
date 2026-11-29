@@ -26,6 +26,9 @@ object Vault {
   private const val AUTO_LOCK_MS = 5 * 60 * 1000L
   private const val CHUNK = 1024 * 1024
 
+  // One change to the vault at a time: each change reads the whole list, edits it and saves it back.
+  private val lock = Any()
+
   private fun err(msg: String) = JSONObject().put("error", msg).toString()
   private fun dir() = File(PhoneControl.root, "Diablo vault")
   private fun saltFile() = File(dir(), "vault.salt")
@@ -132,10 +135,13 @@ object Vault {
 
   fun status(): String {
     val exists = saltFile().exists() && indexFile().exists()
-    return JSONObject().put("exists", exists).put("unlocked", exists && unlockedKey() != null).toString()
+    val open = key != null && System.currentTimeMillis() - lastUse <= AUTO_LOCK_MS
+    return JSONObject().put("exists", exists).put("unlocked", exists && open).toString()
   }
 
-  fun setup(pw: String): String {
+  fun setup(pw: String): String = synchronized(lock) { setupLocked(pw) }
+
+  private fun setupLocked(pw: String): String {
     if (!PhoneControl.hasAllFiles()) return err("needs_all_files")
     if (pw.length < 6) return err("Use at least 6 characters for the vault password.")
     if (saltFile().exists() && indexFile().exists()) return err("The vault already exists.")
@@ -153,7 +159,9 @@ object Vault {
     }
   }
 
-  fun unlock(pw: String): String {
+  fun unlock(pw: String): String = synchronized(lock) { unlockLocked(pw) }
+
+  private fun unlockLocked(pw: String): String {
     if (!saltFile().exists() || !indexFile().exists()) return err("There is no vault yet.")
     return try {
       val k = derive(pw, saltFile().readBytes())
@@ -184,7 +192,9 @@ object Vault {
   private fun newId(): String = ByteArray(8).also { rnd.nextBytes(it) }.joinToString("") { "%02x".format(it) }
 
   /** Moves files (and the files inside folders) into the vault. Each one is checked before the original is removed. */
-  fun add(pathsJson: String): String {
+  fun add(pathsJson: String): String = synchronized(lock) { addLocked(pathsJson) }
+
+  private fun addLocked(pathsJson: String): String {
     val k = unlockedKey() ?: return err("locked")
     val list = try { JSONArray(pathsJson) } catch (e: Exception) { return err("The list of files was not understood.") }
     val idx = try { loadIndex(k) } catch (e: Throwable) { return err("The vault list could not be read.") }
@@ -199,7 +209,12 @@ object Vault {
         val size = blob.inputStream().buffered().use { decrypt(it, null, k) }
         if (size != f.length()) throw java.io.IOException("check failed")
         idx.put(JSONObject().put("id", id).put("name", name).put("size", size).put("from", from).put("added", System.currentTimeMillis()))
-        saveIndex(idx, k)
+        try {
+          saveIndex(idx, k)
+        } catch (e: Throwable) {
+          idx.remove(idx.length() - 1)
+          throw e
+        }
         if (!f.delete()) { /* the copy is safe in the vault; the original stays */ }
         added++
       } catch (e: Throwable) {
@@ -223,7 +238,9 @@ object Vault {
   }
 
   /** Takes files out of the vault: to a folder you choose, or back where they came from when destination is empty. */
-  fun extract(idsJson: String, dest: String): String {
+  fun extract(idsJson: String, dest: String): String = synchronized(lock) { extractLocked(idsJson, dest) }
+
+  private fun extractLocked(idsJson: String, dest: String): String {
     val k = unlockedKey() ?: return err("locked")
     val ids = try { JSONArray(idsJson) } catch (e: Exception) { return err("The list was not understood.") }
     val want = HashSet<String>()
@@ -261,7 +278,9 @@ object Vault {
     return JSONObject().put("ok", true).put("done", done).put("failed", failed).toString()
   }
 
-  fun delete(idsJson: String): String {
+  fun delete(idsJson: String): String = synchronized(lock) { deleteLocked(idsJson) }
+
+  private fun deleteLocked(idsJson: String): String {
     val k = unlockedKey() ?: return err("locked")
     val ids = try { JSONArray(idsJson) } catch (e: Exception) { return err("The list was not understood.") }
     val want = HashSet<String>()
@@ -278,7 +297,9 @@ object Vault {
   }
 
   /** A quick look at a picture or a short text file without taking it out of the vault. */
-  fun peek(id: String): String {
+  fun peek(id: String): String = synchronized(lock) { peekLocked(id) }
+
+  private fun peekLocked(id: String): String {
     val k = unlockedKey() ?: return err("locked")
     var found: JSONObject? = null
     try {

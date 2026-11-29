@@ -73,9 +73,9 @@ export function browse(path: string, showHidden: boolean): Browse {
   }
 }
 
-export function search(query: string, folder: string): FileItem[] {
+export async function search(query: string, folder: string): Promise<FileItem[]> {
   try {
-    const r = nativeJson("searchFiles", query, "any", 0, 0, folder, 100);
+    const r = await callAsync("searchFiles", query, "any", 0, 0, folder, 100);
     return r.ok ? ((r.data?.items ?? []) as FileItem[]) : [];
   } catch {
     return [];
@@ -139,7 +139,7 @@ export async function undoOp(id: string): Promise<TransferResult> {
 
 export const makeFolder = (parent: string, name: string): NativeResult => nativeJson("makeFolder", parent, name);
 export const renameItem = (path: string, name: string): NativeResult => nativeJson("renameFile", path, name);
-export const zipItem = (path: string): NativeResult => nativeJson("zipPath", path);
+export const zipItem = (path: string): Promise<NativeResult> => callAsync("zipPath", path);
 export const trashItem = (path: string): NativeResult => nativeJson("trashFile", path);
 export const openItem = (path: string, share: boolean): NativeResult => nativeJson("openFile", path, share);
 export const listRecycle = (): { name: string; size: number; modified: number }[] => {
@@ -307,7 +307,7 @@ export function vaultList(): { ok: boolean; items: VaultItem[]; error?: string }
 }
 export const vaultAdd = (paths: string[]) => callAsync("vaultAdd", JSON.stringify(paths));
 export const vaultExtract = (ids: string[], dest = "") => callAsync("vaultExtract", JSON.stringify(ids), dest);
-export const vaultDelete = (ids: string[]) => nativeJson("vaultDelete", JSON.stringify(ids));
+export const vaultDelete = (ids: string[]) => callAsync("vaultDelete", JSON.stringify(ids));
 export const vaultPeek = (id: string) => callAsync("vaultPeek", id);
 
 // ---- what each app uses ----

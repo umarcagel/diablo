@@ -18,6 +18,7 @@ import {
   type SpaceReport,
   type TidyMove,
 } from "../shared/phone-format";
+import { callAsync } from "./files-api";
 import { NEEDS_TEXT, nativeBool, nativeJson, nativeVoid, openPermissionScreen, type NativeResult } from "./phone-control";
 
 export type PhoneToolOutcome = { ok: boolean; summary: string; result?: Record<string, unknown>; error?: string };
@@ -61,7 +62,7 @@ async function change(
   return { ok: true, summary: okSummary, result: { done: true } };
 }
 
-async function files(confirm: Confirm, run: () => NativeResult): Promise<NativeResult | PhoneToolOutcome> {
+async function files(confirm: Confirm, run: () => NativeResult | Promise<NativeResult>): Promise<NativeResult | PhoneToolOutcome> {
   if (!nativeBool("hasAllFiles")) return needPermission("all_files", confirm);
   return run();
 }
@@ -146,7 +147,7 @@ export async function runPhoneControlTool(name: string, a: Args, confirm: Confir
     }
     case "find_files": {
       const minBytes = typeof a.min_mb === "number" ? Math.round(a.min_mb * 1024 * 1024) : 0;
-      const r = await files(confirm, () => nativeJson("searchFiles", String(a.query ?? ""), String(a.kind ?? "any"), minBytes, Number(a.days ?? 0), String(a.folder ?? ""), 40));
+      const r = await files(confirm, () => callAsync("searchFiles", String(a.query ?? ""), String(a.kind ?? "any"), minBytes, Number(a.days ?? 0), String(a.folder ?? ""), 40));
       if (isOutcome(r)) return r;
       if (!r.ok) return { ok: false, error: r.error, summary: r.error ?? "Search failed" };
       const items = (r.data?.items ?? []) as FileEntry[];
@@ -154,7 +155,7 @@ export async function runPhoneControlTool(name: string, a: Args, confirm: Confir
       return { ok: true, summary: `Found ${total} file${total === 1 ? "" : "s"}`, result: { items, totalMatches: total, text: describeFiles(items, total) } };
     }
     case "find_duplicates": {
-      const r = await files(confirm, () => nativeJson("findDuplicates", 20));
+      const r = await files(confirm, () => callAsync("findDuplicates", 20));
       if (isOutcome(r)) return r;
       if (!r.ok) return { ok: false, error: r.error, summary: r.error ?? "Search failed" };
       const groups = (r.data?.groups ?? []) as { size: number; files: FileEntry[] }[];
@@ -209,7 +210,7 @@ export async function runPhoneControlTool(name: string, a: Args, confirm: Confir
         default: {
           const p = String(a.path ?? a.name ?? "");
           const nm = short(p.split("/").pop() ?? p, 40);
-          const r = name === "rename_file" ? files.renameItem(p, String(a.new_name)) : name === "restore_file" ? files.restoreItem(p) : files.zipItem(p);
+          const r = name === "rename_file" ? files.renameItem(p, String(a.new_name)) : name === "restore_file" ? files.restoreItem(p) : await files.zipItem(p);
           const done = name === "rename_file" ? `Renamed ${nm}` : name === "restore_file" ? `Restored ${nm}` : `Zipped ${nm}`;
           return r.ok ? { ok: true, summary: done, result: r.data ?? { done: true } } : { ok: false, error: r.error ?? "It did not work.", summary: r.error ?? "It did not work" };
         }
@@ -344,13 +345,13 @@ async function runFileExtras(name: string, a: Args, confirm: Confirm): Promise<P
   const fail = (e: string): PhoneToolOutcome => ({ ok: false, error: e, summary: e });
   switch (name) {
     case "space_report": {
-      const r = nativeJson("spaceReport");
+      const r = await callAsync("spaceReport");
       if (!r.ok) return fail(r.error ?? "Could not read storage.");
-      const dup = nativeJson("findDuplicates", 30);
+      const dup = await callAsync("findDuplicates", 30);
       const groups = (dup.ok ? ((dup.data?.groups ?? []) as { size: number; files: FileEntry[] }[]) : []);
       const extra = duplicatesToRemove(groups);
       const dupBytes = extra.reduce((n, f) => n + f.size, 0);
-      const apks = nativeJson("searchFiles", "", "apk", 0, 0, "", 100);
+      const apks = await callAsync("searchFiles", "", "apk", 0, 0, "", 100);
       const apkItems = apks.ok ? ((apks.data?.items ?? []) as FileEntry[]) : [];
       const apkBytes = apkItems.reduce((n, f) => n + f.size, 0);
       const text = describeSpace(r.data as SpaceReport, dupBytes, extra.length, apkBytes, apkItems.length);
@@ -360,11 +361,11 @@ async function runFileExtras(name: string, a: Args, confirm: Confirm): Promise<P
       let items: FileEntry[] = [];
       let label = "";
       if (a.group === "duplicates") {
-        const dup = nativeJson("findDuplicates", 30);
+        const dup = await callAsync("findDuplicates", 30);
         items = duplicatesToRemove(dup.ok ? ((dup.data?.groups ?? []) as { size: number; files: FileEntry[] }[]) : []);
         label = "duplicate copies (the oldest copy of each is kept)";
       } else if (a.group === "installers") {
-        const r = nativeJson("searchFiles", "", "apk", 0, 0, "", 100);
+        const r = await callAsync("searchFiles", "", "apk", 0, 0, "", 100);
         items = r.ok ? ((r.data?.items ?? []) as FileEntry[]) : [];
         label = "installer files (APKs)";
       } else {
@@ -385,7 +386,7 @@ async function runFileExtras(name: string, a: Args, confirm: Confirm): Promise<P
       if (!(await confirm(`Sort your Downloads folder?\n\n${describeTidy(moves)}\n\nYou can undo this.`))) return declined("tidy Downloads");
       const done: TidyMove[] = [];
       for (const m of moves) {
-        const mv = nativeJson("moveFile", m.from, m.to);
+        const mv = await callAsync("moveFile", m.from, m.to);
         if (mv.ok) done.push({ ...m, from: m.from, to: String(mv.data?.path ?? `${m.to}/${m.name}`) });
       }
       await saveTidy(done);
@@ -398,7 +399,7 @@ async function runFileExtras(name: string, a: Args, confirm: Confirm): Promise<P
       let n = 0;
       for (const m of log) {
         const back = m.from.includes("/") ? m.from.slice(0, m.from.lastIndexOf("/")) : "Download";
-        if (nativeJson("moveFile", m.to, back).ok) n++;
+        if ((await callAsync("moveFile", m.to, back)).ok) n++;
       }
       await saveTidy([]);
       return { ok: true, summary: `Put ${n} files back`, result: { moved: n } };
@@ -419,14 +420,14 @@ async function runFileExtras(name: string, a: Args, confirm: Confirm): Promise<P
       if (viaIdx && !a.folder) {
         return { ok: true, summary: `Found ${viaIdx.total} file${viaIdx.total === 1 ? "" : "s"} containing that`, result: { items: viaIdx.items, text: describeHits(viaIdx.items) } };
       }
-      const r = nativeJson("searchContent", String(a.query), String(a.folder ?? ""), 15);
+      const r = await callAsync("searchContent", String(a.query), String(a.folder ?? ""), 15);
       if (!r.ok) return fail(r.error ?? "Search failed.");
       const items = (r.data?.items ?? []) as ContentHit[];
       const note = r.data?.timedOut ? "\n\n(I stopped after 25 seconds; narrow it to a folder to search deeper.)" : "\n\n(Looks inside text files and Word documents, not PDFs or photos.)";
       return { ok: true, summary: `Found ${items.length} file${items.length === 1 ? "" : "s"} containing that`, result: { items, text: describeHits(items) + note } };
     }
     default: {
-      const r = nativeJson("searchFiles", String(a.query), String(a.kind ?? "any"), 0, 0, "", 1);
+      const r = await callAsync("searchFiles", String(a.query), String(a.kind ?? "any"), 0, 0, "", 1);
       const hit = r.ok ? ((r.data?.items ?? []) as FileEntry[])[0] : undefined;
       if (!hit) return fail(`No file matches “${short(String(a.query), 40)}”.`);
       const date = hit.modified ? new Date(hit.modified).toISOString().slice(0, 10) : "";
@@ -439,10 +440,10 @@ async function runFileExtras(name: string, a: Args, confirm: Confirm): Promise<P
 }
 
 /** A path with a folder in it is used as is; anything else is looked up by name (newest match). */
-function resolveFile(spec: string, kind: string): string | null {
+async function resolveFile(spec: string, kind: string): Promise<string | null> {
   const s = spec.trim();
   if (s.includes("/")) return s;
-  const r = nativeJson("searchFiles", s.replace(/\.[a-z0-9]{2,4}$/i, ""), kind, 0, 0, "", 1);
+  const r = await callAsync("searchFiles", s.replace(/\.[a-z0-9]{2,4}$/i, ""), kind, 0, 0, "", 1);
   const hit = r.ok ? ((r.data?.items ?? []) as FileEntry[])[0] : undefined;
   return hit ? hit.path : null;
 }
@@ -457,36 +458,36 @@ async function runPdf(name: string, a: Args, confirm: Confirm): Promise<PhoneToo
   };
   switch (name) {
     case "pdf_add_page_numbers": {
-      const path = resolveFile(String(a.path), "document");
+      const path = await resolveFile(String(a.path), "document");
       if (!path || !/\.pdf$/i.test(path)) return fail(`I could not find a PDF matching “${short(String(a.path), 40)}”.`);
       if (!(await confirm(`Add page numbers to “${short(path, 80)}”?\n\nA new copy is made; the original stays as it is.`))) return declined("number the pages");
-      return finish(nativeJson("pdfAddPageNumbers", path, String(a.position ?? "bottom_center"), Number(a.start ?? 1), String(a.style ?? "number")), "Numbered copy saved");
+      return finish(await callAsync("pdfAddPageNumbers", path, String(a.position ?? "bottom_center"), Number(a.start ?? 1), String(a.style ?? "number")), "Numbered copy saved");
     }
     case "pdf_to_images": {
-      const path = resolveFile(String(a.path), "document");
+      const path = await resolveFile(String(a.path), "document");
       if (!path || !/\.pdf$/i.test(path)) return fail(`I could not find a PDF matching “${short(String(a.path), 40)}”.`);
       if (!(await confirm(`Save each page of “${short(path, 80)}” as a picture in a new folder next to it?`))) return declined("convert the PDF");
-      return finish(nativeJson("pdfToImages", path, String(a.format ?? "png")), "Pictures saved in");
+      return finish(await callAsync("pdfToImages", path, String(a.format ?? "png")), "Pictures saved in");
     }
     case "images_to_pdf": {
       let paths: string[] = [];
       if (typeof a.latest_images === "number") {
-        const r = nativeJson("searchFiles", "", "image", 0, 0, "", Number(a.latest_images));
+        const r = await callAsync("searchFiles", "", "image", 0, 0, "", Number(a.latest_images));
         paths = ((r.ok ? r.data?.items : []) as FileEntry[]).map((f) => f.path).reverse();
       } else {
         for (const line of String(a.paths ?? "").split("\n").map((l) => l.trim()).filter(Boolean)) {
-          const p = resolveFile(line, "image");
+          const p = await resolveFile(line, "image");
           if (p) paths.push(p);
         }
       }
       if (!paths.length) return fail("I could not find those pictures.");
       if (!(await confirm(`Make one PDF from ${paths.length} picture${paths.length === 1 ? "" : "s"}?\n\n${paths.slice(0, 6).map((p) => `• ${short(p, 70)}`).join("\n")}${paths.length > 6 ? `\n…and ${paths.length - 6} more` : ""}`))) return declined("make the PDF");
-      return finish(nativeJson("pdfImagesToPdf", JSON.stringify(paths), String(a.name ?? "Pictures")), "PDF saved");
+      return finish(await callAsync("pdfImagesToPdf", JSON.stringify(paths), String(a.name ?? "Pictures")), "PDF saved");
     }
     default: {
       const text = String(a.text ?? "");
       if (!(await confirm(`Save this text as a PDF?\n\n“${short(text, 160)}”`))) return declined("make the PDF");
-      return finish(nativeJson("pdfTextToPdf", text, String(a.title ?? "")), "PDF saved");
+      return finish(await callAsync("pdfTextToPdf", text, String(a.title ?? "")), "PDF saved");
     }
   }
 }

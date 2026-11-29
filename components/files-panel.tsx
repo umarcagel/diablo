@@ -525,8 +525,13 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
 
   const runSearch = () => {
     if (query.trim().length < 2) return;
-    setFound(search(query.trim(), path));
-    setSelected([]);
+    setBusy(true);
+    void search(query.trim(), path)
+      .then((r) => {
+        setFound(r);
+        setSelected([]);
+      })
+      .finally(() => setBusy(false));
   };
 
   const showRecycle = () => {

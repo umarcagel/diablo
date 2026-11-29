@@ -760,14 +760,25 @@ object PhoneControl {
     recycle.mkdirs()
     val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
     val target = uniqueTarget(recycle, "${stamp}_${src.name}")
-    // Remember where it came from so it can be put back.
-    File(recycle, ".origins").mkdirs()
-    File(File(recycle, ".origins"), target.name + ".txt").writeText(relOf(src))
-    if (!src.renameTo(target)) {
-      if (src.isFile) {
-        src.copyTo(target)
-        src.delete()
-      } else return err("The folder could not be moved to the recycle folder.")
+    val origin = relOf(src)
+    try {
+      if (!src.renameTo(target)) {
+        if (src.isFile) {
+          src.copyTo(target)
+          if (!src.delete()) { target.delete(); return err("The file could not be moved to the recycle folder.") }
+        } else return err("That folder is on another storage and cannot be moved to the recycle folder. Delete it from the same storage, or move it first.")
+      }
+    } catch (e: Exception) {
+      try { target.delete() } catch (x: Exception) { }
+      return err("The file could not be moved to the recycle folder. There may not be enough space.")
+    }
+    // The 30 days count from now, not from when the file was last changed, and where it came from is remembered so it can be put back.
+    try { target.setLastModified(System.currentTimeMillis()) } catch (e: Exception) { }
+    try {
+      File(recycle, ".origins").mkdirs()
+      File(File(recycle, ".origins"), target.name + ".txt").writeText(origin)
+    } catch (e: Exception) {
+      // the file is safe in the recycle folder; it just cannot be put back automatically
     }
     return JSONObject().put("ok", true).put("recycled", target.name).toString()
   }
@@ -775,8 +786,8 @@ object PhoneControl {
   fun listRecycle(): String {
     needAccess()?.let { return it }
     val arr = JSONArray()
-    (recycle.listFiles() ?: emptyArray()).filter { !it.name.startsWith(".") }.sortedByDescending { it.lastModified() }.take(100).forEach {
-      arr.put(JSONObject().put("name", it.name).put("size", if (it.isDirectory) 0 else it.length()).put("modified", it.lastModified()))
+    (recycle.listFiles() ?: emptyArray()).filter { !it.name.startsWith(".") }.sortedByDescending { recycledAt(it) }.take(100).forEach {
+      arr.put(JSONObject().put("name", it.name).put("size", if (it.isDirectory) 0 else it.length()).put("modified", recycledAt(it)))
     }
     return JSONObject().put("items", arr).toString()
   }
@@ -796,11 +807,22 @@ object PhoneControl {
   }
 
   /** Permanently clears recycle items older than the given number of days. Called quietly when the app starts. */
+  /** When something was put in the recycle folder: read from its name (yyyyMMdd-HHmmss_...), which stays true even if the file's own date is old. */
+  private fun recycledAt(f: File): Long {
+    val m = Regex("^(\\d{8}-\\d{6})_").find(f.name)
+    if (m != null) {
+      try {
+        return java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).parse(m.groupValues[1])?.time ?: f.lastModified()
+      } catch (e: Exception) { }
+    }
+    return f.lastModified()
+  }
+
   fun purgeRecycle(days: Int): Int {
     if (!hasAllFiles()) return 0
     val cutoff = System.currentTimeMillis() - days * 86400000L
     var n = 0
-    (recycle.listFiles() ?: emptyArray()).filter { !it.name.startsWith(".") && it.lastModified() < cutoff }.forEach {
+    (recycle.listFiles() ?: emptyArray()).filter { !it.name.startsWith(".") && recycledAt(it) < cutoff }.forEach {
       if (it.deleteRecursively()) {
         File(File(recycle, ".origins"), it.name + ".txt").delete()
         n++
