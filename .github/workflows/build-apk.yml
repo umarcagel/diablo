@@ -42,7 +42,7 @@ jobs:
       - name: Give the build more memory (the app is large now)
         run: |
           sed -i '/^org.gradle.jvmargs/d' android/gradle.properties
-          echo "org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" >> android/gradle.properties
+          printf "\norg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8\n" >> android/gradle.properties
           grep jvmargs android/gradle.properties
 
       - name: Make sure the microphone permission is kept
