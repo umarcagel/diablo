@@ -245,7 +245,7 @@ export function CleanupPage({ cards, checking, onCard }: { cards: CleanupCard[];
       </View>
       {cards.map((c) => (
         <Pressable key={c.id} accessibilityRole="button" onPress={() => onCard(c)} style={styles.group}>
-          <View style={{ alignItems: "center", flexDirection: "row", gap: 10 }}>
+          <View style={{ alignItems: "center", flexDirection: "row", gap: 12 }}>
             <View style={{ flex: 1 }}>
               <Text style={styles.lineText}>{c.title}</Text>
               <Text style={styles.hint}>{c.hint}</Text>
@@ -334,7 +334,7 @@ const styles = StyleSheet.create({
   circle: { alignItems: "center", borderRadius: 999, height: 58, justifyContent: "center", width: 58 },
   tileLabel: { color: "#1F1D1B", fontSize: 12, textAlign: "center" },
   tileCount: { color: "#A19D96", fontSize: 11 },
-  group: { backgroundColor: "#F9F8F5", borderRadius: 20, gap: 4, marginTop: 14, padding: 14 },
+  group: { backgroundColor: "#F9F8F5", borderRadius: 16, gap: 4, marginTop: 14, padding: 14 },
   line: { alignItems: "center", flexDirection: "row", gap: 12, minHeight: 46 },
   lineText: { color: "#1F1D1B", flex: 1, fontSize: 15 },
   sep: { backgroundColor: "#E7E4DE", height: StyleSheet.hairlineWidth },
@@ -346,7 +346,7 @@ const styles = StyleSheet.create({
   track: { backgroundColor: "#E6E1F0", borderRadius: 999, height: 14, marginTop: 8, overflow: "hidden" },
   fill: { backgroundColor: "#A31621", borderRadius: 999, height: 14 },
   bar: { backgroundColor: "#F0EEE9", borderRadius: 999, flexDirection: "row", height: 16, marginVertical: 10, overflow: "hidden" },
-  statRow: { alignItems: "center", flexDirection: "row", gap: 10, minHeight: 40 },
+  statRow: { alignItems: "center", flexDirection: "row", gap: 12, minHeight: 40 },
   dot: { borderRadius: 999, height: 12, width: 12 },
   pair: { flexDirection: "row", gap: 12 },
   half: { flex: 1 },
@@ -356,5 +356,5 @@ const styles = StyleSheet.create({
   chipText: { color: "#1F1D1B", fontSize: 12, fontWeight: "600" },
   chipTextOn: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
   dupGroup: { backgroundColor: "#F9F8F5", borderRadius: 16, marginTop: 10, padding: 12 },
-  dupRow: { alignItems: "center", flexDirection: "row", gap: 10, minHeight: 46 },
+  dupRow: { alignItems: "center", flexDirection: "row", gap: 12, minHeight: 46 },
 });

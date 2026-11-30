@@ -1,4 +1,5 @@
 import { MaterialIcons } from "@expo/vector-icons";
+import { SCREEN_PANEL } from "@/constants/screen";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppState, BackHandler, FlatList, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from "react-native";
 
@@ -10,7 +11,7 @@ import { formatBytes } from "@/shared/phone-format";
 
 const day = (ms: number) => (ms ? new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
 
-export function DeviceNotesPanel({ onClose }: { onClose: () => void }) {
+export function DeviceNotesPanel({ onClose, onOpenNotes, onOpenInbox }: { onClose: () => void; onOpenNotes?: () => void; onOpenInbox?: () => void }) {
   const { height } = useWindowDimensions();
   const [access, setAccess] = useState(canReadDeviceNotes());
   const [notes, setNotes] = useState<Classified[]>([]);
@@ -82,13 +83,12 @@ export function DeviceNotesPanel({ onClose }: { onClose: () => void }) {
       <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close notes on this phone" onPress={onClose} style={styles.backdrop} />
       <View style={[styles.panel, { height: Math.round(height * 0.92) }]}>
         <View style={styles.header}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={open ? () => setOpen(null) : onClose} style={styles.backBtn}>
+            <MaterialIcons name="arrow-back" size={26} color="#A31621" />
+          </Pressable>
           <View style={{ flex: 1 }}>
-            <Text style={styles.eyebrow}>FROM OTHER APPS</Text>
             <Text numberOfLines={1} style={styles.title}>{open ? open.title : "Notes on this phone"}</Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={open ? () => setOpen(null) : onClose} style={styles.close}>
-            <MaterialIcons name={open ? "arrow-back" : "close"} size={22} color="#1F1D1B" />
-          </Pressable>
         </View>
 
         {!access ? (
@@ -132,6 +132,16 @@ export function DeviceNotesPanel({ onClose }: { onClose: () => void }) {
               <Pressable accessibilityRole="button" onPress={() => { const r = openItem(open.path, false); if (!r.ok) setNote(r.error ?? "No app can open it."); }} style={styles.chip}>
                 <Text style={styles.chipText}>Other app</Text>
               </Pressable>
+              {onOpenNotes ? (
+                <Pressable accessibilityRole="button" onPress={onOpenNotes} style={styles.chip}>
+                  <Text style={styles.chipText}>Diablo notes</Text>
+                </Pressable>
+              ) : null}
+              {onOpenInbox ? (
+                <Pressable accessibilityRole="button" onPress={onOpenInbox} style={styles.chip}>
+                  <Text style={styles.chipText}>Tasks & inbox</Text>
+                </Pressable>
+              ) : null}
             </View>
           </>
         ) : (
@@ -146,7 +156,7 @@ export function DeviceNotesPanel({ onClose }: { onClose: () => void }) {
                 <MaterialIcons name="refresh" size={22} color="#77736D" />
               </Pressable>
             </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.topics} contentContainerStyle={{ gap: 6 }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.topics} contentContainerStyle={{ gap: 8 }}>
               <Pressable accessibilityRole="button" onPress={() => setTopic("all")} style={[styles.chip, topic === "all" && styles.chipOn]}>
                 <Text style={topic === "all" ? styles.chipTextOn : styles.chipText}>All {notes.length}</Text>
               </Pressable>
@@ -204,10 +214,11 @@ export function DeviceNotesPanel({ onClose }: { onClose: () => void }) {
 
 const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
-  panel: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, padding: 18, paddingBottom: 12, position: "absolute", right: 0 },
-  header: { alignItems: "center", flexDirection: "row", gap: 10, marginBottom: 8 },
+  panel: { ...SCREEN_PANEL },
+  header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 8, minHeight: 48 },
+  backBtn: { alignItems: "center", height: 44, justifyContent: "center", marginLeft: -8, width: 44 },
   eyebrow: { color: "#A31621", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
-  title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 26, marginTop: 2 },
+  title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 22 },
   close: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
   value: { color: "#1F1D1B", fontSize: 15 },
   hint: { color: "#77736D", fontSize: 12, lineHeight: 18 },
@@ -218,7 +229,7 @@ const styles = StyleSheet.create({
   primaryText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
   secondary: { alignItems: "center", borderColor: "#E7E4DE", borderRadius: 999, borderWidth: 1, paddingVertical: 11 },
   secondaryText: { color: "#1F1D1B", fontSize: 14, fontWeight: "600" },
-  search: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, flexDirection: "row", gap: 6, marginTop: 8, paddingHorizontal: 12 },
+  search: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, flexDirection: "row", gap: 8, marginTop: 8, paddingHorizontal: 12 },
   searchInput: { color: "#1F1D1B", flex: 1, fontSize: 14, paddingVertical: 8 },
   topics: { flexGrow: 0, marginVertical: 8 },
   chip: { backgroundColor: "#F9F8F5", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
@@ -230,6 +241,6 @@ const styles = StyleSheet.create({
   bodyText: { color: "#1F1D1B", fontSize: 14, lineHeight: 21 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
   footer: { gap: 8, marginTop: 6 },
-  note: { backgroundColor: "#1F1D1B", borderRadius: 14, marginTop: 6, padding: 10 },
+  note: { backgroundColor: "#1F1D1B", borderRadius: 16, marginTop: 6, padding: 10 },
   noteText: { color: "#FFFFFF", fontSize: 13 },
 });

@@ -30,6 +30,6 @@ export function KeyLinks() {
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 14 },
-  pill: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, flexDirection: "row", gap: 6, paddingHorizontal: 14, paddingVertical: 10 },
+  pill: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, flexDirection: "row", gap: 8, paddingHorizontal: 14, paddingVertical: 10 },
   text: { color: LOOK.accent, fontSize: 14, fontWeight: "600" },
 });

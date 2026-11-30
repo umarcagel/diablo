@@ -220,13 +220,13 @@ function Bubble({ message }: { message: StoredMessage }) {
 const styles = StyleSheet.create({
   wrap: { flex: 1 },
   list: { flex: 1 },
-  content: { gap: 18, paddingBottom: 18, paddingTop: 6 },
+  content: { gap: 16, paddingBottom: 18, paddingTop: 6 },
   bubble: { maxWidth: "100%" },
   userBubble: {
     alignSelf: "flex-end",
     backgroundColor: LOOK.bubble,
     borderColor: LOOK.line,
-    borderRadius: 20,
+    borderRadius: 16,
     borderWidth: 1,
     maxWidth: "86%",
     paddingHorizontal: 16,
@@ -241,7 +241,7 @@ const styles = StyleSheet.create({
   copyText: { color: LOOK.muted, fontSize: 12 },
   voiceTag: { alignItems: "center", flexDirection: "row", gap: 4, marginBottom: 3 },
   voiceTagText: { color: LOOK.muted, fontSize: 11, fontWeight: "600", letterSpacing: 0.5 },
-  toolRow: { alignItems: "center", alignSelf: "flex-start", flexDirection: "row", gap: 6, paddingHorizontal: 2 },
+  toolRow: { alignItems: "center", alignSelf: "flex-start", flexDirection: "row", gap: 8, paddingHorizontal: 2 },
   toolText: { color: LOOK.muted, fontSize: 13 },
   jump: {
     alignItems: "center",

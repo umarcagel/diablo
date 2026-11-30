@@ -36,12 +36,12 @@ export function SharePanel({ payload, onChoose, onClose }: { payload: SharePaylo
 
 const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
-  panel: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, gap: 10, left: 0, padding: 20, paddingBottom: 28, position: "absolute", right: 0 },
+  panel: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, gap: 12, left: 0, padding: 20, paddingBottom: 28, position: "absolute", right: 0 },
   header: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
   eyebrow: { color: "#A31621", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
   title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 24, marginTop: 2 },
   close: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
-  preview: { backgroundColor: "#F9F8F5", borderRadius: 14, color: "#1F1D1B", fontSize: 14, lineHeight: 20, padding: 12 },
+  preview: { backgroundColor: "#F9F8F5", borderRadius: 16, color: "#1F1D1B", fontSize: 14, lineHeight: 20, padding: 12 },
   hint: { color: "#77736D", fontSize: 12, lineHeight: 18 },
   btn: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 999, paddingVertical: 14 },
   btnText: { color: "#1F1D1B", fontSize: 15, fontWeight: "600" },

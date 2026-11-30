@@ -339,7 +339,7 @@ export function VaultPage({ pending, onPendingDone, onNote, onRefresh }: { pendi
 
   if (!st.unlocked) {
     return (
-      <View style={{ gap: 10 }}>
+      <View style={{ gap: 12 }}>
         <Text style={styles.value}>{st.exists ? "Enter your vault password" : "Make a private vault"}</Text>
         {!st.exists ? (
           <Text style={styles.hint}>Files you put in the vault are locked with a password only you know. Choose one you will remember: if it is forgotten, the files cannot be opened again, by anyone. Uninstalling Diablo does not delete the vault, but without the password it stays locked.</Text>
@@ -472,7 +472,7 @@ export function AppSizesPage() {
 
 const styles = StyleSheet.create({
   full: { ...StyleSheet.absoluteFillObject, backgroundColor: "#FFFFFF", padding: 16, paddingTop: 16 + (StatusBar.currentHeight ?? 24) },
-  head: { alignItems: "center", flexDirection: "row", gap: 10, marginBottom: 14 },
+  head: { alignItems: "center", flexDirection: "row", gap: 12, marginBottom: 14 },
   round: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
   title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 22 },
   value: { color: "#1F1D1B", fontSize: 15 },
@@ -487,9 +487,9 @@ const styles = StyleSheet.create({
   secondaryText: { color: "#1F1D1B", fontSize: 14, fontWeight: "600" },
   promptWrap: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.35)", justifyContent: "center", padding: 24 },
   sheetDim: { alignItems: "stretch", backgroundColor: "rgba(0,0,0,0.45)", flex: 1, justifyContent: "center", padding: 20 },
-  promptCard: { backgroundColor: "#FFFFFF", borderRadius: 20, elevation: 6, padding: 18 },
+  promptCard: { backgroundColor: "#FFFFFF", borderRadius: 16, elevation: 6, padding: 18 },
   card: { backgroundColor: "#F9F8F5", borderRadius: 16, gap: 8, marginVertical: 8, padding: 14 },
-  searchRow: { alignItems: "center", flexDirection: "row", gap: 6, marginVertical: 8 },
+  searchRow: { alignItems: "center", flexDirection: "row", gap: 8, marginVertical: 8 },
   search: { backgroundColor: "#F9F8F5", borderRadius: 999, color: "#1F1D1B", flex: 1, fontSize: 13, paddingHorizontal: 12, paddingVertical: 8 },
   chip: { backgroundColor: "#F9F8F5", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
   chipOn: { backgroundColor: "#A31621" },

@@ -130,13 +130,13 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: "#FFFFFF",
     borderColor: "#E7E4DE",
-    borderRadius: 20,
+    borderRadius: 16,
     borderWidth: 1,
     marginBottom: 10,
     padding: 14,
   },
   errorCard: { borderColor: "#B4233C" },
-  headerRow: { alignItems: "center", flexDirection: "row", gap: 6, marginBottom: 6 },
+  headerRow: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 6 },
   label: { color: "#A31621", flex: 1, fontSize: 13, fontWeight: "700", letterSpacing: 0.4 },
   countdown: { color: "#77736D", fontSize: 12 },
   input: {

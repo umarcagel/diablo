@@ -1,4 +1,5 @@
 import { MaterialIcons } from "@expo/vector-icons";
+import { SCREEN_PANEL } from "@/constants/screen";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from "react-native";
 
@@ -17,7 +18,7 @@ const day = (iso?: string) => {
   return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "";
 };
 
-export function NotesPanel({ onClose }: { onClose: () => void }) {
+export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose: () => void; onOpenPhoneNotes?: () => void; onOpenInbox?: () => void }) {
   const { height } = useWindowDimensions();
   const [notes, setNotes] = useState<NoteItem[]>([]);
   const [view, setView] = useState<View_>({ page: "list" });
@@ -61,13 +62,12 @@ export function NotesPanel({ onClose }: { onClose: () => void }) {
         ) : (
           <>
             <View style={styles.header}>
-              <View>
-                <Text style={styles.eyebrow}>{view.page === "bin" ? "RECYCLE BIN" : "YOUR NOTES"}</Text>
-                <Text style={styles.title}>{view.page === "bin" ? "Deleted notes" : "Notes"}</Text>
-              </View>
-              <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close notes" onPress={onClose} style={styles.close}>
-                <MaterialIcons name="close" size={22} color="#A31621" />
+              <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close notes" onPress={onClose} style={styles.backBtn}>
+                <MaterialIcons name="arrow-back" size={26} color="#A31621" />
               </Pressable>
+              <View style={{ flex: 1 }}>
+                <Text numberOfLines={1} style={styles.title}>{view.page === "bin" ? "Deleted notes" : "Notes"}</Text>
+              </View>
             </View>
 
             {view.page === "list" ? (
@@ -91,6 +91,22 @@ export function NotesPanel({ onClose }: { onClose: () => void }) {
                     trackColor={{ true: "#A31621", false: "#E7E4DE" }}
                   />
                 </View>
+                {onOpenPhoneNotes || onOpenInbox ? (
+                  <View style={styles.links}>
+                    {onOpenPhoneNotes ? (
+                      <Pressable android_disableSound accessibilityRole="button" onPress={onOpenPhoneNotes} style={styles.linkChip}>
+                        <MaterialIcons name="description" size={18} color="#44546F" />
+                        <Text style={styles.chipText}>Notes on this phone</Text>
+                      </Pressable>
+                    ) : null}
+                    {onOpenInbox ? (
+                      <Pressable android_disableSound accessibilityRole="button" onPress={onOpenInbox} style={styles.linkChip}>
+                        <MaterialIcons name="inbox" size={18} color="#44546F" />
+                        <Text style={styles.chipText}>Tasks & inbox</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : null}
                 <TextInput value={query} onChangeText={setQuery} placeholder="Search notes" placeholderTextColor="#77736D" style={styles.search} />
                 <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
                   {shown.length === 0 ? <Text style={[styles.hint, { marginTop: 14 }]}>{query.trim() ? "No notes match." : "No notes yet. Tap New note, or tell Diablo: “note down …”."}</Text> : null}
@@ -107,7 +123,7 @@ export function NotesPanel({ onClose }: { onClose: () => void }) {
                     </Pressable>
                   ))}
                 </ScrollView>
-                <View style={{ flexDirection: "row", gap: 10, marginTop: 12 }}>
+                <View style={{ flexDirection: "row", gap: 12, marginTop: 12 }}>
                   <Pressable android_disableSound accessibilityRole="button" onPress={() => setView({ page: "edit", id: null })} style={[styles.btn, { flex: 2, backgroundColor: "#A31621" }]}>
                     <Text style={[styles.btnText, { color: "#FFFFFF" }]}>New note</Text>
                   </Pressable>
@@ -211,21 +227,24 @@ function Editor({ note, onDone }: { note: NoteItem | null; onDone: () => void })
 
 const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
-  panel: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, padding: 20, paddingBottom: 24, position: "absolute", right: 0 },
-  header: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: 10 },
+  panel: { ...SCREEN_PANEL },
+  header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 8, minHeight: 48 },
+  backBtn: { alignItems: "center", height: 44, justifyContent: "center", marginLeft: -8, width: 44 },
+  links: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 },
+  linkChip: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 999, flexDirection: "row", gap: 8, minHeight: 40, paddingHorizontal: 12 },
   eyebrow: { color: "#A31621", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
-  title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 26, marginTop: 2 },
+  title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 22 },
   close: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
   syncRow: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 8 },
   value: { color: "#1F1D1B", fontSize: 15 },
   hint: { color: "#77736D", fontSize: 12, lineHeight: 18 },
   chip: { backgroundColor: "#F0EEE9", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
   chipText: { color: "#1F1D1B", fontSize: 13, fontWeight: "600" },
-  search: { backgroundColor: "#F9F8F5", borderRadius: 14, color: "#1F1D1B", fontSize: 15, marginBottom: 6, paddingHorizontal: 14, paddingVertical: 10 },
-  card: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 16, flexDirection: "row", gap: 10, marginTop: 8, padding: 14 },
+  search: { backgroundColor: "#F9F8F5", borderRadius: 16, color: "#1F1D1B", fontSize: 15, marginBottom: 6, paddingHorizontal: 14, paddingVertical: 10 },
+  card: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 16, flexDirection: "row", gap: 12, marginTop: 8, padding: 14 },
   cardTitle: { color: "#1F1D1B", fontSize: 16, fontWeight: "600" },
   cardBody: { color: "#4A4743", fontSize: 13, lineHeight: 19, marginTop: 2 },
-  btn: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 14, paddingVertical: 14 },
+  btn: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 16, paddingVertical: 14 },
   btnText: { color: "#1F1D1B", fontSize: 15, fontWeight: "600" },
   titleInput: { color: "#1F1D1B", fontFamily: "serif", fontSize: 24, paddingVertical: 6 },
   bodyInput: { color: "#1F1D1B", flex: 1, fontSize: 16, lineHeight: 24, paddingVertical: 8 },

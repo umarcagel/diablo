@@ -62,7 +62,7 @@ const styles = StyleSheet.create({
   head: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: 10 },
   back: { alignItems: "center", height: 44, justifyContent: "center", width: 44 },
   title: { color: LOOK.ink, fontSize: 20, fontWeight: "600" },
-  card: { backgroundColor: "#FFFFFF", borderRadius: 18, overflow: "hidden" },
+  card: { backgroundColor: "#FFFFFF", borderRadius: 16, overflow: "hidden" },
   row: { alignItems: "center", flexDirection: "row", minHeight: 64, paddingHorizontal: 16, paddingVertical: 10 },
   rowLine: { borderTopColor: LOOK.line, borderTopWidth: StyleSheet.hairlineWidth },
   line: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 8 },

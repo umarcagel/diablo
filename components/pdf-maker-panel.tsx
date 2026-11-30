@@ -1,4 +1,5 @@
 import { MaterialIcons } from "@expo/vector-icons";
+import { SCREEN_PANEL } from "@/constants/screen";
 import { useRef, useState } from "react";
 import { Alert, FlatList, Image, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 
@@ -56,13 +57,12 @@ export function PdfMakerPanel({ onClose, initial }: { onClose: () => void; initi
       <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={styles.backdrop} />
       <View style={[styles.panel, { height: Math.round(height * 0.9) }]}>
         <View style={styles.header}>
-          <View>
-            <Text style={styles.eyebrow}>PICTURES TO PDF</Text>
-            <Text style={styles.title}>{done ? "Done" : list.length ? `${list.length} picture${list.length === 1 ? "" : "s"}` : "Choose pictures"}</Text>
-          </View>
-          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={busy ? "Stop" : "Close"} onPress={close} style={styles.close}>
-            <MaterialIcons name={busy ? "stop" : "close"} size={22} color="#A31621" />
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={busy ? "Stop" : "Close"} onPress={close} style={styles.backBtn}>
+            <MaterialIcons name={busy ? "stop" : "arrow-back"} size={26} color="#A31621" />
           </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text numberOfLines={1} style={styles.title}>{done ? "Done" : list.length ? `${list.length} picture${list.length === 1 ? "" : "s"}` : "Pictures to PDF"}</Text>
+          </View>
         </View>
 
         {done ? (
@@ -133,10 +133,11 @@ export function PdfMakerPanel({ onClose, initial }: { onClose: () => void; initi
 
 const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
-  panel: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, padding: 20, paddingBottom: 24, position: "absolute", right: 0 },
-  header: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: 10 },
+  panel: { ...SCREEN_PANEL },
+  header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 8, minHeight: 48 },
+  backBtn: { alignItems: "center", height: 44, justifyContent: "center", marginLeft: -8, width: 44 },
   eyebrow: { color: "#A31621", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
-  title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 26, marginTop: 2 },
+  title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 22 },
   close: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
   hint: { color: "#77736D", fontSize: 14, lineHeight: 21 },
   empty: { flex: 1, paddingTop: 8 },
@@ -145,8 +146,8 @@ const styles = StyleSheet.create({
   thumb: { backgroundColor: "#F0EEE9", borderRadius: 8, height: 48, width: 48 },
   itemName: { color: "#1F1D1B", flex: 1, fontSize: 13 },
   icon: { alignItems: "center", height: 36, justifyContent: "center", width: 32 },
-  footer: { gap: 10, paddingTop: 10 },
-  input: { backgroundColor: "#F9F8F5", borderRadius: 14, color: "#1F1D1B", fontSize: 15, paddingHorizontal: 14, paddingVertical: 10 },
+  footer: { gap: 12, paddingTop: 10 },
+  input: { backgroundColor: "#F9F8F5", borderRadius: 16, color: "#1F1D1B", fontSize: 15, paddingHorizontal: 14, paddingVertical: 10 },
   row: { alignItems: "center", flexDirection: "row", gap: 8, marginTop: 12 },
   chip: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 999, paddingHorizontal: 16, paddingVertical: 12 },
   chipText: { color: "#1F1D1B", fontSize: 14, fontWeight: "600" },

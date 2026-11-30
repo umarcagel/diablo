@@ -508,3 +508,8 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 ## 1.62.0
 - FileViewer now in a Modal with GestureHandlerRootView inside (pinch still works). DocViewer got onDelete (top-bar icon, same remove() flow as the media viewer).
 - Natives: FileTools.apkIcon (getPackageArchiveInfo -> PNG in cacheDir/apkicons, async) and absPath (sync). JS: files-api apkIconUri(), fileUriFor() (used by doc-actions so SD-card PDFs work). ApkGlyph in files-panel. Needs on-device check: icons for apk files (some APKs fail to load icons -> falls back to the Android glyph).
+
+## 1.63.0
+- constants/screen.ts SCREEN_PANEL (full-screen page under the status bar) used by all panels except attach-sheet, share-panel, effort-sheet (bottom sheets) and files-panel (own). Headers: back arrow left (styles.backBtn) + serif title, eyebrow removed. constants/layout.ts SPACE/RADIUS + ALLOWED_RADII/ALLOWED_GAPS; tests/layout.test.ts fails on other radii/gaps and on panels with their own panel style. Padding values themselves are NOT checked.
+- NotesPanel props onOpenPhoneNotes/onOpenInbox, DeviceNotesPanel props onOpenNotes/onOpenInbox (wired in index.tsx).
+- Risk: panels with content that was sized for a sheet may need flex/scroll tweaks on device; ask for screenshots.

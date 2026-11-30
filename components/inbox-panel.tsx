@@ -1,4 +1,5 @@
 import { MaterialIcons } from "@expo/vector-icons";
+import { SCREEN_PANEL } from "@/constants/screen";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View } from "react-native";
 
@@ -44,13 +45,12 @@ export function InboxPanel({ onClose }: { onClose: () => void }) {
       <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close inbox" onPress={onClose} style={styles.backdrop} />
       <View style={[styles.panel, { height: Math.round(height * 0.88) }]}>
         <View style={styles.header}>
-          <View>
-            <Text style={styles.eyebrow}>TASKS AND SUGGESTIONS</Text>
-            <Text style={styles.title}>Inbox</Text>
-          </View>
-          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close inbox" onPress={onClose} style={styles.close}>
-            <MaterialIcons name="close" size={22} color="#A31621" />
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close inbox" onPress={onClose} style={styles.backBtn}>
+            <MaterialIcons name="arrow-back" size={26} color="#A31621" />
           </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text numberOfLines={1} style={styles.title}>Inbox</Text>
+          </View>
         </View>
         <ScrollView showsVerticalScrollIndicator={false}>
           {problems.length ? (
@@ -143,15 +143,16 @@ export function InboxPanel({ onClose }: { onClose: () => void }) {
 
 const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
-  panel: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, padding: 20, paddingBottom: 24, position: "absolute", right: 0 },
-  header: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: 10 },
+  panel: { ...SCREEN_PANEL },
+  header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 8, minHeight: 48 },
+  backBtn: { alignItems: "center", height: 44, justifyContent: "center", marginLeft: -8, width: 44 },
   eyebrow: { color: "#A31621", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
-  title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 26, marginTop: 2 },
+  title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 22 },
   close: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
   section: { color: "#1F1D1B", fontSize: 15, fontWeight: "700", marginTop: 16 },
   value: { color: "#1F1D1B", fontSize: 15 },
   hint: { color: "#77736D", fontSize: 12, lineHeight: 18, marginTop: 2 },
-  card: { backgroundColor: "#F9F8F5", borderRadius: 16, gap: 6, marginTop: 8, padding: 14 },
+  card: { backgroundColor: "#F9F8F5", borderRadius: 16, gap: 8, marginTop: 8, padding: 14 },
   cardTitle: { color: "#1F1D1B", fontSize: 15, fontWeight: "600" },
   row: { alignItems: "center", flexDirection: "row", gap: 8, marginTop: 4 },
   setRow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginTop: 10 },

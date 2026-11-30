@@ -798,9 +798,9 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
                   return (
                     <Pressable accessibilityRole="button" onPress={() => open(i)} onLongPress={() => setSelected(toggleIn(selected, i.path))} style={[styles.cell, { width: cell }, on && styles.rowOn]}>
                       {k === "image" && thumbOk(i.path) ? (
-                        <Image source={{ uri: ROOT_URI + i.path }} resizeMethod="resize" style={{ backgroundColor: "#F0EEE9", borderRadius: 10, height: cell - 14, width: cell - 14 }} />
+                        <Image source={{ uri: ROOT_URI + i.path }} resizeMethod="resize" style={{ backgroundColor: "#F0EEE9", borderRadius: 12, height: cell - 14, width: cell - 14 }} />
                       ) : (
-                        <View style={{ alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 10, height: cell - 14, justifyContent: "center", width: cell - 14 }}>
+                        <View style={{ alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 12, height: cell - 14, justifyContent: "center", width: cell - 14 }}>
                           <MaterialIcons name={ICONS[k] as IconName} size={36} color={k === "folder" ? "#A31621" : "#77736D"} />
                         </View>
                       )}
@@ -937,7 +937,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
             <View style={styles.promptCard}>
               <Text style={styles.value}>{prompt.title}</Text>
               <TextInput autoFocus value={promptText} onChangeText={setPromptText} style={styles.promptInput} selectTextOnFocus />
-              <View style={{ flexDirection: "row", gap: 10, justifyContent: "flex-end", marginTop: 12 }}>
+              <View style={{ flexDirection: "row", gap: 12, justifyContent: "flex-end", marginTop: 12 }}>
                 <Pressable accessibilityRole="button" onPress={() => setPrompt(null)} style={styles.chip}>
                   <Text style={styles.chipText}>Cancel</Text>
                 </Pressable>
@@ -1000,7 +1000,7 @@ function ApkGlyph({ path }: { path: string }) {
   }, [path]);
   return (
     <View style={styles.glyph}>
-      {uri ? <Image source={{ uri }} style={{ borderRadius: 10, height: 40, width: 40 }} /> : <MaterialIcons name="android" size={32} color={LOOK.good} />}
+      {uri ? <Image source={{ uri }} style={{ borderRadius: 12, height: 40, width: 40 }} /> : <MaterialIcons name="android" size={32} color={LOOK.good} />}
     </View>
   );
 }
@@ -1026,7 +1026,7 @@ function BarBtn({ icon, label, onPress }: { icon: IconName; label: string; onPre
 const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
   panel: { backgroundColor: LOOK.bg, bottom: 0, left: 0, paddingBottom: 8, paddingHorizontal: 16, paddingTop: (StatusBar.currentHeight ?? 24) + 6, position: "absolute", right: 0, top: 0 },
-  header: { alignItems: "center", flexDirection: "row", gap: 6, marginBottom: 6, minHeight: 48 },
+  header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 6, minHeight: 48 },
   backBtn: { alignItems: "center", height: 44, justifyContent: "center", marginLeft: -8, width: 44 },
   eyebrow: { color: "#A31621", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
   title: { color: LOOK.ink, fontFamily: "serif", fontSize: 22 },
@@ -1040,13 +1040,13 @@ const styles = StyleSheet.create({
   secondary: { alignItems: "center", borderColor: "#E7E4DE", borderRadius: 999, borderWidth: 1, paddingVertical: 11 },
   secondaryText: { color: "#1F1D1B", fontSize: 14, fontWeight: "600" },
   tools: { alignItems: "center", flexDirection: "row", gap: 4 },
-  search: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, flex: 1, flexDirection: "row", gap: 6, paddingHorizontal: 12 },
+  search: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, flex: 1, flexDirection: "row", gap: 8, paddingHorizontal: 12 },
   searchInput: { color: "#1F1D1B", flex: 1, fontSize: 13, paddingVertical: 8 },
   toolBtn: { alignItems: "center", height: 40, justifyContent: "center", width: 36 },
   crumbs: { flexGrow: 0, marginTop: 6, maxHeight: 34 },
   crumb: { color: "#77736D", fontSize: 13, paddingVertical: 6 },
   crumbHere: { color: "#1F1D1B", fontWeight: "700" },
-  sortRow: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 4, marginTop: 4 },
+  sortRow: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 4, marginTop: 4 },
   chip: { backgroundColor: "#F9F8F5", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   chipOn: { backgroundColor: "#A31621" },
   chipText: { color: "#1F1D1B", fontSize: 12, fontWeight: "600" },
@@ -1054,7 +1054,7 @@ const styles = StyleSheet.create({
   row: { alignItems: "center", borderRadius: 12, flexDirection: "row", gap: 12, minHeight: 56, paddingHorizontal: 6, paddingVertical: 6 },
   rowOn: { backgroundColor: "#F9F8F5" },
   rowText: { flex: 1 },
-  fileRow: { alignItems: "center", borderBottomColor: LOOK.line, borderBottomWidth: StyleSheet.hairlineWidth, flexDirection: "row", gap: 14, minHeight: 68, paddingHorizontal: 4, paddingVertical: 8 },
+  fileRow: { alignItems: "center", borderBottomColor: LOOK.line, borderBottomWidth: StyleSheet.hairlineWidth, flexDirection: "row", gap: 12, minHeight: 68, paddingHorizontal: 4, paddingVertical: 8 },
   fileName: { color: LOOK.ink, fontSize: 17 },
   rowEnd: { color: LOOK.quiet, fontSize: 14, fontWeight: "700", maxWidth: 110 },
   pill: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, flexDirection: "row", gap: 8, marginTop: 4, minHeight: 46, paddingHorizontal: 16 },
@@ -1068,14 +1068,14 @@ const styles = StyleSheet.create({
   cell: { alignItems: "center", borderRadius: 12, padding: 7 },
   cellCheck: { position: "absolute", right: 12, top: 12 },
   cellName: { color: "#1F1D1B", fontSize: 12, marginTop: 4, textAlign: "center" },
-  thumb: { backgroundColor: "#F0EEE9", borderRadius: 6, height: 28, width: 28 },
-  note: { backgroundColor: "#1F1D1B", borderRadius: 14, marginTop: 6, padding: 10 },
+  thumb: { backgroundColor: "#F0EEE9", borderRadius: 8, height: 28, width: 28 },
+  note: { backgroundColor: "#1F1D1B", borderRadius: 16, marginTop: 6, padding: 10 },
   noteText: { color: "#FFFFFF", fontSize: 13 },
   bar: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 16, flexDirection: "row", flexWrap: "wrap", gap: 2, marginTop: 8, paddingHorizontal: 8, paddingVertical: 6 },
   barText: { color: "#1F1D1B", flexGrow: 1, fontSize: 14, fontWeight: "700", paddingHorizontal: 6 },
   barBtn: { alignItems: "center", minWidth: 44, paddingHorizontal: 2 },
   barLabel: { color: "#1F1D1B", fontSize: 10 },
   promptWrap: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.35)", justifyContent: "center", padding: 24 },
-  promptCard: { backgroundColor: "#FFFFFF", borderRadius: 20, elevation: 6, padding: 18 },
+  promptCard: { backgroundColor: "#FFFFFF", borderRadius: 16, elevation: 6, padding: 18 },
   promptInput: { borderBottomColor: "#A31621", borderBottomWidth: 2, color: "#1F1D1B", fontSize: 16, marginTop: 10, paddingVertical: 6 },
 });

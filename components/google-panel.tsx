@@ -1,4 +1,5 @@
 import { MaterialIcons } from "@expo/vector-icons";
+import { SCREEN_PANEL } from "@/constants/screen";
 import { useCallback, useEffect, useState } from "react";
 import { Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 
@@ -80,13 +81,12 @@ export function GooglePanel({ onClose }: { onClose: () => void }) {
       <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.backdrop} />
       <View style={styles.panel}>
         <View style={styles.header}>
-          <View>
-            <Text style={styles.eyebrow}>GOOGLE</Text>
-            <Text style={styles.title}>Google & backups</Text>
-          </View>
-          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.close}>
-            <MaterialIcons name="close" size={22} color="#A31621" />
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.backBtn}>
+            <MaterialIcons name="arrow-back" size={26} color="#A31621" />
           </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text numberOfLines={1} style={styles.title}>Google & backups</Text>
+          </View>
         </View>
         <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           {status ? <Text style={styles.status}>{status}</Text> : null}
@@ -169,16 +169,17 @@ export function GooglePanel({ onClose }: { onClose: () => void }) {
 
 const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
-  panel: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, maxHeight: "92%", padding: 22, paddingBottom: 12, position: "absolute", right: 0 },
-  header: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: 8 },
+  panel: { ...SCREEN_PANEL },
+  header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 8, minHeight: 48 },
+  backBtn: { alignItems: "center", height: 44, justifyContent: "center", marginLeft: -8, width: 44 },
   eyebrow: { color: "#A31621", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
-  title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 26, marginTop: 2 },
+  title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 22 },
   close: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
   status: { backgroundColor: "#F0EEE9", borderRadius: 12, color: "#1F1D1B", fontSize: 14, lineHeight: 20, marginBottom: 6, padding: 12 },
   section: { color: "#1F1D1B", fontFamily: "serif", fontSize: 20, marginTop: 20 },
   hint: { color: "#4A4743", fontSize: 14, lineHeight: 21, marginTop: 6 },
   step: { color: "#4A4743", fontSize: 14, lineHeight: 21, marginTop: 6 },
-  input: { backgroundColor: "#F9F8F5", borderColor: "#E7E4DE", borderRadius: 14, borderWidth: 1, color: "#1F1D1B", fontSize: 14, marginBottom: 10, marginTop: 12, padding: 12 },
+  input: { backgroundColor: "#F9F8F5", borderColor: "#E7E4DE", borderRadius: 16, borderWidth: 1, color: "#1F1D1B", fontSize: 14, marginBottom: 10, marginTop: 12, padding: 12 },
   switchRow: { alignItems: "center", flexDirection: "row", gap: 12, marginBottom: 10, marginTop: 10 },
   primary: { alignItems: "center", backgroundColor: "#A31621", borderRadius: 999, paddingVertical: 14 },
   primaryText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },

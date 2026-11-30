@@ -1615,7 +1615,7 @@ export default function HomeScreen() {
           ) : null}
 
           {attachments.length > 0 ? (
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 6 }}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 6 }}>
               {attachments.map((a, i) => (
                 <Pressable
                   android_disableSound
@@ -1623,7 +1623,7 @@ export default function HomeScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={`Remove ${a.name}`}
                   onPress={() => setAttachments((cur) => cur.filter((_, j) => j !== i))}
-                  style={{ alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 999, flexDirection: "row", gap: 6, paddingHorizontal: 12, paddingVertical: 6 }}
+                  style={{ alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 999, flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingVertical: 6 }}
                 >
                   <MaterialIcons name={a.kind === "image" ? "image" : a.kind === "video" ? "movie" : "description"} size={16} color="#A31621" />
                   <Text style={{ color: "#1F1D1B", fontSize: 13, maxWidth: 170 }} numberOfLines={1}>{a.name}</Text>
@@ -1810,9 +1810,9 @@ export default function HomeScreen() {
         {infoPage === "whatsnew" ? <InfoPanel eyebrow="UPDATED" title="What's new" sections={releaseSections(newReleases.length ? newReleases : RELEASES.slice(0, 4))} onClose={() => { setInfoPage(null); setNewReleases([]); }} /> : null}
         {infoPage === "guide" ? <InfoPanel eyebrow="FOR TESTERS" title="Tester guide" sections={[...TESTER_GUIDE]} onClose={() => setInfoPage(null)} /> : null}
         {shortcutsOpen ? <ShortcutsPanel onClose={() => setShortcutsOpen(false)} /> : null}
-        {notesOpen ? <NotesPanel onClose={() => setNotesOpen(false)} /> : null}
+        {notesOpen ? <NotesPanel onClose={() => setNotesOpen(false)} onOpenPhoneNotes={() => { setNotesOpen(false); setDevNotesOpen(true); }} onOpenInbox={() => { setNotesOpen(false); setInboxOpen(true); }} /> : null}
         {filesOpen ? <FilesPanel onClose={() => setFilesOpen(false)} /> : null}
-        {devNotesOpen ? <DeviceNotesPanel onClose={() => setDevNotesOpen(false)} /> : null}
+        {devNotesOpen ? <DeviceNotesPanel onClose={() => setDevNotesOpen(false)} onOpenNotes={() => { setDevNotesOpen(false); setNotesOpen(true); }} onOpenInbox={() => { setDevNotesOpen(false); setInboxOpen(true); }} /> : null}
         {inboxOpen ? <InboxPanel onClose={() => setInboxOpen(false)} /> : null}
         {pdfMakerOpen ? <PdfMakerPanel initial={pdfMakerInitial} onClose={() => { setPdfMakerOpen(false); setPdfMakerInitial(undefined); }} /> : null}
         {attachSheetOpen ? <AttachSheet onChoose={chooseAttach} onClose={() => setAttachSheetOpen(false)} /> : null}
@@ -1915,9 +1915,9 @@ const styles = StyleSheet.create({
   },
   menuItem: {
     alignItems: "center",
-    borderRadius: 14,
+    borderRadius: 16,
     flexDirection: "row",
-    gap: 14,
+    gap: 12,
     marginBottom: 2,
     minHeight: 54,
     paddingHorizontal: 12,

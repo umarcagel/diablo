@@ -1,4 +1,5 @@
 import { MaterialIcons } from "@expo/vector-icons";
+import { SCREEN_PANEL } from "@/constants/screen";
 import { useCallback, useEffect, useState } from "react";
 import { AppState, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 
@@ -97,13 +98,12 @@ export function SkillsPanel({ settings, onSettingsChange, onClose }: Props) {
       <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close skills" onPress={onClose} style={styles.backdrop} />
       <View style={styles.panel}>
         <View style={styles.header}>
-          <View>
-            <Text style={styles.eyebrow}>SKILLS</Text>
-            <Text style={styles.title}>What Diablo can do</Text>
-          </View>
-          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close skills" onPress={onClose} style={styles.close}>
-            <MaterialIcons name="close" size={22} color="#A31621" />
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close skills" onPress={onClose} style={styles.backBtn}>
+            <MaterialIcons name="arrow-back" size={26} color="#A31621" />
           </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text numberOfLines={1} style={styles.title}>What Diablo can do</Text>
+          </View>
         </View>
         <ScrollView showsVerticalScrollIndicator={false}>
           <Text style={styles.body}>
@@ -186,13 +186,14 @@ export function SkillsPanel({ settings, onSettingsChange, onClose }: Props) {
 
 const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
-  panel: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, maxHeight: "88%", padding: 22, paddingBottom: 12, position: "absolute", right: 0 },
-  header: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: 12 },
+  panel: { ...SCREEN_PANEL },
+  header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 8, minHeight: 48 },
+  backBtn: { alignItems: "center", height: 44, justifyContent: "center", marginLeft: -8, width: 44 },
   eyebrow: { color: "#A31621", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
-  title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 26, marginTop: 2 },
+  title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 22 },
   close: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
   body: { color: "#77736D", fontSize: 14, lineHeight: 21 },
-  card: { backgroundColor: "#F9F8F5", borderColor: "#E7E4DE", borderRadius: 18, borderWidth: 1, marginTop: 12, padding: 14 },
+  card: { backgroundColor: "#F9F8F5", borderColor: "#E7E4DE", borderRadius: 16, borderWidth: 1, marginTop: 12, padding: 14 },
   row: { alignItems: "center", flexDirection: "row", gap: 12 },
   name: { color: "#1F1D1B", fontSize: 16, fontWeight: "700" },
   hint: { color: "#77736D", fontSize: 13, lineHeight: 19, marginTop: 2 },

@@ -1,4 +1,5 @@
 import { usageToday, usageWeekTotal } from "@/lib/usage";
+import { SCREEN_PANEL } from "@/constants/screen";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useState } from "react";
 import { openLink } from "@/components/key-links";
@@ -97,13 +98,12 @@ export function ProvidersPanel({ settings, onSettingsChange, onKeysChanged, onCl
       <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close AI providers" onPress={onClose} style={styles.backdrop} />
       <View style={styles.panel}>
         <View style={styles.header}>
-          <View>
-            <Text style={styles.eyebrow}>AI PROVIDERS</Text>
-            <Text style={styles.title}>Keys & default</Text>
-          </View>
-          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close AI providers" onPress={onClose} style={styles.close}>
-            <MaterialIcons name="close" size={22} color="#A31621" />
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close AI providers" onPress={onClose} style={styles.backBtn}>
+            <MaterialIcons name="arrow-back" size={26} color="#A31621" />
           </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text numberOfLines={1} style={styles.title}>Keys & default</Text>
+          </View>
         </View>
 
         <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
@@ -138,7 +138,7 @@ export function ProvidersPanel({ settings, onSettingsChange, onKeysChanged, onCl
                 <Text style={styles.hint}>
                   {info.stt ? "Can transcribe voice" : "Chat only (no voice transcription)"}
                 </Text>
-                <Pressable android_disableSound accessibilityRole="link" accessibilityLabel={`Get a ${info.name} key`} onPress={() => openLink(`https://${info.keyHelp}`)} style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 6 }}>
+                <Pressable android_disableSound accessibilityRole="link" accessibilityLabel={`Get a ${info.name} key`} onPress={() => openLink(`https://${info.keyHelp}`)} style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6 }}>
                   <MaterialIcons name="open-in-new" size={15} color="#A31621" />
                   <Text style={{ color: "#A31621", fontSize: 14, fontWeight: "600" }}>Get a key at {info.keyHelp}</Text>
                 </Pressable>
@@ -225,22 +225,23 @@ export function ProvidersPanel({ settings, onSettingsChange, onKeysChanged, onCl
 
 const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
-  panel: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, maxHeight: "92%", padding: 22, paddingBottom: 12, position: "absolute", right: 0 },
-  header: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: 12 },
+  panel: { ...SCREEN_PANEL },
+  header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 8, minHeight: 48 },
+  backBtn: { alignItems: "center", height: 44, justifyContent: "center", marginLeft: -8, width: 44 },
   eyebrow: { color: "#A31621", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
-  title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 26, marginTop: 2 },
+  title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 22 },
   close: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
   body: { color: "#77736D", fontSize: 14, lineHeight: 21 },
   switchRow: { alignItems: "center", flexDirection: "row", gap: 12, marginBottom: 6, marginTop: 14 },
   value: { color: "#1F1D1B", fontSize: 15 },
   hint: { color: "#77736D", fontSize: 12, lineHeight: 18, marginTop: 3 },
-  card: { backgroundColor: "#F9F8F5", borderColor: "#E7E4DE", borderRadius: 18, borderWidth: 1, marginTop: 14, padding: 14 },
+  card: { backgroundColor: "#F9F8F5", borderColor: "#E7E4DE", borderRadius: 16, borderWidth: 1, marginTop: 14, padding: 14 },
   cardDefault: { borderColor: "#A31621" },
   cardHeader: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
   cardTitle: { color: "#1F1D1B", fontSize: 17, fontWeight: "700" },
   badgeOk: { color: "#2E9E5B", fontSize: 12, fontWeight: "700" },
   badgeOff: { color: "#77736D", fontSize: 12 },
-  input: { backgroundColor: "#FFFFFF", borderColor: "#E7E4DE", borderRadius: 14, borderWidth: 1, color: "#1F1D1B", fontSize: 14, marginTop: 10, paddingHorizontal: 12, paddingVertical: 10 },
+  input: { backgroundColor: "#FFFFFF", borderColor: "#E7E4DE", borderRadius: 16, borderWidth: 1, color: "#1F1D1B", fontSize: 14, marginTop: 10, paddingHorizontal: 12, paddingVertical: 10 },
   label: { color: "#A31621", fontSize: 12, fontWeight: "700", marginTop: 12 },
   row: { flexDirection: "row", gap: 8, marginTop: 10 },
   primary: { alignItems: "center", backgroundColor: "#A31621", borderRadius: 999, flex: 1, paddingVertical: 12 },

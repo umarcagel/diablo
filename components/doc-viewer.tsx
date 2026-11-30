@@ -117,7 +117,7 @@ function XlsxView({ doc, size }: { doc: Extract<DocData, { kind: "xlsx" }>; size
   const cols = widest(sheet.rows);
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView horizontal style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, padding: 10 }}>
+      <ScrollView horizontal style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8, padding: 10 }}>
         {doc.sheets.map((s, i) => (
           <Pressable key={s.name + i} accessibilityRole="button" onPress={() => setTab(i)} style={[styles.tab, i === tab && styles.tabOn]}>
             <Text style={i === tab ? styles.tabTextOn : styles.tabText}>{s.name}</Text>
@@ -150,7 +150,7 @@ function XlsxView({ doc, size }: { doc: Extract<DocData, { kind: "xlsx" }>; size
 
 function PptxView({ doc, size }: { doc: Extract<DocData, { kind: "pptx" }>; size: number }) {
   return (
-    <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 90, gap: 10 }}>
+    <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 90, gap: 12 }}>
       {doc.slides.map((s) => (
         <View key={s.n} style={styles.slide}>
           <Text style={styles.slideNo}>Slide {s.n}</Text>
@@ -272,7 +272,7 @@ const styles = StyleSheet.create({
   title: { color: "#FFFFFF", flex: 1, fontSize: 15, fontWeight: "600" },
   zbtn: { alignItems: "center", backgroundColor: "rgba(255,255,255,0.14)", borderRadius: 999, height: 38, justifyContent: "center", minWidth: 38, paddingHorizontal: 6 },
   az: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
-  zoomBar: { alignItems: "center", flexDirection: "row", gap: 10, height: 52, justifyContent: "flex-end", paddingHorizontal: 14 },
+  zoomBar: { alignItems: "center", flexDirection: "row", gap: 12, height: 52, justifyContent: "flex-end", paddingHorizontal: 14 },
   count: { color: "#E7E4DE", fontSize: 12 },
   body2: { flex: 1 },
   paper: { backgroundColor: "#FFFFFF", borderRadius: 16, flex: 1, marginHorizontal: 10, overflow: "hidden" },
@@ -288,7 +288,7 @@ const styles = StyleSheet.create({
   tabOn: { backgroundColor: "#A31621" },
   tabText: { color: "#1F1D1B", fontSize: 13 },
   tabTextOn: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
-  slide: { backgroundColor: "#FFFFFF", borderRadius: 14, padding: 16 },
+  slide: { backgroundColor: "#FFFFFF", borderRadius: 16, padding: 16 },
   slideNo: { color: "#A31621", fontSize: 11, fontWeight: "700", letterSpacing: 1, marginBottom: 6 },
   bottom: { backgroundColor: "rgba(0,0,0,0.3)", flexDirection: "row", justifyContent: "space-around", paddingBottom: 14, paddingTop: 10 },
   act: { alignItems: "center", flex: 1, gap: 2, paddingHorizontal: 2 },

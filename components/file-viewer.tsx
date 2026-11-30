@@ -209,7 +209,7 @@ export function FileViewer({
 
 const styles = StyleSheet.create({
   wrap: { backgroundColor: "#1F1D1B", flex: 1, overflow: "hidden" },
-  top: { alignItems: "center", flexDirection: "row", gap: 10, left: 0, padding: 14, paddingTop: 14 + (StatusBar.currentHeight ?? 24), position: "absolute", right: 0, top: 0 },
+  top: { alignItems: "center", flexDirection: "row", gap: 12, left: 0, padding: 14, paddingTop: 14 + (StatusBar.currentHeight ?? 24), position: "absolute", right: 0, top: 0 },
   round: { alignItems: "center", backgroundColor: "rgba(255,255,255,0.14)", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
   title: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
   count: { color: "#A19D96", fontSize: 12 },
