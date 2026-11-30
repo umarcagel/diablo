@@ -158,7 +158,7 @@ describe("agent step", () => {
 
   it("stops runaway tool loops", async () => {
     const loop = () => toolCalls({ id: "t", name: "get_current_time", args: {} });
-    const f = fakeFetch([loop(), loop(), loop(), loop(), loop(), loop()]);
+    const f = fakeFetch(Array.from({ length: 20 }, loop));
     let code = "";
     try { await runAgentStep({ messages: [user("loop")] }, deps(f.fn)); } catch (e: any) { code = e.code; }
     expect(code).toBe("LOOP");
