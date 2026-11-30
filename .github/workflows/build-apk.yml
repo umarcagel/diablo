@@ -39,6 +39,12 @@ jobs:
       - name: Generate the Android project
         run: pnpm exec expo prebuild --platform android --clean --no-install
 
+      - name: Give the build more memory (the app is large now)
+        run: |
+          sed -i '/^org.gradle.jvmargs/d' android/gradle.properties
+          echo "org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" >> android/gradle.properties
+          grep jvmargs android/gradle.properties
+
       - name: Make sure the microphone permission is kept
         run: |
           python3 - <<'PY'
