@@ -500,3 +500,7 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 ## 1.60.0 — Files redesigned like Samsung My Files (user sent screenshots)
 - files-panel.tsx: panel is now full screen (no backdrop/sheet); header = Back arrow (goUp() else onClose) + Search toggle (searchOpen) + More; breadcrumb pill with home icon + item count; sort row "List/Grid view ▾" and sort label (cycles SORTS) + arrow (desc); rows use FileGlyph (blue folder, badges via BADGES map) with date line and count/size at right. Favorite star moved into the More menu. LOOK.folder/folderDark added. Viewer/editors padded for the status bar; sheet corner radii removed.
 - Other panels (Notes, Alarms...) still use the old bottom-sheet look.
+
+## 1.61.0 — Effort setting (user: "do not want Diablo saying it cannot do something because steps are too many")
+- shared/effort.ts (EFFORTS 6/15/30/60/120, turnSteps), settings.effort (default medium), components/effort-sheet.tsx (Modal like the Claude app Effort picker), menu item "effort", index.tsx turnCap = turnSteps(effort, browsing, browserStepCap) feeds runAgentTurn maxSteps and browser.beginTask. agent-client final error now says steps used + "continue"/raise Effort. server/agent/run.ts maxServerHops 4 -> 12.
+- Note the client MAX_STEPS floor (6) is still the minimum; compactBrowserReads applies when limit > 6.

@@ -97,7 +97,7 @@ export type AgentDeps = {
 const DEFAULTS = {
   modelTimeoutMs: 30_000,
   stepDeadlineMs: 55_000,
-  maxServerHops: 4,
+  maxServerHops: 12,
   maxRetries: 2,
   maxCallsPerResponse: 4,
 };
@@ -408,7 +408,7 @@ export async function runAgentStep(
     }
   }
 
-  throw new AgentError("LOOP", "Diablo used too many tool steps for one request. Try asking in a simpler way.");
+  throw new AgentError("LOOP", "That needed more server steps than allowed in one go. Say \"continue\" and Diablo will carry on.");
 }
 
 function stripUndefined<T extends Record<string, unknown>>(obj: T): Partial<T> {

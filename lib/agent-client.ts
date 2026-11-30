@@ -190,5 +190,5 @@ export async function runAgentTurn(opts: {
       });
     }
   }
-  throw new Error(limit > MAX_STEPS ? `I hit the step limit for this task (${limit}). Say "continue" and I will carry on, or raise the limit in the browser menu.` : "Diablo used too many steps for that request. Try asking in a simpler way.");
+  throw new Error(`I used all ${limit} steps allowed for this request, and it is not finished yet. Say "continue" and I will carry on, or raise Effort in the menu to allow more steps.`);
 }

@@ -86,6 +86,8 @@ import { MonitorPanel } from "@/components/monitor-panel";
 import { allowedToolsFor, skillPrompt } from "@/shared/skills";
 import { defaultSettings, loadSettings, saveSettings, type DiabloSettings } from "@/lib/settings";
 import { narrationLine } from "@/shared/narration";
+import { turnSteps } from "@/shared/effort";
+import { EffortSheet } from "@/components/effort-sheet";
 import { addNote, addTask, kv, loadMessages, saveMessages, selectMemoryLines } from "@/lib/storage";
 import { trpc } from "@/lib/trpc";
 import {
@@ -105,7 +107,7 @@ import { dress, greeting, parseStyleCommand, personaPromptLines, styleConfirmati
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type VoiceState = "idle" | "listening" | "processing" | "speaking" | "error";
-type MenuItem = "inbox" | "notes" | "files" | "devnotes" | "whatsnew" | "guide" | "workspace" | "model" | "skills" | "browser" | "google" | "monitor" | "voice" | "alarms" | "activity" | "shortcuts" | "data" | "about";
+type MenuItem = "effort" | "inbox" | "notes" | "files" | "devnotes" | "whatsnew" | "guide" | "workspace" | "model" | "skills" | "browser" | "google" | "monitor" | "voice" | "alarms" | "activity" | "shortcuts" | "data" | "about";
 
 const COMPOSER_MAX = 180;
 const MAX_RECORD_SECONDS = 60;
@@ -143,6 +145,7 @@ const menuItems: {
   { id: "browser", label: "Browser", icon: "public" },
   { id: "monitor", label: "Daily price watch", icon: "visibility" },
   { id: "voice", label: "Voice settings", icon: "mic" },
+  { id: "effort", label: "Effort", icon: "speed" },
   { id: "alarms", label: "Alarms", icon: "alarm" },
   { id: "activity", label: "Activity log", icon: "history" },
   { id: "shortcuts", label: "Learned shortcuts", icon: "auto-awesome" },
@@ -202,6 +205,7 @@ export default function HomeScreen() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [selectedMenu, setSelectedMenu] = useState<MenuItem>("workspace");
   const [voicePanelOpen, setVoicePanelOpen] = useState(false);
+  const [effortOpen, setEffortOpen] = useState(false);
   const [dataPanelOpen, setDataPanelOpen] = useState(false);
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
   const [draft, setDraft] = useState("");
@@ -675,9 +679,10 @@ export default function HomeScreen() {
       };
       const allowedNow = allowedToolsFor(settingsRef.current.enabledSkills);
       const browsing = allowedNow.includes("browser_click") && (browser.get().tabs.length > 0 || /\b(browser|website|web ?site|webpage|online|price|prices|cheapest|compare|research|amazon|jumia|konga|google|youtube|[a-z0-9-]+\.(com|org|net|ng|io))\b/i.test(text));
-      if (browsing) browser.beginTask(settingsRef.current.browserStepCap);
+      const turnCap = turnSteps(settingsRef.current.effort, browsing, settingsRef.current.browserStepCap);
+      if (browsing) browser.beginTask(turnCap);
       const result = await runAgentTurn({
-        maxSteps: browsing ? settingsRef.current.browserStepCap : undefined,
+        maxSteps: turnCap,
         isCancelled: () => browser.isStopped(),
         history,
         step: async (input) => {
@@ -869,6 +874,7 @@ export default function HomeScreen() {
     googleOpen ? () => setGoogleOpen(false) : null,
     skillsOpen ? () => setSkillsOpen(false) : null,
     providersOpen ? () => setProvidersOpen(false) : null,
+    effortOpen ? () => setEffortOpen(false) : null,
     voicePanelOpen ? () => setVoicePanelOpen(false) : null,
     dataPanelOpen ? () => setDataPanelOpen(false) : null,
     moreOpen ? () => setMoreOpen(false) : null,
@@ -1368,6 +1374,8 @@ export default function HomeScreen() {
       setMonitorOpen(true);
     } else if (item === "voice") {
       setVoicePanelOpen(true);
+    } else if (item === "effort") {
+      setEffortOpen(true);
     } else if (item === "alarms") {
       setAlarmsOpen(true);
     } else if (item === "activity") {
@@ -1743,6 +1751,8 @@ export default function HomeScreen() {
             </View>
           </View>
         ) : null}
+
+        {effortOpen ? <EffortSheet value={settings.effort} onPick={(id) => updateSettings({ ...settings, effort: id })} onClose={() => setEffortOpen(false)} /> : null}
 
         {providersOpen ? (
           <ProvidersPanel
