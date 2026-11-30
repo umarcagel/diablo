@@ -403,6 +403,25 @@ object FileIndex {
     }
   }
 
+  /** Note-like files (txt, md, docx) last changed between the two times, with the text that was read. For the Scout's "unfinished" check. */
+  fun scoutNotes(c: Context, afterMs: Long, beforeMs: Long, limit: Int): List<ScoutRow> {
+    val db = open(c)
+    try {
+      val out = ArrayList<ScoutRow>()
+      db.rawQuery(
+        "SELECT path, name, kind, modified, text FROM files WHERE $noteWhere AND modified > ? AND modified < ? AND text IS NOT NULL AND length(text) > 5 ORDER BY modified DESC LIMIT ?",
+        arrayOf(afterMs.toString(), beforeMs.toString(), limit.coerceIn(1, 200).toString())
+      ).use { cur ->
+        while (cur.moveToNext()) out.add(ScoutRow(cur.getString(0), cur.getString(1) ?: "", cur.getString(2) ?: "", cur.getLong(3), (cur.getString(4) ?: "").take(4000)))
+      }
+      return out
+    } catch (e: Throwable) {
+      return emptyList()
+    } finally {
+      db.close()
+    }
+  }
+
   /** Count and total bytes of installer files (.apk) kept on the phone. */
   fun apkStats(c: Context): Pair<Long, Long> {
     val db = open(c)

@@ -217,6 +217,22 @@ object Scout {
     return out
   }
 
+  private val OPEN_ITEM = Regex("^\\s*(?:[-*]\\s*\\[ \\]|todo:?|to do:?|\\[ \\])\\s*(.+)$", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
+
+  /** Notes with open to-do lines that have not been touched for a few days. */
+  private fun unfinishedFindings(c: Context, now: Long): List<Finding> {
+    val out = ArrayList<Finding>()
+    for (r in FileIndex.scoutNotes(c, now - 60 * 86400000L, now - 3 * 86400000L, 60)) {
+      if (looksPrivate(r.text)) continue
+      val items = OPEN_ITEM.findAll(r.text).map { it.groupValues[1].trim() }.filter { it.length > 2 }.toList()
+      if (items.isEmpty()) continue
+      val first = items.first().take(80)
+      val more = if (items.size > 1) " and ${items.size - 1} more" else ""
+      out.add(Finding("u" + hashId("unfinished", r.path, monthKey(now)), "unfinished", "Unfinished: ${r.name.substringBeforeLast('.')}", "Still open: $first$more.", r.path))
+    }
+    return out
+  }
+
   private fun appFindings(c: Context): List<Finding> {
     val out = ArrayList<Finding>()
     try {
@@ -249,6 +265,7 @@ object Scout {
     try { all.addAll(textFindings(app, cfg, since, now)) } catch (e: Throwable) { }
     if (cats.optBoolean("cleanup", true)) try { all.addAll(cleanupFindings(app, now)) } catch (e: Throwable) { }
     if (cats.optBoolean("apps", true)) all.addAll(appFindings(app))
+    if (cats.optBoolean("unfinished", true)) try { all.addAll(unfinishedFindings(app, now)) } catch (e: Throwable) { }
 
     val seen = try { JSONObject(p.getString("seen", "{}") ?: "{}") } catch (e: Throwable) { JSONObject() }
     val cutoff = now - 90 * 86400000L

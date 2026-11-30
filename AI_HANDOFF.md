@@ -522,3 +522,6 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 - FileIndex.scoutTexts / apkStats added. JS: shared/scout.ts (+tests/scout.test.ts), lib/scout.ts, components/scout-panel.tsx (menu "Proactive"), index.tsx ingests findings on start/foreground via suggestFromText (Inbox questions only).
 - Settings already store speak (default on) and briefingHour (11) but nothing uses them yet. NEXT: step 2 refine detectors + "unfinished" category (not implemented, switch exists), step 3 briefing + speaking + Listen button, step 4 AI nightly digest, step 5 learning/why-am-I-seeing-this/weekly summary.
 - Not compiled or run on a device. Risks: Kotlin compile errors, Samsung killing the job without Unrestricted battery, notification permission.
+
+## 1.66.0 — Scout step 2 (partial)
+- Scout.unfinishedFindings: note files (txt/md/docx) changed 3-60 days ago with open items (`- [ ]`, `todo:`), via FileIndex.scoutNotes; id includes month so it repeats monthly at most. Overdue Diablo tasks (AsyncStorage) are not seen by native code yet; would need JS to push them. Not compiled/run on device.
