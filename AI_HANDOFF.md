@@ -496,3 +496,7 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 ## 1.59.0 — device feedback (screenshots)
 - User saw the document viewer collapsed into a strip at the bottom of the Files panel (absoluteFill inside the padded panel) and the Details sheet cut off. DocViewer and DetailsSheet now render in a RN Modal (full screen, onRequestClose = Back); Details has a ScrollView with maxHeight 86% and fixed Close button; toolbar buttons flex:1. FileViewer (pictures/video) still uses the old absoluteFill overlay: if it shows the same collapse, move it to a Modal too (needs GestureHandlerRootView inside the Modal for pinch).
 - Root cause of the collapse not proven (no device). First on-device feedback: always ask for screenshots.
+
+## 1.60.0 — Files redesigned like Samsung My Files (user sent screenshots)
+- files-panel.tsx: panel is now full screen (no backdrop/sheet); header = Back arrow (goUp() else onClose) + Search toggle (searchOpen) + More; breadcrumb pill with home icon + item count; sort row "List/Grid view ▾" and sort label (cycles SORTS) + arrow (desc); rows use FileGlyph (blue folder, badges via BADGES map) with date line and count/size at right. Favorite star moved into the More menu. LOOK.folder/folderDark added. Viewer/editors padded for the status bar; sheet corner radii removed.
+- Other panels (Notes, Alarms...) still use the old bottom-sheet look.

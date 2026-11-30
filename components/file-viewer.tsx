@@ -4,7 +4,7 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import { FlatList, Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { FlatList, Image, Pressable, StatusBar, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
 import { absolutePath } from "@/lib/storage-api";
 import { kindOf } from "@/shared/files";
@@ -204,8 +204,8 @@ export function FileViewer({
 }
 
 const styles = StyleSheet.create({
-  wrap: { ...StyleSheet.absoluteFillObject, backgroundColor: "#1F1D1B", borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: "hidden" },
-  top: { alignItems: "center", flexDirection: "row", gap: 10, left: 0, padding: 14, position: "absolute", right: 0, top: 0 },
+  wrap: { ...StyleSheet.absoluteFillObject, backgroundColor: "#1F1D1B", overflow: "hidden" },
+  top: { alignItems: "center", flexDirection: "row", gap: 10, left: 0, padding: 14, paddingTop: 14 + (StatusBar.currentHeight ?? 24), position: "absolute", right: 0, top: 0 },
   round: { alignItems: "center", backgroundColor: "rgba(255,255,255,0.14)", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
   title: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
   count: { color: "#A19D96", fontSize: 12 },

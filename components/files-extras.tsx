@@ -1,6 +1,6 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
-import { Alert, AppState, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Alert, AppState, FlatList, Image, Modal, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 
 import { appSizes, backupApps, fileChecksum, fileProperties, folderSize, hasUsageAccess, installedApps, openAppDetails, openUsageSettings, vaultAdd, vaultDelete, vaultExtract, vaultList, vaultLock, vaultPeek, vaultSetup, vaultStatus, vaultUnlock, wifiStart, wifiStatus, wifiStop, type AppSize, type FileProps, type InstalledApp, type VaultItem, type WifiStatus } from "@/lib/files-api";
 import { backupSummary, totalAppBytes, visibleApps } from "@/shared/app-backup";
@@ -471,7 +471,7 @@ export function AppSizesPage() {
 }
 
 const styles = StyleSheet.create({
-  full: { ...StyleSheet.absoluteFillObject, backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 16 },
+  full: { ...StyleSheet.absoluteFillObject, backgroundColor: "#FFFFFF", padding: 16, paddingTop: 16 + (StatusBar.currentHeight ?? 24) },
   head: { alignItems: "center", flexDirection: "row", gap: 10, marginBottom: 14 },
   round: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
   title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 22 },
@@ -485,7 +485,7 @@ const styles = StyleSheet.create({
   primaryText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
   secondary: { alignItems: "center", borderColor: "#E7E4DE", borderRadius: 999, borderWidth: 1, marginTop: 6, paddingVertical: 11 },
   secondaryText: { color: "#1F1D1B", fontSize: 14, fontWeight: "600" },
-  promptWrap: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.35)", borderTopLeftRadius: 28, borderTopRightRadius: 28, justifyContent: "center", padding: 24 },
+  promptWrap: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.35)", justifyContent: "center", padding: 24 },
   sheetDim: { alignItems: "stretch", backgroundColor: "rgba(0,0,0,0.45)", flex: 1, justifyContent: "center", padding: 20 },
   promptCard: { backgroundColor: "#FFFFFF", borderRadius: 20, elevation: 6, padding: 18 },
   card: { backgroundColor: "#F9F8F5", borderRadius: 16, gap: 8, marginVertical: 8, padding: 14 },

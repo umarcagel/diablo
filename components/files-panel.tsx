@@ -1,7 +1,8 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import type { ComponentProps } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, AppState, BackHandler, FlatList, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Alert, AppState, BackHandler, FlatList, Image, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { LOOK } from "@/constants/look";
 
 import {
   browse,
@@ -32,7 +33,7 @@ import {
   trashItem,
   undoOp,
 } from "@/lib/files-api";
-import { canUndo, crumbs, describeItem, isEditable, isFavorite, isArchive, toggleFavorite, type Favorite, type RenameOptions, filterItems, ICONS, joinPath, kindOf, opSummary, parentOf, sortItems, toggleIn, validName, type FileItem, type FileOp, type SortKey } from "@/shared/files";
+import { canUndo, crumbs, describeItem, isEditable, isFavorite, isArchive, toggleFavorite, type Favorite, type RenameOptions, filterItems, ICONS, joinPath, kindOf, opSummary, parentOf, sortItems, toggleIn, validName, type FileItem, type FileOp, type Kind, type SortKey } from "@/shared/files";
 import { formatBytes } from "@/shared/phone-format";
 import { apkInfo, canInstallApks, categoryFiles, categoryStats, duplicateGroups, junkScan, openInstallSettings, prepareIndex, storageVolumes, type LensSort, type Volume } from "@/lib/storage-api";
 import { isRedundant, mergeApkInfo, type ApkRow } from "@/shared/apk";
@@ -61,9 +62,10 @@ const ROOT_URI = "file:///storage/emulated/0/";
 const EMPTY_CLEAN: CleanupInput = { dupCount: 0, dupBytes: 0, oldVideos: { count: 0, bytes: 0 }, oldScreenshots: { count: 0, bytes: 0 }, oldDownloads: { count: 0, bytes: 0 }, apks: { count: 0, bytes: 0 }, junk: { count: 0, bytes: 0 }, emptyFolders: 0 };
 
 export function FilesPanel({ onClose }: { onClose: () => void }) {
-  const { height, width } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const [favs, setFavs] = useState<Favorite[]>([]);
   const [grid, setGrid] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [more, setMore] = useState(false);
   const [editor, setEditor] = useState<{ path: string; name: string; text: string } | null>(null);
   const [batch, setBatch] = useState(false);
@@ -549,17 +551,27 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
 
   return (
     <View style={StyleSheet.absoluteFill}>
-      <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close files" onPress={onClose} style={styles.backdrop} />
-      <View style={[styles.panel, { height: Math.round(height * 0.94) }]}>
+      <View style={styles.panel}>
         <View style={styles.header}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.eyebrow}>{page === "files" ? "THIS PHONE" : "FILES"}</Text>
-            <Text numberOfLines={1} style={styles.title}>{title}</Text>
-            {(page === "files" || page === "home") && space ? <Text style={styles.hint}>{formatBytes(space.free)} free of {formatBytes(space.total)}</Text> : null}
-          </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.close}>
-            <MaterialIcons name="close" size={22} color="#1F1D1B" />
+          <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => { if (!goUp()) onClose(); }} style={styles.backBtn}>
+            <MaterialIcons name="arrow-back" size={26} color={LOOK.accent} />
           </Pressable>
+          <View style={{ flex: 1 }}>
+            {page === "files" && !lens ? null : (
+              <>
+                <Text numberOfLines={1} style={styles.title}>{title}</Text>
+                {(page === "home") && space ? <Text style={styles.hint}>{formatBytes(space.free)} free of {formatBytes(space.total)}</Text> : null}
+              </>
+            )}
+          </View>
+          {page === "files" && !lens && access ? (
+            <>
+              <ToolBtn icon="search" label="Search" onPress={() => setSearchOpen(!searchOpen)} />
+              <ToolBtn icon="more-vert" label="More" onPress={() => setMore(true)} />
+            </>
+          ) : page === "home" && access ? (
+            <ToolBtn icon="more-vert" label="More" onPress={() => setMore(true)} />
+          ) : null}
         </View>
 
         {!canUseFiles() ? (
@@ -681,12 +693,13 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
           </ScrollView>
         ) : (
           <>
-            {!lens ? (
+            {!lens && (searchOpen || query.length > 0 || found) ? (
             <View style={styles.tools}>
               <View style={styles.search}>
-                <MaterialIcons name="search" size={20} color="#77736D" />
+                <MaterialIcons name="search" size={20} color={LOOK.muted} />
                 <TextInput
                   value={query}
+                  autoFocus={searchOpen && query.length === 0}
                   onChangeText={(t) => {
                     setQuery(t);
                     if (found) setFound(null);
@@ -694,26 +707,27 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
                   onSubmitEditing={runSearch}
                   returnKeyType="search"
                   placeholder="Filter here · press search to look inside all subfolders"
-                  placeholderTextColor="#A19D96"
+                  placeholderTextColor={LOOK.faint}
                   style={styles.searchInput}
                 />
               </View>
-              <ToolBtn icon={isFavorite(favs, path) ? "star" : "star-border"} label="Favorite this folder" onPress={toggleFav} />
-              <ToolBtn icon="more-vert" label="More" onPress={() => setMore(true)} />
             </View>
             ) : null}
 
             {!lens ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.crumbs} contentContainerStyle={{ alignItems: "center" }}>
-              {crumbs(path).map((c, i, a) => (
-                <View key={c.path || "root"} style={{ alignItems: "center", flexDirection: "row" }}>
-                  <Pressable accessibilityRole="button" onPress={() => load(c.path)}>
-                    <Text style={[styles.crumb, i === a.length - 1 && styles.crumbHere]}>{c.label}</Text>
-                  </Pressable>
-                  {i < a.length - 1 ? <MaterialIcons name="chevron-right" size={18} color="#A19D96" /> : null}
-                </View>
-              ))}
-            </ScrollView>
+            <View style={styles.pill}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ alignItems: "center" }}>
+                {crumbs(path).map((c, i, a) => (
+                  <View key={c.path || "root"} style={{ alignItems: "center", flexDirection: "row" }}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={c.label} onPress={() => load(c.path)} hitSlop={6}>
+                      {i === 0 ? <MaterialIcons name="home" size={24} color={LOOK.soft} /> : <Text style={[styles.crumb, i === a.length - 1 && styles.crumbHere]}>{c.label}</Text>}
+                    </Pressable>
+                    {i < a.length - 1 ? <MaterialIcons name="chevron-right" size={20} color={LOOK.faint} /> : null}
+                  </View>
+                ))}
+              </ScrollView>
+              <Text style={styles.pillCount}>{shown.length.toLocaleString()} item{shown.length === 1 ? "" : "s"}</Text>
+            </View>
             ) : null}
 
             <View style={styles.sortRow}>
@@ -724,16 +738,33 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
                     </Pressable>
                   ))
                 : null}
-              {!lens ? SORTS.map((s) => (
-                <Pressable
-                  key={s.key}
-                  accessibilityRole="button"
-                  onPress={() => (sort === s.key ? setDesc(!desc) : (setSort(s.key), setDesc(s.key !== "name" && s.key !== "type")))}
-                  style={[styles.chip, sort === s.key && styles.chipOn]}
-                >
-                  <Text style={[styles.chipText, sort === s.key && styles.chipTextOn]}>{s.label}{sort === s.key ? (desc ? " ↓" : " ↑") : ""}</Text>
-                </Pressable>
-              )) : null}
+              {!lens ? (
+                <>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Switch between list and grid" onPress={() => { setGrid(!grid); void saveGrid(!grid); }} style={styles.viewBtn}>
+                    <Text style={styles.viewText}>{grid ? "Grid view" : "List view"}</Text>
+                    <MaterialIcons name="arrow-drop-down" size={22} color={LOOK.ink} />
+                  </Pressable>
+                  <View style={{ flex: 1 }} />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Change what the list is sorted by"
+                    onPress={() => {
+                      const at = SORTS.findIndex((x) => x.key === sort);
+                      const next = SORTS[(at + 1) % SORTS.length];
+                      setSort(next.key);
+                      setDesc(next.key !== "name" && next.key !== "type");
+                    }}
+                    style={styles.viewBtn}
+                  >
+                    <MaterialIcons name="sort" size={20} color={LOOK.soft} />
+                    <Text style={styles.sortText}>{SORTS.find((x) => x.key === sort)?.label ?? "Name"}</Text>
+                  </Pressable>
+                  <View style={styles.sortDivider} />
+                  <Pressable accessibilityRole="button" accessibilityLabel="Reverse the order" onPress={() => setDesc(!desc)} style={styles.viewBtn}>
+                    <MaterialIcons name={desc ? "arrow-downward" : "arrow-upward"} size={20} color={LOOK.soft} />
+                  </Pressable>
+                </>
+              ) : null}
               {query.trim().length >= 2 && !found ? (
                 <Pressable accessibilityRole="button" onPress={runSearch} style={[styles.chip, styles.chipOn]}>
                   <Text style={styles.chipTextOn}>Search all subfolders</Text>
@@ -782,20 +813,20 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
                     accessibilityRole="button"
                     onPress={() => open(i)}
                     onLongPress={() => setSelected(toggleIn(selected, i.path))}
-                    style={[styles.row, on && styles.rowOn]}
+                    style={[styles.fileRow, on && styles.rowOn]}
                   >
                     {selected.length ? (
                       <MaterialIcons name={on ? "check-circle" : "radio-button-unchecked"} size={24} color={on ? "#A31621" : "#A19D96"} />
                     ) : k === "image" && thumbOk(i.path) ? (
                       <Image source={{ uri: ROOT_URI + i.path }} resizeMethod="resize" style={styles.thumb} />
                     ) : (
-                      <MaterialIcons name={ICONS[k] as IconName} size={26} color={k === "folder" ? "#A31621" : "#77736D"} />
+                      <FileGlyph item={i} kind={k} />
                     )}
                     <View style={styles.rowText}>
-                      <Text numberOfLines={1} style={styles.value}>{i.name}</Text>
-                      <Text numberOfLines={1} style={styles.hint}>{found ? `${parentOf(i.path) || "Phone"} · ` : ""}{describeItem(i, formatBytes)}</Text>
+                      <Text numberOfLines={1} style={styles.fileName}>{i.name}</Text>
+                      <Text numberOfLines={1} style={styles.hint}>{found ? `${parentOf(i.path) || "Phone"} · ` : ""}{rowDate(i)}</Text>
                     </View>
-                    {i.dir && !selected.length ? <MaterialIcons name="chevron-right" size={22} color="#A19D96" /> : null}
+                    <Text numberOfLines={1} style={styles.rowEnd}>{i.dir ? `${i.count ?? 0} item${i.count === 1 ? "" : "s"}` : formatBytes(i.size)}</Text>
                   </Pressable>
                 );
               }}
@@ -869,6 +900,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
           <MoreMenu
             onClose={() => setMore(false)}
             items={[
+              ...(page === "files" && !lens ? [{ icon: isFavorite(favs, path) ? "star" : "star-border", label: isFavorite(favs, path) ? "Remove this folder from favorites" : "Add this folder to favorites", onPress: toggleFav }] : []),
               { icon: "create-new-folder", label: "New folder", onPress: newFolder },
               { icon: "note-add", label: "New text file", onPress: newTextFile },
               { icon: "data-usage", label: "Show folder sizes", onPress: () => void calcSizes() },
@@ -929,6 +961,33 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
+const BADGES: Record<string, string> = { dcim: "photo-camera", documents: "insert-drive-file", download: "file-download", downloads: "file-download", movies: "play-arrow", music: "music-note", pictures: "image", recordings: "mic", podcasts: "podcasts" };
+
+/** The folder or file picture in a row: Samsung-style blue folders, with a small badge for the well-known ones. */
+function FileGlyph({ item, kind }: { item: FileItem; kind: Kind }) {
+  if (item.dir) {
+    const badge = BADGES[item.name.toLowerCase()];
+    return (
+      <View style={styles.glyph}>
+        <MaterialIcons name="folder" size={44} color={LOOK.folder} />
+        {badge ? (
+          <View style={styles.badge}>
+            <MaterialIcons name={badge as IconName} size={11} color="#FFFFFF" />
+          </View>
+        ) : null}
+      </View>
+    );
+  }
+  const color = kind === "apk" ? LOOK.good : kind === "pdf" ? LOOK.accent : LOOK.folderDark;
+  return (
+    <View style={styles.glyph}>
+      <MaterialIcons name={ICONS[kind] as IconName} size={32} color={color} />
+    </View>
+  );
+}
+
+const rowDate = (i: FileItem): string => (i.modified ? new Date(i.modified).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
+
 function ToolBtn({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.toolBtn}>
@@ -947,10 +1006,11 @@ function BarBtn({ icon, label, onPress }: { icon: IconName; label: string; onPre
 
 const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
-  panel: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, padding: 18, paddingBottom: 12, position: "absolute", right: 0 },
-  header: { alignItems: "center", flexDirection: "row", gap: 10, marginBottom: 8 },
+  panel: { backgroundColor: LOOK.bg, bottom: 0, left: 0, paddingBottom: 8, paddingHorizontal: 16, paddingTop: (StatusBar.currentHeight ?? 24) + 6, position: "absolute", right: 0, top: 0 },
+  header: { alignItems: "center", flexDirection: "row", gap: 6, marginBottom: 6, minHeight: 48 },
+  backBtn: { alignItems: "center", height: 44, justifyContent: "center", marginLeft: -8, width: 44 },
   eyebrow: { color: "#A31621", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
-  title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 26, marginTop: 2 },
+  title: { color: LOOK.ink, fontFamily: "serif", fontSize: 22 },
   close: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
   value: { color: "#1F1D1B", fontSize: 15 },
   hint: { color: "#77736D", fontSize: 12, lineHeight: 18 },
@@ -975,6 +1035,17 @@ const styles = StyleSheet.create({
   row: { alignItems: "center", borderRadius: 12, flexDirection: "row", gap: 12, minHeight: 56, paddingHorizontal: 6, paddingVertical: 6 },
   rowOn: { backgroundColor: "#F9F8F5" },
   rowText: { flex: 1 },
+  fileRow: { alignItems: "center", borderBottomColor: LOOK.line, borderBottomWidth: StyleSheet.hairlineWidth, flexDirection: "row", gap: 14, minHeight: 68, paddingHorizontal: 4, paddingVertical: 8 },
+  fileName: { color: LOOK.ink, fontSize: 17 },
+  rowEnd: { color: LOOK.quiet, fontSize: 14, fontWeight: "700", maxWidth: 110 },
+  pill: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, flexDirection: "row", gap: 8, marginTop: 4, minHeight: 46, paddingHorizontal: 16 },
+  pillCount: { color: LOOK.soft, fontSize: 14, fontWeight: "600" },
+  viewBtn: { alignItems: "center", flexDirection: "row", gap: 4, minHeight: 40, paddingHorizontal: 4 },
+  viewText: { color: LOOK.ink, fontSize: 18, fontWeight: "700" },
+  sortText: { color: LOOK.soft, fontSize: 16 },
+  sortDivider: { backgroundColor: LOOK.line, height: 18, marginHorizontal: 4, width: 1 },
+  glyph: { alignItems: "center", height: 44, justifyContent: "center", width: 44 },
+  badge: { alignItems: "center", backgroundColor: LOOK.folderDark, borderColor: LOOK.bg, borderRadius: 999, borderWidth: 1.5, bottom: 2, height: 18, justifyContent: "center", position: "absolute", right: 0, width: 18 },
   cell: { alignItems: "center", borderRadius: 12, padding: 7 },
   cellCheck: { position: "absolute", right: 12, top: 12 },
   cellName: { color: "#1F1D1B", fontSize: 12, marginTop: 4, textAlign: "center" },
@@ -985,7 +1056,7 @@ const styles = StyleSheet.create({
   barText: { color: "#1F1D1B", flexGrow: 1, fontSize: 14, fontWeight: "700", paddingHorizontal: 6 },
   barBtn: { alignItems: "center", minWidth: 44, paddingHorizontal: 2 },
   barLabel: { color: "#1F1D1B", fontSize: 10 },
-  promptWrap: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.35)", borderTopLeftRadius: 28, borderTopRightRadius: 28, justifyContent: "center", padding: 24 },
+  promptWrap: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.35)", justifyContent: "center", padding: 24 },
   promptCard: { backgroundColor: "#FFFFFF", borderRadius: 20, elevation: 6, padding: 18 },
   promptInput: { borderBottomColor: "#A31621", borderBottomWidth: 2, color: "#1F1D1B", fontSize: 16, marginTop: 10, paddingVertical: 6 },
 });

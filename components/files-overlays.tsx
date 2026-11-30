@@ -1,7 +1,7 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import type { ComponentProps } from "react";
 import { useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { planRename, type RenameOptions } from "@/shared/files";
 
@@ -133,12 +133,12 @@ export function BatchRename({
 }
 
 const styles = StyleSheet.create({
-  wrap: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.35)", borderTopLeftRadius: 28, borderTopRightRadius: 28, justifyContent: "center", padding: 22 },
+  wrap: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.35)", justifyContent: "center", padding: 22 },
   menuWrap: { ...StyleSheet.absoluteFillObject, alignItems: "flex-end", paddingRight: 14, paddingTop: 96 },
   menu: { backgroundColor: "#FFFFFF", borderRadius: 18, elevation: 8, paddingVertical: 6, width: 250 },
   menuRow: { alignItems: "center", flexDirection: "row", gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
   menuText: { color: "#1F1D1B", fontSize: 15 },
-  full: { ...StyleSheet.absoluteFillObject, backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 16 },
+  full: { ...StyleSheet.absoluteFillObject, backgroundColor: "#FFFFFF", padding: 16, paddingTop: 16 + (StatusBar.currentHeight ?? 24) },
   editHead: { alignItems: "center", flexDirection: "row", gap: 10, marginBottom: 8 },
   round: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
   editTitle: { color: "#1F1D1B", flex: 1, fontFamily: "serif", fontSize: 20 },

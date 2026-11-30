@@ -11,6 +11,9 @@ export const LOOK = {
   /** Quiet unselected icons and secondary labels. */
   quiet: "#85817B",
   good: "#2E9E5B",
+  /** Folder pictures in Files, and the darker blue-grey for file icons and badges. */
+  folder: "#8FA0BF",
+  folderDark: "#44546F",
   line: "#E7E4DE",
   chip: "#F0EEE9",
   bubble: "#EFEDE8",
