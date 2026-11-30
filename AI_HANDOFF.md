@@ -492,3 +492,7 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 ## 1.58.0 — one look
 - constants/look.ts is the palette (accent #A31621, danger, muted #77736D, faint, quiet, good). All components + index.tsx swept to it; tests/look.test.ts fails on any other hex colour (add new ones to ALLOWED on purpose). Notes delete prompt now matches Files ("Delete?"/Cancel/Delete). "Something went wrong." -> "That did not work.".
 - Spacing/radii NOT unified (needs on-device visual review). Dark viewers keep their own dark base (#1F1D1B now).
+
+## 1.59.0 — device feedback (screenshots)
+- User saw the document viewer collapsed into a strip at the bottom of the Files panel (absoluteFill inside the padded panel) and the Details sheet cut off. DocViewer and DetailsSheet now render in a RN Modal (full screen, onRequestClose = Back); Details has a ScrollView with maxHeight 86% and fixed Close button; toolbar buttons flex:1. FileViewer (pictures/video) still uses the old absoluteFill overlay: if it shows the same collapse, move it to a Modal too (needs GestureHandlerRootView inside the Modal for pinch).
+- Root cause of the collapse not proven (no device). First on-device feedback: always ask for screenshots.

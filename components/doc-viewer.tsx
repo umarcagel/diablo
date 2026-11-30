@@ -1,6 +1,6 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { useEffect, useRef, useState } from "react";
-import { FlatList, Image, PixelRatio, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type ViewToken } from "react-native";
+import { FlatList, Image, Modal, PixelRatio, Pressable, ScrollView, StatusBar, StyleSheet, Text, useWindowDimensions, View, type ViewToken } from "react-native";
 
 import { pdfInfo, pdfPage, readDocument, type DocData } from "@/lib/files-api";
 import { kv } from "@/lib/storage";
@@ -199,6 +199,7 @@ export function DocViewer({ path, name, onClose, onShare, onOther }: Props) {
     void readDocument(path).then((r) => (r.ok && r.doc ? setDoc(r.doc) : setErr(r.error ?? "It could not be read.")));
   }, [path, kind]);
   return (
+    <Modal animationType="slide" statusBarTranslucent onRequestClose={onClose}>
     <View style={styles.wrap}>
       <View style={styles.top}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.round}>
@@ -218,7 +219,7 @@ export function DocViewer({ path, name, onClose, onShare, onOther }: Props) {
       </View>
       <View style={styles.body2}>
         {kind === "pdf" ? (
-          <PdfView path={path} height={height - 130} />
+          <PdfView path={path} height={height - 190} />
         ) : err ? (
           <Text style={styles.msg}>{err}</Text>
         ) : !doc ? (
@@ -235,31 +236,32 @@ export function DocViewer({ path, name, onClose, onShare, onOther }: Props) {
       <View style={styles.bottom}>
         <Pressable accessibilityRole="button" onPress={toggleRead} style={styles.act}>
           <MaterialIcons name="volume-up" size={22} color="#FFFFFF" />
-          <Text style={styles.actText}>Read aloud</Text>
+          <Text numberOfLines={1} style={styles.actText}>Read aloud</Text>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={() => run(() => saveDocumentAsNote(kv, path, name))} style={styles.act}>
           <MaterialIcons name="note-add" size={22} color="#FFFFFF" />
-          <Text style={styles.actText}>Save as note</Text>
+          <Text numberOfLines={1} style={styles.actText}>Save as note</Text>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={() => run(() => findDocumentTasks(kv, path, name))} style={styles.act}>
           <MaterialIcons name="checklist" size={22} color="#FFFFFF" />
-          <Text style={styles.actText}>Find tasks</Text>
+          <Text numberOfLines={1} style={styles.actText}>Find tasks</Text>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={onShare} style={styles.act}>
           <MaterialIcons name="share" size={22} color="#FFFFFF" />
-          <Text style={styles.actText}>Share</Text>
+          <Text numberOfLines={1} style={styles.actText}>Share</Text>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={onOther} style={styles.act}>
           <MaterialIcons name="open-in-new" size={22} color="#FFFFFF" />
-          <Text style={styles.actText}>Other app</Text>
+          <Text numberOfLines={1} style={styles.actText}>Other app</Text>
         </Pressable>
       </View>
     </View>
+    </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { ...StyleSheet.absoluteFillObject, backgroundColor: "#1F1D1B", borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: "hidden" },
+  wrap: { backgroundColor: "#1F1D1B", flex: 1, overflow: "hidden", paddingTop: StatusBar.currentHeight ?? 24 },
   top: { alignItems: "center", flexDirection: "row", gap: 8, padding: 14 },
   round: { alignItems: "center", backgroundColor: "rgba(255,255,255,0.14)", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
   title: { color: "#FFFFFF", flex: 1, fontSize: 15, fontWeight: "600" },
@@ -283,8 +285,8 @@ const styles = StyleSheet.create({
   tabTextOn: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
   slide: { backgroundColor: "#FFFFFF", borderRadius: 14, padding: 16 },
   slideNo: { color: "#A31621", fontSize: 11, fontWeight: "700", letterSpacing: 1, marginBottom: 6 },
-  bottom: { backgroundColor: "rgba(0,0,0,0.3)", flexDirection: "row", justifyContent: "space-around", paddingVertical: 10 },
-  act: { alignItems: "center", gap: 2 },
+  bottom: { backgroundColor: "rgba(0,0,0,0.3)", flexDirection: "row", justifyContent: "space-around", paddingBottom: 14, paddingTop: 10 },
+  act: { alignItems: "center", flex: 1, gap: 2, paddingHorizontal: 2 },
   toast: { backgroundColor: "rgba(0,0,0,0.45)", color: "#FFFFFF", fontSize: 13, paddingHorizontal: 14, paddingVertical: 8, textAlign: "center" },
   actText: { color: "#FFFFFF", fontSize: 11 },
 });
