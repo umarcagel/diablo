@@ -525,3 +525,6 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 
 ## 1.66.0 — Scout step 2 (partial)
 - Scout.unfinishedFindings: note files (txt/md/docx) changed 3-60 days ago with open items (`- [ ]`, `todo:`), via FileIndex.scoutNotes; id includes month so it repeats monthly at most. Overdue Diablo tasks (AsyncStorage) are not seen by native code yet; would need JS to push them. Not compiled/run on device.
+
+## 1.67.0 — Scout step 3 (briefing)
+- Scout.scheduleBrief: AlarmManager exact (falls back to inexact) at briefingHour daily -> ScoutActionReceiver ACTION_BRIEF -> Scout.brief (runOnce, briefText from prefs "recent" last 48 h, notification channel diablo_briefing with Listen action, native TextToSpeech via speakBlocking when speak=true and not quiet). Receiver uses goAsync + thread. Evening look-ahead not built. Not compiled/run on device; TTS from a background receiver may be blocked or silent on some Samsung builds - ask user.

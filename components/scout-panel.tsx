@@ -29,7 +29,7 @@ export function ScoutPanel({ onClose }: { onClose: () => void }) {
       refresh();
     }
   };
-  const hours = (key: "quietStart" | "quietEnd", label: string) =>
+  const hours = (key: "quietStart" | "quietEnd" | "briefingHour", label: string) =>
     st ? (
       <View style={styles.row}>
         <Text style={[styles.value, { flex: 1 }]}>{label}</Text>
@@ -87,6 +87,18 @@ export function ScoutPanel({ onClose }: { onClose: () => void }) {
               </View>
             ))}
           </View>
+          <Text style={styles.label}>Daily briefing</Text>
+          <View style={styles.card}>
+            {hours("briefingHour", "Briefing at")}
+            <View style={[styles.row, styles.line]}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.value}>Speak it aloud</Text>
+                <Text style={styles.hint}>{st.speak ? "Diablo reads the briefing out loud on its own." : "Tap Listen on the notification to hear it."}</Text>
+              </View>
+              <Switch value={st.speak} onValueChange={(v) => void set({ speak: v })} trackColor={{ true: LOOK.accent, false: LOOK.line }} />
+            </View>
+          </View>
+          <Text style={styles.hint}>A short summary of what Diablo found, sent once a day. Nothing is sent on days with nothing to say.</Text>
           <Text style={styles.label}>Quiet hours</Text>
           <View style={styles.card}>
             {hours("quietStart", "Quiet from")}
