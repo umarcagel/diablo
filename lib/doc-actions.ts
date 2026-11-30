@@ -1,5 +1,5 @@
 /** What you can do with an open document besides look at it: read it aloud, keep it as a note, look for tasks in it. */
-import { readDocument } from "./files-api";
+import { fileUriFor, readDocument } from "./files-api";
 import { suggestFromText } from "./devnotes";
 import { notesChanged } from "./notes-events";
 import { readPdf, readText } from "./reader";
@@ -8,7 +8,6 @@ import { addNote, type KV } from "./storage/store";
 import { docKind, docText } from "../shared/docs";
 import { cleanForSpeech } from "../shared/reader";
 
-const ROOT_URI = "file:///storage/emulated/0/";
 export type DocResult = { ok: boolean; text?: string; error?: string };
 
 const title = (name: string) => name.replace(/\.[^.]+$/, "").slice(0, 80) || "Document";
@@ -21,7 +20,7 @@ export async function documentText(path: string, name: string): Promise<DocResul
     const r = nativeReader();
     if (!r) return { ok: false, error: "Reading PDFs needs the newest Diablo build." };
     try {
-      const text = await r.extractPdfText(ROOT_URI + path.split("/").map(encodeURIComponent).join("/"));
+      const text = await r.extractPdfText(fileUriFor(path));
       if (cleanForSpeech(text).length < 20) return { ok: false, error: "That PDF has no text (it may be scanned pictures)." };
       return { ok: true, text };
     } catch (e) {
@@ -36,7 +35,7 @@ export async function documentText(path: string, name: string): Promise<DocResul
 
 export async function readDocumentAloud(path: string, name: string): Promise<{ ok: boolean; error?: string; message?: string }> {
   if (docKind(name) === "pdf") {
-    const r = await readPdf(ROOT_URI + path.split("/").map(encodeURIComponent).join("/"), true);
+    const r = await readPdf(fileUriFor(path), true);
     return r.ok ? { ok: true, message: `Reading ${r.title} aloud.` } : { ok: false, error: r.error };
   }
   const t = await documentText(path, name);

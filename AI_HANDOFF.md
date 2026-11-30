@@ -504,3 +504,7 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 ## 1.61.0 — Effort setting (user: "do not want Diablo saying it cannot do something because steps are too many")
 - shared/effort.ts (EFFORTS 6/15/30/60/120, turnSteps), settings.effort (default medium), components/effort-sheet.tsx (Modal like the Claude app Effort picker), menu item "effort", index.tsx turnCap = turnSteps(effort, browsing, browserStepCap) feeds runAgentTurn maxSteps and browser.beginTask. agent-client final error now says steps used + "continue"/raise Effort. server/agent/run.ts maxServerHops 4 -> 12.
 - Note the client MAX_STEPS floor (6) is still the minimum; compactBrowserReads applies when limit > 6.
+
+## 1.62.0
+- FileViewer now in a Modal with GestureHandlerRootView inside (pinch still works). DocViewer got onDelete (top-bar icon, same remove() flow as the media viewer).
+- Natives: FileTools.apkIcon (getPackageArchiveInfo -> PNG in cacheDir/apkicons, async) and absPath (sync). JS: files-api apkIconUri(), fileUriFor() (used by doc-actions so SD-card PDFs work). ApkGlyph in files-panel. Needs on-device check: icons for apk files (some APKs fail to load icons -> falls back to the Android glyph).

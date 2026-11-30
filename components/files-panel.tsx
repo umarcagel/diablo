@@ -32,6 +32,7 @@ import {
   transfer,
   trashItem,
   undoOp,
+  apkIconUri,
 } from "@/lib/files-api";
 import { canUndo, crumbs, describeItem, isEditable, isFavorite, isArchive, toggleFavorite, type Favorite, type RenameOptions, filterItems, ICONS, joinPath, kindOf, opSummary, parentOf, sortItems, toggleIn, validName, type FileItem, type FileOp, type Kind, type SortKey } from "@/shared/files";
 import { formatBytes } from "@/shared/phone-format";
@@ -895,7 +896,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
             }}
           />
         ) : null}
-        {docView ? <DocViewer path={docView.path} name={docView.name} onClose={() => setDocView(null)} onShare={() => void openItem(docView.path, true)} onOther={() => void openItem(docView.path, false)} /> : null}
+        {docView ? <DocViewer path={docView.path} name={docView.name} onClose={() => setDocView(null)} onShare={() => void openItem(docView.path, true)} onOther={() => void openItem(docView.path, false)} onDelete={() => remove([docView.path], () => setDocView(null))} /> : null}
         {more ? (
           <MoreMenu
             onClose={() => setMore(false)}
@@ -979,9 +980,27 @@ function FileGlyph({ item, kind }: { item: FileItem; kind: Kind }) {
     );
   }
   const color = kind === "apk" ? LOOK.good : kind === "pdf" ? LOOK.accent : LOOK.folderDark;
+  if (kind === "apk") return <ApkGlyph path={item.path} />;
   return (
     <View style={styles.glyph}>
       <MaterialIcons name={ICONS[kind] as IconName} size={32} color={color} />
+    </View>
+  );
+}
+
+/** The real icon of the app inside an .apk, with the plain Android icon until it loads or if there is none. */
+function ApkGlyph({ path }: { path: string }) {
+  const [uri, setUri] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void apkIconUri(path).then((u) => live && setUri(u)).catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [path]);
+  return (
+    <View style={styles.glyph}>
+      {uri ? <Image source={{ uri }} style={{ borderRadius: 10, height: 40, width: 40 }} /> : <MaterialIcons name="android" size={32} color={LOOK.good} />}
     </View>
   );
 }

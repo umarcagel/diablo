@@ -90,6 +90,45 @@ object FileTools {
   }
 
   /** Apps on the phone that have a launcher icon, with the size of their install files. */
+  /** The app icon stored inside an .apk file, saved as a small picture so the file list can show it. */
+  fun apkIcon(c: Context, path: String): String {
+    val f = PhoneControl.safe(path) ?: return JSONObject().put("error", "That file is not available.").toString()
+    if (!f.isFile || !f.name.endsWith(".apk", ignoreCase = true)) return JSONObject().put("error", "Not an app file.").toString()
+    return try {
+      val dir = File(c.cacheDir, "apkicons").apply { mkdirs() }
+      val key = Integer.toHexString((f.path + f.length() + f.lastModified()).hashCode())
+      val out = File(dir, "$key.png")
+      if (!out.exists() || out.length() == 0L) {
+        val pm = c.packageManager
+        val info = pm.getPackageArchiveInfo(f.path, 0) ?: return JSONObject().put("error", "Unreadable app file.").toString()
+        val ai = info.applicationInfo ?: return JSONObject().put("error", "No icon.").toString()
+        ai.sourceDir = f.path
+        ai.publicSourceDir = f.path
+        val d = ai.loadIcon(pm)
+        val bmp = android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888)
+        val cv = android.graphics.Canvas(bmp)
+        d.setBounds(0, 0, 96, 96)
+        d.draw(cv)
+        val tmp = File(dir, "$key.part")
+        java.io.FileOutputStream(tmp).use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        bmp.recycle()
+        if (!tmp.renameTo(out)) { tmp.delete(); return JSONObject().put("error", "No icon.").toString() }
+        // keep the cache small
+        val all = dir.listFiles()?.sortedBy { it.lastModified() } ?: emptyList()
+        if (all.size > 300) all.take(all.size - 300).forEach { it.delete() }
+      }
+      JSONObject().put("ok", true).put("path", out.path).toString()
+    } catch (e: Exception) {
+      JSONObject().put("error", "No icon.").toString()
+    }
+  }
+
+  /** The full path of a file in this app's own path form, for tools that need a real file location. */
+  fun absPath(path: String): String {
+    val f = PhoneControl.safe(path) ?: return JSONObject().put("error", "That file is not available.").toString()
+    return JSONObject().put("ok", true).put("path", f.path).toString()
+  }
+
   fun installedApps(c: Context): String {
     val pm = c.packageManager
     val launch = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)

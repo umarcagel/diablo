@@ -8,7 +8,7 @@ import { findDocumentTasks, readDocumentAloud, saveDocumentAsNote } from "@/lib/
 import { controlReader, readerStatus } from "@/lib/reader";
 import { colLetter, docKind, FONT_STEPS, pageHeight, PDF_ZOOMS, step, widest } from "@/shared/docs";
 
-type Props = { path: string; name: string; onClose: () => void; onShare: () => void; onOther: () => void };
+type Props = { path: string; name: string; onClose: () => void; onShare: () => void; onOther: () => void; onDelete?: () => void };
 
 function PdfPageView({ path, index, width, height }: { path: string; index: number; width: number; height: number }) {
   const [uri, setUri] = useState<string | null>(null);
@@ -169,7 +169,7 @@ function PptxView({ doc, size }: { doc: Extract<DocData, { kind: "pptx" }>; size
 }
 
 /** Reads PDF, Word, Excel and PowerPoint files inside Diablo. A simplified view, not an exact copy of the layout. */
-export function DocViewer({ path, name, onClose, onShare, onOther }: Props) {
+export function DocViewer({ path, name, onClose, onShare, onOther, onDelete }: Props) {
   const { height } = useWindowDimensions();
   const kind = docKind(name);
   const [doc, setDoc] = useState<DocData | null>(null);
@@ -206,6 +206,11 @@ export function DocViewer({ path, name, onClose, onShare, onOther }: Props) {
           <MaterialIcons name="arrow-back" size={22} color="#FFFFFF" />
         </Pressable>
         <Text numberOfLines={1} style={styles.title}>{name}</Text>
+        {onDelete ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Delete" onPress={onDelete} style={styles.round}>
+            <MaterialIcons name="delete-outline" size={22} color="#FFFFFF" />
+          </Pressable>
+        ) : null}
         {kind && kind !== "pdf" ? (
           <>
             <Pressable accessibilityRole="button" accessibilityLabel="Smaller text" onPress={() => setSize(step(FONT_STEPS, size as 15, -1))} style={styles.zbtn}>

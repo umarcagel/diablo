@@ -258,6 +258,24 @@ export async function fileChecksum(path: string): Promise<{ ok: boolean; sha256?
 }
 
 export type InstalledApp = { package: string; label: string; version: string; bytes: number; parts: number; system: boolean; updated: number };
+const iconCache = new Map<string, string | null>();
+/** The icon inside an .apk file as a picture file address, or null. Remembered for the session. */
+export async function apkIconUri(path: string): Promise<string | null> {
+  if (iconCache.has(path)) return iconCache.get(path) ?? null;
+  const r = await callAsync("apkIcon", path);
+  const uri = r.ok && r.data?.path ? `file://${String(r.data.path)}` : null;
+  iconCache.set(path, uri);
+  return uri;
+}
+
+/** A file:// address for a file in this app's path form, including files on a memory card. */
+export function fileUriFor(path: string, fallbackRoot = "file:///storage/emulated/0/"): string {
+  const r = nativeJson("absPath", path);
+  const abs = r.ok ? String(r.data?.path ?? "") : "";
+  if (abs.startsWith("/")) return "file://" + abs.split("/").map(encodeURIComponent).join("/");
+  return fallbackRoot + path.split("/").map(encodeURIComponent).join("/");
+}
+
 export async function installedApps(): Promise<InstalledApp[]> {
   const r = await callAsync("installedApps");
   return r.ok ? ((r.data?.items ?? []) as InstalledApp[]) : [];
