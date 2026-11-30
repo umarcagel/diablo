@@ -1,0 +1,316 @@
+package expo.modules.diabloalarm
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.job.JobInfo
+import android.app.job.JobScheduler
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Environment
+import android.os.PowerManager
+import android.os.StatFs
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Calendar
+
+/**
+ * Scout: Diablo looks through the phone in the background (even with the app closed) and posts a short notification
+ * when something is worth the person's attention. Rules only here; nothing leaves the phone.
+ * Everything returns JSON text; problems never crash the job.
+ */
+object Scout {
+  private const val PREFS = "diablo_scout"
+  private const val CHANNEL = "diablo_scout"
+  const val JOB_ID = 7302
+  const val ACTION_NOT_USEFUL = "expo.modules.diabloalarm.SCOUT_NOT_USEFUL"
+  private const val PER_CATEGORY = 5
+  val CATEGORIES = listOf("deadlines", "money", "cleanup", "apps", "unfinished")
+
+  private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+  // ---------------- settings ----------------
+  private fun defaults(): JSONObject {
+    val cats = JSONObject(); CATEGORIES.forEach { cats.put(it, true) }
+    return JSONObject().put("enabled", false).put("quietStart", 22).put("quietEnd", 7).put("speak", true).put("briefingHour", 11).put("cats", cats)
+  }
+
+  fun config(c: Context): JSONObject {
+    val d = defaults()
+    try {
+      val saved = JSONObject(prefs(c).getString("config", "{}") ?: "{}")
+      for (k in listOf("enabled", "quietStart", "quietEnd", "speak", "briefingHour")) if (saved.has(k)) d.put(k, saved.get(k))
+      val sc = saved.optJSONObject("cats")
+      if (sc != null) for (k in CATEGORIES) if (sc.has(k)) d.getJSONObject("cats").put(k, sc.optBoolean(k, true))
+    } catch (e: Throwable) { }
+    return d
+  }
+
+  fun configure(c: Context, json: String): String {
+    return try {
+      val cur = config(c)
+      val inc = JSONObject(json)
+      if (inc.has("enabled")) cur.put("enabled", inc.optBoolean("enabled"))
+      for (k in listOf("quietStart", "quietEnd", "briefingHour")) if (inc.has(k)) cur.put(k, inc.optInt(k).coerceIn(0, 23))
+      if (inc.has("speak")) cur.put("speak", inc.optBoolean("speak"))
+      val ic = inc.optJSONObject("cats")
+      if (ic != null) for (k in CATEGORIES) if (ic.has(k)) cur.getJSONObject("cats").put(k, ic.optBoolean(k))
+      prefs(c).edit().putString("config", cur.toString()).apply()
+      if (cur.optBoolean("enabled")) schedule(c) else cancel(c)
+      status(c)
+    } catch (e: Throwable) {
+      JSONObject().put("error", "Those settings could not be saved.").toString()
+    }
+  }
+
+  private fun js(c: Context) = c.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
+
+  fun schedule(c: Context) {
+    try {
+      val job = JobInfo.Builder(JOB_ID, ComponentName(c, ScoutJobService::class.java))
+        .setPeriodic(2 * 3600 * 1000L).setPersisted(true).setRequiresBatteryNotLow(true).build()
+      js(c).schedule(job)
+    } catch (e: Throwable) { }
+  }
+
+  fun cancel(c: Context) {
+    try { js(c).cancel(JOB_ID) } catch (e: Throwable) { }
+  }
+
+  /** Called after a reboot or app update, so the job is not lost. */
+  fun rearm(c: Context) {
+    if (config(c).optBoolean("enabled")) schedule(c)
+  }
+
+  fun status(c: Context): String {
+    val p = prefs(c)
+    val pm = c.getSystemService(Context.POWER_SERVICE) as PowerManager
+    val pending = try { JSONArray(p.getString("pending", "[]")).length() } catch (e: Throwable) { 0 }
+    return config(c).put("scheduled", try { js(c).allPendingJobs.any { it.id == JOB_ID } } catch (e: Throwable) { false })
+      .put("lastRun", p.getLong("lastRun", 0L)).put("lastCount", p.getInt("lastCount", 0)).put("pending", pending)
+      .put("batteryUnrestricted", try { pm.isIgnoringBatteryOptimizations(c.packageName) } catch (e: Throwable) { false })
+      .put("notificationsOn", NotificationManagerCompat.from(c).areNotificationsEnabled()).toString()
+  }
+
+  // ---------------- pure helpers (kept simple so they are easy to reason about) ----------------
+  fun inQuietHours(hour: Int, start: Int, end: Int): Boolean =
+    if (start == end) false else if (start < end) hour in start until end else hour >= start || hour < end
+
+  private val SENSITIVE = Regex("password|passcode|passphrase|\\bpin\\b|\\bcvv\\b|\\botp\\b|one.time code|\\b\\d{13,19}\\b|\\b(?:\\d{4}[ -]){3}\\d{4}\\b", RegexOption.IGNORE_CASE)
+  fun looksPrivate(text: String) = SENSITIVE.containsMatchIn(text)
+
+  private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+  private val NUM_DATE = Regex("\\b(\\d{1,2})[/.\\-](\\d{1,2})[/.\\-](\\d{2,4})\\b")
+  private val WORD_DATE = Regex("\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?,?\\s*(\\d{4})?", RegexOption.IGNORE_CASE)
+  private val DATE_CUES = Regex("due|deadline|expire|expiry|submit|payment|meeting|appointment|exam|interview|renew|closing|last day|register|registration|before|no later than|by ", RegexOption.IGNORE_CASE)
+  private val MONEY_CUES = Regex("bill|invoice|\\bowe|outstanding|amount due|pay by|payment due|balance due|\\bdue\\b", RegexOption.IGNORE_CASE)
+  private val AMOUNT = Regex("(?:₦|NGN\\s?|[$£€])\\s?\\d[\\d,]*(?:\\.\\d{1,2})?", RegexOption.IGNORE_CASE)
+
+  /** A date found in text, as (epoch day, start index in the text), for dates from today up to maxDays ahead. */
+  class Found(val dayMs: Long, val index: Int)
+
+  fun datesIn(text: String, nowMs: Long, maxDays: Int): List<Found> {
+    val out = ArrayList<Found>()
+    val cal = Calendar.getInstance(); cal.timeInMillis = nowMs
+    val year = cal.get(Calendar.YEAR)
+    fun make(d: Int, m: Int, yIn: Int?, idx: Int) {
+      if (d !in 1..31 || m !in 1..12) return
+      var y = yIn ?: year
+      if (y < 100) y += 2000
+      val t = Calendar.getInstance()
+      t.isLenient = false
+      try {
+        t.set(y, m - 1, d, 12, 0, 0)
+        var ms = t.timeInMillis
+        if (yIn == null && ms < nowMs - 86400000L) { t.set(y + 1, m - 1, d, 12, 0, 0); ms = t.timeInMillis }
+        val days = (ms - nowMs) / 86400000L
+        if (days in -1..maxDays) out.add(Found(ms, idx))
+      } catch (e: Exception) { }
+    }
+    for (m in NUM_DATE.findAll(text)) {
+      // Nigerian order: day first, then month.
+      make(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt(), m.range.first)
+    }
+    for (m in WORD_DATE.findAll(text)) {
+      val mon = MONTHS.indexOf(m.groupValues[2].lowercase().take(3)) + 1
+      make(m.groupValues[1].toInt(), mon, m.groupValues[3].toIntOrNull(), m.range.first)
+    }
+    return out
+  }
+
+  fun snippet(text: String, at: Int): String {
+    val from = (at - 50).coerceAtLeast(0)
+    val to = (at + 90).coerceAtMost(text.length)
+    return text.substring(from, to).replace(Regex("\\s+"), " ").trim()
+  }
+
+  private fun dayLabel(ms: Long, now: Long): String {
+    val days = ((ms - now) / 86400000L).toInt()
+    val cal = Calendar.getInstance(); cal.timeInMillis = ms
+    val d = "${cal.get(Calendar.DAY_OF_MONTH)} ${listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")[cal.get(Calendar.MONTH)]}"
+    return when {
+      days <= 0 -> "today ($d)"
+      days == 1 -> "tomorrow ($d)"
+      else -> "on $d, in $days days"
+    }
+  }
+
+  // ---------------- detectors ----------------
+  class Finding(val id: String, val cat: String, val title: String, val text: String, val path: String = "") {
+    fun json() = JSONObject().put("id", id).put("cat", cat).put("title", title).put("text", text).put("path", path)
+  }
+
+  private fun hashId(vararg parts: String): String = parts.joinToString("|").hashCode().toUInt().toString(16)
+
+  private fun textFindings(c: Context, cfg: JSONObject, since: Long, now: Long): List<Finding> {
+    val cats = cfg.getJSONObject("cats")
+    val wantDl = cats.optBoolean("deadlines", true)
+    val wantMoney = cats.optBoolean("money", true)
+    if (!wantDl && !wantMoney) return emptyList()
+    val out = ArrayList<Finding>()
+    for (r in FileIndex.scoutTexts(c, since, 80)) {
+      if (looksPrivate(r.text)) continue
+      if (wantMoney && MONEY_CUES.containsMatchIn(r.text)) {
+        val amt = AMOUNT.find(r.text)
+        if (amt != null) {
+          out.add(Finding("m" + hashId(r.path, amt.value), "money", "Money to look at: ${r.name}", snippet(r.text, amt.range.first), r.path))
+          continue
+        }
+      }
+      if (wantDl) {
+        for (f in datesIn(r.text, now, 60)) {
+          val near = r.text.substring((f.index - 80).coerceAtLeast(0), (f.index + 60).coerceAtMost(r.text.length))
+          if (DATE_CUES.containsMatchIn(near)) {
+            out.add(Finding("d" + hashId(r.path, (f.dayMs / 86400000L).toString()), "deadlines", "Date coming up: ${r.name}", snippet(r.text, f.index) + " — " + dayLabel(f.dayMs, now), r.path))
+            break
+          }
+        }
+      }
+    }
+    return out
+  }
+
+  private fun weekKey(now: Long): String { val c = Calendar.getInstance(); c.timeInMillis = now; return "${c.get(Calendar.YEAR)}w${c.get(Calendar.WEEK_OF_YEAR)}" }
+  private fun monthKey(now: Long): String { val c = Calendar.getInstance(); c.timeInMillis = now; return "${c.get(Calendar.YEAR)}m${c.get(Calendar.MONTH)}" }
+
+  private fun cleanupFindings(c: Context, now: Long): List<Finding> {
+    val out = ArrayList<Finding>()
+    try {
+      val st = StatFs(Environment.getDataDirectory().path)
+      val free = st.availableBytes; val total = st.totalBytes
+      if (total > 0 && (free < 1_500_000_000L || free * 100 / total < 10)) {
+        out.add(Finding("s" + hashId("storage", weekKey(now)), "cleanup", "Your phone is running low on space", "About ${free / 1_000_000} MB is free. Ask Diablo to find big or old files to clear."))
+      }
+    } catch (e: Throwable) { }
+    val (n, bytes) = FileIndex.apkStats(c)
+    if (n >= 3 && bytes >= 100_000_000L) {
+      out.add(Finding("a" + hashId("apks", monthKey(now)), "cleanup", "Old installer files are taking space", "$n installer (.apk) files use about ${bytes / 1_000_000} MB. They are safe to remove once the apps are installed."))
+    }
+    val old = PhoneControl.recycleOlderThan(23)
+    if (old > 0) {
+      out.add(Finding("r" + hashId("recycle", weekKey(now)), "cleanup", "Deleted items will be gone soon", "$old item(s) in the recycle folder are about to be cleared for good. Restore anything you still need."))
+    }
+    return out
+  }
+
+  private fun appFindings(c: Context): List<Finding> {
+    val out = ArrayList<Finding>()
+    try {
+      val arr = JSONObject(Guardian.scan(c, 5)).optJSONArray("apps") ?: return out
+      for (i in 0 until arr.length()) {
+        val a = arr.getJSONObject(i)
+        if (a.optString("level") != "high") continue
+        val why = a.optJSONArray("reasons")?.optString(0) ?: "It asks for powerful permissions."
+        out.add(Finding("p" + hashId("app", a.optString("pkg")), "apps", "Check an app: ${a.optString("name")}", why))
+        if (out.size >= 2) break
+      }
+    } catch (e: Throwable) { }
+    return out
+  }
+
+  // ---------------- the run ----------------
+  fun runOnce(c: Context, force: Boolean = false): Int {
+    val app = c.applicationContext
+    val cfg = config(app)
+    if (!cfg.optBoolean("enabled") && !force) return 0
+    val now = System.currentTimeMillis()
+    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    if (!force && inQuietHours(hour, cfg.optInt("quietStart", 22), cfg.optInt("quietEnd", 7))) return 0
+    val p = prefs(app)
+    val since = p.getLong("lastScan", now - 14 * 86400000L)
+    try { FileIndex.refresh(app, true) } catch (e: Throwable) { }
+
+    val cats = cfg.getJSONObject("cats")
+    val all = ArrayList<Finding>()
+    try { all.addAll(textFindings(app, cfg, since, now)) } catch (e: Throwable) { }
+    if (cats.optBoolean("cleanup", true)) try { all.addAll(cleanupFindings(app, now)) } catch (e: Throwable) { }
+    if (cats.optBoolean("apps", true)) all.addAll(appFindings(app))
+
+    val seen = try { JSONObject(p.getString("seen", "{}") ?: "{}") } catch (e: Throwable) { JSONObject() }
+    val cutoff = now - 90 * 86400000L
+    val keys = seen.keys().asSequence().toList()
+    for (k in keys) if (seen.optLong(k) < cutoff) seen.remove(k)
+
+    val perCat = HashMap<String, Int>()
+    val fresh = ArrayList<Finding>()
+    for (f in all) {
+      if (seen.has(f.id)) continue
+      if (p.getInt("no:" + f.cat, 0) >= 3 && p.getInt("yes:" + f.cat, 0) == 0) continue
+      val n = perCat[f.cat] ?: 0
+      if (n >= PER_CATEGORY) continue
+      perCat[f.cat] = n + 1
+      fresh.add(f)
+    }
+    val pending = try { JSONArray(p.getString("pending", "[]")) } catch (e: Throwable) { JSONArray() }
+    for (f in fresh) {
+      seen.put(f.id, now)
+      pending.put(f.json().put("ts", now))
+      notify(app, f)
+    }
+    while (pending.length() > 100) pending.remove(0)
+    p.edit().putString("seen", seen.toString()).putString("pending", pending.toString())
+      .putLong("lastScan", now).putLong("lastRun", now).putInt("lastCount", fresh.size).apply()
+    return fresh.size
+  }
+
+  private fun notify(c: Context, f: Finding) {
+    try {
+      if (!NotificationManagerCompat.from(c).areNotificationsEnabled()) return
+      val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Diablo suggestions", NotificationManager.IMPORTANCE_DEFAULT))
+      }
+      val nid = f.id.hashCode()
+      val launch = c.packageManager.getLaunchIntentForPackage(c.packageName)
+      val open = launch?.let { PendingIntent.getActivity(c, nid, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
+      val no = Intent(c, ScoutActionReceiver::class.java).setAction(ACTION_NOT_USEFUL).putExtra("cat", f.cat).putExtra("nid", nid)
+      val noPi = PendingIntent.getBroadcast(c, nid, no, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+      val n = NotificationCompat.Builder(c, CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(f.title).setContentText(f.text)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(f.text)).setAutoCancel(true).setContentIntent(open)
+        .addAction(0, "Not useful", noPi).build()
+      nm.notify(nid, n)
+    } catch (e: Throwable) {
+      // notifications are best effort
+    }
+  }
+
+  // ---------------- for the app ----------------
+  fun takeFindings(c: Context): String {
+    val p = prefs(c)
+    val out = p.getString("pending", "[]") ?: "[]"
+    p.edit().putString("pending", "[]").apply()
+    return JSONObject().put("findings", try { JSONArray(out) } catch (e: Throwable) { JSONArray() }).toString()
+  }
+
+  fun feedback(c: Context, cat: String, verdict: String): String {
+    if (cat !in CATEGORIES) return JSONObject().put("ok", false).toString()
+    val key = (if (verdict == "yes") "yes:" else "no:") + cat
+    val p = prefs(c)
+    p.edit().putInt(key, p.getInt(key, 0) + 1).apply()
+    return JSONObject().put("ok", true).toString()
+  }
+}

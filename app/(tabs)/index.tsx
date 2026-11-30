@@ -35,6 +35,8 @@ import { recordLearning, tryShortcut } from "@/lib/learned";
 import { cacheAnswer, cachedAnswer, enqueueQuestion, isOnline, pendingCount, restorePending, takePending } from "@/lib/pending";
 import { refreshRates } from "@/lib/currency";
 import { ShortcutsPanel } from "@/components/shortcuts-panel";
+import { ScoutPanel } from "@/components/scout-panel";
+import { ingestScoutFindings } from "@/lib/scout";
 import { LOCAL_FIRST, parseOffline, parsePhone } from "@/shared/offline";
 import { LOOK } from "@/constants/look";
 import { chatFolder, saveToday } from "@/lib/chat-folder";
@@ -107,7 +109,7 @@ import { dress, greeting, parseStyleCommand, personaPromptLines, styleConfirmati
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type VoiceState = "idle" | "listening" | "processing" | "speaking" | "error";
-type MenuItem = "effort" | "inbox" | "notes" | "files" | "devnotes" | "whatsnew" | "guide" | "workspace" | "model" | "skills" | "browser" | "google" | "monitor" | "voice" | "alarms" | "activity" | "shortcuts" | "data" | "about";
+type MenuItem = "scout" | "effort" | "inbox" | "notes" | "files" | "devnotes" | "whatsnew" | "guide" | "workspace" | "model" | "skills" | "browser" | "google" | "monitor" | "voice" | "alarms" | "activity" | "shortcuts" | "data" | "about";
 
 const COMPOSER_MAX = 180;
 const MAX_RECORD_SECONDS = 60;
@@ -146,6 +148,7 @@ const menuItems: {
   { id: "monitor", label: "Daily price watch", icon: "visibility" },
   { id: "voice", label: "Voice settings", icon: "mic" },
   { id: "effort", label: "Effort", icon: "speed" },
+  { id: "scout", label: "Proactive", icon: "notifications-active" },
   { id: "alarms", label: "Alarms", icon: "alarm" },
   { id: "activity", label: "Activity log", icon: "history" },
   { id: "shortcuts", label: "Learned shortcuts", icon: "auto-awesome" },
@@ -206,6 +209,7 @@ export default function HomeScreen() {
   const [selectedMenu, setSelectedMenu] = useState<MenuItem>("workspace");
   const [voicePanelOpen, setVoicePanelOpen] = useState(false);
   const [effortOpen, setEffortOpen] = useState(false);
+  const [scoutOpen, setScoutOpen] = useState(false);
   const [dataPanelOpen, setDataPanelOpen] = useState(false);
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
   const [draft, setDraft] = useState("");
@@ -248,6 +252,13 @@ export default function HomeScreen() {
     const sub = AppState.addEventListener("change", (st) => { if (st === "active") check(); });
     const off = onShareReceived(check);
     return () => { sub.remove(); off?.(); };
+  }, []);
+  // What Diablo noticed in the background: dates and money become questions in Tasks & inbox.
+  useEffect(() => {
+    const take = () => void ingestScoutFindings(kv).catch(() => undefined);
+    take();
+    const sub = AppState.addEventListener("change", (st) => { if (st === "active") take(); });
+    return () => sub.remove();
   }, []);
   const closeShare = (keepFiles = false) => {
     if (sharePayload && !keepFiles) void cleanSharedFiles(sharePayload.files);
@@ -883,6 +894,7 @@ export default function HomeScreen() {
     skillsOpen ? () => setSkillsOpen(false) : null,
     providersOpen ? () => setProvidersOpen(false) : null,
     effortOpen ? () => setEffortOpen(false) : null,
+    scoutOpen ? () => setScoutOpen(false) : null,
     voicePanelOpen ? () => setVoicePanelOpen(false) : null,
     dataPanelOpen ? () => setDataPanelOpen(false) : null,
     moreOpen ? () => setMoreOpen(false) : null,
@@ -1223,7 +1235,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!conversation) return;
-    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || googleOpen || monitorOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || shortcutsOpen || notesOpen || filesOpen || devNotesOpen || inboxOpen || pdfMakerOpen || infoPage) return;
+    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || googleOpen || monitorOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || shortcutsOpen || scoutOpen || notesOpen || filesOpen || devNotesOpen || inboxOpen || pdfMakerOpen || infoPage) return;
     // Give the speaker a moment to release the audio so the recogniser can start cleanly.
     const t = setTimeout(() => {
       if (conversationRef.current) {
@@ -1233,7 +1245,7 @@ export default function HomeScreen() {
     }, missedTurns.current > 0 ? 1500 : 900);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, googleOpen, monitorOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, shortcutsOpen, notesOpen, filesOpen, devNotesOpen, inboxOpen, pdfMakerOpen, infoPage]);
+  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, googleOpen, monitorOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, shortcutsOpen, scoutOpen, notesOpen, filesOpen, devNotesOpen, inboxOpen, pdfMakerOpen, infoPage]);
 
   useEffect(() => {
     if (!pending || countdown === null) return;
@@ -1384,6 +1396,8 @@ export default function HomeScreen() {
       setVoicePanelOpen(true);
     } else if (item === "effort") {
       setEffortOpen(true);
+    } else if (item === "scout") {
+      setScoutOpen(true);
     } else if (item === "alarms") {
       setAlarmsOpen(true);
     } else if (item === "activity") {
@@ -1818,6 +1832,7 @@ export default function HomeScreen() {
         {infoPage === "whatsnew" ? <InfoPanel eyebrow="UPDATED" title="What's new" sections={releaseSections(newReleases.length ? newReleases : RELEASES.slice(0, 4))} onClose={() => { setInfoPage(null); setNewReleases([]); }} /> : null}
         {infoPage === "guide" ? <InfoPanel eyebrow="FOR TESTERS" title="Tester guide" sections={[...TESTER_GUIDE]} onClose={() => setInfoPage(null)} /> : null}
         {shortcutsOpen ? <ShortcutsPanel onClose={() => setShortcutsOpen(false)} /> : null}
+        {scoutOpen ? <ScoutPanel onClose={() => setScoutOpen(false)} /> : null}
         {notesOpen ? <NotesPanel onClose={() => setNotesOpen(false)} onOpenPhoneNotes={() => { setNotesOpen(false); setDevNotesOpen(true); }} onOpenInbox={() => { setNotesOpen(false); setInboxOpen(true); }} /> : null}
         {filesOpen ? <FilesPanel onClose={() => setFilesOpen(false)} /> : null}
         {devNotesOpen ? <DeviceNotesPanel onClose={() => setDevNotesOpen(false)} onOpenNotes={() => { setDevNotesOpen(false); setNotesOpen(true); }} onOpenInbox={() => { setDevNotesOpen(false); setInboxOpen(true); }} /> : null}

@@ -310,6 +310,11 @@ class DiabloAlarmModule : Module() {
     Function("guardianStorage") { limit: Int -> return@Function Guardian.storageApps(ctx(), limit) }
     Function("guardianHistory") { days: Int -> return@Function Guardian.history(ctx(), days) }
     Function("guardianStart") { return@Function Guardian.start(ctx()) }
+    Function("scoutConfigure") { json: String -> return@Function Scout.configure(ctx(), json) }
+    Function("scoutStatus") { return@Function Scout.status(ctx()) }
+    Function("scoutTakeFindings") { return@Function Scout.takeFindings(ctx()) }
+    Function("scoutFeedback") { cat: String, verdict: String -> return@Function Scout.feedback(ctx(), cat, verdict) }
+    AsyncFunction("scoutRunNow") { return@AsyncFunction Scout.runOnce(ctx(), true).toString() }
     Function("guardianStop") { return@Function Guardian.stop(ctx()) }
     Function("guardianMonitoring") { return@Function Guardian.monitoring(ctx()) }
     Function("hasUsageAccess") { return@Function Guardian.hasUsageAccess(ctx()) }

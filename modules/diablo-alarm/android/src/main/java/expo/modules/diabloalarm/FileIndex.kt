@@ -382,6 +382,41 @@ object FileIndex {
   }
 
 
+  class ScoutRow(val path: String, val name: String, val kind: String, val modified: Long, val text: String)
+
+  /** Files whose text has been read (screenshots, documents, notes) and that changed after sinceMs. For the background Scout. */
+  fun scoutTexts(c: Context, sinceMs: Long, limit: Int): List<ScoutRow> {
+    val db = open(c)
+    try {
+      val out = ArrayList<ScoutRow>()
+      db.rawQuery(
+        "SELECT path, name, kind, modified, text FROM files WHERE kind IN ('image','document') AND modified > ? AND text IS NOT NULL AND length(text) > 15 AND path NOT LIKE 'Android/%' ORDER BY modified DESC LIMIT ?",
+        arrayOf(sinceMs.toString(), limit.coerceIn(1, 200).toString())
+      ).use { cur ->
+        while (cur.moveToNext()) out.add(ScoutRow(cur.getString(0), cur.getString(1) ?: "", cur.getString(2) ?: "", cur.getLong(3), (cur.getString(4) ?: "").take(4000)))
+      }
+      return out
+    } catch (e: Throwable) {
+      return emptyList()
+    } finally {
+      db.close()
+    }
+  }
+
+  /** Count and total bytes of installer files (.apk) kept on the phone. */
+  fun apkStats(c: Context): Pair<Long, Long> {
+    val db = open(c)
+    try {
+      db.rawQuery("SELECT COUNT(*), COALESCE(SUM(size), 0) FROM files WHERE kind = 'apk' AND path NOT LIKE 'Android/%'", null).use {
+        return if (it.moveToFirst()) Pair(it.getLong(0), it.getLong(1)) else Pair(0L, 0L)
+      }
+    } catch (e: Throwable) {
+      return Pair(0L, 0L)
+    } finally {
+      db.close()
+    }
+  }
+
   /** How many files and how many bytes there are of each type, from the index (same files Diablo can read). */
   fun categoryStats(c: Context): String {
     val db = open(c)

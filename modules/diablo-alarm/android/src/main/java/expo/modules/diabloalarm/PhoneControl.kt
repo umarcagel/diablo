@@ -841,6 +841,14 @@ object PhoneControl {
     return f.lastModified()
   }
 
+  /** How many recycle items were put there at least `days` days ago (the ones about to be cleared for good). */
+  fun recycleOlderThan(days: Int): Int {
+    if (!hasAllFiles()) return 0
+    val cutoff = System.currentTimeMillis() - days * 86400000L
+    val items = recycle.listFiles() ?: return 0
+    return items.count { !it.name.startsWith(".") && recycledAt(it) < cutoff }
+  }
+
   fun purgeRecycle(days: Int): Int {
     if (!hasAllFiles()) return 0
     val cutoff = System.currentTimeMillis() - days * 86400000L

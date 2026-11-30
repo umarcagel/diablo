@@ -29,5 +29,6 @@ class BootReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     AlarmScheduler.rearmAll(context)
     KeepAliveService.startIfEnabled(context)
+    Scout.rearm(context)
   }
 }

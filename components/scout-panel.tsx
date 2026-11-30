@@ -1,0 +1,122 @@
+import { MaterialIcons } from "@expo/vector-icons";
+import { useCallback, useEffect, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+
+import { LOOK } from "@/constants/look";
+import { SCREEN_PANEL } from "@/constants/screen";
+import { ingestScoutFindings, openBatterySettings, scoutAvailable, scoutConfigure, scoutRunNow, scoutStatus, type ScoutStatus } from "@/lib/scout";
+import { kv } from "@/lib/storage";
+import { hourLabel, SCOUT_CATEGORIES } from "@/shared/scout";
+
+/** Proactive: Diablo looks through the phone in the background and tells you when something matters. */
+export function ScoutPanel({ onClose }: { onClose: () => void }) {
+  const [st, setSt] = useState<ScoutStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const refresh = useCallback(() => setSt(scoutStatus()), []);
+  useEffect(refresh, [refresh]);
+
+  const set = async (patch: Parameters<typeof scoutConfigure>[0]) => setSt(await scoutConfigure(patch));
+  const look = async () => {
+    setBusy(true);
+    setNote("");
+    try {
+      const n = await scoutRunNow();
+      const asked = await ingestScoutFindings(kv);
+      setNote(n === 0 ? "Nothing new needs your attention right now." : `Found ${n} new thing${n === 1 ? "" : "s"}${asked ? `, and added ${asked} question${asked === 1 ? "" : "s"} to Tasks & inbox` : ""}.`);
+    } finally {
+      setBusy(false);
+      refresh();
+    }
+  };
+  const hours = (key: "quietStart" | "quietEnd", label: string) =>
+    st ? (
+      <View style={styles.row}>
+        <Text style={[styles.value, { flex: 1 }]}>{label}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Earlier ${label}`} onPress={() => void set({ [key]: (st[key] + 23) % 24 })} style={styles.step}>
+          <MaterialIcons name="remove" size={20} color={LOOK.ink} />
+        </Pressable>
+        <Text style={styles.hours}>{hourLabel(st[key])}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Later ${label}`} onPress={() => void set({ [key]: (st[key] + 1) % 24 })} style={styles.step}>
+          <MaterialIcons name="add" size={20} color={LOOK.ink} />
+        </Pressable>
+      </View>
+    ) : null;
+
+  return (
+    <View style={styles.panel}>
+      <View style={styles.header}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onClose} style={styles.backBtn}>
+          <MaterialIcons name="arrow-back" size={26} color={LOOK.accent} />
+        </Pressable>
+        <Text style={styles.title}>Proactive</Text>
+      </View>
+      {!scoutAvailable() || !st ? (
+        <Text style={styles.hint}>This works on the Android app only.</Text>
+      ) : (
+        <ScrollView contentContainerStyle={{ gap: 12, paddingBottom: 24 }}>
+          <Text style={styles.hint}>Diablo can look through your files, notes and screenshots in the background, even when the app is closed, and send a short notification when something matters. Everything is checked on the phone.</Text>
+          <View style={styles.card}>
+            <View style={styles.row}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.value}>Look out for me</Text>
+                <Text style={styles.hint}>{st.enabled ? (st.lastRun ? `Last looked ${new Date(st.lastRun).toLocaleString()}` : "On. First look soon.") : "Off"}</Text>
+              </View>
+              <Switch value={st.enabled} onValueChange={(v) => void set({ enabled: v })} trackColor={{ true: LOOK.accent, false: LOOK.line }} />
+            </View>
+          </View>
+          {st.enabled && !st.notificationsOn ? <Text style={styles.warn}>Notifications are switched off for Diablo in Android settings, so nothing can pop up.</Text> : null}
+          {st.enabled && !st.batteryUnrestricted ? (
+            <View style={styles.card}>
+              <Text style={styles.value}>Let it run in the background</Text>
+              <Text style={styles.hint}>Samsung may stop Diablo when the app is closed. Open the battery screen, choose “Unrestricted” for Diablo AI.</Text>
+              <Pressable accessibilityRole="button" onPress={openBatterySettings} style={styles.btn}>
+                <Text style={styles.btnText}>Open battery settings</Text>
+              </Pressable>
+            </View>
+          ) : null}
+          <Text style={styles.label}>What to watch</Text>
+          <View style={styles.card}>
+            {SCOUT_CATEGORIES.map((c, i) => (
+              <View key={c.id} style={[styles.row, i > 0 && styles.line]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.value}>{c.label}</Text>
+                  <Text style={styles.hint}>{c.hint}</Text>
+                </View>
+                <Switch value={st.cats[c.id]} onValueChange={(v) => void set({ cats: { [c.id]: v } })} trackColor={{ true: LOOK.accent, false: LOOK.line }} />
+              </View>
+            ))}
+          </View>
+          <Text style={styles.label}>Quiet hours</Text>
+          <View style={styles.card}>
+            {hours("quietStart", "Quiet from")}
+            {hours("quietEnd", "Quiet until")}
+          </View>
+          <Text style={styles.hint}>No notifications during quiet hours; Diablo checks again afterwards. If a kind of suggestion is marked “Not useful” three times, Diablo stops sending it.</Text>
+          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void look()} style={styles.btn}>
+            <Text style={styles.btnText}>{busy ? "Looking…" : "Look now"}</Text>
+          </Pressable>
+          {note ? <Text style={styles.hint}>{note}</Text> : null}
+        </ScrollView>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  panel: { ...SCREEN_PANEL },
+  header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 8, minHeight: 48 },
+  backBtn: { alignItems: "center", height: 44, justifyContent: "center", marginLeft: -8, width: 44 },
+  title: { color: LOOK.ink, fontFamily: "serif", fontSize: 22 },
+  label: { color: LOOK.accent, fontSize: 13, fontWeight: "700", letterSpacing: 1, textTransform: "uppercase" },
+  card: { backgroundColor: LOOK.chip, borderRadius: 16, gap: 8, padding: 12 },
+  row: { alignItems: "center", flexDirection: "row", gap: 12, paddingVertical: 4 },
+  line: { borderTopColor: LOOK.line, borderTopWidth: 1, paddingTop: 12 },
+  value: { color: LOOK.ink, fontSize: 15 },
+  hint: { color: LOOK.muted, fontSize: 12, lineHeight: 18 },
+  warn: { color: LOOK.danger, fontSize: 13, lineHeight: 18 },
+  hours: { color: LOOK.ink, fontSize: 15, minWidth: 56, textAlign: "center" },
+  step: { alignItems: "center", backgroundColor: LOOK.bg, borderRadius: 999, height: 36, justifyContent: "center", width: 36 },
+  btn: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 16, paddingVertical: 12 },
+  btnText: { color: LOOK.ink, fontSize: 14, fontWeight: "600" },
+});
