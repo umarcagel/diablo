@@ -513,3 +513,6 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 - constants/screen.ts SCREEN_PANEL (full-screen page under the status bar) used by all panels except attach-sheet, share-panel, effort-sheet (bottom sheets) and files-panel (own). Headers: back arrow left (styles.backBtn) + serif title, eyebrow removed. constants/layout.ts SPACE/RADIUS + ALLOWED_RADII/ALLOWED_GAPS; tests/layout.test.ts fails on other radii/gaps and on panels with their own panel style. Padding values themselves are NOT checked.
 - NotesPanel props onOpenPhoneNotes/onOpenInbox, DeviceNotesPanel props onOpenNotes/onOpenInbox (wired in index.tsx).
 - Risk: panels with content that was sized for a sheet may need flex/scroll tweaks on device; ask for screenshots.
+
+## 1.64.0 — narration fix
+- Bug: 1.57 narrationLine required >=5 s elapsed at the moment a tool STARTED, which almost never happens (first model call is 2-4 s). Now narrationPlan(phase,label,spoken) returns {delayMs,line}; index.tsx narrateStep arms a timer per progress event, cancelled by the next event or `.finally(stopNarration)`. Applies to text and voice turns when speakReplies or conversation mode is on.

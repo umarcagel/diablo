@@ -1,17 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { narrationLine } from "../shared/narration";
+import { narrationPlan } from "../shared/narration";
 
 describe("spoken progress", () => {
-  it("stays quiet for quick answers", () => {
-    expect(narrationLine("Opening the zip…", 1200, 0)).toBeNull();
+  it("waits a moment before speaking about a tool", () => {
+    expect(narrationPlan("tool", "Opening the zip…", 0)).toEqual({ delayMs: 2500, line: "One moment. Opening the zip." });
+    expect(narrationPlan("tool", "Searching the web", 1)).toEqual({ delayMs: 2500, line: "Still on it. Searching the web." });
   });
-  it("speaks once the wait is long", () => {
-    expect(narrationLine("Opening the zip…", 6000, 0)).toBe("One moment. Opening the zip.");
-    expect(narrationLine("Searching the web", 9000, 1)).toBe("Still on it. Searching the web.");
+  it("speaks when the model itself is slow", () => {
+    expect(narrationPlan("thinking", undefined, 0)).toEqual({ delayMs: 7000, line: "One moment." });
+    expect(narrationPlan("thinking", undefined, 1)?.line).toBe("Still on it.");
   });
   it("never speaks more than twice or for the generic label", () => {
-    expect(narrationLine("Opening the zip", 20000, 2)).toBeNull();
-    expect(narrationLine("Working…", 20000, 0)).toBeNull();
-    expect(narrationLine("", 20000, 0)).toBeNull();
+    expect(narrationPlan("tool", "Opening the zip", 2)).toBeNull();
+    expect(narrationPlan("thinking", undefined, 2)).toBeNull();
+    expect(narrationPlan("tool", "Working…", 0)).toBeNull();
+    expect(narrationPlan("tool", "", 0)).toBeNull();
   });
 });
