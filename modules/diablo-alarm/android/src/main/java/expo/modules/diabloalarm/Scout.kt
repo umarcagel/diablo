@@ -1,6 +1,10 @@
 package expo.modules.diabloalarm
 
 import android.app.AlarmManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import java.net.HttpURLConnection
+import java.net.URL
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -45,14 +49,14 @@ object Scout {
   // ---------------- settings ----------------
   private fun defaults(): JSONObject {
     val cats = JSONObject(); CATEGORIES.forEach { cats.put(it, true) }
-    return JSONObject().put("enabled", false).put("quietStart", 22).put("quietEnd", 7).put("speak", true).put("briefingHour", 11).put("cats", cats)
+    return JSONObject().put("enabled", false).put("quietStart", 22).put("quietEnd", 7).put("speak", true).put("briefingHour", 11).put("digest", false).put("cats", cats)
   }
 
   fun config(c: Context): JSONObject {
     val d = defaults()
     try {
       val saved = JSONObject(prefs(c).getString("config", "{}") ?: "{}")
-      for (k in listOf("enabled", "quietStart", "quietEnd", "speak", "briefingHour")) if (saved.has(k)) d.put(k, saved.get(k))
+      for (k in listOf("enabled", "quietStart", "quietEnd", "speak", "briefingHour", "digest")) if (saved.has(k)) d.put(k, saved.get(k))
       val sc = saved.optJSONObject("cats")
       if (sc != null) for (k in CATEGORIES) if (sc.has(k)) d.getJSONObject("cats").put(k, sc.optBoolean(k, true))
     } catch (e: Throwable) { }
@@ -66,6 +70,7 @@ object Scout {
       if (inc.has("enabled")) cur.put("enabled", inc.optBoolean("enabled"))
       for (k in listOf("quietStart", "quietEnd", "briefingHour")) if (inc.has(k)) cur.put(k, inc.optInt(k).coerceIn(0, 23))
       if (inc.has("speak")) cur.put("speak", inc.optBoolean("speak"))
+      if (inc.has("digest")) { cur.put("digest", inc.optBoolean("digest")); if (!inc.optBoolean("digest")) clearAi(c) }
       val ic = inc.optJSONObject("cats")
       if (ic != null) for (k in CATEGORIES) if (ic.has(k)) cur.getJSONObject("cats").put(k, ic.optBoolean(k))
       prefs(c).edit().putString("config", cur.toString()).apply()
@@ -103,7 +108,7 @@ object Scout {
       .put("lastRun", p.getLong("lastRun", 0L)).put("lastCount", p.getInt("lastCount", 0)).put("pending", pending)
       .put("batteryUnrestricted", try { pm.isIgnoringBatteryOptimizations(c.packageName) } catch (e: Throwable) { false })
       .put("notificationsOn", NotificationManagerCompat.from(c).areNotificationsEnabled())
-      .put("muted", JSONArray(CATEGORIES.filter { muted(c, it) })).toString()
+      .put("muted", JSONArray((CATEGORIES + "ai").filter { muted(c, it) })).put("aiReady", prefs(c).getString("ai", null) != null).put("lastDigest", p.getLong("lastDigest", 0L)).toString()
   }
 
   fun muted(c: Context, cat: String): Boolean { val p = prefs(c); return p.getInt("no:$cat", 0) >= 3 && p.getInt("yes:$cat", 0) == 0 }
@@ -113,6 +118,7 @@ object Scout {
     "money" to "Why: a screenshot or document mentions an amount you may owe.",
     "cleanup" to "Why: storage or old files could be tidied.",
     "apps" to "Why: this app asks for powerful permissions.",
+    "ai" to "Why: your AI read a few short snippets from recent files and picked this.",
     "unfinished" to "Why: a note has open to-do items you have not touched in days.",
   )
 
@@ -373,7 +379,7 @@ object Scout {
   }
 
   fun feedback(c: Context, cat: String, verdict: String): String {
-    if (cat !in CATEGORIES) return JSONObject().put("ok", false).toString()
+    if (cat !in CATEGORIES && cat != "ai") return JSONObject().put("ok", false).toString()
     val p = prefs(c)
     if (verdict == "reset") {
       p.edit().putInt("no:$cat", 0).apply()
@@ -452,6 +458,7 @@ object Scout {
     val cfg = config(app)
     if (!cfg.optBoolean("enabled")) return
     try { runOnce(app) } catch (e: Throwable) { }
+    try { aiDigest(app, false) } catch (e: Throwable) { }
     var text = briefText(app, System.currentTimeMillis())
     val p = prefs(app)
     if (Calendar.getInstance().get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY && p.getInt("weekSent", 0) > 0) {
@@ -488,5 +495,99 @@ object Scout {
       if (arr.length() >= limit.coerceIn(1, 20)) break
     }
     return JSONObject().put("items", arr).toString()
+  }
+
+  // ---------------- background AI digest ----------------
+  private val AI_HOSTS = setOf("api.groq.com", "api.mistral.ai", "openrouter.ai", "generativelanguage.googleapis.com")
+
+  /** The app hands over one OpenAI-style provider; the key is sealed with the phone's key store and never written in plain text. */
+  fun setAi(c: Context, json: String): String {
+    return try {
+      val o = JSONObject(json)
+      val url = o.getString("url")
+      val key = o.getString("key").trim()
+      val model = o.getString("model").trim()
+      val host = URL(url).host
+      if (!url.startsWith("https://") || host !in AI_HOSTS || key.length < 8 || model.isEmpty()) return JSONObject().put("ok", false).toString()
+      prefs(c).edit().putString("ai", JSONObject().put("url", url).put("model", model).put("key", SecretBox.seal(key)).toString()).apply()
+      JSONObject().put("ok", true).toString()
+    } catch (e: Throwable) {
+      JSONObject().put("ok", false).toString()
+    }
+  }
+
+  fun clearAi(c: Context) { prefs(c).edit().remove("ai").apply() }
+
+  private fun unmetered(c: Context): Boolean = try {
+    val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+    caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+  } catch (e: Throwable) { false }
+
+  private fun digestPrompt(rows: JSONArray): String {
+    val list = StringBuilder()
+    for (i in 0 until rows.length()) { val r = rows.getJSONObject(i); list.append("[${i + 1}] ${r.optString("name")}: ${r.optString("text")}\n") }
+    return "You help a phone user notice things that need attention. Below are short snippets from their recent screenshots, documents and notes.\n" +
+      "Pick at most 3 things that really need action soon: a deadline, a bill or payment, an appointment, a promise left unfinished. Ignore anything else. If nothing needs attention, answer [].\n" +
+      "Answer with ONLY a JSON array like [{\"title\":\"Short headline\",\"why\":\"One short sentence why\",\"name\":\"the file name\"}]. Do not repeat passwords, PINs, card numbers, recovery phrases or wallet keys.\n\n" + list
+  }
+
+  /**
+   * Once a day, in the background: sends a few short snippets that passed the privacy filter to the person's own AI provider
+   * and posts what it picks. Needs the switch on, a handed-over key and an unmetered network (Wi-Fi) unless `force`.
+   */
+  fun aiDigest(c: Context, force: Boolean = false): Int {
+    val app = c.applicationContext
+    val cfg = config(app)
+    if (!cfg.optBoolean("digest") || (!cfg.optBoolean("enabled") && !force)) return 0
+    val p = prefs(app)
+    val now = System.currentTimeMillis()
+    if (!force && now - p.getLong("lastDigest", 0L) < 20 * 3600000L) return 0
+    if (!force && (!unmetered(app) || muted(app, "ai"))) return 0
+    val ai = try { JSONObject(p.getString("ai", null) ?: return 0) } catch (e: Throwable) { return 0 }
+    val key = SecretBox.open(ai.optString("key")) ?: return 0
+    val since = maxOf(now - 3 * 86400000L, p.getLong("lastDigest", 0L))
+    val rows = try { JSONObject(digestInputs(app, since, 12)).getJSONArray("items") } catch (e: Throwable) { return 0 }
+    p.edit().putLong("lastDigest", now).apply()
+    if (rows.length() == 0) return 0
+    var answer = ""
+    try {
+      val conn = URL(ai.getString("url")).openConnection() as HttpURLConnection
+      try {
+        conn.requestMethod = "POST"
+        conn.connectTimeout = 20000; conn.readTimeout = 45000
+        conn.doOutput = true
+        conn.setRequestProperty("Content-Type", "application/json")
+        conn.setRequestProperty("Authorization", "Bearer $key")
+        val body = JSONObject().put("model", ai.getString("model")).put("temperature", 0.2).put("max_tokens", 500)
+          .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", digestPrompt(rows)))).toString()
+        conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+        if (conn.responseCode !in 200..299) return 0
+        val text = conn.inputStream.bufferedReader().use { it.readText() }
+        answer = JSONObject(text).getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content")
+      } finally {
+        conn.disconnect()
+      }
+    } catch (e: Throwable) {
+      return 0
+    }
+    val a = answer.indexOf('['); val b = answer.lastIndexOf(']')
+    if (a < 0 || b <= a) return 0
+    val items = try { JSONArray(answer.substring(a, b + 1)) } catch (e: Throwable) { return 0 }
+    val seen = try { JSONObject(p.getString("seen", "{}") ?: "{}") } catch (e: Throwable) { JSONObject() }
+    val recent = try { JSONArray(p.getString("recent", "[]")) } catch (e: Throwable) { JSONArray() }
+    var n = 0
+    for (i in 0 until minOf(items.length(), 3)) {
+      val o = items.optJSONObject(i) ?: continue
+      val title = o.optString("title").trim().take(80)
+      if (title.length < 3 || looksPrivate(title) || looksPrivate(o.optString("why"))) continue
+      val id = "i" + hashId("ai", title.lowercase())
+      if (seen.has(id)) continue
+      val why = o.optString("why").trim().take(160)
+      val f = Finding(id, "ai", title, if (why.isEmpty()) o.optString("name").take(80) else why)
+      seen.put(id, now); recent.put(f.json().put("ts", now)); notify(app, f); n++
+    }
+    p.edit().putString("seen", seen.toString()).putString("recent", recent.toString()).putInt("weekSent", p.getInt("weekSent", 0) + n).apply()
+    return n
   }
 }

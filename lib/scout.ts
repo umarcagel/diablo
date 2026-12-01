@@ -6,7 +6,7 @@ import { hasModule, nativeJson } from "./phone-control";
 import type { KV } from "./storage/store";
 import { callAsync } from "./files-api";
 
-export type ScoutStatus = ScoutConfig & { scheduled: boolean; lastRun: number; lastCount: number; pending: number; batteryUnrestricted: boolean; notificationsOn: boolean; muted: string[] };
+export type ScoutStatus = ScoutConfig & { scheduled: boolean; lastRun: number; lastCount: number; pending: number; batteryUnrestricted: boolean; notificationsOn: boolean; muted: string[]; aiReady: boolean; lastDigest: number };
 
 export const scoutAvailable = () => Platform.OS === "android" && hasModule();
 
@@ -15,7 +15,7 @@ export function scoutStatus(): ScoutStatus | null {
   const res = nativeJson("scoutStatus");
   if (!res.ok || !res.data) return null;
   const r = res.data as Record<string, unknown>;
-  return { ...parseConfig(r), scheduled: r.scheduled === true, lastRun: Number(r.lastRun) || 0, lastCount: Number(r.lastCount) || 0, pending: Number(r.pending) || 0, batteryUnrestricted: r.batteryUnrestricted === true, notificationsOn: r.notificationsOn === true, muted: Array.isArray(r.muted) ? (r.muted as unknown[]).filter((x): x is string => typeof x === "string") : [] };
+  return { ...parseConfig(r), scheduled: r.scheduled === true, lastRun: Number(r.lastRun) || 0, lastCount: Number(r.lastCount) || 0, pending: Number(r.pending) || 0, batteryUnrestricted: r.batteryUnrestricted === true, notificationsOn: r.notificationsOn === true, aiReady: r.aiReady === true, lastDigest: Number(r.lastDigest) || 0, muted: Array.isArray(r.muted) ? (r.muted as unknown[]).filter((x): x is string => typeof x === "string") : [] };
 }
 
 /** Turning Scout on needs permission to show notifications; ask for it first. */

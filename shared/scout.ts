@@ -15,6 +15,7 @@ export type ScoutConfig = {
   quietEnd: number;
   speak: boolean;
   briefingHour: number;
+  digest: boolean;
   cats: Record<ScoutCategoryId, boolean>;
 };
 
@@ -45,5 +46,5 @@ export function parseConfig(raw: unknown): ScoutConfig {
   const c = (o.cats && typeof o.cats === "object" ? o.cats : {}) as Record<string, unknown>;
   const cats = {} as Record<ScoutCategoryId, boolean>;
   for (const k of SCOUT_CATEGORIES) cats[k.id] = c[k.id] !== false;
-  return { enabled: o.enabled === true, quietStart: hr(o.quietStart, 22), quietEnd: hr(o.quietEnd, 7), speak: o.speak !== false, briefingHour: hr(o.briefingHour, 11), cats };
+  return { enabled: o.enabled === true, quietStart: hr(o.quietStart, 22), quietEnd: hr(o.quietEnd, 7), speak: o.speak !== false, briefingHour: hr(o.briefingHour, 11), digest: o.digest === true, cats };
 }

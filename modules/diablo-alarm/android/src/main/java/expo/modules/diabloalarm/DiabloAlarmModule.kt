@@ -312,10 +312,12 @@ class DiabloAlarmModule : Module() {
     Function("guardianStart") { return@Function Guardian.start(ctx()) }
     Function("scoutConfigure") { json: String -> return@Function Scout.configure(ctx(), json) }
     Function("scoutDigestInputs") { since: Double, limit: Int -> return@Function Scout.digestInputs(ctx(), since.toLong(), limit) }
+    Function("scoutSetAi") { json: String -> return@Function Scout.setAi(ctx(), json) }
+    Function("scoutClearAi") { Scout.clearAi(ctx()); return@Function "{}" }
     Function("scoutStatus") { return@Function Scout.status(ctx()) }
     Function("scoutTakeFindings") { return@Function Scout.takeFindings(ctx()) }
     Function("scoutFeedback") { cat: String, verdict: String -> return@Function Scout.feedback(ctx(), cat, verdict) }
-    AsyncFunction("scoutRunNow") { return@AsyncFunction Scout.runOnce(ctx(), true).toString() }
+    AsyncFunction("scoutRunNow") { return@AsyncFunction (Scout.runOnce(ctx(), true) + Scout.aiDigest(ctx(), true)).toString() }
     Function("guardianStop") { return@Function Guardian.stop(ctx()) }
     Function("guardianMonitoring") { return@Function Guardian.monitoring(ctx()) }
     Function("hasUsageAccess") { return@Function Guardian.hasUsageAccess(ctx()) }

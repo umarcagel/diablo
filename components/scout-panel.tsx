@@ -6,15 +6,14 @@ import { LOOK } from "@/constants/look";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { ingestScoutFindings, openBatterySettings, scoutAvailable, scoutConfigure, scoutRunNow, scoutStatus, type ScoutStatus } from "@/lib/scout";
 import { kv } from "@/lib/storage";
-import { loadDigest, runDigestIfDue, setDigestEnabled } from "@/lib/scout-digest";
+import { clearDigestKey, syncDigestKey } from "@/lib/scout-digest";
 import { scoutFeedback } from "@/lib/scout";
 import type { DiabloSettings } from "@/lib/settings";
 import { hourLabel, SCOUT_CATEGORIES } from "@/shared/scout";
 
 /** Proactive: Diablo looks through the phone in the background and tells you when something matters. */
 export function ScoutPanel({ onClose, settings }: { onClose: () => void; settings: DiabloSettings }) {
-  const [digestOn, setDigestOn] = useState(false);
-  useEffect(() => { void loadDigest(kv).then((d) => setDigestOn(d.enabled)); }, []);
+  const [keyNote, setKeyNote] = useState("");
   const [st, setSt] = useState<ScoutStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -28,12 +27,19 @@ export function ScoutPanel({ onClose, settings }: { onClose: () => void; setting
     try {
       const n = await scoutRunNow();
       const asked = await ingestScoutFindings(kv);
-      if (digestOn) await runDigestIfDue(kv, settings, false);
       setNote(n === 0 ? "Nothing new needs your attention right now." : `Found ${n} new thing${n === 1 ? "" : "s"}${asked ? `, and added ${asked} question${asked === 1 ? "" : "s"} to Tasks & inbox` : ""}.`);
     } finally {
       setBusy(false);
       refresh();
     }
+  };
+  const toggleDigest = async (on: boolean) => {
+    setKeyNote("");
+    if (on) {
+      const ok = await syncDigestKey(settings);
+      if (!ok) { setKeyNote("Add a Groq, Mistral, OpenRouter or Gemini key in AI providers first."); return; }
+    } else clearDigestKey();
+    await set({ digest: on });
   };
   const hours = (key: "quietStart" | "quietEnd" | "briefingHour", label: string) =>
     st ? (
@@ -110,18 +116,19 @@ export function ScoutPanel({ onClose, settings }: { onClose: () => void; setting
             <View style={styles.row}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.value}>Daily AI look</Text>
-                <Text style={styles.hint}>Once a day, when Diablo is open, it sends a few short text snippets from recent screenshots, documents and notes to your own AI provider to pick what needs attention. Anything that looks private (passwords, PINs, card numbers) is never sent. One request a day.</Text>
+                <Text style={styles.hint}>Once a day, in the background on Wi-Fi, Diablo sends a few short text snippets from recent screenshots, documents and notes to your own AI provider to pick what needs attention. Anything that looks private (passwords, PINs, card numbers, recovery phrases, wallet keys and addresses) is never sent. One request a day. Your AI key is kept encrypted by the phone.</Text>
               </View>
-              <Switch value={digestOn} onValueChange={(v) => { setDigestOn(v); void setDigestEnabled(kv, v); }} trackColor={{ true: LOOK.accent, false: LOOK.line }} />
+              <Switch value={st.digest} onValueChange={(v) => void toggleDigest(v)} trackColor={{ true: LOOK.accent, false: LOOK.line }} />
             </View>
           </View>
+          {keyNote ? <Text style={styles.warn}>{keyNote}</Text> : null}
           {st.muted.length ? (
             <>
               <Text style={styles.label}>Stopped for now</Text>
               <View style={styles.card}>
                 {st.muted.map((id) => (
                   <View key={id} style={styles.row}>
-                    <Text style={[styles.value, { flex: 1 }]}>{SCOUT_CATEGORIES.find((c) => c.id === id)?.label ?? id}</Text>
+                    <Text style={[styles.value, { flex: 1 }]}>{id === "ai" ? "AI suggestions" : SCOUT_CATEGORIES.find((c) => c.id === id)?.label ?? id}</Text>
                     <Pressable accessibilityRole="button" onPress={() => { scoutFeedback(id, "reset"); refresh(); }} style={styles.step2}>
                       <Text style={styles.btnText}>Turn back on</Text>
                     </Pressable>

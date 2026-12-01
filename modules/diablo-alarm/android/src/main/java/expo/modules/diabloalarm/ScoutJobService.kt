@@ -8,6 +8,7 @@ class ScoutJobService : JobService() {
     Thread {
       try {
         Scout.runOnce(applicationContext)
+        try { Scout.aiDigest(applicationContext, false) } catch (e: Throwable) { }
       } catch (e: Throwable) {
         // the next run tries again
       } finally {

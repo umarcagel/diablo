@@ -37,7 +37,8 @@ import { refreshRates } from "@/lib/currency";
 import { ShortcutsPanel } from "@/components/shortcuts-panel";
 import { ScoutPanel } from "@/components/scout-panel";
 import { ingestScoutFindings } from "@/lib/scout";
-import { runDigestIfDue } from "@/lib/scout-digest";
+import { syncDigestKey } from "@/lib/scout-digest";
+import { scoutStatus } from "@/lib/scout";
 import { LOCAL_FIRST, parseOffline, parsePhone } from "@/shared/offline";
 import { LOOK } from "@/constants/look";
 import { chatFolder, saveToday } from "@/lib/chat-folder";
@@ -258,7 +259,7 @@ export default function HomeScreen() {
   useEffect(() => {
     const take = () => {
       void ingestScoutFindings(kv).catch(() => undefined);
-      void runDigestIfDue(kv, settingsRef.current).catch(() => undefined);
+      if (scoutStatus()?.digest) void syncDigestKey(settingsRef.current).catch(() => undefined);
     };
     take();
     const sub = AppState.addEventListener("change", (st) => { if (st === "active") take(); });
