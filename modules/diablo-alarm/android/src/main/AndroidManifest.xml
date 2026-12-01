@@ -57,6 +57,7 @@
       <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Lets the user open the phone's files from a computer browser on the same local network while sharing is switched on" />
     </service>
     <service android:name="expo.modules.diabloalarm.GuardianJobService" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />
+    <service android:name="expo.modules.diabloalarm.IndexJobService" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />
     <service android:name="expo.modules.diabloalarm.ScoutJobService" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />
     <receiver android:name="expo.modules.diabloalarm.ScoutActionReceiver" android:exported="false" />
     <receiver android:name="expo.modules.diabloalarm.AlarmReceiver" android:exported="false" />

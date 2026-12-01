@@ -86,29 +86,46 @@ object FileIndex {
     return if (s > 0) l * 100 / s else 100
   }
 
+  private fun pass(c: Context, deep: Boolean) {
+    try {
+      val app = c.applicationContext
+      PhoneControl.refreshVolumes(app)
+      val db = open(app)
+      try {
+        scan(db)
+        if (deep && (charging(app) || batteryPct(app) >= 30)) deepPass(app, db)
+      } finally {
+        db.close()
+      }
+    } catch (e: Throwable) {
+      // best effort: the next run continues where this one stopped
+    } finally {
+      phase = "idle"
+      lastRun = System.currentTimeMillis()
+      running = false
+    }
+  }
+
   fun refresh(c: Context, deep: Boolean): String {
     if (running) return JSONObject().put("started", false).put("running", true).toString()
     running = true
-    Thread {
-      try {
-        val app = c.applicationContext
-        PhoneControl.refreshVolumes(app)
-        val db = open(app)
-        try {
-          scan(db)
-          if (deep && (charging(app) || batteryPct(app) >= 30)) deepPass(app, db)
-        } finally {
-          db.close()
-        }
-      } catch (e: Throwable) {
-        // best effort: the next run continues where this one stopped
-      } finally {
-        phase = "idle"
-        lastRun = System.currentTimeMillis()
-        running = false
-      }
-    }.start()
+    Thread { pass(c, deep) }.start()
     return JSONObject().put("started", true).toString()
+  }
+
+  /** For background jobs: does the whole pass on the calling thread and returns how many files still wait to be read (-1 if another pass was already running). */
+  fun refreshBlocking(c: Context, deep: Boolean): Int {
+    if (running) return -1
+    running = true
+    pass(c, deep)
+    val db = open(c.applicationContext)
+    try {
+      db.rawQuery("SELECT COUNT(*) FROM files WHERE deep = 0", null).use { return if (it.moveToFirst()) it.getInt(0) else 0 }
+    } catch (e: Throwable) {
+      return 0
+    } finally {
+      db.close()
+    }
   }
 
   private fun scan(db: SQLiteDatabase) {

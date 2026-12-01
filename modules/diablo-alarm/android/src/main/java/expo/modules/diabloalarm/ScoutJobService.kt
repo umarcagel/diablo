@@ -7,7 +7,7 @@ class ScoutJobService : JobService() {
   override fun onStartJob(params: JobParameters): Boolean {
     Thread {
       try {
-        Scout.runOnce(applicationContext)
+        Scout.runOnce(applicationContext, false, true)
         try { Scout.aiDigest(applicationContext, false) } catch (e: Throwable) { }
       } catch (e: Throwable) {
         // the next run tries again

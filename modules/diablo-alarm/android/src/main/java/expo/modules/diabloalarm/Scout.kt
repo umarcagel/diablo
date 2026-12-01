@@ -299,7 +299,7 @@ object Scout {
   }
 
   // ---------------- the run ----------------
-  fun runOnce(c: Context, force: Boolean = false): Int {
+  fun runOnce(c: Context, force: Boolean = false, waitIndex: Boolean = false): Int {
     val app = c.applicationContext
     val cfg = config(app)
     if (!cfg.optBoolean("enabled") && !force) return 0
@@ -308,7 +308,8 @@ object Scout {
     if (!force && inQuietHours(hour, cfg.optInt("quietStart", 22), cfg.optInt("quietEnd", 7))) return 0
     val p = prefs(app)
     val since = p.getLong("lastScan", now - 14 * 86400000L)
-    try { FileIndex.refresh(app, true) } catch (e: Throwable) { }
+    // From the background job, wait for the file pass so what it reads is what we look at; from an alarm or a button, do not wait.
+    try { if (waitIndex) FileIndex.refreshBlocking(app, true) else FileIndex.refresh(app, true) } catch (e: Throwable) { }
 
     val cats = cfg.getJSONObject("cats")
     val all = ArrayList<Finding>()

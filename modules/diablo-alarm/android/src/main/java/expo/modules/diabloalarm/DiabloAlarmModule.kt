@@ -245,7 +245,9 @@ class DiabloAlarmModule : Module() {
     AsyncFunction("spaceReport") { return@AsyncFunction PhoneControl.spaceReport() }
     AsyncFunction("searchContent") { q: String, folder: String, limit: Int -> return@AsyncFunction PhoneControl.searchContent(q, folder, limit) }
 
-    Function("indexRefresh") { deep: Boolean -> return@Function if (PhoneControl.hasAllFiles()) FileIndex.refresh(ctx(), deep) else "{\"error\":\"needs_all_files\"}" }
+    Function("indexRefresh") { deep: Boolean -> IndexJob.ensure(ctx()); return@Function if (PhoneControl.hasAllFiles()) FileIndex.refresh(ctx(), deep) else "{\"error\":\"needs_all_files\"}" }
+    Function("indexBackground") { on: Boolean -> IndexJob.setEnabled(ctx(), on); return@Function "{}" }
+    Function("indexBackgroundOn") { return@Function IndexJob.enabled(ctx()).toString() }
     Function("indexStatus") { return@Function FileIndex.status(ctx()) }
     Function("indexSearch") { q: String, kind: String, label: String, minBytes: Double, sinceDays: Int, limit: Int ->
       return@Function if (PhoneControl.hasAllFiles()) FileIndex.search(ctx(), q, kind, label, minBytes.toLong(), sinceDays, limit) else "{\"error\":\"needs_all_files\"}"

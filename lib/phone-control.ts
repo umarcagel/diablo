@@ -79,7 +79,11 @@ export async function startIndexIfAllowed(): Promise<void> {
   try {
     if (!native() || !nativeBool("hasAllFiles")) return;
     const { default: AsyncStorage } = await import("@react-native-async-storage/async-storage");
-    if ((await AsyncStorage.getItem(INDEX_OFF_KEY)) === "1") return;
+    if ((await AsyncStorage.getItem(INDEX_OFF_KEY)) === "1") {
+      call("indexBackground", false);
+      return;
+    }
+    call("indexBackground", true);
     call("indexRefresh", true);
   } catch {
     /* best effort */
@@ -88,6 +92,11 @@ export async function startIndexIfAllowed(): Promise<void> {
 
 export async function setIndexEnabled(on: boolean): Promise<void> {
   const { default: AsyncStorage } = await import("@react-native-async-storage/async-storage");
+  try {
+    call("indexBackground", on);
+  } catch {
+    /* older build */
+  }
   if (on) {
     await AsyncStorage.removeItem(INDEX_OFF_KEY);
     await startIndexIfAllowed();
