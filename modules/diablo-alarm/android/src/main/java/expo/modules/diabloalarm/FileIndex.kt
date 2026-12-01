@@ -41,8 +41,56 @@ object FileIndex {
     try { db.enableWriteAheadLogging() } catch (e: Exception) { }
     db.execSQL("CREATE TABLE IF NOT EXISTS files (path TEXT PRIMARY KEY, name TEXT, kind TEXT, size INTEGER, modified INTEGER, label TEXT, text TEXT, deep INTEGER DEFAULT 0)")
     db.execSQL("CREATE INDEX IF NOT EXISTS idx_files_kind ON files(kind)")
+    try {
+      db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts4(name, label, text, tokenize=unicode61)")
+    } catch (e: Throwable) {
+      // fast word search is not available on this phone; the simple search is used instead
+    }
     return db
   }
+
+  // ---------- fast word search (keeps a second table in step with the files table) ----------
+  private fun rowidOf(db: SQLiteDatabase, path: String): Long? =
+    try { db.rawQuery("SELECT rowid FROM files WHERE path = ?", arrayOf(path)).use { if (it.moveToFirst()) it.getLong(0) else null } } catch (e: Throwable) { null }
+
+  private fun ftsDel(db: SQLiteDatabase, path: String) {
+    try { rowidOf(db, path)?.let { db.execSQL("DELETE FROM fts WHERE docid = ?", arrayOf<Any>(it)) } } catch (e: Throwable) { }
+  }
+
+  private fun ftsPut(db: SQLiteDatabase, path: String, name: String, label: String, text: String) {
+    try {
+      val id = rowidOf(db, path) ?: return
+      db.execSQL("DELETE FROM fts WHERE docid = ?", arrayOf<Any>(id))
+      db.execSQL("INSERT INTO fts(docid, name, label, text) VALUES (?,?,?,?)", arrayOf<Any>(id, name, label, text))
+    } catch (e: Throwable) { }
+  }
+
+  /** One-time: fill the word search from the files already known, and re-read office files that older versions skipped. */
+  private fun ensureFts(db: SQLiteDatabase) {
+    try {
+      var v = 0
+      db.rawQuery("PRAGMA user_version", null).use { if (it.moveToFirst()) v = it.getInt(0) }
+      if (v >= 2) return
+      db.beginTransaction()
+      try {
+        db.execSQL("DELETE FROM fts")
+        db.execSQL("INSERT INTO fts(docid, name, label, text) SELECT rowid, name, COALESCE(label, ''), COALESCE(text, '') FROM files")
+        db.execSQL("UPDATE files SET deep = 0 WHERE lower(name) LIKE '%.xlsx' OR lower(name) LIKE '%.pptx' OR lower(name) LIKE '%.odt' OR lower(name) LIKE '%.ods' OR lower(name) LIKE '%.odp'")
+        db.setTransactionSuccessful()
+      } finally {
+        db.endTransaction()
+      }
+      db.execSQL("PRAGMA user_version = 2")
+    } catch (e: Throwable) {
+      // stays on the simple search until the next pass
+    }
+  }
+
+  private fun ftsReady(db: SQLiteDatabase): Boolean = try {
+    var v = 0
+    db.rawQuery("PRAGMA user_version", null).use { if (it.moveToFirst()) v = it.getInt(0) }
+    v >= 2
+  } catch (e: Throwable) { false }
 
   private fun kindOf(name: String): String {
     return when (name.substringAfterLast('.', "").lowercase()) {
@@ -92,6 +140,7 @@ object FileIndex {
       PhoneControl.refreshVolumes(app)
       val db = open(app)
       try {
+        ensureFts(db)
         scan(db)
         if (deep && (charging(app) || batteryPct(app) >= 30)) deepPass(app, db)
       } finally {
@@ -163,15 +212,18 @@ object FileIndex {
             val old = known[rel]
             if (old != null && old.first == f.length() && old.second == f.lastModified()) continue
             val kind = kindOf(f.name)
+            if (old != null) ftsDel(db, rel)
+            val lbl = labelFor(rel, f.name, kind, "")
             db.execSQL(
               "INSERT OR REPLACE INTO files (path, name, kind, size, modified, label, text, deep) VALUES (?,?,?,?,?,?,?,0)",
-              arrayOf<Any>(rel, f.name, kind, f.length(), f.lastModified(), labelFor(rel, f.name, kind, ""), "")
+              arrayOf<Any>(rel, f.name, kind, f.length(), f.lastModified(), lbl, "")
             )
+            ftsPut(db, rel, f.name, lbl, "")
           }
         }
       }
       // A memory card that is briefly unreadable keeps its rows instead of having them wiped.
-      for (p in known.keys) if (p !in seen && unreadable.none { p.startsWith(it) }) db.execSQL("DELETE FROM files WHERE path = ?", arrayOf<Any>(p))
+      for (p in known.keys) if (p !in seen && unreadable.none { p.startsWith(it) }) { ftsDel(db, p); db.execSQL("DELETE FROM files WHERE path = ?", arrayOf<Any>(p)) }
       db.setTransactionSuccessful()
     } finally {
       db.endTransaction()
@@ -179,6 +231,7 @@ object FileIndex {
   }
 
   private val textExts = setOf("txt", "md", "csv", "json", "log", "html", "xml", "rtf", "vcf", "ics", "docx")
+  private val officeExts = setOf("xlsx", "pptx", "odt", "ods", "odp")
 
   private fun deepPass(c: Context, db: SQLiteDatabase) {
     phase = "reading"
@@ -198,6 +251,7 @@ object FileIndex {
         var done = 1
         try {
           if (!f.exists()) {
+            ftsDel(db, rel)
             db.execSQL("DELETE FROM files WHERE path = ?", arrayOf<Any>(rel))
             continue
           }
@@ -212,6 +266,8 @@ object FileIndex {
               text = (if (tags.isNotBlank()) "shows: $tags\n" else "") + words
               bmp.recycle()
             }
+          } else if (ext in officeExts && f.length() <= 30L * 1024 * 1024) {
+            text = readOffice(f, ext)
           } else if (ext == "pdf" && f.length() <= 30L * 1024 * 1024) {
             text = readPdf(f, ocr)
           } else {
@@ -221,10 +277,12 @@ object FileIndex {
           done = 2 // could not be read; do not retry forever
         }
         text = text.replace(Regex("\\s+"), " ").trim().take(20000)
+        val newLabel = labelFor(rel, name, kind, text)
         db.execSQL(
           "UPDATE files SET text = ?, deep = ?, label = ? WHERE path = ?",
-          arrayOf<Any>(text, done, labelFor(rel, name, kind, text), rel)
+          arrayOf<Any>(text, done, newLabel, rel)
         )
+        ftsPut(db, rel, name, newLabel, text)
       }
     } finally {
       ocr.close()
@@ -245,7 +303,7 @@ object FileIndex {
     ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
       val r = PdfRenderer(fd)
       try {
-        for (i in 0 until minOf(3, r.pageCount)) {
+        for (i in 0 until minOf(6, r.pageCount)) {
           val page = r.openPage(i)
           try {
             val w = 1400
@@ -273,6 +331,29 @@ object FileIndex {
     }
   }
 
+  private fun unxml(x: String): String =
+    x.replace(Regex("<[^>]+>"), "").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'")
+
+  /** Spreadsheets, slide decks and OpenDocument files are zip files of XML; read the words out of them. */
+  private fun readOffice(f: File, ext: String): String {
+    java.util.zip.ZipFile(f).use { z ->
+      val sb = StringBuilder()
+      fun add(entry: String, breakTag: String) {
+        val e = z.getEntry(entry) ?: return
+        sb.append(unxml(z.getInputStream(e).bufferedReader().readText().replace(breakTag, "\n"))).append('\n')
+      }
+      when (ext) {
+        "xlsx" -> add("xl/sharedStrings.xml", "</si>")
+        "pptx" -> {
+          val names = z.entries().asSequence().map { it.name }.filter { it.startsWith("ppt/slides/slide") && it.endsWith(".xml") }.sorted().take(60).toList()
+          for (n in names) add(n, "</a:p>")
+        }
+        else -> add("content.xml", "</text:p>")
+      }
+      return sb.toString().take(200000)
+    }
+  }
+
   fun status(c: Context): String {
     val db = open(c)
     try {
@@ -290,50 +371,201 @@ object FileIndex {
     }
   }
 
-  /** Every word must appear in the name, label or the text read from inside the file. */
-  fun search(c: Context, query: String, kind: String, label: String, minBytes: Long, sinceDays: Int, limit: Int): String {
-    val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.length >= 2 }.take(6)
+  /** The old simple entry point; now served by the stronger search below. */
+  fun search(c: Context, query: String, kind: String, label: String, minBytes: Long, sinceDays: Int, limit: Int): String =
+    searchAdvanced(c, JSONObject().put("q", query).put("kind", kind).put("label", label).put("minBytes", minBytes).put("sinceDays", sinceDays).put("limit", limit).toString())
+
+  private class Query(val terms: List<String>, val phrases: List<String>, val excluded: List<String>)
+
+  /** "red invoice" "solar panel" -draft  ->  words, exact phrases and words to leave out. */
+  private fun parseQuery(q: String): Query {
+    val phrases = ArrayList<String>()
+    val rest = Regex("\"([^\"]+)\"").replace(q) { m -> clean(m.groupValues[1]).takeIf { it.isNotEmpty() }?.let { phrases.add(it) }; " " }
+    val terms = ArrayList<String>(); val ex = ArrayList<String>()
+    for (raw in rest.trim().split(Regex("\\s+"))) {
+      if (raw.isEmpty()) continue
+      val neg = raw.startsWith("-") && raw.length > 1
+      val w = clean(raw)
+      if (w.isEmpty()) continue
+      if (neg) ex.add(w) else terms.add(w)
+    }
+    return Query(terms.distinct().take(8), phrases.take(3), ex.distinct().take(5))
+  }
+
+  /** Lower-case letters and digits only, words separated by single spaces. */
+  private fun clean(s: String): String = s.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+
+  private fun ftsExpr(qr: Query, where: String): String {
+    val col = when (where) { "name" -> "name:"; "content" -> "text:"; else -> "" }
+    val parts = ArrayList<String>()
+    for (t in qr.terms) parts.add("$col$t*")
+    for (p in qr.phrases) parts.add("$col\"$p\"")
+    for (x in qr.excluded) parts.add("-$x")
+    return parts.joinToString(" ")
+  }
+
+  private fun lev(a: String, b: String, max: Int): Int {
+    if (kotlin.math.abs(a.length - b.length) > max) return max + 1
+    var prev = IntArray(b.length + 1) { it }
+    for (i in 1..a.length) {
+      val cur = IntArray(b.length + 1); cur[0] = i
+      for (j in 1..b.length) cur[j] = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+      prev = cur
+    }
+    return prev[b.length]
+  }
+
+  private fun scoreOf(qr: Query, name: String, label: String, text: String, modified: Long, now: Long, fuzzy: Boolean): Int {
+    val n = clean(name); val nw = n.split(' '); val l = label.lowercase(); val t = text.lowercase()
+    var s = 0
+    for (term in qr.terms) {
+      if (nw.any { it == term }) s += 30 else if (nw.any { it.startsWith(term) }) s += 22 else if (n.contains(term)) s += 12
+      else if (fuzzy && nw.any { lev(it, term, if (term.length > 5) 2 else 1) <= (if (term.length > 5) 2 else 1) }) s += 10
+      if (l.contains(term)) s += 8
+      if (t.isNotEmpty()) { val idx = t.indexOf(term); if (idx >= 0) { s += 6; if (t.indexOf(term, idx + term.length) >= 0) s += 3 } }
+    }
+    for (p in qr.phrases) { if (n.contains(p)) s += 40; if (t.contains(p)) s += 20 }
+    if (qr.terms.size > 1 && qr.terms.all { n.contains(it) }) s += 25
+    val ageDays = ((now - modified) / 86400000L).coerceAtLeast(0)
+    s += (10 - (ageDays / 36)).coerceIn(0, 10).toInt()
+    return s
+  }
+
+  private fun snippetOf(qr: Query, text: String): String {
+    if (text.isEmpty()) return ""
+    val low = text.lowercase()
+    val needles = qr.phrases + qr.terms
+    for (w in needles) {
+      val idx = low.indexOf(w)
+      if (idx >= 0) return text.substring(maxOf(0, idx - 50), minOf(text.length, idx + w.length + 90))
+    }
+    return ""
+  }
+
+  /**
+   * The strong search. Options (JSON): q (words, "exact phrases", -leave-out), kind, label, minBytes, maxBytes, sinceDays,
+   * where ("all" | "name" | "content"), place ("any" | "phone" | "card"), under (folder prefix), sort ("best" | "new" | "big" | "name"), limit, offset.
+   * Fast word search with prefix matching; a spelling-tolerant pass is added when few results come back.
+   */
+  fun searchAdvanced(c: Context, json: String): String {
+    val o = try { JSONObject(json) } catch (e: Throwable) { JSONObject() }
+    val qr = parseQuery(o.optString("q"))
+    val kind = o.optString("kind", "any"); val label = o.optString("label")
+    val minBytes = o.optLong("minBytes"); val maxBytes = o.optLong("maxBytes")
+    val sinceDays = o.optInt("sinceDays")
+    val where = o.optString("where", "all"); val place = o.optString("place", "any"); val under = o.optString("under")
+    val sort = o.optString("sort", "best")
+    val limit = o.optInt("limit", 30).coerceIn(1, 100); val offset = o.optInt("offset").coerceAtLeast(0)
+    val now = System.currentTimeMillis()
     val db = open(c)
     try {
-      val where = StringBuilder("1=1")
-      val args = ArrayList<String>()
-      for (w in words) {
-        where.append(" AND (lower(name) LIKE ? OR lower(label) LIKE ? OR lower(text) LIKE ?)")
-        val like = "%" + w.replace("%", "").replace("_", "") + "%"
-        args.add(like); args.add(like); args.add(like)
+      val filt = StringBuilder(); val fargs = ArrayList<String>()
+      if (kind.isNotEmpty() && kind != "any") {
+        val ks = kind.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        filt.append(" AND f.kind IN (" + ks.joinToString(",") { "?" } + ")"); fargs.addAll(ks)
       }
-      if (kind.isNotEmpty() && kind != "any") { where.append(" AND kind = ?"); args.add(kind) }
-      if (label.isNotEmpty()) { where.append(" AND label = ?"); args.add(label.lowercase()) }
-      if (minBytes > 0) where.append(" AND size >= $minBytes")
-      if (sinceDays > 0) where.append(" AND modified >= ${System.currentTimeMillis() - sinceDays * 86400000L}")
-      val first = if (words.isNotEmpty()) "(lower(name) LIKE '%" + words[0].replace("'", "") + "%') DESC, " else ""
-      val order = if (minBytes > 0) "size DESC" else "modified DESC"
-      val items = JSONArray()
-      var total = 0
-      val stale = ArrayList<String>()
-      db.rawQuery("SELECT path, name, kind, size, modified, label, text FROM files WHERE $where ORDER BY $first$order LIMIT ${limit.coerceIn(1, 60) * 2}", args.toTypedArray()).use { cur ->
-        while (cur.moveToNext()) {
-          val path = cur.getString(0)
-          if (!abs(path).exists()) { stale.add(path); continue }
-          total++
-          if (items.length() >= limit.coerceIn(1, 60)) continue
-          val text = cur.getString(6) ?: ""
-          var snippet = ""
-          if (words.isNotEmpty() && text.isNotEmpty()) {
-            val idx = text.lowercase().indexOf(words[0])
-            if (idx >= 0) snippet = text.substring(maxOf(0, idx - 40), minOf(text.length, idx + words[0].length + 60))
-          }
-          items.put(JSONObject().put("path", path).put("name", cur.getString(1)).put("dir", false).put("size", cur.getLong(3)).put("modified", cur.getLong(4)).put("label", cur.getString(5) ?: "").put("snippet", snippet))
+      if (label.isNotEmpty()) { filt.append(" AND f.label = ?"); fargs.add(label.lowercase()) }
+      if (minBytes > 0) filt.append(" AND f.size >= $minBytes")
+      if (maxBytes > 0) filt.append(" AND f.size <= $maxBytes")
+      if (sinceDays > 0) filt.append(" AND f.modified >= ${now - sinceDays * 86400000L}")
+      if (under.isNotEmpty()) { filt.append(" AND f.path LIKE ? ESCAPE '\\'"); fargs.add(under.trimEnd('/').replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/%") }
+      if (place == "card" || place == "phone") {
+        val vols = try { PhoneControl.volumeDirs().map { it.first } } catch (e: Throwable) { emptyList() }
+        if (vols.isEmpty()) { if (place == "card") filt.append(" AND 0") }
+        else {
+          val cl = vols.joinToString(" OR ") { "f.path LIKE ?" }
+          filt.append(if (place == "card") " AND ($cl)" else " AND NOT ($cl)")
+          for (v in vols) fargs.add(v.replace("%", "").replace("_", "") + "/%")
         }
       }
-      for (p in stale) db.execSQL("DELETE FROM files WHERE path = ?", arrayOf<Any>(p))
-      return JSONObject().put("items", items).put("totalMatches", total).toString()
+      var total = 0L; var read = 0L
+      db.rawQuery("SELECT COUNT(*), SUM(CASE WHEN deep > 0 THEN 1 ELSE 0 END) FROM files", null).use { if (it.moveToFirst()) { total = it.getLong(0); read = it.getLong(1) } }
+
+      class Hit(val path: String, val name: String, val kind: String, val size: Long, val modified: Long, val label: String, val text: String, var score: Int, var fuzzy: Boolean)
+      val hits = LinkedHashMap<String, Hit>()
+      fun collect(cur: android.database.Cursor, fuzzy: Boolean) {
+        while (cur.moveToNext()) {
+          val path = cur.getString(0)
+          if (hits.containsKey(path)) continue
+          hits[path] = Hit(path, cur.getString(1) ?: "", cur.getString(2) ?: "", cur.getLong(3), cur.getLong(4), cur.getString(5) ?: "", cur.getString(6) ?: "", 0, fuzzy)
+        }
+      }
+      val cols = "f.path, f.name, f.kind, f.size, f.modified, f.label, f.text"
+      var mode = "basic"
+      val hasQuery = qr.terms.isNotEmpty() || qr.phrases.isNotEmpty()
+      if (hasQuery && ftsReady(db)) {
+        mode = "words"
+        try {
+          db.rawQuery("SELECT $cols FROM fts JOIN files f ON f.rowid = fts.docid WHERE fts MATCH ? $filt ORDER BY f.modified DESC LIMIT 800", (listOf(ftsExpr(qr, where)) + fargs).toTypedArray()).use { collect(it, false) }
+        } catch (e: Throwable) {
+          mode = "basic"
+        }
+      }
+      if (hasQuery && mode == "basic") {
+        // simple search: every word somewhere in the name, label or text
+        val w = StringBuilder(); val a = ArrayList<String>()
+        for (t in qr.terms + qr.phrases) {
+          val like = "%" + t.replace("%", "").replace("_", "") + "%"
+          when (where) {
+            "name" -> { w.append(" AND lower(f.name) LIKE ?"); a.add(like) }
+            "content" -> { w.append(" AND lower(f.text) LIKE ?"); a.add(like) }
+            else -> { w.append(" AND (lower(f.name) LIKE ? OR lower(f.label) LIKE ? OR lower(f.text) LIKE ?)"); a.add(like); a.add(like); a.add(like) }
+          }
+        }
+        for (x in qr.excluded) { w.append(" AND lower(f.name) NOT LIKE ?"); a.add("%$x%") }
+        db.rawQuery("SELECT $cols FROM files f WHERE 1=1 $w $filt ORDER BY f.modified DESC LIMIT 800", (a + fargs).toTypedArray()).use { collect(it, false) }
+      }
+      if (!hasQuery) {
+        val order = if (sort == "big") "f.size DESC" else if (sort == "name") "lower(f.name) ASC" else "f.modified DESC"
+        db.rawQuery("SELECT $cols FROM files f WHERE 1=1 $filt ORDER BY $order LIMIT 800", fargs.toTypedArray()).use { collect(it, false) }
+      } else if (hits.size < 4 && where != "content" && qr.terms.isNotEmpty()) {
+        // few results: allow small spelling slips in the file name
+        val first = qr.terms[0]
+        val like = "%" + first.take(2).replace("%", "").replace("_", "") + "%"
+        db.rawQuery("SELECT $cols FROM files f WHERE lower(f.name) LIKE ? $filt ORDER BY f.modified DESC LIMIT 6000", (listOf(like) + fargs).toTypedArray()).use { cur ->
+          while (cur.moveToNext()) {
+            val path = cur.getString(0)
+            if (hits.containsKey(path)) continue
+            val nm = cur.getString(1) ?: ""
+            val words = clean(nm).split(' ')
+            val ok = qr.terms.all { t -> words.any { w -> w.startsWith(t) || lev(w, t, if (t.length > 5) 2 else 1) <= (if (t.length > 5) 2 else 1) } }
+            if (ok && qr.excluded.none { clean(nm).contains(it) }) hits[path] = Hit(path, nm, cur.getString(2) ?: "", cur.getLong(3), cur.getLong(4), cur.getString(5) ?: "", cur.getString(6) ?: "", 0, true)
+            if (hits.size >= 200) break
+          }
+        }
+        if (hits.isNotEmpty() && mode != "words") mode = "fuzzy" else if (hits.any { it.value.fuzzy }) mode = "fuzzy"
+      }
+      val stale = ArrayList<String>()
+      val ranked = ArrayList<Hit>()
+      for (h in hits.values) {
+        if (!abs(h.path).exists()) { stale.add(h.path); continue }
+        h.score = if (hasQuery) scoreOf(qr, h.name, h.label, h.text, h.modified, now, h.fuzzy) else 0
+        ranked.add(h)
+      }
+      for (p in stale) { ftsDel(db, p); db.execSQL("DELETE FROM files WHERE path = ?", arrayOf<Any>(p)) }
+      when {
+        sort == "new" -> ranked.sortByDescending { it.modified }
+        sort == "big" -> ranked.sortByDescending { it.size }
+        sort == "name" -> ranked.sortBy { it.name.lowercase() }
+        hasQuery -> ranked.sortWith(compareByDescending<Hit> { it.score }.thenByDescending { it.modified })
+        else -> ranked.sortByDescending { it.modified }
+      }
+      val items = JSONArray()
+      for (h in ranked.drop(offset).take(limit)) {
+        val inName = qr.terms.any { clean(h.name).contains(it) }
+        val inText = h.text.isNotEmpty() && (qr.terms + qr.phrases).any { h.text.lowercase().contains(it) }
+        items.put(JSONObject().put("path", h.path).put("name", h.name).put("dir", false).put("kind", h.kind).put("size", h.size).put("modified", h.modified).put("label", h.label)
+          .put("snippet", if (inText) snippetOf(qr, h.text) else "").put("score", h.score).put("inName", inName).put("inText", inText).put("fuzzy", h.fuzzy))
+      }
+      return JSONObject().put("items", items).put("totalMatches", ranked.size).put("mode", mode).put("files", total).put("read", read)
+        .put("terms", JSONArray(qr.terms + qr.phrases)).toString()
+    } catch (e: Throwable) {
+      return JSONObject().put("error", "Search did not work. Try again.").toString()
     } finally {
       db.close()
     }
   }
 
-  /** Text read from recent pictures with the given label (screenshots), newest first. Used to spot dates and tasks; read-only. */
   fun recentTexts(c: Context, label: String, sinceMs: Long, limit: Int): String {
     val db = open(c)
     try {
@@ -500,6 +732,6 @@ object FileIndex {
 
   fun clear(c: Context) {
     val db = open(c)
-    try { db.execSQL("DELETE FROM files") } finally { db.close() }
+    try { db.execSQL("DELETE FROM files"); try { db.execSQL("DELETE FROM fts") } catch (e: Throwable) { } } finally { db.close() }
   }
 }

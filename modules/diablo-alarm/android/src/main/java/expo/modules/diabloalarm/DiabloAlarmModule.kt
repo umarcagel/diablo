@@ -249,6 +249,9 @@ class DiabloAlarmModule : Module() {
     Function("indexBackground") { on: Boolean -> IndexJob.setEnabled(ctx(), on); return@Function "{}" }
     Function("indexBackgroundOn") { return@Function IndexJob.enabled(ctx()).toString() }
     Function("indexStatus") { return@Function FileIndex.status(ctx()) }
+    AsyncFunction("indexSearchAdvanced") { json: String ->
+      return@AsyncFunction if (PhoneControl.hasAllFiles()) FileIndex.searchAdvanced(ctx(), json) else "{\"error\":\"needs_all_files\"}"
+    }
     Function("indexSearch") { q: String, kind: String, label: String, minBytes: Double, sinceDays: Int, limit: Int ->
       return@Function if (PhoneControl.hasAllFiles()) FileIndex.search(ctx(), q, kind, label, minBytes.toLong(), sinceDays, limit) else "{\"error\":\"needs_all_files\"}"
     }

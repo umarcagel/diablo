@@ -47,6 +47,7 @@ function humanTool(name: string): string {
 }
 
 const TOOL_LABELS: Record<string, string> = {
+  search_everything: "Searching your whole phone",
   unzip_file: "Opening the zip",
   zip_file: "Making the zip",
   read_document_aloud: "Getting the document ready to read",
