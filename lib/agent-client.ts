@@ -1,3 +1,4 @@
+import { redactSecrets } from "../shared/secrets";
 /**
  * Phone-side driver of the typed action loop.
  *
@@ -186,7 +187,7 @@ export async function runAgentTurn(opts: {
         role: "tool",
         toolCallId: call.id,
         name: call.name,
-        content: outcome.content,
+        content: redactSecrets(outcome.content),
       });
     }
   }

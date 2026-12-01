@@ -1,3 +1,4 @@
+import { NAV_PAD } from "@/constants/nav";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { useVideoPlayer, VideoView } from "expo-video";
@@ -213,7 +214,7 @@ const styles = StyleSheet.create({
   round: { alignItems: "center", backgroundColor: "rgba(255,255,255,0.14)", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
   title: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
   count: { color: "#A19D96", fontSize: 12 },
-  bottom: { bottom: 0, flexDirection: "row", justifyContent: "space-around", left: 0, paddingBottom: 18, paddingTop: 10, position: "absolute", right: 0 },
+  bottom: { bottom: 0, flexDirection: "row", justifyContent: "space-around", left: 0, paddingBottom: 18 + NAV_PAD, paddingTop: 10, position: "absolute", right: 0 },
   act: { alignItems: "center", gap: 2, minWidth: 70 },
   actText: { color: "#FFFFFF", fontSize: 11 },
   msg: { color: "#A19D96", fontSize: 14, paddingHorizontal: 30, textAlign: "center" },

@@ -1,3 +1,4 @@
+import { hasCryptoSecret } from "./secrets";
 /**
  * Screenshot scanning (on the phone, read-only). The text was already read by the phone's own text
  * recogniser. Screenshots that look like they hold secrets are skipped entirely.
@@ -23,6 +24,7 @@ const SECRET_WORDS =
 
 /** True if the text looks like it holds passwords, card numbers, security codes or keys. */
 export function isSensitive(text: string): boolean {
+  if (hasCryptoSecret(text)) return true;
   if (SECRET_WORDS.test(text)) return true;
   if (/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(text)) return true;
   if (/\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/.test(text)) return true; // IBAN

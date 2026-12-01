@@ -1,3 +1,4 @@
+import { redactSecrets } from "../shared/secrets";
 /**
  * Multi-provider chat with automatic switching.
  *
@@ -66,8 +67,16 @@ export type FailoverResult = {
   switches: SwitchInfo[];
 };
 
+/** Nothing that looks like a recovery phrase, private key or wallet address ever leaves the phone. */
+export function redactInput(input: Omit<AgentStepInput, "model">): Omit<AgentStepInput, "model"> {
+  const messages = input.messages.map((m) => (typeof m.content === "string" ? { ...m, content: redactSecrets(m.content) } : m)) as AgentStepInput["messages"];
+  const mem = input.context?.memoryLines;
+  const context = input.context && mem ? { ...input.context, memoryLines: mem.map(redactSecrets) } : input.context;
+  return { ...input, messages, context };
+}
+
 export async function chatWithFailover(
-  input: Omit<AgentStepInput, "model">,
+  rawInput: Omit<AgentStepInput, "model">,
   opts: {
     providers: ProviderRuntime[];
     defaultId: ProviderId;
@@ -77,6 +86,7 @@ export async function chatWithFailover(
     onSwitch?: (info: SwitchInfo) => void;
   },
 ): Promise<FailoverResult> {
+  const input = redactInput(rawInput);
   const byId = new Map(opts.providers.map((p) => [p.id, p]));
   let order = orderProviders([...byId.keys()], opts.defaultId, (id) => isCoolingDown(id));
   const atts = lastAttachments(input.messages);

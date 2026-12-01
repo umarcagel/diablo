@@ -1,3 +1,4 @@
+import { NAV_PAD } from "@/constants/nav";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -58,7 +59,7 @@ export function EffortSheet({ value, onPick, onClose }: { value: EffortId; onPic
 
 const styles = StyleSheet.create({
   dim: { backgroundColor: "rgba(0,0,0,0.45)", flex: 1 },
-  sheet: { backgroundColor: LOOK.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 16, paddingBottom: 24 },
+  sheet: { backgroundColor: LOOK.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 16, paddingBottom: 24 + NAV_PAD },
   head: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: 10 },
   back: { alignItems: "center", height: 44, justifyContent: "center", width: 44 },
   title: { color: LOOK.ink, fontSize: 20, fontWeight: "600" },

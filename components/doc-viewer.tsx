@@ -1,3 +1,4 @@
+import { NAV_PAD } from "@/constants/nav";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useEffect, useRef, useState } from "react";
 import { FlatList, Image, Modal, PixelRatio, Pressable, ScrollView, StatusBar, StyleSheet, Text, useWindowDimensions, View, type ViewToken } from "react-native";
@@ -81,7 +82,7 @@ function PdfView({ path, height }: { path: string; height: number }) {
 
 function DocxView({ doc, size }: { doc: Extract<DocData, { kind: "docx" }>; size: number }) {
   return (
-    <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 90 }}>
+    <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 90 + NAV_PAD }}>
       {doc.blocks.map((b, i) => {
         if (b.t === "tbl") {
           const rows = b.rows ?? [];
@@ -125,7 +126,7 @@ function XlsxView({ doc, size }: { doc: Extract<DocData, { kind: "xlsx" }>; size
         ))}
       </ScrollView>
       <ScrollView horizontal>
-        <ScrollView contentContainerStyle={{ paddingBottom: 90 }}>
+        <ScrollView contentContainerStyle={{ paddingBottom: 90 + NAV_PAD }}>
           <View style={{ flexDirection: "row" }}>
             <Text style={[styles.cellHead, { width: 40 }]} />
             {Array.from({ length: cols }, (_, c) => (
@@ -150,7 +151,7 @@ function XlsxView({ doc, size }: { doc: Extract<DocData, { kind: "xlsx" }>; size
 
 function PptxView({ doc, size }: { doc: Extract<DocData, { kind: "pptx" }>; size: number }) {
   return (
-    <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 90, gap: 12 }}>
+    <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 90 + NAV_PAD, gap: 12 }}>
       {doc.slides.map((s) => (
         <View key={s.n} style={styles.slide}>
           <Text style={styles.slideNo}>Slide {s.n}</Text>
@@ -290,7 +291,7 @@ const styles = StyleSheet.create({
   tabTextOn: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
   slide: { backgroundColor: "#FFFFFF", borderRadius: 16, padding: 16 },
   slideNo: { color: "#A31621", fontSize: 11, fontWeight: "700", letterSpacing: 1, marginBottom: 6 },
-  bottom: { backgroundColor: "rgba(0,0,0,0.3)", flexDirection: "row", justifyContent: "space-around", paddingBottom: 14, paddingTop: 10 },
+  bottom: { backgroundColor: "rgba(0,0,0,0.3)", flexDirection: "row", justifyContent: "space-around", paddingBottom: 14 + NAV_PAD, paddingTop: 10 },
   act: { alignItems: "center", flex: 1, gap: 2, paddingHorizontal: 2 },
   toast: { backgroundColor: "rgba(0,0,0,0.45)", color: "#FFFFFF", fontSize: 13, paddingHorizontal: 14, paddingVertical: 8, textAlign: "center" },
   actText: { color: "#FFFFFF", fontSize: 11 },

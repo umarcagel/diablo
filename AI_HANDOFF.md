@@ -532,3 +532,7 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 ## 1.68.0 — Scout steps 4-5
 - Digest is JS-driven (keys live only in SecureStore, so native cannot call the AI): lib/scout-digest.ts runDigestIfDue runs on app open/foreground when enabled and >=20 h since last; native Scout.digestInputs gives <=12 non-private 500-char snippets; one directStep request; results -> expo-notifications local notifications (max 3, titles remembered). It does NOT run with the app closed. To do that, a key copy in native or an expo background task would be needed (not done on purpose).
 - Learning: notification subText "Why:" per category, feedback verdict "reset", status.muted, weekly summary line on Sundays in brief (prefs weekSent/weekNo). Not compiled/run on device.
+
+## 1.69.0 — secrets stay on phone + nav bar padding
+- shared/secrets.ts (hasCryptoSecret, redactSecrets; BIP39 words in shared/bip39-words.ts, Kotlin Bip39.kt generated from the bitcoin/bips list). redactInput() at the top of chatWithFailover redacts all message contents + memoryLines; agent-client redacts tool results; isSensitive() now includes hasCryptoSecret; native Scout.looksPrivate includes seed-phrase window + key/address regexes. Limits: images sent to a vision model are not scanned; a custom backend path (non-direct) is not redacted; a phrase of 12 words in a row with >=11 BIP39 words is the rule.
+- constants/nav.ts NAV_PAD = max(safe-area bottom, 48) added to file-viewer, doc-viewer, effort-sheet bottoms (Modals are edge-to-edge).

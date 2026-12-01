@@ -121,7 +121,29 @@ object Scout {
     if (start == end) false else if (start < end) hour in start until end else hour >= start || hour < end
 
   private val SENSITIVE = Regex("password|passcode|passphrase|\\bpin\\b|\\bcvv\\b|\\botp\\b|one.time code|\\b\\d{13,19}\\b|\\b(?:\\d{4}[ -]){3}\\d{4}\\b", RegexOption.IGNORE_CASE)
-  fun looksPrivate(text: String) = SENSITIVE.containsMatchIn(text)
+  private val CRYPTO = listOf(
+    Regex("\\b0x[a-fA-F0-9]{40}\\b"), Regex("\\b(?:0x)?[a-fA-F0-9]{64}\\b"), Regex("\\b(?:bc1|tb1)[a-z0-9]{25,62}\\b", RegexOption.IGNORE_CASE),
+    Regex("\\b[13][a-km-zA-HJ-NP-Z1-9]{25,34}\\b"), Regex("\\b[5KL][1-9A-HJ-NP-Za-km-z]{50,51}\\b"), Regex("\\b[xyzt](?:prv|pub)[1-9A-HJ-NP-Za-km-z]{100,112}\\b"),
+    Regex("\\b[1-9A-HJ-NP-Za-km-z]{43,88}\\b"), Regex("\\b(?:cosmos|osmo|cro|bnb|ltc|addr|terra)1[a-z0-9]{30,70}\\b"),
+    Regex("\\b(?:seed phrase|secret phrase|recovery phrase|secret recovery|mnemonic|private key|secret key|wallet address|crypto wallet|metamask|trust ?wallet|keystore|wallet backup|passphrase)\\b", RegexOption.IGNORE_CASE),
+  )
+  private val WORD = Regex("[A-Za-z]+")
+
+  /** 12 words in a row where at least 11 are recovery-phrase words (covers 12, 15, 18, 21 and 24 word phrases). */
+  fun hasSeedPhrase(text: String): Boolean {
+    val flags = WORD.findAll(text).map { if (Bip39.WORDS.contains(it.value.lowercase())) 1 else 0 }.toList()
+    if (flags.size < 12) return false
+    var sum = flags.take(12).sum()
+    if (sum >= 11) return true
+    for (i in 12 until flags.size) {
+      sum += flags[i] - flags[i - 12]
+      if (sum >= 11) return true
+    }
+    return false
+  }
+
+  /** Text that should never leave the phone or become a notification. */
+  fun looksPrivate(text: String) = SENSITIVE.containsMatchIn(text) || hasSeedPhrase(text) || CRYPTO.any { it.containsMatchIn(text) }
 
   private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
   private val NUM_DATE = Regex("\\b(\\d{1,2})[/.\\-](\\d{1,2})[/.\\-](\\d{2,4})\\b")
