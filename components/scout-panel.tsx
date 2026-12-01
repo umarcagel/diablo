@@ -6,10 +6,15 @@ import { LOOK } from "@/constants/look";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { ingestScoutFindings, openBatterySettings, scoutAvailable, scoutConfigure, scoutRunNow, scoutStatus, type ScoutStatus } from "@/lib/scout";
 import { kv } from "@/lib/storage";
+import { loadDigest, runDigestIfDue, setDigestEnabled } from "@/lib/scout-digest";
+import { scoutFeedback } from "@/lib/scout";
+import type { DiabloSettings } from "@/lib/settings";
 import { hourLabel, SCOUT_CATEGORIES } from "@/shared/scout";
 
 /** Proactive: Diablo looks through the phone in the background and tells you when something matters. */
-export function ScoutPanel({ onClose }: { onClose: () => void }) {
+export function ScoutPanel({ onClose, settings }: { onClose: () => void; settings: DiabloSettings }) {
+  const [digestOn, setDigestOn] = useState(false);
+  useEffect(() => { void loadDigest(kv).then((d) => setDigestOn(d.enabled)); }, []);
   const [st, setSt] = useState<ScoutStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -23,6 +28,7 @@ export function ScoutPanel({ onClose }: { onClose: () => void }) {
     try {
       const n = await scoutRunNow();
       const asked = await ingestScoutFindings(kv);
+      if (digestOn) await runDigestIfDue(kv, settings, false);
       setNote(n === 0 ? "Nothing new needs your attention right now." : `Found ${n} new thing${n === 1 ? "" : "s"}${asked ? `, and added ${asked} question${asked === 1 ? "" : "s"} to Tasks & inbox` : ""}.`);
     } finally {
       setBusy(false);
@@ -99,6 +105,32 @@ export function ScoutPanel({ onClose }: { onClose: () => void }) {
             </View>
           </View>
           <Text style={styles.hint}>A short summary of what Diablo found, sent once a day. Nothing is sent on days with nothing to say.</Text>
+          <Text style={styles.label}>Smarter suggestions (AI)</Text>
+          <View style={styles.card}>
+            <View style={styles.row}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.value}>Daily AI look</Text>
+                <Text style={styles.hint}>Once a day, when Diablo is open, it sends a few short text snippets from recent screenshots, documents and notes to your own AI provider to pick what needs attention. Anything that looks private (passwords, PINs, card numbers) is never sent. One request a day.</Text>
+              </View>
+              <Switch value={digestOn} onValueChange={(v) => { setDigestOn(v); void setDigestEnabled(kv, v); }} trackColor={{ true: LOOK.accent, false: LOOK.line }} />
+            </View>
+          </View>
+          {st.muted.length ? (
+            <>
+              <Text style={styles.label}>Stopped for now</Text>
+              <View style={styles.card}>
+                {st.muted.map((id) => (
+                  <View key={id} style={styles.row}>
+                    <Text style={[styles.value, { flex: 1 }]}>{SCOUT_CATEGORIES.find((c) => c.id === id)?.label ?? id}</Text>
+                    <Pressable accessibilityRole="button" onPress={() => { scoutFeedback(id, "reset"); refresh(); }} style={styles.step2}>
+                      <Text style={styles.btnText}>Turn back on</Text>
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+              <Text style={styles.hint}>You marked these “Not useful” three times, so Diablo stopped sending them.</Text>
+            </>
+          ) : null}
           <Text style={styles.label}>Quiet hours</Text>
           <View style={styles.card}>
             {hours("quietStart", "Quiet from")}
@@ -130,5 +162,6 @@ const styles = StyleSheet.create({
   hours: { color: LOOK.ink, fontSize: 15, minWidth: 56, textAlign: "center" },
   step: { alignItems: "center", backgroundColor: LOOK.bg, borderRadius: 999, height: 36, justifyContent: "center", width: 36 },
   btn: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 16, paddingVertical: 12 },
+  step2: { backgroundColor: LOOK.bg, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
   btnText: { color: LOOK.ink, fontSize: 14, fontWeight: "600" },
 });

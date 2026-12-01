@@ -311,6 +311,7 @@ class DiabloAlarmModule : Module() {
     Function("guardianHistory") { days: Int -> return@Function Guardian.history(ctx(), days) }
     Function("guardianStart") { return@Function Guardian.start(ctx()) }
     Function("scoutConfigure") { json: String -> return@Function Scout.configure(ctx(), json) }
+    Function("scoutDigestInputs") { since: Double, limit: Int -> return@Function Scout.digestInputs(ctx(), since.toLong(), limit) }
     Function("scoutStatus") { return@Function Scout.status(ctx()) }
     Function("scoutTakeFindings") { return@Function Scout.takeFindings(ctx()) }
     Function("scoutFeedback") { cat: String, verdict: String -> return@Function Scout.feedback(ctx(), cat, verdict) }

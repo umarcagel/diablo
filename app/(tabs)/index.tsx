@@ -37,6 +37,7 @@ import { refreshRates } from "@/lib/currency";
 import { ShortcutsPanel } from "@/components/shortcuts-panel";
 import { ScoutPanel } from "@/components/scout-panel";
 import { ingestScoutFindings } from "@/lib/scout";
+import { runDigestIfDue } from "@/lib/scout-digest";
 import { LOCAL_FIRST, parseOffline, parsePhone } from "@/shared/offline";
 import { LOOK } from "@/constants/look";
 import { chatFolder, saveToday } from "@/lib/chat-folder";
@@ -255,7 +256,10 @@ export default function HomeScreen() {
   }, []);
   // What Diablo noticed in the background: dates and money become questions in Tasks & inbox.
   useEffect(() => {
-    const take = () => void ingestScoutFindings(kv).catch(() => undefined);
+    const take = () => {
+      void ingestScoutFindings(kv).catch(() => undefined);
+      void runDigestIfDue(kv, settingsRef.current).catch(() => undefined);
+    };
     take();
     const sub = AppState.addEventListener("change", (st) => { if (st === "active") take(); });
     return () => sub.remove();
@@ -1832,7 +1836,7 @@ export default function HomeScreen() {
         {infoPage === "whatsnew" ? <InfoPanel eyebrow="UPDATED" title="What's new" sections={releaseSections(newReleases.length ? newReleases : RELEASES.slice(0, 4))} onClose={() => { setInfoPage(null); setNewReleases([]); }} /> : null}
         {infoPage === "guide" ? <InfoPanel eyebrow="FOR TESTERS" title="Tester guide" sections={[...TESTER_GUIDE]} onClose={() => setInfoPage(null)} /> : null}
         {shortcutsOpen ? <ShortcutsPanel onClose={() => setShortcutsOpen(false)} /> : null}
-        {scoutOpen ? <ScoutPanel onClose={() => setScoutOpen(false)} /> : null}
+        {scoutOpen ? <ScoutPanel settings={settings} onClose={() => setScoutOpen(false)} /> : null}
         {notesOpen ? <NotesPanel onClose={() => setNotesOpen(false)} onOpenPhoneNotes={() => { setNotesOpen(false); setDevNotesOpen(true); }} onOpenInbox={() => { setNotesOpen(false); setInboxOpen(true); }} /> : null}
         {filesOpen ? <FilesPanel onClose={() => setFilesOpen(false)} /> : null}
         {devNotesOpen ? <DeviceNotesPanel onClose={() => setDevNotesOpen(false)} onOpenNotes={() => { setDevNotesOpen(false); setNotesOpen(true); }} onOpenInbox={() => { setDevNotesOpen(false); setInboxOpen(true); }} /> : null}

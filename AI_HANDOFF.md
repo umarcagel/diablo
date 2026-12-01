@@ -528,3 +528,7 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 
 ## 1.67.0 — Scout step 3 (briefing)
 - Scout.scheduleBrief: AlarmManager exact (falls back to inexact) at briefingHour daily -> ScoutActionReceiver ACTION_BRIEF -> Scout.brief (runOnce, briefText from prefs "recent" last 48 h, notification channel diablo_briefing with Listen action, native TextToSpeech via speakBlocking when speak=true and not quiet). Receiver uses goAsync + thread. Evening look-ahead not built. Not compiled/run on device; TTS from a background receiver may be blocked or silent on some Samsung builds - ask user.
+
+## 1.68.0 — Scout steps 4-5
+- Digest is JS-driven (keys live only in SecureStore, so native cannot call the AI): lib/scout-digest.ts runDigestIfDue runs on app open/foreground when enabled and >=20 h since last; native Scout.digestInputs gives <=12 non-private 500-char snippets; one directStep request; results -> expo-notifications local notifications (max 3, titles remembered). It does NOT run with the app closed. To do that, a key copy in native or an expo background task would be needed (not done on purpose).
+- Learning: notification subText "Why:" per category, feedback verdict "reset", status.muted, weekly summary line on Sundays in brief (prefs weekSent/weekNo). Not compiled/run on device.

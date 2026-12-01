@@ -102,8 +102,19 @@ object Scout {
     return config(c).put("scheduled", try { js(c).allPendingJobs.any { it.id == JOB_ID } } catch (e: Throwable) { false })
       .put("lastRun", p.getLong("lastRun", 0L)).put("lastCount", p.getInt("lastCount", 0)).put("pending", pending)
       .put("batteryUnrestricted", try { pm.isIgnoringBatteryOptimizations(c.packageName) } catch (e: Throwable) { false })
-      .put("notificationsOn", NotificationManagerCompat.from(c).areNotificationsEnabled()).toString()
+      .put("notificationsOn", NotificationManagerCompat.from(c).areNotificationsEnabled())
+      .put("muted", JSONArray(CATEGORIES.filter { muted(c, it) })).toString()
   }
+
+  fun muted(c: Context, cat: String): Boolean { val p = prefs(c); return p.getInt("no:$cat", 0) >= 3 && p.getInt("yes:$cat", 0) == 0 }
+
+  private val WHY = mapOf(
+    "deadlines" to "Why: a screenshot, document or note mentions a date soon.",
+    "money" to "Why: a screenshot or document mentions an amount you may owe.",
+    "cleanup" to "Why: storage or old files could be tidied.",
+    "apps" to "Why: this app asks for powerful permissions.",
+    "unfinished" to "Why: a note has open to-do items you have not touched in days.",
+  )
 
   // ---------------- pure helpers (kept simple so they are easy to reason about) ----------------
   fun inQuietHours(hour: Int, start: Int, end: Int): Boolean =
@@ -285,7 +296,7 @@ object Scout {
     val fresh = ArrayList<Finding>()
     for (f in all) {
       if (seen.has(f.id)) continue
-      if (p.getInt("no:" + f.cat, 0) >= 3 && p.getInt("yes:" + f.cat, 0) == 0) continue
+      if (muted(app, f.cat)) continue
       val n = perCat[f.cat] ?: 0
       if (n >= PER_CATEGORY) continue
       perCat[f.cat] = n + 1
@@ -305,7 +316,8 @@ object Scout {
     while (keep.length() > 60) keep.remove(0)
     p.edit().putString("recent", keep.toString()).apply()
     p.edit().putString("seen", seen.toString()).putString("pending", pending.toString())
-      .putLong("lastScan", now).putLong("lastRun", now).putInt("lastCount", fresh.size).apply()
+      .putLong("lastScan", now).putLong("lastRun", now).putInt("lastCount", fresh.size)
+      .putInt("weekSent", p.getInt("weekSent", 0) + fresh.size).apply()
     return fresh.size
   }
 
@@ -323,7 +335,7 @@ object Scout {
       val noPi = PendingIntent.getBroadcast(c, nid, no, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
       val n = NotificationCompat.Builder(c, CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(f.title).setContentText(f.text)
         .setStyle(NotificationCompat.BigTextStyle().bigText(f.text)).setAutoCancel(true).setContentIntent(open)
-        .addAction(0, "Not useful", noPi).build()
+        .setSubText(WHY[f.cat] ?: "").addAction(0, "Not useful", noPi).build()
       nm.notify(nid, n)
     } catch (e: Throwable) {
       // notifications are best effort
@@ -340,9 +352,14 @@ object Scout {
 
   fun feedback(c: Context, cat: String, verdict: String): String {
     if (cat !in CATEGORIES) return JSONObject().put("ok", false).toString()
-    val key = (if (verdict == "yes") "yes:" else "no:") + cat
     val p = prefs(c)
+    if (verdict == "reset") {
+      p.edit().putInt("no:$cat", 0).apply()
+      return JSONObject().put("ok", true).toString()
+    }
+    val key = (if (verdict == "yes") "yes:" else "no:") + cat
     p.edit().putInt(key, p.getInt(key, 0) + 1).apply()
+    if (verdict != "yes") p.edit().putInt("weekNo", p.getInt("weekNo", 0) + 1).apply()
     return JSONObject().put("ok", true).toString()
   }
 
@@ -413,7 +430,14 @@ object Scout {
     val cfg = config(app)
     if (!cfg.optBoolean("enabled")) return
     try { runOnce(app) } catch (e: Throwable) { }
-    val text = briefText(app, System.currentTimeMillis())
+    var text = briefText(app, System.currentTimeMillis())
+    val p = prefs(app)
+    if (Calendar.getInstance().get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY && p.getInt("weekSent", 0) > 0) {
+      val sent = p.getInt("weekSent", 0); val no = p.getInt("weekNo", 0)
+      val line = " This week I sent $sent suggestion${if (sent == 1) "" else "s"}" + (if (no > 0) " and you marked $no not useful. I will learn from that." else ".")
+      text = if (text.isEmpty()) "Weekly summary.$line" else text + line
+      p.edit().putInt("weekSent", 0).putInt("weekNo", 0).apply()
+    }
     if (text.isEmpty()) return
     try {
       if (NotificationManagerCompat.from(app).areNotificationsEnabled()) {
@@ -431,5 +455,16 @@ object Scout {
     } catch (e: Throwable) { }
     val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
     if (cfg.optBoolean("speak", true) && !inQuietHours(hour, cfg.optInt("quietStart", 22), cfg.optInt("quietEnd", 7))) speakBlocking(app, text)
+  }
+
+  /** Short, non-private text snippets from recent screenshots, documents and notes, for the optional AI digest (the app sends them to the person's own AI provider). */
+  fun digestInputs(c: Context, sinceMs: Long, limit: Int): String {
+    val arr = JSONArray()
+    for (r in FileIndex.scoutTexts(c, sinceMs, 80)) {
+      if (looksPrivate(r.text)) continue
+      arr.put(JSONObject().put("path", r.path).put("name", r.name).put("text", r.text.replace(Regex("\\s+"), " ").trim().take(500)))
+      if (arr.length() >= limit.coerceIn(1, 20)) break
+    }
+    return JSONObject().put("items", arr).toString()
   }
 }
