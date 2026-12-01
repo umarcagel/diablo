@@ -539,3 +539,8 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 
 ## 1.70.0 — background AI digest
 - Scout.setAi (url host allowlist: groq, mistral, openrouter, generativelanguage; https only) seals key via SecretBox (AndroidKeyStore AES-GCM); Scout.aiDigest runs from ScoutJobService/brief/Look now: needs config.digest, >=20 h since last (unless forced), unmetered network, not muted "ai"; 12 snippets x 500 chars from digestInputs (looksPrivate filtered); one POST; items filtered by looksPrivate again; notifications cat "ai". JS lib/scout-digest.ts syncDigestKey hands over the first of groq, mistral, openrouter, gemini (OpenAI-compatible URL) and is re-synced on app foreground while the switch is on. Turning the switch off clears the key. If the user changes provider keys, the native copy updates on next app open. Not compiled/run on device.
+
+## 1.71.0 — evening look-ahead, tasks in the background, padding scale
+- Scout.setTasks (JS syncScoutTasks on foreground) stores open tasks (title, due YYYY-MM-DD, created); taskFindings -> "Overdue:", "Due today:", undated >10 days (max 2/run, monthly id). Scout.evening via second alarm at 19:00 (EVENING_ID 7304, config.evening default true) using scheduleAt/cancelAt helpers; brief/evening share postBrief + speakIfAllowed.
+- Tasks only reach native when the app is opened/foregrounded, so a task added and never synced is invisible until then.
+- constants/layout.ts ALLOWED_PADS + test; 30 odd values (3,7,9,11,13,22,30,-6) rounded to the scale (+-1-2 px changes).

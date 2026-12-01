@@ -157,7 +157,7 @@ export function BackupPage({ onOpenFolder }: { onOpenFolder: (folder: string) =>
   useEffect(() => {
     void installedApps().then(setApps);
   }, []);
-  if (!apps) return <Text style={[styles.hint, { textAlign: "center", marginTop: 30 }]}>Looking at your apps…</Text>;
+  if (!apps) return <Text style={[styles.hint, { textAlign: "center", marginTop: 28 }]}>Looking at your apps…</Text>;
   const list = visibleApps(apps, showSystem, q);
   const run = async () => {
     setBusy(true);
@@ -443,7 +443,7 @@ export function AppSizesPage() {
     );
   }
   if (err) return <Text style={styles.hint}>{err}</Text>;
-  if (!rows) return <Text style={[styles.hint, { textAlign: "center", marginTop: 30 }]}>Measuring your apps…</Text>;
+  if (!rows) return <Text style={[styles.hint, { textAlign: "center", marginTop: 28 }]}>Measuring your apps…</Text>;
   const list = sortApps(rows, showSystem);
   return (
     <View style={{ flex: 1 }}>
@@ -483,7 +483,7 @@ const styles = StyleSheet.create({
   pin: { color: "#1F1D1B", fontSize: 40, fontWeight: "700", letterSpacing: 8 },
   primary: { alignItems: "center", backgroundColor: "#A31621", borderRadius: 999, marginTop: 6, paddingVertical: 12 },
   primaryText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
-  secondary: { alignItems: "center", borderColor: "#E7E4DE", borderRadius: 999, borderWidth: 1, marginTop: 6, paddingVertical: 11 },
+  secondary: { alignItems: "center", borderColor: "#E7E4DE", borderRadius: 999, borderWidth: 1, marginTop: 6, paddingVertical: 12 },
   secondaryText: { color: "#1F1D1B", fontSize: 14, fontWeight: "600" },
   promptWrap: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.35)", justifyContent: "center", padding: 24 },
   sheetDim: { alignItems: "stretch", backgroundColor: "rgba(0,0,0,0.45)", flex: 1, justifyContent: "center", padding: 20 },

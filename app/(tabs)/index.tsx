@@ -36,7 +36,7 @@ import { cacheAnswer, cachedAnswer, enqueueQuestion, isOnline, pendingCount, res
 import { refreshRates } from "@/lib/currency";
 import { ShortcutsPanel } from "@/components/shortcuts-panel";
 import { ScoutPanel } from "@/components/scout-panel";
-import { ingestScoutFindings } from "@/lib/scout";
+import { ingestScoutFindings, syncScoutTasks } from "@/lib/scout";
 import { syncDigestKey } from "@/lib/scout-digest";
 import { scoutStatus } from "@/lib/scout";
 import { LOCAL_FIRST, parseOffline, parsePhone } from "@/shared/offline";
@@ -259,6 +259,7 @@ export default function HomeScreen() {
   useEffect(() => {
     const take = () => {
       void ingestScoutFindings(kv).catch(() => undefined);
+      void syncScoutTasks(kv);
       if (scoutStatus()?.digest) void syncDigestKey(settingsRef.current).catch(() => undefined);
     };
     take();
@@ -1742,7 +1743,7 @@ export default function HomeScreen() {
               style={styles.menuBackdrop}
             />
             <View style={styles.menuPanel}>
-              <View style={{ alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: 22 }}>
+              <View style={{ alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: 24 }}>
                 <Text style={{ color: LOOK.ink, fontFamily: LOOK.serif, fontSize: 30 }}>Diablo AI</Text>
                 <Pressable android_disableSound
                   accessibilityRole="button"
@@ -1771,7 +1772,7 @@ export default function HomeScreen() {
               </Pressable>
               {moreOpen ? menuItems.filter((i) => !PRIMARY_MENU.includes(i.id)).map(renderMenuItem) : null}
 
-              <Text style={{ color: LOOK.muted, fontSize: 13, lineHeight: 19, marginTop: 22 }}>
+              <Text style={{ color: LOOK.muted, fontSize: 13, lineHeight: 19, marginTop: 24 }}>
                 More settings has notes, skills, Google, price watch, voice, activity, shortcuts, data & backup, what's new, the tester guide and about.
               </Text>
               </ScrollView>
@@ -1935,7 +1936,7 @@ const styles = StyleSheet.create({
     elevation: 12,
     height: "100%",
     paddingHorizontal: 16,
-    paddingTop: 30,
+    paddingTop: 28,
     shadowColor: "#000",
     shadowOpacity: 0.14,
     shadowRadius: 18,

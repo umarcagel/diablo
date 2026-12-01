@@ -314,6 +314,7 @@ class DiabloAlarmModule : Module() {
     Function("scoutDigestInputs") { since: Double, limit: Int -> return@Function Scout.digestInputs(ctx(), since.toLong(), limit) }
     Function("scoutSetAi") { json: String -> return@Function Scout.setAi(ctx(), json) }
     Function("scoutClearAi") { Scout.clearAi(ctx()); return@Function "{}" }
+    Function("scoutSetTasks") { json: String -> return@Function Scout.setTasks(ctx(), json) }
     Function("scoutStatus") { return@Function Scout.status(ctx()) }
     Function("scoutTakeFindings") { return@Function Scout.takeFindings(ctx()) }
     Function("scoutFeedback") { cat: String, verdict: String -> return@Function Scout.feedback(ctx(), cat, verdict) }

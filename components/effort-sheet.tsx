@@ -69,7 +69,7 @@ const styles = StyleSheet.create({
   line: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 8 },
   label: { color: LOOK.ink, fontSize: 19 },
   hint: { color: LOOK.muted, fontSize: 13, marginTop: 2 },
-  chip: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, flexDirection: "row", gap: 4, paddingHorizontal: 10, paddingVertical: 3 },
+  chip: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, flexDirection: "row", gap: 4, paddingHorizontal: 10, paddingVertical: 4 },
   chipWarn: { backgroundColor: "#FFF3E0" },
   chipText: { color: LOOK.soft, fontSize: 13, fontWeight: "600" },
   foot: { color: LOOK.muted, fontSize: 15, lineHeight: 22, marginTop: 14, paddingHorizontal: 4 },

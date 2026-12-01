@@ -306,6 +306,6 @@ const styles = StyleSheet.create({
   chipBtn: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 999, flex: 1, paddingVertical: 10 },
   chipOn: { backgroundColor: "#A31621" },
   labelInput: { backgroundColor: "#FFFFFF", borderColor: "#E7E4DE", borderRadius: 12, borderWidth: 1, color: "#1F1D1B", fontSize: 15, marginTop: 8, paddingHorizontal: 12, paddingVertical: 8 },
-  btn: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 16, paddingVertical: 13 },
+  btn: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 16, paddingVertical: 12 },
   btnText: { color: "#1F1D1B", fontSize: 14, fontWeight: "600" },
 });

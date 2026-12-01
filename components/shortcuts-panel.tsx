@@ -106,6 +106,6 @@ const styles = StyleSheet.create({
   row: { alignItems: "center", flexDirection: "row", gap: 12, paddingVertical: 8 },
   value: { color: "#1F1D1B", fontSize: 15 },
   hint: { color: "#77736D", fontSize: 12, lineHeight: 18 },
-  btn: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 16, paddingVertical: 13 },
+  btn: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 16, paddingVertical: 12 },
   btnText: { color: "#1F1D1B", fontSize: 14, fontWeight: "600" },
 });

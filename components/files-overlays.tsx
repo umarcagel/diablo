@@ -133,7 +133,7 @@ export function BatchRename({
 }
 
 const styles = StyleSheet.create({
-  wrap: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.35)", justifyContent: "center", padding: 22 },
+  wrap: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.35)", justifyContent: "center", padding: 24 },
   menuWrap: { ...StyleSheet.absoluteFillObject, alignItems: "flex-end", paddingRight: 14, paddingTop: 96 },
   menu: { backgroundColor: "#FFFFFF", borderRadius: 16, elevation: 8, paddingVertical: 6, width: 250 },
   menuRow: { alignItems: "center", flexDirection: "row", gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
@@ -148,7 +148,7 @@ const styles = StyleSheet.create({
   hint: { color: "#77736D", fontSize: 12, lineHeight: 18, marginTop: 6 },
   card: { backgroundColor: "#FFFFFF", borderRadius: 16, elevation: 6, padding: 18 },
   cardTitle: { color: "#1F1D1B", fontFamily: "serif", fontSize: 20 },
-  input: { backgroundColor: "#F9F8F5", borderRadius: 12, color: "#1F1D1B", fontSize: 15, marginTop: 8, paddingHorizontal: 12, paddingVertical: 9 },
+  input: { backgroundColor: "#F9F8F5", borderRadius: 12, color: "#1F1D1B", fontSize: 15, marginTop: 8, paddingHorizontal: 12, paddingVertical: 8 },
   chip: { backgroundColor: "#F9F8F5", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
   chipOn: { backgroundColor: "#A31621" },
   chipText: { color: "#1F1D1B", fontSize: 12, fontWeight: "600" },

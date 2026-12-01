@@ -285,7 +285,7 @@ const styles = StyleSheet.create({
   table: { borderColor: "#E7E4DE", borderWidth: 1 },
   cell: { borderColor: "#E7E4DE", borderWidth: StyleSheet.hairlineWidth, color: "#1F1D1B", padding: 6 },
   cellHead: { backgroundColor: "#F0EEE9", borderColor: "#E7E4DE", borderWidth: StyleSheet.hairlineWidth, color: "#77736D", fontSize: 11, padding: 6, textAlign: "center" },
-  tab: { backgroundColor: "#F0EEE9", borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
+  tab: { backgroundColor: "#F0EEE9", borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
   tabOn: { backgroundColor: "#A31621" },
   tabText: { color: "#1F1D1B", fontSize: 13 },
   tabTextOn: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },

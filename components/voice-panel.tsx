@@ -100,7 +100,7 @@ export function VoicePanel({ directMode, directLabel, settings, onChange, onClos
                 accessibilityRole="button"
                 accessibilityLabel={`${sec} seconds`}
                 onPress={() => onChange({ ...settings, voiceSilenceSeconds: sec })}
-                style={{ backgroundColor: on ? "#A31621" : "#F0EEE9", borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9 }}
+                style={{ backgroundColor: on ? "#A31621" : "#F0EEE9", borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8 }}
               >
                 <Text style={{ color: on ? "#FFFFFF" : "#1F1D1B", fontSize: 14, fontWeight: "600" }}>{sec} s</Text>
               </Pressable>
@@ -217,8 +217,8 @@ const styles = StyleSheet.create({
   row: { alignItems: "center", flexDirection: "row", gap: 12 },
   dot: { borderRadius: 999, height: 10, width: 10 },
   value: { color: "#1F1D1B", flex: 1, fontSize: 15 },
-  hint: { color: "#77736D", fontSize: 12, lineHeight: 18, marginTop: 3 },
-  offBtn: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 16, paddingVertical: 13 },
+  hint: { color: "#77736D", fontSize: 12, lineHeight: 18, marginTop: 4 },
+  offBtn: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 16, paddingVertical: 12 },
   offText: { color: "#1F1D1B", fontSize: 14, fontWeight: "600" },
   switchRow: { alignItems: "center", flexDirection: "row", gap: 12, marginTop: 16 },
   diag: { fontSize: 12, lineHeight: 18 },

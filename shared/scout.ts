@@ -16,6 +16,7 @@ export type ScoutConfig = {
   speak: boolean;
   briefingHour: number;
   digest: boolean;
+  evening: boolean;
   cats: Record<ScoutCategoryId, boolean>;
 };
 
@@ -46,5 +47,14 @@ export function parseConfig(raw: unknown): ScoutConfig {
   const c = (o.cats && typeof o.cats === "object" ? o.cats : {}) as Record<string, unknown>;
   const cats = {} as Record<ScoutCategoryId, boolean>;
   for (const k of SCOUT_CATEGORIES) cats[k.id] = c[k.id] !== false;
-  return { enabled: o.enabled === true, quietStart: hr(o.quietStart, 22), quietEnd: hr(o.quietEnd, 7), speak: o.speak !== false, briefingHour: hr(o.briefingHour, 11), digest: o.digest === true, cats };
+  return { enabled: o.enabled === true, quietStart: hr(o.quietStart, 22), quietEnd: hr(o.quietEnd, 7), speak: o.speak !== false, briefingHour: hr(o.briefingHour, 11), digest: o.digest === true, evening: o.evening !== false, cats };
+}
+
+/** The small task list the background check can see: open tasks only, title + due day + when it was made. */
+export type ScoutTask = { title: string; due: string; created: number };
+export function tasksForScout(tasks: { title: string; done: boolean; dropped?: boolean; dueDate?: string; createdAt: string }[]): ScoutTask[] {
+  return tasks
+    .filter((t) => !t.done && !t.dropped && t.title.trim().length > 1)
+    .slice(0, 100)
+    .map((t) => ({ title: t.title.trim().slice(0, 100), due: /^\d{4}-\d{2}-\d{2}$/.test(t.dueDate ?? "") ? (t.dueDate as string) : "", created: Date.parse(t.createdAt) || 0 }));
 }

@@ -65,7 +65,7 @@ const styles = StyleSheet.create({
   eyebrow: { color: "#A31621", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
   title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 22 },
   close: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
-  row: { flexDirection: "row", gap: 12, paddingVertical: 7 },
+  row: { flexDirection: "row", gap: 12, paddingVertical: 8 },
   value: { color: "#1F1D1B", fontSize: 14 },
   hint: { color: "#77736D", fontSize: 12, lineHeight: 18 },
   clear: { alignItems: "center", marginTop: 12, paddingVertical: 10 },

@@ -37,6 +37,7 @@ object Scout {
   private const val CHANNEL = "diablo_scout"
   const val JOB_ID = 7302
   const val ACTION_BRIEF = "expo.modules.diabloalarm.SCOUT_BRIEF"
+  const val ACTION_EVENING = "expo.modules.diabloalarm.SCOUT_EVENING"
   const val ACTION_LISTEN = "expo.modules.diabloalarm.SCOUT_LISTEN"
   private const val BRIEF_ID = 7303
   private const val BRIEF_CHANNEL = "diablo_briefing"
@@ -49,14 +50,14 @@ object Scout {
   // ---------------- settings ----------------
   private fun defaults(): JSONObject {
     val cats = JSONObject(); CATEGORIES.forEach { cats.put(it, true) }
-    return JSONObject().put("enabled", false).put("quietStart", 22).put("quietEnd", 7).put("speak", true).put("briefingHour", 11).put("digest", false).put("cats", cats)
+    return JSONObject().put("enabled", false).put("quietStart", 22).put("quietEnd", 7).put("speak", true).put("briefingHour", 11).put("digest", false).put("evening", true).put("cats", cats)
   }
 
   fun config(c: Context): JSONObject {
     val d = defaults()
     try {
       val saved = JSONObject(prefs(c).getString("config", "{}") ?: "{}")
-      for (k in listOf("enabled", "quietStart", "quietEnd", "speak", "briefingHour", "digest")) if (saved.has(k)) d.put(k, saved.get(k))
+      for (k in listOf("enabled", "quietStart", "quietEnd", "speak", "briefingHour", "digest", "evening")) if (saved.has(k)) d.put(k, saved.get(k))
       val sc = saved.optJSONObject("cats")
       if (sc != null) for (k in CATEGORIES) if (sc.has(k)) d.getJSONObject("cats").put(k, sc.optBoolean(k, true))
     } catch (e: Throwable) { }
@@ -70,6 +71,7 @@ object Scout {
       if (inc.has("enabled")) cur.put("enabled", inc.optBoolean("enabled"))
       for (k in listOf("quietStart", "quietEnd", "briefingHour")) if (inc.has(k)) cur.put(k, inc.optInt(k).coerceIn(0, 23))
       if (inc.has("speak")) cur.put("speak", inc.optBoolean("speak"))
+      if (inc.has("evening")) cur.put("evening", inc.optBoolean("evening"))
       if (inc.has("digest")) { cur.put("digest", inc.optBoolean("digest")); if (!inc.optBoolean("digest")) clearAi(c) }
       val ic = inc.optJSONObject("cats")
       if (ic != null) for (k in CATEGORIES) if (ic.has(k)) cur.getJSONObject("cats").put(k, ic.optBoolean(k))
@@ -313,6 +315,7 @@ object Scout {
     try { all.addAll(textFindings(app, cfg, since, now)) } catch (e: Throwable) { }
     if (cats.optBoolean("cleanup", true)) try { all.addAll(cleanupFindings(app, now)) } catch (e: Throwable) { }
     if (cats.optBoolean("apps", true)) all.addAll(appFindings(app))
+    try { all.addAll(taskFindings(app, cfg, now)) } catch (e: Throwable) { }
     if (cats.optBoolean("unfinished", true)) try { all.addAll(unfinishedFindings(app, now)) } catch (e: Throwable) { }
 
     val seen = try { JSONObject(p.getString("seen", "{}") ?: "{}") } catch (e: Throwable) { JSONObject() }
@@ -391,31 +394,44 @@ object Scout {
     return JSONObject().put("ok", true).toString()
   }
 
-  // ---------------- morning briefing ----------------
-  private fun briefPi(c: Context): PendingIntent =
-    PendingIntent.getBroadcast(c, BRIEF_ID, Intent(c, ScoutActionReceiver::class.java).setAction(ACTION_BRIEF), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+  // ---------------- morning briefing and evening look-ahead ----------------
+  private const val EVENING_ID = 7304
+  const val EVENING_HOUR = 19
 
-  fun scheduleBrief(c: Context) {
+  private fun alarmPi(c: Context, id: Int, action: String): PendingIntent =
+    PendingIntent.getBroadcast(c, id, Intent(c, ScoutActionReceiver::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+  private fun scheduleAt(c: Context, hour: Int, id: Int, action: String) {
     try {
-      val hour = config(c).optInt("briefingHour", 11)
       val cal = Calendar.getInstance()
       cal.set(Calendar.HOUR_OF_DAY, hour); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
       if (cal.timeInMillis <= System.currentTimeMillis() + 60000L) cal.add(Calendar.DAY_OF_YEAR, 1)
       val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
       val exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
-      if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, briefPi(c))
-      else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, briefPi(c))
+      if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, alarmPi(c, id, action))
+      else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, alarmPi(c, id, action))
     } catch (e: Throwable) { }
   }
 
+  fun scheduleBrief(c: Context) {
+    val cfg = config(c)
+    scheduleAt(c, cfg.optInt("briefingHour", 11), BRIEF_ID, ACTION_BRIEF)
+    if (cfg.optBoolean("evening", true)) scheduleAt(c, EVENING_HOUR, EVENING_ID, ACTION_EVENING) else cancelAt(c, EVENING_ID, ACTION_EVENING)
+  }
+
+  private fun cancelAt(c: Context, id: Int, action: String) {
+    try { (c.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(alarmPi(c, id, action)) } catch (e: Throwable) { }
+  }
+
   fun cancelBrief(c: Context) {
-    try { (c.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(briefPi(c)) } catch (e: Throwable) { }
+    cancelAt(c, BRIEF_ID, ACTION_BRIEF)
+    cancelAt(c, EVENING_ID, ACTION_EVENING)
   }
 
   /** The briefing text: what the background looks found in the last two days, most urgent kinds first. Empty when there is nothing. */
   fun briefText(c: Context, now: Long): String {
     val recent = try { JSONArray(prefs(c).getString("recent", "[]")) } catch (e: Throwable) { JSONArray() }
-    val order = listOf("deadlines", "money", "unfinished", "cleanup", "apps")
+    val order = listOf("deadlines", "money", "ai", "unfinished", "cleanup", "apps")
     val items = ArrayList<JSONObject>()
     for (i in 0 until recent.length()) { val o = recent.optJSONObject(i); if (o != null && o.optLong("ts") > now - 2 * 86400000L) items.add(o) }
     if (items.isEmpty()) return ""
@@ -451,6 +467,27 @@ object Scout {
     }
   }
 
+  private fun postBrief(app: Context, nid: Int, title: String, text: String) {
+    try {
+      if (!NotificationManagerCompat.from(app).areNotificationsEnabled()) return
+      val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(BRIEF_CHANNEL) == null) {
+        nm.createNotificationChannel(NotificationChannel(BRIEF_CHANNEL, "Diablo daily briefing", NotificationManager.IMPORTANCE_DEFAULT))
+      }
+      val launch = app.packageManager.getLaunchIntentForPackage(app.packageName)
+      val open = launch?.let { PendingIntent.getActivity(app, nid, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
+      val listen = PendingIntent.getBroadcast(app, nid + 100, Intent(app, ScoutActionReceiver::class.java).setAction(ACTION_LISTEN).putExtra("text", text), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+      val n = NotificationCompat.Builder(app, BRIEF_CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(text)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(open).addAction(0, "Listen", listen).build()
+      nm.notify(nid, n)
+    } catch (e: Throwable) { }
+  }
+
+  private fun speakIfAllowed(app: Context, cfg: JSONObject, text: String) {
+    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    if (cfg.optBoolean("speak", true) && !inQuietHours(hour, cfg.optInt("quietStart", 22), cfg.optInt("quietEnd", 7))) speakBlocking(app, text)
+  }
+
   /** Called by the daily alarm: look once more, post the briefing, and speak it if that is switched on. */
   fun brief(c: Context) {
     val app = c.applicationContext
@@ -468,22 +505,80 @@ object Scout {
       p.edit().putInt("weekSent", 0).putInt("weekNo", 0).apply()
     }
     if (text.isEmpty()) return
-    try {
-      if (NotificationManagerCompat.from(app).areNotificationsEnabled()) {
-        val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(BRIEF_CHANNEL) == null) {
-          nm.createNotificationChannel(NotificationChannel(BRIEF_CHANNEL, "Diablo daily briefing", NotificationManager.IMPORTANCE_DEFAULT))
-        }
-        val launch = app.packageManager.getLaunchIntentForPackage(app.packageName)
-        val open = launch?.let { PendingIntent.getActivity(app, BRIEF_ID, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
-        val listen = PendingIntent.getBroadcast(app, BRIEF_ID + 1, Intent(app, ScoutActionReceiver::class.java).setAction(ACTION_LISTEN).putExtra("text", text), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val n = NotificationCompat.Builder(app, BRIEF_CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Your Diablo briefing").setContentText(text)
-          .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(open).addAction(0, "Listen", listen).build()
-        nm.notify(BRIEF_ID, n)
+    postBrief(app, BRIEF_ID, "Your Diablo briefing", text)
+    speakIfAllowed(app, cfg, text)
+  }
+
+  // ---------------- tasks from the app, and the evening look-ahead ----------------
+  /** The app hands over a small list of open tasks (title, due day, created time) so the background can notice overdue ones. */
+  fun setTasks(c: Context, json: String): String {
+    return try {
+      val arr = JSONArray(json)
+      val keep = JSONArray()
+      for (i in 0 until minOf(arr.length(), 100)) {
+        val o = arr.getJSONObject(i)
+        val title = o.optString("title").trim().take(100)
+        if (title.length < 2 || looksPrivate(title)) continue
+        keep.put(JSONObject().put("title", title).put("due", o.optString("due")).put("created", o.optLong("created")))
       }
-    } catch (e: Throwable) { }
-    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-    if (cfg.optBoolean("speak", true) && !inQuietHours(hour, cfg.optInt("quietStart", 22), cfg.optInt("quietEnd", 7))) speakBlocking(app, text)
+      prefs(c).edit().putString("tasks", keep.toString()).apply()
+      JSONObject().put("ok", true).toString()
+    } catch (e: Throwable) {
+      JSONObject().put("ok", false).toString()
+    }
+  }
+
+  private fun tasksList(c: Context): List<JSONObject> {
+    val arr = try { JSONArray(prefs(c).getString("tasks", "[]")) } catch (e: Throwable) { JSONArray() }
+    return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+  }
+
+  private fun dayKey(ms: Long): String {
+    val c = Calendar.getInstance(); c.timeInMillis = ms
+    return String.format(java.util.Locale.US, "%04d-%02d-%02d", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
+  }
+
+  private fun taskFindings(c: Context, cfg: JSONObject, now: Long): List<Finding> {
+    val cats = cfg.getJSONObject("cats")
+    val today = dayKey(now)
+    val out = ArrayList<Finding>()
+    var undated = 0
+    for (t in tasksList(c)) {
+      val title = t.optString("title"); val due = t.optString("due")
+      if (due.length == 10 && cats.optBoolean("deadlines", true)) {
+        if (due < today) out.add(Finding("k" + hashId("overdue", title, due), "deadlines", "Overdue: $title", "This task was due on $due and is still open."))
+        else if (due == today) out.add(Finding("k" + hashId("today", title, due), "deadlines", "Due today: $title", "This task is due today."))
+      } else if (due.length != 10 && cats.optBoolean("unfinished", true) && t.optLong("created") in 1..(now - 10 * 86400000L) && undated < 2) {
+        undated++
+        out.add(Finding("k" + hashId("old", title, monthKey(now)), "unfinished", "Still open: $title", "This task has been waiting for more than 10 days."))
+      }
+    }
+    return out
+  }
+
+  /** Called by the evening alarm: what is due tomorrow, what is overdue, and what the background found today. */
+  fun evening(c: Context) {
+    val app = c.applicationContext
+    scheduleBrief(app)
+    val cfg = config(app)
+    if (!cfg.optBoolean("enabled") || !cfg.optBoolean("evening", true)) return
+    val now = System.currentTimeMillis()
+    val today = dayKey(now); val tomorrow = dayKey(now + 86400000L)
+    val tasks = tasksList(app)
+    val tom = tasks.filter { it.optString("due") == tomorrow }.map { it.optString("title") }
+    val over = tasks.count { it.optString("due").length == 10 && it.optString("due") < today }
+    val found = try {
+      val rec = JSONArray(prefs(app).getString("recent", "[]"))
+      (0 until rec.length()).mapNotNull { rec.optJSONObject(it) }.filter { it.optLong("ts") > now - 86400000L && it.optString("cat") in setOf("deadlines", "money", "ai") }.map { it.optString("title") }
+    } catch (e: Throwable) { emptyList<String>() }
+    val parts = ArrayList<String>()
+    if (tom.isNotEmpty()) parts.add("Tomorrow: " + tom.take(3).joinToString(", ") + (if (tom.size > 3) " and ${tom.size - 3} more" else "") + ".")
+    if (over > 0) parts.add("$over task${if (over == 1) " is" else "s are"} overdue.")
+    if (found.isNotEmpty()) parts.add("Also noticed today: " + found.take(2).joinToString(", ") { it.trimEnd('.') } + ".")
+    if (parts.isEmpty()) return
+    val text = "Good evening. " + parts.joinToString(" ")
+    postBrief(app, EVENING_ID, "Looking ahead to tomorrow", text)
+    speakIfAllowed(app, cfg, text)
   }
 
   /** Short, non-private text snippets from recent screenshots, documents and notes, for the optional AI digest (the app sends them to the person's own AI provider). */

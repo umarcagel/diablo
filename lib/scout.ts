@@ -1,6 +1,6 @@
 import { Linking, Platform } from "react-native";
 
-import { inboxWorthy, parseConfig, type ScoutConfig, type ScoutFinding } from "@/shared/scout";
+import { inboxWorthy, parseConfig, tasksForScout, type ScoutConfig, type ScoutFinding } from "@/shared/scout";
 import { suggestFromText } from "./devnotes";
 import { hasModule, nativeJson } from "./phone-control";
 import type { KV } from "./storage/store";
@@ -43,6 +43,17 @@ export async function scoutRunNow(): Promise<number> {
   if (!scoutAvailable()) return 0;
   const r = await callAsync("scoutRunNow");
   return r.ok ? Number(r.data) || 0 : 0;
+}
+
+/** Lets the background check see open tasks (so it can warn about overdue ones). */
+export async function syncScoutTasks(kv: KV): Promise<void> {
+  if (!scoutAvailable()) return;
+  try {
+    const { listTasks } = await import("./storage/store");
+    nativeJson("scoutSetTasks", JSON.stringify(tasksForScout(await listTasks(kv, "open"))));
+  } catch {
+    // the next foreground tries again
+  }
 }
 
 export function scoutFeedback(cat: string, verdict: "yes" | "no" | "reset"): void {

@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { ALLOWED_GAPS, ALLOWED_RADII } from "../constants/layout";
+import { ALLOWED_GAPS, ALLOWED_PADS, ALLOWED_RADII } from "../constants/layout";
 
 const root = new URL("../", import.meta.url);
 const files = [
@@ -22,6 +22,10 @@ describe("one rhythm", () => {
   });
   it("screens only use the shared gaps", () => {
     const stray = used(/\bgap: (\d+)/g).filter((x) => !ALLOWED_GAPS.includes(Number(x.split(": ")[1])));
+    expect(stray).toEqual([]);
+  });
+  it("screens only use the shared padding and margin sizes", () => {
+    const stray = used(/\b(?:padding|margin)[A-Za-z]*: (-?\d+)\b/g).filter((x) => !ALLOWED_PADS.includes(Number(x.split(": ")[1])));
     expect(stray).toEqual([]);
   });
   it("full-screen pages share one panel style", () => {

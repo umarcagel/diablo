@@ -104,6 +104,13 @@ export function ScoutPanel({ onClose, settings }: { onClose: () => void; setting
             {hours("briefingHour", "Briefing at")}
             <View style={[styles.row, styles.line]}>
               <View style={{ flex: 1 }}>
+                <Text style={styles.value}>Evening look-ahead (7 pm)</Text>
+                <Text style={styles.hint}>What is due tomorrow, what is overdue, and what Diablo noticed today.</Text>
+              </View>
+              <Switch value={st.evening} onValueChange={(v) => void set({ evening: v })} trackColor={{ true: LOOK.accent, false: LOOK.line }} />
+            </View>
+            <View style={[styles.row, styles.line]}>
+              <View style={{ flex: 1 }}>
                 <Text style={styles.value}>Speak it aloud</Text>
                 <Text style={styles.hint}>{st.speak ? "Diablo reads the briefing out loud on its own." : "Tap Listen on the notification to hear it."}</Text>
               </View>

@@ -146,7 +146,7 @@ const styles = StyleSheet.create({
   section: { color: "#1F1D1B", fontFamily: "serif", fontSize: 20, marginTop: 20 },
   hint: { color: "#4A4743", fontSize: 14, lineHeight: 21, marginTop: 6 },
   chips: { flexDirection: "row", gap: 8, marginTop: 10 },
-  chip: { backgroundColor: "#F0EEE9", borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9 },
+  chip: { backgroundColor: "#F0EEE9", borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8 },
   chipOn: { backgroundColor: "#A31621" },
   chipText: { color: "#1F1D1B", fontSize: 14, fontWeight: "600" },
   chipTextOn: { color: "#FFFFFF" },

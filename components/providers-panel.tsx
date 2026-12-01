@@ -234,7 +234,7 @@ const styles = StyleSheet.create({
   body: { color: "#77736D", fontSize: 14, lineHeight: 21 },
   switchRow: { alignItems: "center", flexDirection: "row", gap: 12, marginBottom: 6, marginTop: 14 },
   value: { color: "#1F1D1B", fontSize: 15 },
-  hint: { color: "#77736D", fontSize: 12, lineHeight: 18, marginTop: 3 },
+  hint: { color: "#77736D", fontSize: 12, lineHeight: 18, marginTop: 4 },
   card: { backgroundColor: "#F9F8F5", borderColor: "#E7E4DE", borderRadius: 16, borderWidth: 1, marginTop: 14, padding: 14 },
   cardDefault: { borderColor: "#A31621" },
   cardHeader: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },

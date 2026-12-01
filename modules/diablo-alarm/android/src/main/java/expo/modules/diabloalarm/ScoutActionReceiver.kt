@@ -18,6 +18,7 @@ class ScoutActionReceiver : BroadcastReceiver() {
             NotificationManagerCompat.from(context).cancel(intent.getIntExtra("nid", 0))
           }
           Scout.ACTION_BRIEF -> Scout.brief(context)
+          Scout.ACTION_EVENING -> Scout.evening(context)
           Scout.ACTION_LISTEN -> Scout.speakBlocking(context, intent.getStringExtra("text") ?: "")
         }
       } catch (e: Throwable) {

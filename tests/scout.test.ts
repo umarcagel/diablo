@@ -32,3 +32,22 @@ describe("scout", () => {
     expect(inboxWorthy({ ...base, cat: "money", path: "" })).toBe(false);
   });
 });
+
+import { tasksForScout } from "../shared/scout";
+describe("scout tasks", () => {
+  it("passes only open tasks, with a valid due day", () => {
+    const r = tasksForScout([
+      { title: "Pay rent", done: false, dueDate: "2026-12-05", createdAt: "2026-11-01T10:00:00Z" },
+      { title: "Done thing", done: true, createdAt: "2026-11-01T10:00:00Z" },
+      { title: "Dropped", done: false, dropped: true, createdAt: "2026-11-01T10:00:00Z" },
+      { title: "No date", done: false, dueDate: "soon", createdAt: "2026-11-01T10:00:00Z" },
+    ]);
+    expect(r.map((x) => x.title)).toEqual(["Pay rent", "No date"]);
+    expect(r[0].due).toBe("2026-12-05");
+    expect(r[1].due).toBe("");
+  });
+  it("evening look-ahead is on by default", () => {
+    expect(parseConfig({}).evening).toBe(true);
+    expect(parseConfig({ evening: false }).evening).toBe(false);
+  });
+});
