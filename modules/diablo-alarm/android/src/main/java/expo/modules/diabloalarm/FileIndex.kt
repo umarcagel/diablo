@@ -470,7 +470,7 @@ object FileIndex {
       if (sinceDays > 0) filt.append(" AND f.modified >= ${now - sinceDays * 86400000L}")
       if (under.isNotEmpty()) { filt.append(" AND f.path LIKE ? ESCAPE '\\'"); fargs.add(under.trimEnd('/').replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/%") }
       if (place == "card" || place == "phone") {
-        val vols: List<String> = try { PhoneControl.volumeDirs().map { it.first } } catch (e: Throwable) { emptyList<String>() }
+        val vols: List<String> = try { PhoneControl.volumeDirs().keys.toList() } catch (e: Throwable) { emptyList<String>() }
         if (vols.isEmpty()) { if (place == "card") filt.append(" AND 0") }
         else {
           val cl = vols.joinToString(" OR ") { "f.path LIKE ?" }
