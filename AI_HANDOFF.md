@@ -555,3 +555,6 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 
 ## 1.74.0 — Universal Search screen
 - components/universal-search.tsx (menu "Search", searchOpen state, back closer, overlay-guard lists): debounced searchEverything (lib/phone-search.ts) with scope/kind chips and an expandable filter set; opens results in FileViewer/DocViewer/openItem; delete via trashItem with confirm. Notes/Tasks results go to the Notes/Inbox panels. Chat shows results as the AI's text reply only (no rich result cards yet).
+
+## 1.75.0 — search redesign + access
+- universal-search.tsx: Segments (equal width) + wrapping Chips (no horizontal scroll), Filters card, recent searches (kv diablo.search.recent.v1, 8 max), own BackHandler (registered after Files so it wins), props filesOnly/folder. Files panel Search button (home + files pages) opens it (old in-folder filter box code is now unreachable). Magnifier added to main header.

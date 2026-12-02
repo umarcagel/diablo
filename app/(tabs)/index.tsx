@@ -1550,6 +1550,15 @@ export default function HomeScreen() {
             <View style={{ flexDirection: "row", gap: 2 }}>
             <Pressable android_disableSound
               accessibilityRole="button"
+              accessibilityLabel="Search everything"
+              hitSlop={6}
+              onPress={() => setSearchOpen(true)}
+              style={styles.headerIcon}
+            >
+              <MaterialIcons name="search" size={22} color={LOOK.ink} />
+            </Pressable>
+            <Pressable android_disableSound
+              accessibilityRole="button"
               accessibilityLabel={conversation ? "Turn conversation mode off" : "Turn conversation mode on"}
               hitSlop={6}
               onPress={() => {

@@ -1,6 +1,6 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, BackHandler, FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { LOOK } from "@/constants/look";
 import { SCREEN_PANEL } from "@/constants/screen";
@@ -53,22 +53,55 @@ const AGES: { id: number; label: string }[] = [
   { id: 365, label: "This year" },
 ];
 
+/** Chips that wrap onto more lines, so everything fits the screen and nothing scrolls sideways. */
 function Chips<T extends string | number>({ items, value, onPick }: { items: { id: T; label: string }[]; value: T; onPick: (v: T) => void }) {
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+    <View style={styles.chips}>
       {items.map((c) => (
         <Pressable key={String(c.id)} accessibilityRole="button" onPress={() => onPick(c.id)} style={[styles.chip, value === c.id && styles.chipOn]}>
           <Text style={[styles.chipText, value === c.id && styles.chipTextOn]}>{c.label}</Text>
         </Pressable>
       ))}
-    </ScrollView>
+    </View>
   );
 }
 
+/** A row of equal-width choices (always fits the screen). */
+function Segments<T extends string>({ items, value, onPick }: { items: { id: T; label: string }[]; value: T; onPick: (v: T) => void }) {
+  return (
+    <View style={styles.segs}>
+      {items.map((c) => (
+        <Pressable key={c.id} accessibilityRole="button" onPress={() => onPick(c.id)} style={[styles.seg, value === c.id && styles.segOn]}>
+          <Text numberOfLines={1} style={[styles.segText, value === c.id && styles.segTextOn]}>{c.label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+const RECENT_KEY = "diablo.search.recent.v1";
+async function loadRecent(): Promise<string[]> {
+  try {
+    const v = JSON.parse((await kv.getItem(RECENT_KEY)) ?? "[]") as unknown;
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 8) : [];
+  } catch {
+    return [];
+  }
+}
+async function saveRecent(list: string[]): Promise<void> {
+  try {
+    await kv.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 8)));
+  } catch {
+    // recent searches are a convenience only
+  }
+}
+
 /** One place to search the whole phone: files by name and contents, notes and tasks. */
-export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks }: { onClose: () => void; onOpenNotes: () => void; onOpenTasks: () => void }) {
+export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks, filesOnly = false, folder = "" }: { onClose: () => void; onOpenNotes?: () => void; onOpenTasks?: () => void; filesOnly?: boolean; folder?: string }) {
   const [q, setQ] = useState("");
-  const [scope, setScope] = useState<Scope>("everything");
+  const [scope, setScope] = useState<Scope>(filesOnly ? "files" : "everything");
+  const [inFolder, setInFolder] = useState(false);
+  const [recent, setRecent] = useState<string[]>([]);
   const [kind, setKind] = useState("any");
   const [place, setPlace] = useState<SearchPlace>("any");
   const [where, setWhere] = useState<SearchWhere>("all");
@@ -82,8 +115,34 @@ export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks }: { onClose
   const [note, setNote] = useState("");
   const ticket = useRef(0);
 
-  const opts: SearchOptions = useMemo(() => ({ q, kind, place, where, sort, days, limit: 60 }), [q, kind, place, where, sort, days]);
-  const filtering = kind !== "any" || days > 0 || place !== "any";
+  const opts: SearchOptions = useMemo(() => ({ q, kind, place, where, sort, days, under: inFolder ? folder : "", limit: 60 }), [q, kind, place, where, sort, days, inFolder, folder]);
+  const filtering = kind !== "any" || days > 0 || place !== "any" || inFolder;
+  const activeFilters = (place !== "any" ? 1 : 0) + (where !== "all" ? 1 : 0) + (days > 0 ? 1 : 0) + (sort !== "best" ? 1 : 0) + (inFolder ? 1 : 0);
+
+  useEffect(() => {
+    void loadRecent().then(setRecent);
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [onClose]);
+
+  const remember = useCallback((text: string) => {
+    const t = text.trim();
+    if (t.length < 2) return;
+    setRecent((cur) => {
+      const next = [t, ...cur.filter((x) => x.toLowerCase() !== t.toLowerCase())].slice(0, 8);
+      void saveRecent(next);
+      return next;
+    });
+  }, []);
+  const forget = (text?: string) =>
+    setRecent((cur) => {
+      const next = text ? cur.filter((x) => x !== text) : [];
+      void saveRecent(next);
+      return next;
+    });
 
   const run = useCallback(async () => {
     const my = ++ticket.current;
@@ -109,6 +168,7 @@ export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks }: { onClose
   const files = res?.files?.items ?? [];
 
   const openHit = (h: SearchHit) => {
+    remember(q);
     const item = { path: h.path, name: h.name, dir: false, size: h.size, modified: h.modified };
     if (isArchive(h.name)) {
       void openItem(h.path, false);
@@ -160,7 +220,7 @@ export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks }: { onClose
             placeholder="Search files, notes and tasks"
             placeholderTextColor={LOOK.faint}
             returnKeyType="search"
-            onSubmitEditing={() => void run()}
+            onSubmitEditing={() => { remember(q); void run(); }}
             style={styles.input}
           />
           {q ? (
@@ -170,21 +230,57 @@ export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks }: { onClose
           ) : null}
         </View>
       </View>
-      <Chips items={SCOPES} value={scope} onPick={setScope} />
+      {filesOnly ? null : <Segments items={SCOPES} value={scope} onPick={setScope} />}
       {scope !== "notes" && scope !== "tasks" ? <Chips items={KINDS} value={kind} onPick={setKind} /> : null}
-      <Pressable accessibilityRole="button" onPress={() => setMore(!more)} style={styles.moreRow}>
-        <Text style={styles.moreText}>{more ? "Fewer filters" : "More filters"}</Text>
-        <MaterialIcons name={more ? "expand-less" : "expand-more"} size={20} color={LOOK.muted} />
+      <Pressable accessibilityRole="button" onPress={() => setMore(!more)} style={styles.moreBtn}>
+        <MaterialIcons name="tune" size={18} color={LOOK.soft} />
+        <Text style={styles.moreText}>Filters{activeFilters ? ` (${activeFilters})` : ""}</Text>
+        <MaterialIcons name={more ? "expand-less" : "expand-more"} size={18} color={LOOK.soft} />
       </Pressable>
       {more ? (
-        <View style={{ gap: 4 }}>
+        <View style={styles.card}>
+          {folder ? (
+            <>
+              <Text style={styles.cardHead}>Where</Text>
+              <Chips items={[{ id: "no", label: "Whole phone" }, { id: "yes", label: "This folder" }]} value={inFolder ? "yes" : "no"} onPick={(v) => setInFolder(v === "yes")} />
+            </>
+          ) : null}
+          <Text style={styles.cardHead}>Place</Text>
           <Chips items={PLACES} value={place} onPick={setPlace} />
+          <Text style={styles.cardHead}>Look in</Text>
           <Chips items={WHERES} value={where} onPick={setWhere} />
+          <Text style={styles.cardHead}>Changed</Text>
           <Chips items={AGES} value={days} onPick={setDays} />
+          <Text style={styles.cardHead}>Order</Text>
           <Chips items={SORTS} value={sort} onPick={setSort} />
         </View>
       ) : null}
-      <Text style={styles.hint}>Tip: use “quotes” for an exact phrase and a minus sign to leave a word out, like invoice -draft.</Text>
+      {!q.trim() && !filtering ? (
+        <View style={{ gap: 12 }}>
+          {recent.length ? (
+            <View>
+              <View style={styles.recentHead}>
+                <Text style={styles.group}>Recent searches</Text>
+                <Pressable accessibilityRole="button" onPress={() => forget()}>
+                  <Text style={styles.moreText}>Clear</Text>
+                </Pressable>
+              </View>
+              {recent.map((r) => (
+                <Pressable key={r} accessibilityRole="button" onPress={() => setQ(r)} style={styles.recentRow}>
+                  <MaterialIcons name="history" size={20} color={LOOK.quiet} />
+                  <Text style={[styles.name, { flex: 1 }]} numberOfLines={1}>{r}</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${r}`} hitSlop={12} onPress={() => forget(r)}>
+                    <MaterialIcons name="close" size={20} color={LOOK.quiet} />
+                  </Pressable>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+          <View style={styles.tip}>
+            <Text style={styles.hint}>Tip: use “quotes” for an exact phrase and a minus sign to leave a word out, like invoice -draft.</Text>
+          </View>
+        </View>
+      ) : null}
       {note ? <Text style={styles.hint}>{note}</Text> : null}
       {busy && !res ? <Text style={styles.hint}>Searching…</Text> : null}
       {nothing ? <Text style={styles.empty}>Nothing found.{res?.files ? `\n${coverageLine(res.files)}` : ""}</Text> : null}
@@ -256,19 +352,29 @@ export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks }: { onClose
 }
 
 const styles = StyleSheet.create({
-  panel: { ...SCREEN_PANEL },
-  header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 8, minHeight: 48 },
+  panel: { ...SCREEN_PANEL, gap: 8 },
+  header: { alignItems: "center", flexDirection: "row", gap: 8, minHeight: 48 },
   backBtn: { alignItems: "center", height: 44, justifyContent: "center", marginLeft: -8, width: 44 },
-  box: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, flex: 1, flexDirection: "row", gap: 8, paddingHorizontal: 12 },
-  input: { color: LOOK.ink, flex: 1, fontSize: 16, paddingVertical: 10 },
-  chips: { gap: 8, paddingVertical: 4 },
+  box: { alignItems: "center", backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 999, borderWidth: 1, flex: 1, flexDirection: "row", gap: 8, paddingHorizontal: 16 },
+  input: { color: LOOK.ink, flex: 1, fontSize: 16, paddingVertical: 12 },
+  segs: { backgroundColor: LOOK.chip, borderRadius: 16, flexDirection: "row", padding: 4 },
+  seg: { alignItems: "center", borderRadius: 12, flex: 1, paddingVertical: 8 },
+  segOn: { backgroundColor: LOOK.accent },
+  segText: { color: LOOK.soft, fontSize: 13 },
+  segTextOn: { color: LOOK.card, fontWeight: "600" },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: { backgroundColor: LOOK.chip, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   chipOn: { backgroundColor: LOOK.accent },
   chipText: { color: LOOK.ink, fontSize: 13 },
-  chipTextOn: { color: LOOK.bg, fontWeight: "600" },
-  moreRow: { alignItems: "center", alignSelf: "flex-start", flexDirection: "row", gap: 4, paddingVertical: 4 },
-  moreText: { color: LOOK.muted, fontSize: 13 },
-  hint: { color: LOOK.muted, fontSize: 12, lineHeight: 18, paddingVertical: 4 },
+  chipTextOn: { color: LOOK.card, fontWeight: "600" },
+  moreBtn: { alignItems: "center", alignSelf: "center", borderColor: LOOK.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 4, paddingHorizontal: 16, paddingVertical: 6 },
+  moreText: { color: LOOK.soft, fontSize: 13 },
+  card: { backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 16, borderWidth: 1, gap: 8, padding: 12 },
+  cardHead: { color: LOOK.muted, fontSize: 12, fontWeight: "600" },
+  tip: { backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 16, borderWidth: 1, padding: 12 },
+  recentHead: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
+  recentRow: { alignItems: "center", flexDirection: "row", gap: 12, paddingVertical: 12 },
+  hint: { color: LOOK.muted, fontSize: 12, lineHeight: 18 },
   empty: { color: LOOK.muted, fontSize: 14, lineHeight: 20, paddingVertical: 12 },
   group: { color: LOOK.accent, fontSize: 13, fontWeight: "700", letterSpacing: 1, paddingTop: 8, textTransform: "uppercase" },
   row: { alignItems: "center", flexDirection: "row", gap: 12, paddingVertical: 8 },

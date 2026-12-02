@@ -43,6 +43,7 @@ import { categoryLabel, LARGE_BYTES, reclaimable, sumBytes, type CategoryId, typ
 import { ApksPage, CleanupPage, DuplicatesPage, HomePage, StoragePage } from "./storage-pages";
 import { FileViewer, type ViewItem } from "./file-viewer";
 import { DocViewer } from "./doc-viewer";
+import { UniversalSearch } from "./universal-search";
 import { docKind } from "@/shared/docs";
 import { BatchRename, MoreMenu, TextEditor } from "./files-overlays";
 import { AppSizesPage, BackupPage, DetailsSheet, PasswordPrompt, VaultPage, WifiSharePanel } from "./files-extras";
@@ -67,6 +68,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
   const [favs, setFavs] = useState<Favorite[]>([]);
   const [grid, setGrid] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [usearch, setUsearch] = useState(false);
   const [more, setMore] = useState(false);
   const [editor, setEditor] = useState<{ path: string; name: string; text: string } | null>(null);
   const [batch, setBatch] = useState(false);
@@ -567,11 +569,14 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
           </View>
           {page === "files" && !lens && access ? (
             <>
-              <ToolBtn icon="search" label="Search" onPress={() => setSearchOpen(!searchOpen)} />
+              <ToolBtn icon="search" label="Search" onPress={() => setUsearch(true)} />
               <ToolBtn icon="more-vert" label="More" onPress={() => setMore(true)} />
             </>
           ) : page === "home" && access ? (
-            <ToolBtn icon="more-vert" label="More" onPress={() => setMore(true)} />
+            <>
+              <ToolBtn icon="search" label="Search" onPress={() => setUsearch(true)} />
+              <ToolBtn icon="more-vert" label="More" onPress={() => setMore(true)} />
+            </>
           ) : null}
         </View>
 
@@ -896,6 +901,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
             }}
           />
         ) : null}
+        {usearch ? <UniversalSearch filesOnly folder={page === "files" ? path : ""} onClose={() => setUsearch(false)} /> : null}
         {docView ? <DocViewer path={docView.path} name={docView.name} onClose={() => setDocView(null)} onShare={() => void openItem(docView.path, true)} onOther={() => void openItem(docView.path, false)} onDelete={() => remove([docView.path], () => setDocView(null))} /> : null}
         {more ? (
           <MoreMenu
