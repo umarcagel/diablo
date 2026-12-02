@@ -11,14 +11,19 @@ describe("side menu", () => {
     expect(body.includes("<ScrollView")).toBe(true);
     expect(body.includes("</ScrollView>")).toBe(true);
     // every menu item is rendered inside the scrolling part
-    expect(body.indexOf("<ScrollView") < body.indexOf("menuItems.filter((i) => PRIMARY_MENU")).toBe(true);
-    expect(body.indexOf("menuItems.filter((i) => !PRIMARY_MENU") < body.indexOf("</ScrollView>")).toBe(true);
+    expect(body.indexOf("<ScrollView") < body.indexOf("TILE_MENU.map")).toBe(true);
+    expect(body.indexOf("MENU_GROUPS.map") < body.indexOf("</ScrollView>")).toBe(true);
   });
   it("keeps room for the bottom bar", () => {
     expect(src.includes("paddingBottom: Math.max(insets.bottom, 16) + 24")).toBe(true);
   });
-  it("main buttons are Workspace, Browser, Alarms, AI providers; About is still a menu item", () => {
-    expect(src.includes('const PRIMARY_MENU: MenuItem[] = ["workspace", "browser", "alarms", "model"];')).toBe(true);
-    for (const id of ["whatsnew", "guide", "about"]) expect(src.includes(`{ id: "${id}"`)).toBe(true);
+  it("Files, Search, Notes, Tasks are the big buttons; every item is in a group", () => {
+    expect(src.includes('const TILE_MENU: MenuItem[] = ["files", "search", "notes", "inbox"];')).toBe(true);
+    const groups = src.slice(src.indexOf("const MENU_GROUPS"), src.indexOf("const menuItems"));
+    const listed = [...groups.matchAll(/"([a-z]+)"/g)].map((m) => m[1]).filter((x) => x !== "Phone");
+    const tiles = ["files", "search", "notes", "inbox"];
+    const all = [...src.slice(src.indexOf("const menuItems")).matchAll(/\{ id: "([a-z]+)", label/g)].map((m) => m[1]).slice(0, 20);
+    for (const id of all) expect(tiles.includes(id) || listed.includes(id)).toBe(true);
+    for (const id of ["whatsnew", "about"]) expect(src.includes(`{ id: "${id}"`)).toBe(true);
   });
 });

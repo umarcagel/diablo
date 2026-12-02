@@ -132,34 +132,38 @@ const stateCopy: Record<VoiceState, { label: string; detail: string }> = {
   },
 };
 
-const PRIMARY_MENU: MenuItem[] = ["workspace", "browser", "alarms", "model"];
+const TILE_MENU: MenuItem[] = ["files", "search", "notes", "inbox"];
+const MENU_GROUPS: { title: string; ids: MenuItem[] }[] = [
+  { title: "Phone", ids: ["workspace", "browser", "alarms", "devnotes", "scout", "monitor", "google"] },
+  { title: "Settings", ids: ["model", "skills", "voice", "effort", "shortcuts", "data"] },
+  { title: "Help", ids: ["activity", "whatsnew", "about"] },
+];
 
 const menuItems: {
   id: MenuItem;
   label: string;
-  icon: "note-alt" | "chat" | "tune" | "mic" | "storage" | "info" | "extension" | "alarm" | "history" | "auto-awesome" | "cloud" | "visibility" | "public" | "folder" | "description";
+  icon: React.ComponentProps<typeof MaterialIcons>["name"];
 }[] = [
-  { id: "workspace", label: "Workspace", icon: "chat" },
-  { id: "model", label: "AI providers", icon: "tune" },
-  { id: "inbox", label: "Tasks & inbox", icon: "note-alt" },
-  { id: "notes", label: "Notes", icon: "note-alt" },
   { id: "files", label: "Files", icon: "folder" },
-  { id: "devnotes", label: "Notes on this phone", icon: "description" },
-  { id: "skills", label: "Skills", icon: "extension" },
-  { id: "google", label: "Google & backups", icon: "cloud" },
+  { id: "search", label: "Search", icon: "search" },
+  { id: "notes", label: "Notes", icon: "sticky-note-2" },
+  { id: "inbox", label: "Tasks", icon: "checklist" },
+  { id: "workspace", label: "Workspace", icon: "chat" },
   { id: "browser", label: "Browser", icon: "public" },
+  { id: "alarms", label: "Alarms", icon: "alarm" },
+  { id: "devnotes", label: "Phone notes", icon: "description" },
+  { id: "scout", label: "Proactive", icon: "notifications-active" },
   { id: "monitor", label: "Daily price watch", icon: "visibility" },
+  { id: "google", label: "Google & backups", icon: "cloud" },
+  { id: "model", label: "AI providers", icon: "tune" },
+  { id: "skills", label: "Skills", icon: "extension" },
   { id: "voice", label: "Voice settings", icon: "mic" },
   { id: "effort", label: "Effort", icon: "speed" },
-  { id: "search", label: "Search", icon: "search" },
-  { id: "scout", label: "Proactive", icon: "notifications-active" },
-  { id: "alarms", label: "Alarms", icon: "alarm" },
-  { id: "activity", label: "Activity log", icon: "history" },
-  { id: "shortcuts", label: "Learned shortcuts", icon: "auto-awesome" },
+  { id: "shortcuts", label: "Learned shortcuts", icon: "bolt" },
   { id: "data", label: "Data & backup", icon: "storage" },
+  { id: "activity", label: "Activity log", icon: "history" },
   { id: "whatsnew", label: "What's new", icon: "auto-awesome" },
-  { id: "guide", label: "Tester guide", icon: "info" },
-  { id: "about", label: "About Diablo AI", icon: "info" },
+  { id: "about", label: "About & tester guide", icon: "info" },
 ];
 
 function toWireHistory(list: StoredMessage[]): WireMessage[] {
@@ -209,7 +213,6 @@ export default function HomeScreen() {
   const [hydrated, setHydrated] = useState(false);
   const [settings, setSettings] = useState<DiabloSettings>(defaultSettings);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
   const [selectedMenu, setSelectedMenu] = useState<MenuItem>("workspace");
   const [voicePanelOpen, setVoicePanelOpen] = useState(false);
   const [effortOpen, setEffortOpen] = useState(false);
@@ -907,7 +910,6 @@ export default function HomeScreen() {
     searchOpen ? () => setSearchOpen(false) : null,
     voicePanelOpen ? () => setVoicePanelOpen(false) : null,
     dataPanelOpen ? () => setDataPanelOpen(false) : null,
-    moreOpen ? () => setMoreOpen(false) : null,
     menuOpen ? () => setMenuOpen(false) : null,
   ].filter((x): x is () => void => !!x);
   useEffect(() => {
@@ -1446,6 +1448,7 @@ export default function HomeScreen() {
         `About Diablo AI ${version}`,
         "A voice-first Android assistant. Your conversation, notes, tasks, memories and alarms stay on this phone. Replies come from the AI providers you add (Gemini, Groq, Mistral, OpenRouter), and Diablo AI switches between them if one is rate limited. Alarms, timers, conversions and simple commands work without internet.\n\nTesting? Tap “Copy tester info” and paste it when you report a problem. It contains no keys, chats or files.",
         [
+          { text: "Tester guide", onPress: () => setInfoPage("guide") },
           { text: "Copy tester info", onPress: () => void copyText(info()) },
           { text: "Close", style: "cancel" },
         ],
@@ -1772,24 +1775,29 @@ export default function HomeScreen() {
               </View>
 
               <ScrollView testID="menu-scroll" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 24 }}>
-              {menuItems.filter((i) => PRIMARY_MENU.includes(i.id)).sort((a, b) => PRIMARY_MENU.indexOf(a.id) - PRIMARY_MENU.indexOf(b.id)).map(renderMenuItem)}
-
-              <Pressable android_disableSound
-                accessibilityRole="button"
-                accessibilityLabel={moreOpen ? "Hide more settings" : "Show more settings"}
-                accessibilityState={{ expanded: moreOpen }}
-                onPress={() => setMoreOpen((v) => !v)}
-                style={styles.menuItem}
-              >
-                <MaterialIcons name="settings" size={22} color={LOOK.soft} />
-                <Text style={styles.menuLabel}>More settings</Text>
-                <MaterialIcons name={moreOpen ? "expand-less" : "expand-more"} size={24} color={LOOK.muted} />
-              </Pressable>
-              {moreOpen ? menuItems.filter((i) => !PRIMARY_MENU.includes(i.id)).map(renderMenuItem) : null}
-
-              <Text style={{ color: LOOK.muted, fontSize: 13, lineHeight: 19, marginTop: 24 }}>
-                More settings has notes, skills, Google, price watch, voice, activity, shortcuts, data & backup, what's new, the tester guide and about.
-              </Text>
+              <View style={styles.tileGrid}>
+                {TILE_MENU.map((id) => {
+                  const item = menuItems.find((i) => i.id === id)!;
+                  return (
+                    <Pressable android_disableSound
+                      key={id}
+                      accessibilityRole="button"
+                      accessibilityLabel={item.label}
+                      onPress={() => selectMenuItem(id)}
+                      style={styles.tile}
+                    >
+                      <MaterialIcons name={item.icon} size={28} color={LOOK.accent} />
+                      <Text style={styles.tileLabel}>{item.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {MENU_GROUPS.map((g) => (
+                <View key={g.title}>
+                  <Text style={styles.menuGroup}>{g.title}</Text>
+                  {g.ids.map((id) => renderMenuItem(menuItems.find((i) => i.id === id)!))}
+                </View>
+              ))}
               </ScrollView>
             </View>
           </View>
@@ -1971,4 +1979,8 @@ const styles = StyleSheet.create({
     backgroundColor: "#E9E7E1",
   },
   menuLabel: { color: LOOK.ink, flex: 1, fontSize: 18 },
+  menuGroup: { color: LOOK.muted, fontSize: 13, letterSpacing: 1, marginBottom: 4, marginTop: 20, paddingHorizontal: 12, textTransform: "uppercase" },
+  tileGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  tile: { alignItems: "center", backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 16, borderWidth: 1, gap: 8, justifyContent: "center", minHeight: 88, width: "48%", flexGrow: 1 },
+  tileLabel: { color: LOOK.ink, fontSize: 16 },
 });

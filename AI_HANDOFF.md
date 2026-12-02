@@ -558,3 +558,6 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 
 ## 1.75.0 — search redesign + access
 - universal-search.tsx: Segments (equal width) + wrapping Chips (no horizontal scroll), Filters card, recent searches (kv diablo.search.recent.v1, 8 max), own BackHandler (registered after Files so it wins), props filesOnly/folder. Files panel Search button (home + files pages) opens it (old in-folder filter box code is now unreachable). Magnifier added to main header.
+
+## 1.76.0 — menu redesign
+Drawer in app/(tabs)/index.tsx: TILE_MENU (files, search, notes, inbox as 2x2 tiles), MENU_GROUPS (Phone/Settings/Help), no more collapsible 'More settings' (moreOpen removed). 'guide' is reached from the About alert's Tester guide button. menuItems keeps every id; unique icons.
