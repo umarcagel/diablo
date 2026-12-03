@@ -573,3 +573,6 @@ ChatSuggestions (components/chat-suggestions.tsx) shows <=2 pending inbox sugges
 
 ## 1.80.0
 Document chat: shared/doc-chat.ts (splitPages, pagesForQuestion by term score), lib/doc-actions.documentPages, native DiabloReader.extractPdfPages (form-feed between pages; falls back to extractPdfText on older natives), attach choice 'docchat' -> UniversalSearch onPick -> startDocChat in index.tsx; per-turn text attachment with the best pages + citation instructions; reset on chat switch.
+
+## 1.81.0 — Notes Build 1 (Evernote-style)
+shared/note-format.ts (markdown-ish storage, parse/edit helpers, tested), shared/notes-prefs.ts + lib/notes-prefs.ts (sort/snippets/textSize/editProtect), components/note-body.tsx (renderer), components/note-editor.tsx (read mode + edit mode, toolbar, autosave, undo), components/notes-panel.tsx rewritten full-screen (list, bin with erase/empty, More/sort sheets). NoteItem.erased hides notes erased for good while Drive sync trashes the Drive copy; purgeBin drops them. Plan: Build 2 notebooks/stacks/tags/Home/links/TOC, Build 3 capture, Build 4 tasks/AI/history/import. No heavy deps added.

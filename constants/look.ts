@@ -19,6 +19,8 @@ export const LOOK = {
   bubble: "#EFEDE8",
   accent: "#A31621",
   danger: "#B4233C",
+  /** Highlighter pen in notes. */
+  mark: "#FAEBB0",
   /** Android's own serif (Noto Serif); no font files to ship. */
   serif: "serif",
 } as const;

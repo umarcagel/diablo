@@ -66,7 +66,7 @@ export function restoreNote(n: NoteItem, now: Date = new Date()): NoteItem {
 
 /** Removes notes that have been in the bin longer than BIN_DAYS. Returns what is left and how many went. */
 export function purgeBin(notes: NoteItem[], now: Date = new Date()): { notes: NoteItem[]; purged: number } {
-  const keep = notes.filter((n) => !n.deletedAt || now.getTime() - ms(n.deletedAt) < BIN_DAYS * DAY);
+  const keep = notes.filter((n) => !n.erased && (!n.deletedAt || now.getTime() - ms(n.deletedAt) < BIN_DAYS * DAY));
   return { notes: keep, purged: notes.length - keep.length };
 }
 
@@ -79,7 +79,7 @@ export function visibleNotes(notes: NoteItem[]): NoteItem[] {
     .filter((n) => !isDeleted(n))
     .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || ms(lastChanged(b)) - ms(lastChanged(a)));
 }
-export const binNotes = (notes: NoteItem[]) => notes.filter(isDeleted).sort((a, b) => ms(b.deletedAt) - ms(a.deletedAt));
+export const binNotes = (notes: NoteItem[]) => notes.filter((n) => isDeleted(n) && !n.erased).sort((a, b) => ms(b.deletedAt) - ms(a.deletedAt));
 
 export function searchNotesIn(notes: NoteItem[], query: string, limit = 10): NoteItem[] {
   const words = query.toLowerCase().split(/\s+/).filter((w) => w.length > 1);

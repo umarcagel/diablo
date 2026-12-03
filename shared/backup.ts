@@ -52,6 +52,8 @@ export type NoteItem = {
   pinned?: boolean;
   /** When the note was moved to the recycle bin (it is removed for good after 30 days). */
   deletedAt?: string;
+  /** Erased for good by the person. Hidden from the bin; removed after the next Drive sync has cleaned up the Drive copy. */
+  erased?: boolean;
 };
 
 export type TaskItem = {

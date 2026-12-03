@@ -285,6 +285,25 @@ export async function unbinNote(kv: KV, id: string): Promise<void> {
   await saveList(kv, "notes", items.map((n) => (n.id === id ? restoreNote(n) : n)));
 }
 
+/**
+ * Erases one deleted note for good. With Drive sync on, the note is only hidden for now (`erased`), so the next sync can
+ * move its Drive copy to the Drive trash first; otherwise the Drive file would come back as a new note.
+ */
+export async function eraseNote(kv: KV, id: string, keepForSync = false): Promise<boolean> {
+  const items = await loadNotes(kv);
+  if (!items.some((n) => n.id === id && n.deletedAt)) return false;
+  await saveList(kv, "notes", keepForSync ? items.map((n) => (n.id === id ? { ...n, erased: true } : n)) : items.filter((n) => n.id !== id));
+  return true;
+}
+
+/** Erases every note in the bin for good (see eraseNote). Returns how many. */
+export async function emptyNoteBin(kv: KV, keepForSync = false): Promise<number> {
+  const items = await loadNotes(kv);
+  const inBin = items.filter((n) => n.deletedAt && !n.erased).length;
+  if (inBin) await saveList(kv, "notes", keepForSync ? items.map((n) => (n.deletedAt ? { ...n, erased: true } : n)) : items.filter((n) => !n.deletedAt));
+  return inBin;
+}
+
 /** Erases notes that have been in the bin for more than 30 days. */
 export async function purgeOldBin(kv: KV): Promise<number> {
   const { notes, purged } = purgeBin(await loadNotes(kv));

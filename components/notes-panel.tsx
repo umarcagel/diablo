@@ -1,28 +1,38 @@
 import { MaterialIcons } from "@expo/vector-icons";
-import { SCREEN_PANEL } from "@/constants/screen";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import { Alert, BackHandler, FlatList, Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 
-import { copyText } from "@/lib/clipboard";
+import { NoteEditor } from "@/components/note-editor";
+import { LOOK } from "@/constants/look";
+import { NAV_PAD } from "@/constants/nav";
+import { SCREEN_PANEL } from "@/constants/screen";
 import { notesChanged, onNotesChanged } from "@/lib/notes-events";
 import { syncNotesNow } from "@/lib/notes-autosync";
+import { loadNotesPrefs, saveNotesPrefs } from "@/lib/notes-prefs";
 import { lastNotesSync, notesSyncEnabled, setNotesSync, syncStatusLine } from "@/lib/notes-sync";
-import { addNote, binNote, kv, loadNotes, unbinNote, updateNote } from "@/lib/storage";
+import { emptyNoteBin, eraseNote, kv, loadNotes, unbinNote } from "@/lib/storage";
 import type { NoteItem } from "@/shared/backup";
-import { binNotes, noteTitle, searchNotesIn, visibleNotes } from "@/shared/notes";
+import { snippetOf } from "@/shared/note-format";
+import { binNotes, noteTitle, searchNotesIn } from "@/shared/notes";
+import { DEFAULT_PREFS, SIZES, SORTS, sortedNotes, type NotesPrefs } from "@/shared/notes-prefs";
 
-type View_ = { page: "list" } | { page: "bin" } | { page: "edit"; id: string | null };
+type Page = { page: "list" } | { page: "bin" } | { page: "edit"; id: string | null };
+type Sheet = null | "sort" | "more";
 
 const day = (iso?: string) => {
   const d = iso ? new Date(iso) : null;
-  return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "";
+  if (!d || Number.isNaN(d.getTime())) return "";
+  const now = new Date();
+  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
 };
 
 export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose: () => void; onOpenPhoneNotes?: () => void; onOpenInbox?: () => void }) {
-  const { height } = useWindowDimensions();
   const [notes, setNotes] = useState<NoteItem[]>([]);
-  const [view, setView] = useState<View_>({ page: "list" });
+  const [page, setPage] = useState<Page>({ page: "list" });
   const [query, setQuery] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [sheet, setSheet] = useState<Sheet>(null);
+  const [prefs, setPrefs] = useState<NotesPrefs>(DEFAULT_PREFS);
   const [status, setStatus] = useState("");
   const [syncOn, setSyncOn] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -34,8 +44,27 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
   }, []);
   useEffect(() => {
     void refresh();
+    void loadNotesPrefs().then(setPrefs);
     return onNotesChanged(() => void refresh());
   }, [refresh]);
+
+  const setPref = (next: NotesPrefs) => {
+    setPrefs(next);
+    void saveNotesPrefs(next);
+  };
+
+  // The phone's back button goes up one level instead of leaving Notes altogether.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (sheet) setSheet(null);
+      else if (page.page === "bin") setPage({ page: "list" });
+      else if (page.page === "list" && searching) (setSearching(false), setQuery(""));
+      else if (page.page === "list") onClose();
+      else return false; // the editor handles its own back button
+      return true;
+    });
+    return () => sub.remove();
+  }, [sheet, page.page, searching, onClose]);
 
   const syncNow = async () => {
     setSyncing(true);
@@ -44,37 +73,163 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
     await refresh();
   };
 
-  const shown = query.trim() ? searchNotesIn(notes, query, 50) : visibleNotes(notes);
+  const all = sortedNotes(notes, prefs.sort);
+  const shown = query.trim() ? searchNotesIn(notes, query, 100) : all;
   const bin = binNotes(notes);
 
-  return (
-    <View style={StyleSheet.absoluteFill}>
-      <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close notes" onPress={onClose} style={styles.backdrop} />
-      <View style={[styles.panel, { height: Math.round(height * 0.88) }]}>
-        {view.page === "edit" ? (
-          <Editor
-            note={notes.find((n) => n.id === view.id) ?? null}
-            onDone={() => {
-              setView({ page: "list" });
-              void refresh();
-            }}
-          />
-        ) : (
-          <>
-            <View style={styles.header}>
-              <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close notes" onPress={onClose} style={styles.backBtn}>
-                <MaterialIcons name="arrow-back" size={26} color="#A31621" />
-              </Pressable>
-              <View style={{ flex: 1 }}>
-                <Text numberOfLines={1} style={styles.title}>{view.page === "bin" ? "Deleted notes" : "Notes"}</Text>
-              </View>
-            </View>
+  const eraseOne = (n: NoteItem) =>
+    Alert.alert("Delete for good?", `“${noteTitle(n)}” will be gone and cannot be restored.`, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: () => void eraseNote(kv, n.id, syncOn).then(() => (notesChanged(), syncOn ? syncNow() : refresh())) },
+    ]);
+  const emptyBin = () =>
+    Alert.alert("Empty the bin?", `${bin.length} note${bin.length === 1 ? "" : "s"} will be deleted for good. This cannot be undone.`, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Empty", style: "destructive", onPress: () => void emptyNoteBin(kv, syncOn).then(() => (notesChanged(), syncOn ? syncNow() : refresh())) },
+    ]);
 
-            {view.page === "list" ? (
+  if (page.page === "edit") {
+    return (
+      <View style={styles.panel}>
+        <NoteEditor
+          note={notes.find((n) => n.id === page.id) ?? null}
+          prefs={prefs}
+          onDone={() => {
+            setPage({ page: "list" });
+            void refresh();
+          }}
+        />
+      </View>
+    );
+  }
+
+  if (page.page === "bin") {
+    return (
+      <View style={styles.panel}>
+        <View style={styles.header}>
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Back to notes" onPress={() => setPage({ page: "list" })} style={styles.iconBtn}>
+            <MaterialIcons name="arrow-back" size={26} color={LOOK.accent} />
+          </Pressable>
+          <Text style={styles.screenTitle}>Deleted notes</Text>
+          <View style={{ flex: 1 }} />
+          {bin.length ? (
+            <Pressable android_disableSound accessibilityRole="button" onPress={emptyBin} style={styles.chip}>
+              <Text style={[styles.chipText, { color: LOOK.danger }]}>Empty bin</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        <Text style={styles.hint}>Deleted notes stay here for 30 days, then they are erased for good.</Text>
+        <FlatList
+          data={bin}
+          keyExtractor={(n) => n.id}
+          contentContainerStyle={{ paddingBottom: NAV_PAD + 16 }}
+          ListEmptyComponent={<Text style={[styles.hint, { marginTop: 16 }]}>The bin is empty.</Text>}
+          renderItem={({ item: n }) => (
+            <View style={styles.binRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rowTitle} numberOfLines={1}>{noteTitle(n)}</Text>
+                <Text style={styles.hint}>Deleted {day(n.deletedAt)}</Text>
+              </View>
+              <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Restore note" onPress={() => void unbinNote(kv, n.id).then(() => (notesChanged(), refresh()))} style={styles.chip}>
+                <Text style={styles.chipText}>Restore</Text>
+              </Pressable>
+              <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Delete for good" hitSlop={8} onPress={() => eraseOne(n)} style={styles.iconBtn}>
+                <MaterialIcons name="delete-forever" size={24} color={LOOK.danger} />
+              </Pressable>
+            </View>
+          )}
+        />
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.panel}>
+      <View style={styles.header}>
+        <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close notes" onPress={onClose} style={styles.iconBtn}>
+          <MaterialIcons name="arrow-back" size={26} color={LOOK.accent} />
+        </Pressable>
+        {searching ? (
+          <TextInput autoFocus value={query} onChangeText={setQuery} placeholder="Search notes" placeholderTextColor={LOOK.faint} style={styles.searchInput} />
+        ) : (
+          <View style={{ flex: 1 }} />
+        )}
+        <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={searching ? "Close search" : "Search notes"} onPress={() => (searching ? (setSearching(false), setQuery("")) : setSearching(true))} style={styles.iconBtn}>
+          <MaterialIcons name={searching ? "close" : "search"} size={24} color={LOOK.ink} />
+        </Pressable>
+        <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Sort and view" onPress={() => setSheet("sort")} style={styles.iconBtn}>
+          <MaterialIcons name="sort" size={24} color={LOOK.ink} />
+        </Pressable>
+      </View>
+
+      <FlatList
+        data={shown}
+        keyExtractor={(n) => n.id}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: NAV_PAD + 120 }}
+        ListHeaderComponent={<Text style={styles.count}>{query.trim() ? `${shown.length} RESULT${shown.length === 1 ? "" : "S"}` : `${all.length} NOTE${all.length === 1 ? "" : "S"}`}</Text>}
+        ListEmptyComponent={<Text style={[styles.hint, { marginTop: 24, textAlign: "center" }]}>{query.trim() ? "No notes match." : "No notes yet. Tap the + button, or tell Diablo: “note down …”."}</Text>}
+        renderItem={({ item: n }) => {
+          const snip = prefs.snippets ? snippetOf(n) : "";
+          return (
+            <Pressable android_disableSound accessibilityRole="button" onPress={() => setPage({ page: "edit", id: n.id })} style={styles.row}>
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <Text style={[styles.rowTitle, { flex: 1 }]} numberOfLines={1}>{noteTitle(n)}</Text>
+                {n.pinned ? <MaterialIcons name="push-pin" size={16} color={LOOK.accent} /> : null}
+              </View>
+              {snip ? <Text style={styles.rowBody} numberOfLines={3}>{snip}</Text> : null}
+              <Text style={styles.rowDate}>{day(n.updatedAt ?? n.createdAt)}</Text>
+            </Pressable>
+          );
+        }}
+      />
+
+      <View pointerEvents="box-none" style={[styles.floating, { bottom: NAV_PAD - 20 }]}>
+        <View style={styles.bar}>
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Create a note" onPress={() => setPage({ page: "edit", id: null })} style={styles.barItem}>
+            <MaterialIcons name="add-circle-outline" size={24} color={LOOK.ink} />
+            <Text style={styles.barText}>Create</Text>
+          </Pressable>
+          <View style={[styles.barItem, styles.barOn]}>
+            <MaterialIcons name="description" size={24} color={LOOK.accent} />
+            <Text style={[styles.barText, { color: LOOK.accent }]}>Notes</Text>
+          </View>
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="More" onPress={() => setSheet("more")} style={styles.barItem}>
+            <MaterialIcons name="more-horiz" size={24} color={LOOK.ink} />
+            <Text style={styles.barText}>More</Text>
+          </Pressable>
+        </View>
+        <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Ask Diablo" onPress={onClose} style={[styles.fab, { backgroundColor: LOOK.ink }]}>
+          <MaterialIcons name="auto-awesome" size={26} color="#FFFFFF" />
+        </Pressable>
+      </View>
+      <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="New note" onPress={() => setPage({ page: "edit", id: null })} style={[styles.fab, styles.fabNew, { bottom: NAV_PAD + 56 }]}>
+        <MaterialIcons name="note-add" size={26} color="#FFFFFF" />
+      </Pressable>
+
+      {sheet ? (
+        <View style={StyleSheet.absoluteFill}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setSheet(null)} style={styles.backdrop} />
+          <View style={styles.sheet}>
+            {sheet === "sort" ? (
               <>
-                <View style={styles.syncRow}>
+                <Text style={styles.sheetTitle}>Sort notes by</Text>
+                {SORTS.map((s) => (
+                  <Pressable key={s.id} android_disableSound accessibilityRole="radio" accessibilityState={{ selected: prefs.sort === s.id }} onPress={() => setPref({ ...prefs, sort: s.id })} style={styles.sheetRow}>
+                    <MaterialIcons name={prefs.sort === s.id ? "radio-button-checked" : "radio-button-unchecked"} size={22} color={prefs.sort === s.id ? LOOK.accent : LOOK.muted} />
+                    <Text style={styles.sheetText}>{s.label}</Text>
+                  </Pressable>
+                ))}
+                <View style={styles.sheetRow}>
+                  <Text style={[styles.sheetText, { flex: 1 }]}>Show note previews</Text>
+                  <Switch value={prefs.snippets} onValueChange={(v) => setPref({ ...prefs, snippets: v })} trackColor={{ true: LOOK.accent, false: LOOK.line }} />
+                </View>
+              </>
+            ) : (
+              <>
+                <View style={styles.sheetRow}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.value}>Keep in Google Drive</Text>
+                    <Text style={styles.sheetText}>Keep in Google Drive</Text>
                     <Text style={styles.hint}>{syncOn ? status : "Off. Notes stay on this phone only."}</Text>
                   </View>
                   {syncOn ? (
@@ -88,164 +243,76 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
                       setSyncOn(v);
                       void setNotesSync(kv, v).then(() => (v ? syncNow() : refresh()));
                     }}
-                    trackColor={{ true: "#A31621", false: "#E7E4DE" }}
+                    trackColor={{ true: LOOK.accent, false: LOOK.line }}
                   />
                 </View>
-                {onOpenPhoneNotes || onOpenInbox ? (
-                  <View style={styles.links}>
-                    {onOpenPhoneNotes ? (
-                      <Pressable android_disableSound accessibilityRole="button" onPress={onOpenPhoneNotes} style={styles.linkChip}>
-                        <MaterialIcons name="description" size={18} color="#44546F" />
-                        <Text style={styles.chipText}>Notes on this phone</Text>
-                      </Pressable>
-                    ) : null}
-                    {onOpenInbox ? (
-                      <Pressable android_disableSound accessibilityRole="button" onPress={onOpenInbox} style={styles.linkChip}>
-                        <MaterialIcons name="inbox" size={18} color="#44546F" />
-                        <Text style={styles.chipText}>Tasks & inbox</Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
+                <Pressable android_disableSound accessibilityRole="button" onPress={() => (setSheet(null), setPage({ page: "bin" }))} style={styles.sheetRow}>
+                  <MaterialIcons name="delete-outline" size={22} color={LOOK.soft} />
+                  <Text style={styles.sheetText}>{bin.length ? `Deleted notes (${bin.length})` : "Deleted notes"}</Text>
+                </Pressable>
+                {onOpenInbox ? (
+                  <Pressable android_disableSound accessibilityRole="button" onPress={onOpenInbox} style={styles.sheetRow}>
+                    <MaterialIcons name="checklist" size={22} color={LOOK.soft} />
+                    <Text style={styles.sheetText}>Tasks & inbox</Text>
+                  </Pressable>
                 ) : null}
-                <TextInput value={query} onChangeText={setQuery} placeholder="Search notes" placeholderTextColor="#77736D" style={styles.search} />
-                <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
-                  {shown.length === 0 ? <Text style={[styles.hint, { marginTop: 14 }]}>{query.trim() ? "No notes match." : "No notes yet. Tap New note, or tell Diablo: “note down …”."}</Text> : null}
-                  {shown.map((n) => (
-                    <Pressable key={n.id} android_disableSound accessibilityRole="button" onPress={() => setView({ page: "edit", id: n.id })} style={styles.card}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.cardTitle} numberOfLines={1}>{noteTitle(n)}</Text>
-                        {n.text.trim() ? <Text style={styles.cardBody} numberOfLines={2}>{n.text}</Text> : null}
-                      </View>
-                      <View style={{ alignItems: "flex-end", gap: 4 }}>
-                        {n.pinned ? <MaterialIcons name="push-pin" size={16} color="#A31621" /> : null}
-                        <Text style={styles.hint}>{day(n.updatedAt ?? n.createdAt)}</Text>
-                      </View>
+                {onOpenPhoneNotes ? (
+                  <Pressable android_disableSound accessibilityRole="button" onPress={onOpenPhoneNotes} style={styles.sheetRow}>
+                    <MaterialIcons name="description" size={22} color={LOOK.soft} />
+                    <Text style={styles.sheetText}>Phone notes</Text>
+                  </Pressable>
+                ) : null}
+                <Text style={styles.sheetTitle}>Note text size</Text>
+                <View style={styles.sizes}>
+                  {SIZES.map((s) => (
+                    <Pressable key={s.id} android_disableSound accessibilityRole="radio" accessibilityState={{ selected: prefs.textSize === s.id }} onPress={() => setPref({ ...prefs, textSize: s.id })} style={[styles.size, prefs.textSize === s.id && { backgroundColor: LOOK.accent }]}>
+                      <Text style={[styles.chipText, prefs.textSize === s.id && { color: "#FFFFFF" }]}>{s.label}</Text>
                     </Pressable>
                   ))}
-                </ScrollView>
-                <View style={{ flexDirection: "row", gap: 12, marginTop: 12 }}>
-                  <Pressable android_disableSound accessibilityRole="button" onPress={() => setView({ page: "edit", id: null })} style={[styles.btn, { flex: 2, backgroundColor: "#A31621" }]}>
-                    <Text style={[styles.btnText, { color: "#FFFFFF" }]}>New note</Text>
-                  </Pressable>
-                  <Pressable android_disableSound accessibilityRole="button" onPress={() => setView({ page: "bin" })} style={[styles.btn, { flex: 1 }]}>
-                    <Text style={styles.btnText}>{bin.length ? `Bin (${bin.length})` : "Bin"}</Text>
-                  </Pressable>
+                </View>
+                <View style={styles.sheetRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.sheetText}>Edit protection</Text>
+                    <Text style={styles.hint}>Notes open read-only. Tap the pencil to edit.</Text>
+                  </View>
+                  <Switch value={prefs.editProtect} onValueChange={(v) => setPref({ ...prefs, editProtect: v })} trackColor={{ true: LOOK.accent, false: LOOK.line }} />
                 </View>
               </>
-            ) : (
-              <>
-                <Text style={styles.hint}>Deleted notes stay here for 30 days, then they are erased for good.</Text>
-                <ScrollView style={{ flex: 1 }}>
-                  {bin.length === 0 ? <Text style={[styles.hint, { marginTop: 14 }]}>The bin is empty.</Text> : null}
-                  {bin.map((n) => (
-                    <View key={n.id} style={styles.card}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.cardTitle} numberOfLines={1}>{noteTitle(n)}</Text>
-                        <Text style={styles.hint}>Deleted {day(n.deletedAt)}</Text>
-                      </View>
-                      <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Restore note" onPress={() => void unbinNote(kv, n.id).then(() => (notesChanged(), refresh()))} style={styles.chip}>
-                        <Text style={styles.chipText}>Restore</Text>
-                      </Pressable>
-                    </View>
-                  ))}
-                </ScrollView>
-                <Pressable android_disableSound accessibilityRole="button" onPress={() => setView({ page: "list" })} style={[styles.btn, { marginTop: 12 }]}>
-                  <Text style={styles.btnText}>Back to notes</Text>
-                </Pressable>
-              </>
             )}
-          </>
-        )}
-      </View>
-    </View>
-  );
-}
-
-/** One note. It saves by itself when you go back, so nothing is lost. */
-function Editor({ note, onDone }: { note: NoteItem | null; onDone: () => void }) {
-  const [title, setTitle] = useState(note?.title ?? "");
-  const [text, setText] = useState(note?.text ?? "");
-  const [pinned, setPinned] = useState(Boolean(note?.pinned));
-  const savedId = useRef<string | null>(note?.id ?? null);
-  const [copied, setCopied] = useState(false);
-
-  const save = async () => {
-    const t = title.trim();
-    const body = text.trim();
-    if (!savedId.current) {
-      if (!t && !body) return;
-      const n = await addNote(kv, body, t || undefined);
-      savedId.current = n.id;
-      if (pinned) await updateNote(kv, n.id, { pinned: true });
-    } else {
-      await updateNote(kv, savedId.current, { title: t, text: body, pinned });
-    }
-    notesChanged();
-  };
-  const back = async () => {
-    await save();
-    onDone();
-  };
-
-  return (
-    <View style={{ flex: 1 }}>
-      <View style={styles.header}>
-        <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Back to notes" onPress={() => void back()} style={styles.close}>
-          <MaterialIcons name="arrow-back" size={22} color="#A31621" />
-        </Pressable>
-        <View style={{ flexDirection: "row", gap: 8 }}>
-          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={pinned ? "Unpin note" : "Pin note"} onPress={() => setPinned(!pinned)} style={styles.close}>
-            <MaterialIcons name="push-pin" size={20} color={pinned ? "#A31621" : "#A19D96"} />
-          </Pressable>
-          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Copy note" onPress={() => void copyText(`${title.trim() ? `${title.trim()}\n\n` : ""}${text}`).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)))} style={styles.close}>
-            <MaterialIcons name={copied ? "check" : "content-copy"} size={20} color="#A31621" />
-          </Pressable>
-          {savedId.current ? (
-            <Pressable
-              android_disableSound
-              accessibilityRole="button"
-              accessibilityLabel="Delete note"
-              onPress={() =>
-                Alert.alert("Delete?", "This note will go to the recycle bin, where it stays for 30 days.", [
-                  { text: "Cancel", style: "cancel" },
-                  { text: "Delete", style: "destructive", onPress: () => void binNote(kv, savedId.current!).then(() => (notesChanged(), onDone())) },
-                ])
-              }
-              style={styles.close}
-            >
-              <MaterialIcons name="delete-outline" size={22} color="#B4233C" />
-            </Pressable>
-          ) : null}
+          </View>
         </View>
-      </View>
-      <TextInput value={title} onChangeText={setTitle} placeholder="Title" placeholderTextColor="#77736D" style={styles.titleInput} maxLength={200} />
-      <TextInput value={text} onChangeText={setText} placeholder="Write your note…" placeholderTextColor="#77736D" style={styles.bodyInput} multiline textAlignVertical="top" maxLength={20000} />
-      <Text style={styles.hint}>Saved automatically when you go back.</Text>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
   panel: { ...SCREEN_PANEL },
-  header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 8, minHeight: 48 },
-  backBtn: { alignItems: "center", height: 44, justifyContent: "center", marginLeft: -8, width: 44 },
-  links: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 },
-  linkChip: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 999, flexDirection: "row", gap: 8, minHeight: 40, paddingHorizontal: 12 },
-  eyebrow: { color: "#A31621", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
-  title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 22 },
-  close: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
-  syncRow: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 8 },
-  value: { color: "#1F1D1B", fontSize: 15 },
-  hint: { color: "#77736D", fontSize: 12, lineHeight: 18 },
-  chip: { backgroundColor: "#F0EEE9", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
-  chipText: { color: "#1F1D1B", fontSize: 13, fontWeight: "600" },
-  search: { backgroundColor: "#F9F8F5", borderRadius: 16, color: "#1F1D1B", fontSize: 15, marginBottom: 6, paddingHorizontal: 14, paddingVertical: 10 },
-  card: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 16, flexDirection: "row", gap: 12, marginTop: 8, padding: 14 },
-  cardTitle: { color: "#1F1D1B", fontSize: 16, fontWeight: "600" },
-  cardBody: { color: "#4A4743", fontSize: 13, lineHeight: 19, marginTop: 2 },
-  btn: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 16, paddingVertical: 14 },
-  btnText: { color: "#1F1D1B", fontSize: 15, fontWeight: "600" },
-  titleInput: { color: "#1F1D1B", fontFamily: "serif", fontSize: 24, paddingVertical: 6 },
-  bodyInput: { color: "#1F1D1B", flex: 1, fontSize: 16, lineHeight: 24, paddingVertical: 8 },
+  header: { alignItems: "center", flexDirection: "row", gap: 4, minHeight: 48 },
+  iconBtn: { alignItems: "center", height: 44, justifyContent: "center", width: 44 },
+  screenTitle: { color: LOOK.ink, fontFamily: LOOK.serif, fontSize: 22 },
+  searchInput: { color: LOOK.ink, flex: 1, fontSize: 17, minHeight: 44 },
+  count: { color: LOOK.muted, fontSize: 13, fontWeight: "600", letterSpacing: 1, paddingBottom: 8, paddingTop: 12 },
+  hint: { color: LOOK.muted, fontSize: 12, lineHeight: 18 },
+  chip: { backgroundColor: LOOK.chip, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
+  chipText: { color: LOOK.ink, fontSize: 13, fontWeight: "600" },
+  row: { borderTopColor: LOOK.line, borderTopWidth: 1, gap: 4, paddingVertical: 16 },
+  rowTitle: { color: LOOK.ink, fontSize: 18, fontWeight: "700" },
+  rowBody: { color: LOOK.muted, fontSize: 16, lineHeight: 23 },
+  rowDate: { color: LOOK.quiet, fontSize: 13, marginTop: 4 },
+  binRow: { alignItems: "center", borderTopColor: LOOK.line, borderTopWidth: 1, flexDirection: "row", gap: 8, paddingVertical: 12 },
+  floating: { alignItems: "center", flexDirection: "row", gap: 8, justifyContent: "space-between", left: 16, position: "absolute", right: 16 },
+  bar: { alignItems: "center", backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 999, borderWidth: 1, elevation: 4, flexDirection: "row", paddingHorizontal: 4, paddingVertical: 4 },
+  barItem: { alignItems: "center", borderRadius: 999, minWidth: 72, paddingHorizontal: 8, paddingVertical: 4 },
+  barOn: { backgroundColor: LOOK.chip },
+  barText: { color: LOOK.ink, fontSize: 12 },
+  fab: { alignItems: "center", borderRadius: 999, elevation: 4, height: 56, justifyContent: "center", width: 56 },
+  fabNew: { backgroundColor: LOOK.accent, position: "absolute", right: 16 },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
+  sheet: { backgroundColor: LOOK.card, borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, paddingBottom: NAV_PAD, paddingHorizontal: 20, paddingTop: 20, position: "absolute", right: 0 },
+  sheetTitle: { color: LOOK.muted, fontSize: 13, letterSpacing: 1, marginBottom: 4, marginTop: 8, textTransform: "uppercase" },
+  sheetRow: { alignItems: "center", flexDirection: "row", gap: 12, minHeight: 52 },
+  sheetText: { color: LOOK.ink, fontSize: 16 },
+  sizes: { flexDirection: "row", gap: 8, marginBottom: 8, marginTop: 4 },
+  size: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, flex: 1, justifyContent: "center", minHeight: 40 },
 });
