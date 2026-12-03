@@ -31,6 +31,6 @@ describe("one rhythm", () => {
   it("full-screen pages share one panel style", () => {
     const own = used(/panel: \{ backgroundColor/g);
     // sheets (attach, share, effort) keep their own bottom-sheet look; every other panel uses SCREEN_PANEL
-    expect(own.filter((x) => !/attach-sheet|share-panel|effort-sheet|files-panel|message-actions-sheet/.test(x))).toEqual([]);
+    expect(own.filter((x) => !/attach-sheet|share-panel|effort-sheet|files-panel|message-actions-sheet|ask-mode-sheet/.test(x))).toEqual([]);
   });
 });

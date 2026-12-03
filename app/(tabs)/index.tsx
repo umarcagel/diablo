@@ -54,6 +54,9 @@ import { docKind } from "@/shared/docs";
 import { kindOf } from "@/shared/files";
 import { openItem, trashItem } from "@/lib/files-api";
 import { loadPins, togglePinned } from "@/lib/pins";
+import { ChatSuggestions } from "@/components/chat-suggestions";
+import { AskModeSheet } from "@/components/ask-mode-sheet";
+import { ASK_MODES, modeProvider, modeSteps, type AskMode } from "@/shared/ask-mode";
 import { ChatsPanel } from "@/components/chats-panel";
 import { MessageActionsSheet } from "@/components/message-actions-sheet";
 import { minutesToMorning, plainText, titleFrom, type MessageAction } from "@/shared/message-actions";
@@ -256,6 +259,10 @@ export default function HomeScreen() {
   const [activityOpen, setActivityOpen] = useState(false);
   const [chatsOpen, setChatsOpen] = useState(false);
   const [pickOpen, setPickOpen] = useState(false);
+  const [askMode, setAskMode] = useState<AskMode>("auto");
+  const askModeRef = useRef<AskMode>("auto");
+  askModeRef.current = askMode;
+  const [modeSheetOpen, setModeSheetOpen] = useState(false);
   const [pinnedIds, setPinnedIds] = useState<Set<string>>(new Set());
   useEffect(() => {
     void loadPins().then((p) => setPinnedIds(new Set(p.map((x) => x.id))));
@@ -648,6 +655,15 @@ export default function HomeScreen() {
   const touchTurn = useRef<(() => void) | null>(null);
   const runTurnInner = async (text: string, kind: "text" | "voice") => {
     const myTurn = turnId.current;
+    const mode = askModeRef.current;
+    if (mode === "private" && attachmentsRef.current.length > 0) {
+      Alert.alert("Private question", "A private question is sent without attachments. Remove them or choose another mode.");
+      return;
+    }
+    if (mode !== "auto") {
+      askModeRef.current = "auto";
+      setAskMode("auto");
+    }
     stopSpeaking();
     const atts = attachmentsRef.current;
     setAttachments([]);
@@ -742,8 +758,9 @@ export default function HomeScreen() {
       }
     }
     try {
-      const memoryLines = await selectMemoryLines(kv, text).catch(() => [] as string[]);
-      const history = toWireHistory([...messagesRef.current, userMessage]);
+      const priv = mode === "private";
+      const memoryLines = priv ? [] : await selectMemoryLines(kv, text).catch(() => [] as string[]);
+      const history = toWireHistory(priv ? [userMessage] : [...messagesRef.current, userMessage]);
       if (atts.length) {
         const last = history[history.length - 1];
         if (last && last.role === "user") history[history.length - 1] = { ...last, attachments: atts };
@@ -773,14 +790,14 @@ export default function HomeScreen() {
       };
       const allowedNow = allowedToolsFor(settingsRef.current.enabledSkills);
       const browsing = allowedNow.includes("browser_click") && (browser.get().tabs.length > 0 || /\b(browser|website|web ?site|webpage|online|price|prices|cheapest|compare|research|amazon|jumia|konga|google|youtube|[a-z0-9-]+\.(com|org|net|ng|io))\b/i.test(text));
-      const turnCap = turnSteps(settingsRef.current.effort, browsing, settingsRef.current.browserStepCap);
-      if (browsing) browser.beginTask(turnCap);
+      const turnCap = modeSteps(mode, turnSteps(settingsRef.current.effort, browsing && !priv, settingsRef.current.browserStepCap));
+      if (browsing && !priv) browser.beginTask(turnCap);
       const result = await runAgentTurn({
         maxSteps: turnCap,
         isCancelled: () => browser.isStopped(),
         history,
         step: async (input) => {
-          const direct = await directStep(input, settingsRef.current, announceSwitch);
+          const direct = await directStep(input, { ...settingsRef.current, defaultProvider: modeProvider(mode, configured, settingsRef.current.defaultProvider) }, announceSwitch);
           if (direct) return direct;
           if (!HAS_BACKEND) throw new Error(NEED_KEY_MESSAGE);
           return (await agentMutation.mutateAsync(
@@ -789,9 +806,9 @@ export default function HomeScreen() {
         },
         deviceContext: { kv, originMessageId: userMessage.id, confirm: confirmWithUser },
         memoryLines,
-        allowedTools: allowedToolsFor(settingsRef.current.enabledSkills),
-        skillLines: skillPrompt(settingsRef.current.enabledSkills),
-        personaLines: [primeDirectiveLine(), ...personaPromptLines(settingsRef.current.personaStyle, settingsRef.current.personaAddress, lastAssistantReply())],
+        allowedTools: priv ? [] : allowedToolsFor(settingsRef.current.enabledSkills),
+        skillLines: priv ? [] : skillPrompt(settingsRef.current.enabledSkills),
+        personaLines: priv ? [] : [primeDirectiveLine(), ...personaPromptLines(settingsRef.current.personaStyle, settingsRef.current.personaAddress, lastAssistantReply())],
         onProgress: (p) => (touchTurn.current?.(), narrateStep(p), setProgress(p.phase === "tool" ? `${p.label}…` : waitingLine(settingsRef.current.personaStyle, settingsRef.current.personaAddress))),
       }).finally(stopNarration);
       const traceMessages = result.trace
@@ -964,6 +981,7 @@ export default function HomeScreen() {
     shortcutsOpen ? () => setShortcutsOpen(false) : null,
     activityOpen ? () => setActivityOpen(false) : null,
     chatsOpen ? () => setChatsOpen(false) : null,
+    modeSheetOpen ? () => setModeSheetOpen(false) : null,
     pickOpen ? () => setPickOpen(false) : null,
     cardView ? () => setCardView(null) : null,
     actionMsg ? () => setActionMsg(null) : null,
@@ -1677,6 +1695,8 @@ export default function HomeScreen() {
             </View>
           </View>
 
+          {configured.length > 0 || HAS_BACKEND ? <ChatSuggestions key={`${inboxOpen}-${scoutOpen}-${notesOpen}`} /> : null}
+
           <ChatList
             messages={messages}
             onActions={setActionMsg}
@@ -1804,6 +1824,7 @@ export default function HomeScreen() {
               value={draft}
             />
             <View style={styles.composerRow}>
+              <View style={{ alignItems: "center", flexDirection: "row", gap: 8 }}>
               <Pressable android_disableSound
                 accessibilityRole="button"
                 accessibilityLabel="Attach a photo, PDF or text file"
@@ -1814,6 +1835,17 @@ export default function HomeScreen() {
               >
                 <MaterialIcons name="add" size={24} color={LOOK.ink} />
               </Pressable>
+              <Pressable android_disableSound
+                accessibilityRole="button"
+                accessibilityLabel="Choose how Diablo answers this question"
+                disabled={isBusy || isListening}
+                onPress={() => setModeSheetOpen(true)}
+                style={[styles.modeChip, askMode !== "auto" && { backgroundColor: LOOK.accent }, { opacity: isBusy || isListening ? 0.4 : 1 }]}
+              >
+                <MaterialIcons name={ASK_MODES.find((m) => m.id === askMode)!.icon as keyof typeof MaterialIcons.glyphMap} size={16} color={askMode !== "auto" ? "#FFFFFF" : LOOK.soft} />
+                <Text style={[styles.modeText, askMode !== "auto" && { color: "#FFFFFF" }]}>{ASK_MODES.find((m) => m.id === askMode)!.label}</Text>
+              </Pressable>
+              </View>
               <View style={{ flexDirection: "row", gap: 8 }}>
                 <Pressable android_disableSound
                   accessibilityRole="button"
@@ -1953,6 +1985,7 @@ export default function HomeScreen() {
           }}
         />
         {activityOpen ? <ActivityPanel onClose={() => setActivityOpen(false)} /> : null}
+        {modeSheetOpen ? <AskModeSheet value={askMode} onPick={(m) => { setAskMode(m); setModeSheetOpen(false); }} onClose={() => setModeSheetOpen(false)} /> : null}
         {actionMsg ? <MessageActionsSheet text={actionMsg.text} pinned={pinnedIds.has(actionMsg.id)} onPick={(a) => void runMessageAction(a)} onClose={() => setActionMsg(null)} /> : null}
         {cardView?.kind === "media" ? <FileViewer items={cardView.items ?? []} index={0} onClose={() => setCardView(null)} onShare={(p) => void openItem(p, true)} onOpenOther={(p) => void openItem(p, false)} onDelete={(p) => deleteCardFile(p)} /> : null}
         {cardView?.kind === "doc" ? <DocViewer path={cardView.path} name={cardView.name} onClose={() => setCardView(null)} onShare={() => void openItem(cardView.path, true)} onOther={() => void openItem(cardView.path, false)} onDelete={() => deleteCardFile(cardView.path)} /> : null}
@@ -2066,6 +2099,8 @@ const styles = StyleSheet.create({
   composerInput: { color: LOOK.ink, fontSize: 17, maxHeight: 180, minHeight: 44, paddingHorizontal: 4, paddingTop: 10, textAlignVertical: "top" },
   liveBox: { paddingHorizontal: 10, paddingBottom: 10 },
   liveText: { color: LOOK.ink, fontSize: 18, fontStyle: "italic", lineHeight: 26 },
+  modeChip: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, flexDirection: "row", gap: 4, minHeight: 36, paddingHorizontal: 12 },
+  modeText: { color: LOOK.soft, fontSize: 13 },
   quickRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 },
   quickChip: { alignItems: "center", backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 4, minHeight: 36, paddingHorizontal: 12 },
   quickText: { color: LOOK.soft, fontSize: 14 },

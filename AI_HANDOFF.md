@@ -567,3 +567,6 @@ Chats: lib/chats.ts + shared/chats.ts + components/chats-panel.tsx (live chat st
 
 ## 1.78.0
 Pins (shared/pins.ts, lib/pins.ts; Chats panel has Chats/Pinned tabs). Quick chips row in index.tsx above composer (hidden when typing/busy/attachments). Recycle: PhoneControl.deleteRecycled/emptyRecycle + files-api + files-panel buttons. Backups: BackupFile.chats optional (SavedChat), buildBackup/importBackup merge via diablo.chats.* keys (undoLastImport does not remove imported chats).
+
+## 1.79.0
+ChatSuggestions (components/chat-suggestions.tsx) shows <=2 pending inbox suggestions above ChatList. Ask mode (shared/ask-mode.ts, components/ask-mode-sheet.tsx): askModeRef read at start of runTurnInner, reset to auto; private = no memory/history/tools/persona/attachments (still goes to the provider); quick/deep change steps and default provider.
