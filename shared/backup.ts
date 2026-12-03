@@ -15,6 +15,8 @@
  * completely before anything is applied.
  */
 
+import type { NbState } from "./notebooks";
+
 export const BACKUP_FORMAT = "diablo-backup";
 export const BACKUP_VERSION = 1;
 
@@ -54,6 +56,9 @@ export type NoteItem = {
   deletedAt?: string;
   /** Erased for good by the person. Hidden from the bin; removed after the next Drive sync has cleaned up the Drive copy. */
   erased?: boolean;
+  /** Notebook id (see shared/notebooks.ts). Missing means the default notebook. */
+  notebook?: string;
+  tags?: string[];
 };
 
 export type TaskItem = {
@@ -83,6 +88,8 @@ export type BackupFile = {
   tasks: TaskItem[];
   /** Saved chats (older backups have none). */
   chats?: SavedChat[];
+  /** Notebooks, stacks and shortcuts (older backups have none). */
+  notebooks?: NbState;
 };
 
 export type SavedChat = { id: string; title: string; messages: StoredMessage[] };
@@ -160,7 +167,7 @@ function readMemory(v: unknown, where: string, errs: Errors): MemoryItem | null 
 
 function readNote(v: unknown, where: string, errs: Errors): NoteItem | null {
   if (!isRec(v)) return errs.add(`${where}: not an object`), null;
-  const { id, text, createdAt, title, updatedAt, pinned, deletedAt } = v;
+  const { id, text, createdAt, title, updatedAt, pinned, deletedAt, notebook, tags } = v;
   if (typeof id !== "string" || !id || id.length > 100)
     return errs.add(`${where}: missing id`), null;
   const t = typeof title === "string" ? title.slice(0, LIMITS.noteTitle) : undefined;
@@ -172,6 +179,11 @@ function readNote(v: unknown, where: string, errs: Errors): NoteItem | null {
   if (isIso(updatedAt)) out.updatedAt = updatedAt;
   if (pinned === true) out.pinned = true;
   if (isIso(deletedAt)) out.deletedAt = deletedAt;
+  if (typeof notebook === "string" && notebook && notebook.length <= 60) out.notebook = notebook;
+  if (Array.isArray(tags)) {
+    const t = tags.filter((x): x is string => typeof x === "string" && !!x.trim() && x.length <= 30).slice(0, 30);
+    if (t.length) out.tags = t;
+  }
   return out;
 }
 function readTask(v: unknown, where: string, errs: Errors): TaskItem | null {
@@ -288,6 +300,8 @@ export function validateBackup(raw: unknown): ValidationResult {
   const memories = readList(raw.memories, "memories", readMemory, errs, LIMITS.maxItems);
   const notes = readList(raw.notes, "notes", readNote, errs, LIMITS.maxItems);
   const tasks = readList(raw.tasks, "tasks", readTask, errs, LIMITS.maxItems);
+  // Checked when it is used (parseState in lib/storage/store.ts); kept as is here so this file needs nothing from notebooks.ts at run time.
+  const nb = isRec(raw.notebooks) ? (raw.notebooks as unknown as NbState) : null;
   const chats: SavedChat[] = [];
   if (Array.isArray(raw.chats)) {
     raw.chats.slice(0, 500).forEach((c, i) => {
@@ -308,6 +322,7 @@ export function validateBackup(raw: unknown): ValidationResult {
       notes,
       tasks,
       ...(chats.length ? { chats } : {}),
+      ...(nb ? { notebooks: nb } : {}),
     },
   };
 }

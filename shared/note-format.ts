@@ -5,7 +5,7 @@
  * Everything here is pure, so it is tested without a phone.
  */
 
-export type Inline = { t: string; b?: boolean; i?: boolean; s?: boolean; u?: boolean; m?: boolean; href?: string };
+export type Inline = { t: string; b?: boolean; i?: boolean; s?: boolean; u?: boolean; m?: boolean; href?: string; note?: string };
 
 export type Block =
   | { k: "h"; line: number; level: 1 | 2 | 3 | 4; spans: Inline[] }
@@ -19,7 +19,8 @@ export type Block =
   | { k: "gap"; line: number };
 
 // ---------- inline ----------
-const PATTERNS: { re: RegExp; kind: "link" | "url" | "b" | "u" | "s" | "m" | "i" }[] = [
+const PATTERNS: { re: RegExp; kind: "wiki" | "link" | "url" | "b" | "u" | "s" | "m" | "i" }[] = [
+  { re: /\[\[([^\]\n]{1,80})\]\]/, kind: "wiki" },
   { re: /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/, kind: "link" },
   { re: /https?:\/\/[^\s<>)]*[^\s<>).,;:!?]/, kind: "url" },
   { re: /\*\*(.+?)\*\*/, kind: "b" },
@@ -40,7 +41,8 @@ export function parseInline(text: string, base: Omit<Inline, "t"> = {}): Inline[
   const out: Inline[] = [];
   if (best.at > 0) out.push({ t: text.slice(0, best.at), ...base });
   const { kind, m } = best;
-  if (kind === "link") out.push({ t: m[1], ...base, href: m[2] });
+  if (kind === "wiki") out.push({ t: m[1].trim(), ...base, note: m[1].trim() });
+  else if (kind === "link") out.push({ t: m[1], ...base, href: m[2] });
   else if (kind === "url") out.push({ t: m[0], ...base, href: m[0] });
   else {
     const style = kind === "b" ? { b: true } : kind === "u" ? { u: true } : kind === "s" ? { s: true } : kind === "m" ? { m: true } : { i: true };

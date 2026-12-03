@@ -31,6 +31,7 @@ import {
   type StoredMessage,
   type TaskItem,
 } from "../../shared/backup";
+import { addNotebook, emptyState as emptyNbState, parseState as parseNbState, type NbState } from "../../shared/notebooks";
 import { makeMeta as makeChatMeta, parseIndex as parseChatIndex, upsertMeta as upsertChatMeta } from "../../shared/chats";
 import { createNote, editNote, purgeBin, restoreNote, searchNotesIn, trashNote, visibleNotes } from "../../shared/notes";
 
@@ -250,11 +251,31 @@ export async function selectMemoryLines(kv: KV, latestUserText: string, max = 8)
 // Notes ---------------------------------------------------------------------
 
 export const loadNotes = (kv: KV) => loadList<NoteItem>(kv, "notes");
+
+const NB_KEY = "diablo.notebooks.v1";
+export async function loadNbState(kv: KV): Promise<NbState> {
+  try {
+    const raw = await kv.getItem(NB_KEY);
+    return raw ? parseNbState(JSON.parse(raw)) : emptyNbState();
+  } catch {
+    return emptyNbState();
+  }
+}
+export async function saveNbState(kv: KV, s: NbState): Promise<void> {
+  await kv.setItem(NB_KEY, JSON.stringify(s));
+}
+/** The notebook with this name, made if it does not exist yet. */
+export async function notebookByName(kv: KV, name: string): Promise<string | null> {
+  const s = await loadNbState(kv);
+  const r = addNotebook(s, name);
+  if (r.state !== s) await saveNbState(kv, r.state);
+  return r.notebook?.id ?? null;
+}
 export const saveNotes = (kv: KV, notes: NoteItem[]) => saveList(kv, "notes", notes);
 
-export async function addNote(kv: KV, text: string, title?: string): Promise<NoteItem> {
+export async function addNote(kv: KV, text: string, title?: string, place?: { notebook?: string; tags?: string[] }): Promise<NoteItem> {
   const items = await loadNotes(kv);
-  const note = createNote({ title, text });
+  const note = createNote({ title, text, ...place });
   await saveList(kv, "notes", [...items, note]);
   return note;
 }
@@ -442,6 +463,7 @@ async function mergeSavedChats(kv: KV, incoming: SavedChat[]): Promise<number> {
 export async function buildBackup(kv: KV): Promise<BackupFile> {
   const { messages } = await loadMessages(kv);
   const chats = await loadSavedChats(kv);
+  const nbs = await loadNbState(kv);
   return {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
@@ -451,6 +473,7 @@ export async function buildBackup(kv: KV): Promise<BackupFile> {
     notes: await loadNotes(kv),
     tasks: await loadTasks(kv),
     ...(chats.length ? { chats } : {}),
+    ...(nbs.notebooks.length > 1 || nbs.shortcuts.length ? { notebooks: nbs } : {}),
   };
 }
 
@@ -513,7 +536,23 @@ export async function importBackup(kv: KV, backup: BackupFile): Promise<ImportSu
   await saveMessages(kv, sortByCreated([...live, ...unique]));
 
   await saveList(kv, "memories", mergeById(await loadMemories(kv), backup.memories));
-  await saveList(kv, "notes", mergeById(await loadNotes(kv), backup.notes));
+  // Notebooks: ones this phone already has (by id or by name) are reused; the rest are added. Imported notes follow.
+  let nbs = await loadNbState(kv);
+  const idMap = new Map<string, string>();
+  if (backup.notebooks) {
+    for (const b of parseNbState(backup.notebooks).notebooks) {
+      const mine = nbs.notebooks.find((n) => n.id === b.id) ?? nbs.notebooks.find((n) => n.name.toLowerCase() === b.name.toLowerCase());
+      if (mine) idMap.set(b.id, mine.id);
+      else {
+        const r = addNotebook(nbs, b.name, b.stack, new Date(b.createdAt), b.id);
+        nbs = r.state;
+        if (r.notebook) idMap.set(b.id, r.notebook.id);
+      }
+    }
+    await saveNbState(kv, nbs);
+  }
+  const incomingNotes = backup.notes.map((n) => (n.notebook && idMap.has(n.notebook) ? { ...n, notebook: idMap.get(n.notebook) } : n));
+  await saveList(kv, "notes", mergeById(await loadNotes(kv), incomingNotes));
   await saveList(kv, "tasks", mergeById(await loadTasks(kv), backup.tasks));
   await mergeSavedChats(kv, backup.chats ?? []);
   return summary;

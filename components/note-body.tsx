@@ -1,22 +1,23 @@
 import { MaterialIcons } from "@expo/vector-icons";
+import { useState } from "react";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { LOOK } from "@/constants/look";
 import { parseBlocks, type Inline } from "@/shared/note-format";
 
-function Spans({ spans, size, base }: { spans: Inline[]; size: number; base?: object }) {
+function Spans({ spans, size, base, onNote }: { spans: Inline[]; size: number; base?: object; onNote?: (title: string) => void }) {
   return (
     <Text style={[{ color: LOOK.ink, fontSize: size, lineHeight: Math.round(size * 1.5) }, base]}>
       {spans.map((s, i) => (
         <Text
           key={i}
-          onPress={s.href ? () => void Linking.openURL(s.href!).catch(() => undefined) : undefined}
+          onPress={s.href ? () => void Linking.openURL(s.href!).catch(() => undefined) : s.note && onNote ? () => onNote(s.note!) : undefined}
           style={[
             s.b && { fontWeight: "700" },
             s.i && { fontStyle: "italic" },
             s.m && { backgroundColor: LOOK.mark },
-            (s.u || s.s || s.href) && { textDecorationLine: s.s && (s.u || s.href) ? "underline line-through" : s.s ? "line-through" : "underline" },
-            s.href && { color: LOOK.folderDark },
+            (s.u || s.s || s.href || s.note) && { textDecorationLine: s.s && (s.u || s.href || s.note) ? "underline line-through" : s.s ? "line-through" : "underline" },
+            (s.href || s.note) && { color: LOOK.folderDark },
           ]}
         >
           {s.t}
@@ -27,26 +28,47 @@ function Spans({ spans, size, base }: { spans: Inline[]; size: number; base?: ob
 }
 
 /** A note, drawn: headers, lists, tick-boxes you can tap, quotes, code, dividers and tables. */
-export function NoteBody({ text, size, onToggleCheck }: { text: string; size: number; onToggleCheck?: (line: number) => void }) {
+export function NoteBody({ text, size, onToggleCheck, onNote, onHeadingY, collapsible }: { text: string; size: number; onToggleCheck?: (line: number) => void; onNote?: (title: string) => void; onHeadingY?: (line: number, y: number) => void; collapsible?: boolean }) {
+  const [folded, setFolded] = useState<number[]>([]);
   const blocks = parseBlocks(text);
+  let skip = 0; // while above 0, blocks under a folded header are left out
   return (
     <View>
       {blocks.map((b) => {
+        if (b.k === "h") {
+          if (skip && b.level > skip) return null;
+          skip = 0;
+        } else if (skip) return null;
         switch (b.k) {
           case "gap":
             return <View key={b.line} style={{ height: Math.round(size * 0.6) }} />;
           case "h":
-            return (
-              <View key={b.line} style={{ marginTop: 8 }}>
-                <Spans spans={b.spans} size={Math.round(size * (b.level === 1 ? 1.7 : b.level === 2 ? 1.4 : b.level === 3 ? 1.2 : 1.05))} base={{ fontWeight: "700" }} />
-              </View>
-            );
+            {
+              const shut = folded.includes(b.line);
+              if (shut) skip = b.level;
+              return (
+                <Pressable
+                  key={b.line}
+                  disabled={!collapsible}
+                  accessibilityRole="button"
+                  accessibilityLabel={shut ? "Show this section" : "Fold this section"}
+                  onLayout={(e) => onHeadingY?.(b.line, e.nativeEvent.layout.y)}
+                  onPress={() => setFolded(shut ? folded.filter((x) => x !== b.line) : [...folded, b.line])}
+                  style={{ alignItems: "center", flexDirection: "row", gap: 4, marginTop: 8 }}
+                >
+                  {collapsible ? <MaterialIcons name={shut ? "chevron-right" : "expand-more"} size={Math.round(size * 1.2)} color={LOOK.muted} /> : null}
+                  <View style={{ flex: 1 }}>
+                    <Spans spans={b.spans} onNote={onNote} size={Math.round(size * (b.level === 1 ? 1.7 : b.level === 2 ? 1.4 : b.level === 3 ? 1.2 : 1.05))} base={{ fontWeight: "700" }} />
+                  </View>
+                </Pressable>
+              );
+            }
           case "li":
             return (
               <View key={b.line} style={[styles.row, { paddingLeft: b.depth * 20 }]}>
                 <Text style={{ color: LOOK.muted, fontSize: size, lineHeight: Math.round(size * 1.5), minWidth: 22 }}>{b.ordered ? `${b.n}.` : "•"}</Text>
                 <View style={{ flex: 1 }}>
-                  <Spans spans={b.spans} size={size} />
+                  <Spans spans={b.spans} size={size} onNote={onNote} />
                 </View>
               </View>
             );
@@ -64,14 +86,14 @@ export function NoteBody({ text, size, onToggleCheck }: { text: string; size: nu
                   <MaterialIcons name={b.done ? "check-box" : "check-box-outline-blank"} size={Math.round(size * 1.35)} color={b.done ? LOOK.accent : LOOK.muted} />
                 </Pressable>
                 <View style={{ flex: 1 }}>
-                  <Spans spans={b.spans} size={size} base={b.done ? { color: LOOK.muted, textDecorationLine: "line-through" } : undefined} />
+                  <Spans spans={b.spans} size={size} onNote={onNote} base={b.done ? { color: LOOK.muted, textDecorationLine: "line-through" } : undefined} />
                 </View>
               </View>
             );
           case "quote":
             return (
               <View key={b.line} style={styles.quote}>
-                <Spans spans={b.spans} size={size} base={{ color: LOOK.soft }} />
+                <Spans spans={b.spans} size={size} onNote={onNote} base={{ color: LOOK.soft }} />
               </View>
             );
           case "code":
@@ -99,7 +121,7 @@ export function NoteBody({ text, size, onToggleCheck }: { text: string; size: nu
             );
           }
           default:
-            return <Spans key={b.line} spans={b.spans} size={size} />;
+            return <Spans key={b.line} spans={b.spans} size={size} onNote={onNote} />;
         }
       })}
     </View>

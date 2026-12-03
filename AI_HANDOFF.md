@@ -576,3 +576,11 @@ Document chat: shared/doc-chat.ts (splitPages, pagesForQuestion by term score), 
 
 ## 1.81.0 — Notes Build 1 (Evernote-style)
 shared/note-format.ts (markdown-ish storage, parse/edit helpers, tested), shared/notes-prefs.ts + lib/notes-prefs.ts (sort/snippets/textSize/editProtect), components/note-body.tsx (renderer), components/note-editor.tsx (read mode + edit mode, toolbar, autosave, undo), components/notes-panel.tsx rewritten full-screen (list, bin with erase/empty, More/sort sheets). NoteItem.erased hides notes erased for good while Drive sync trashes the Drive copy; purgeBin drops them. Plan: Build 2 notebooks/stacks/tags/Home/links/TOC, Build 3 capture, Build 4 tasks/AI/history/import. No heavy deps added.
+
+
+## 1.82.0 — Notes Build 2 (organisation)
+- shared/notebooks.ts: notebooks, stacks, default notebook, tags, shortcuts, `[[Title]]` links/backlinks, Home helpers. State key `diablo.notebooks.v1` (loadNbState/saveNbState/notebookByName in lib/storage/store.ts). NoteItem gained `notebook` (id) and `tags`.
+- Drive sync: notebook name + tags ride in a trailing `<!-- diablo: notebook=…; tags=… -->` line of the note file (noteToFileText/fileTextToNote); included in contentHash only when present; a file without the line leaves local values alone.
+- Backup: `notebooks` (NbState) in BackupFile; import maps notebook ids by id or name and remaps notes.
+- UI: components/notes-panel.tsx tabs Home|Notes|Notebooks (+More), notes-home.tsx, notebooks-screen.tsx (Notebooks/Tags), note-sheet.tsx (SheetFrame, NotebookList, TextEntry); note-editor.tsx has notebook chip, tag chips, star, table of contents, Link to note; note-body.tsx folds headers and taps `[[links]]`.
+- Not device-tested. Next: Build 3 (capture: attachments, scan, audio, sketch, share-to-Diablo), Build 4 (tasks/reminders, AI tools, versions, import).

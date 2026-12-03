@@ -6,7 +6,7 @@
 import { toBase64, utf8 } from "../shared/zip";
 import { contentHash, DRIVE_FOLDER, driveFileName, fileTextToNote, idFromCode, noteToFileText, parseFileName, planSync, resolveBoth, trashNote, createNote, type RemoteFile, type SyncMeta, type SyncMetaMap } from "../shared/notes";
 import type { NoteItem } from "../shared/backup";
-import { loadNotes, purgeOldBin, saveNotes, type KV } from "./storage/store";
+import { loadNbState, loadNotes, notebookByName, purgeOldBin, saveNotes, type KV } from "./storage/store";
 
 export type GoogleFn = (action: string, params: Record<string, unknown>) => Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; error: string }>;
 export type SyncDeps = { kv: KV; google: GoogleFn; now?: () => Date; connected?: () => Promise<boolean>; maxCalls?: number };
@@ -105,7 +105,7 @@ async function run(deps: SyncDeps): Promise<SyncResult> {
   /** Changes one note on the phone without disturbing edits made while syncing. */
   const mutate = async (fn: (notes: NoteItem[]) => NoteItem[]) => saveNotes(kv, fn(await loadNotes(kv)));
   const findNote = async (id: string) => (await loadNotes(kv)).find((n) => n.id === id) ?? null;
-  const setMeta = (id: string, note: Pick<NoteItem, "title" | "text">, file: { id: string; name: string; modified: string }) => {
+  const setMeta = (id: string, note: Pick<NoteItem, "title" | "text"> & { notebook?: string; tags?: string[] }, file: { id: string; name: string; modified: string }) => {
     const m: SyncMeta = { syncedAt: now().toISOString(), remoteModified: file.modified, driveId: file.id, name: file.name, hash: contentHash(note) };
     meta[id] = m;
   };
@@ -118,20 +118,29 @@ async function run(deps: SyncDeps): Promise<SyncResult> {
   const push = async (note: NoteItem, oldDriveId?: string) => {
     if (oldDriveId) await call("drive.trash", { id: oldDriveId }); // the title changed, so the file gets a new name
     const name = driveFileName(note);
-    const up = await call("drive.upload", { name, base64: toBase64(utf8(noteToFileText(note))), folder: DRIVE_FOLDER, mime: "text/plain", replace: true });
+    const nb = await loadNbState(kv);
+    const nbName = note.notebook ? nb.notebooks.find((x) => x.id === note.notebook)?.name : undefined;
+    const up = await call("drive.upload", { name, base64: toBase64(utf8(noteToFileText(note, { notebook: nbName, tags: note.tags }))), folder: DRIVE_FOLDER, mime: "text/plain", replace: true });
     if (!up.ok) throw new Error(up.error);
     const f = asRemote(up.data);
     if (!f) throw new Error("Drive gave an unexpected answer.");
     setMeta(note.id, note, { ...f, modified: f.modified });
   };
-  const applyRemote = async (id: string, doc: { title: string; text: string }, r: RemoteFile) => {
+  type Doc = { title: string; text: string; notebook?: string; tags?: string[] };
+  /** Where the Drive file says the note lives. A file without that line leaves the phone's notebook and tags alone. */
+  const placement = async (doc: Doc): Promise<{ notebook?: string; tags?: string[] }> => ({
+    ...(doc.notebook ? { notebook: (await notebookByName(kv, doc.notebook)) ?? undefined } : {}),
+    ...(doc.tags ? { tags: doc.tags } : {}),
+  });
+  const applyRemote = async (id: string, doc: Doc, r: RemoteFile) => {
+    const place = await placement(doc);
     await mutate((all) => all.map((n) => {
       if (n.id !== id) return n;
-      const next: NoteItem = { ...n, title: doc.title, text: doc.text, updatedAt: r.modified };
+      const next: NoteItem = { ...n, title: doc.title, text: doc.text, updatedAt: r.modified, ...place };
       delete next.deletedAt;
       return next;
     }));
-    setMeta(id, doc, r);
+    setMeta(id, (await findNote(id)) ?? doc, r);
   };
 
   let i = 0;
@@ -173,7 +182,7 @@ async function run(deps: SyncDeps): Promise<SyncResult> {
       } else if (a.kind === "import") {
         const parsed = parseFileName(a.remote.name)!;
         const doc = await read(a.remote);
-        const base = createNote({ title: doc.title, text: doc.text }, new Date(a.remote.modified));
+        const base = createNote({ title: doc.title, text: doc.text, ...(await placement(doc)) }, new Date(a.remote.modified));
         const note: NoteItem = parsed.code && !a.originalIsHandMade ? { ...base, id: idFromCode(parsed.code) } : base;
         if (!note.text && !note.title) continue;
         await mutate((all) => (all.some((n) => n.id === note.id) ? all : [...all, note]));

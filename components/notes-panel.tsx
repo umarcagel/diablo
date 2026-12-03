@@ -3,6 +3,9 @@ import { useCallback, useEffect, useState } from "react";
 import { Alert, BackHandler, FlatList, Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 
 import { NoteEditor } from "@/components/note-editor";
+import { NotebooksScreen } from "@/components/notebooks-screen";
+import { NotesHome } from "@/components/notes-home";
+import { NotebookList, SheetFrame } from "@/components/note-sheet";
 import { LOOK } from "@/constants/look";
 import { NAV_PAD } from "@/constants/nav";
 import { SCREEN_PANEL } from "@/constants/screen";
@@ -10,14 +13,16 @@ import { notesChanged, onNotesChanged } from "@/lib/notes-events";
 import { syncNotesNow } from "@/lib/notes-autosync";
 import { loadNotesPrefs, saveNotesPrefs } from "@/lib/notes-prefs";
 import { lastNotesSync, notesSyncEnabled, setNotesSync, syncStatusLine } from "@/lib/notes-sync";
-import { emptyNoteBin, eraseNote, kv, loadNotes, unbinNote } from "@/lib/storage";
+import { addNote, emptyNoteBin, eraseNote, kv, loadNbState, loadNotes, saveNbState, saveNotes, unbinNote, updateNote } from "@/lib/storage";
 import type { NoteItem } from "@/shared/backup";
 import { snippetOf } from "@/shared/note-format";
 import { binNotes, noteTitle, searchNotesIn } from "@/shared/notes";
+import { emptyState, filterNotes, moveOut, notebookIdOf, type NbState, type NoteFilter } from "@/shared/notebooks";
 import { DEFAULT_PREFS, SIZES, SORTS, sortedNotes, type NotesPrefs } from "@/shared/notes-prefs";
 
 type Page = { page: "list" } | { page: "bin" } | { page: "edit"; id: string | null };
-type Sheet = null | "sort" | "more";
+type Tab = "home" | "notes" | "books";
+type Sheet = null | "sort" | "more" | { move: string };
 
 const day = (iso?: string) => {
   const d = iso ? new Date(iso) : null;
@@ -36,9 +41,13 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
   const [status, setStatus] = useState("");
   const [syncOn, setSyncOn] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const [tab, setTab] = useState<Tab>("home");
+  const [nb, setNbState] = useState<NbState>(emptyState());
+  const [filter, setFilter] = useState<NoteFilter>({});
 
   const refresh = useCallback(async () => {
     setNotes(await loadNotes(kv));
+    setNbState(await loadNbState(kv));
     setSyncOn(await notesSyncEnabled(kv));
     setStatus(syncStatusLine(await lastNotesSync(kv)));
   }, []);
@@ -48,6 +57,10 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
     return onNotesChanged(() => void refresh());
   }, [refresh]);
 
+  const setNb = (next: NbState) => {
+    setNbState(next);
+    void saveNbState(kv, next).then(() => notesChanged());
+  };
   const setPref = (next: NotesPrefs) => {
     setPrefs(next);
     void saveNotesPrefs(next);
@@ -59,12 +72,14 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
       if (sheet) setSheet(null);
       else if (page.page === "bin") setPage({ page: "list" });
       else if (page.page === "list" && searching) (setSearching(false), setQuery(""));
+      else if (page.page === "list" && (filter.notebook || filter.tag)) setFilter({});
+      else if (page.page === "list" && tab !== "home") setTab("home");
       else if (page.page === "list") onClose();
       else return false; // the editor handles its own back button
       return true;
     });
     return () => sub.remove();
-  }, [sheet, page.page, searching, onClose]);
+  }, [sheet, page.page, searching, filter, tab, onClose]);
 
   const syncNow = async () => {
     setSyncing(true);
@@ -73,8 +88,13 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
     await refresh();
   };
 
-  const all = sortedNotes(notes, prefs.sort);
+  const all = sortedNotes(filterNotes(notes, filter, nb), prefs.sort);
   const shown = query.trim() ? searchNotesIn(notes, query, 100) : all;
+  const open = (id: string) => setPage({ page: "edit", id });
+  const showFilter = (f: NoteFilter) => (setFilter(f), setQuery(""), setSearching(false), setTab("notes"));
+  const filterName = filter.notebook ? nb.notebooks.find((b) => b.id === filter.notebook)?.name : filter.tag;
+  const tabTo = (t: Tab) => (setFilter({}), setQuery(""), setSearching(false), setTab(t));
+  const newNote = () => setPage({ page: "edit", id: null });
   const bin = binNotes(notes);
 
   const eraseOne = (n: NoteItem) =>
@@ -92,8 +112,14 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
     return (
       <View style={styles.panel}>
         <NoteEditor
+          key={page.id ?? "new"}
           note={notes.find((n) => n.id === page.id) ?? null}
           prefs={prefs}
+          nb={nb}
+          notes={notes}
+          initial={{ ...(filter.notebook ? { notebook: filter.notebook } : {}), ...(filter.tag ? { tags: [filter.tag] } : {}) }}
+          onNb={setNb}
+          onOpenNote={open}
           onDone={() => {
             setPage({ page: "list" });
             void refresh();
@@ -162,17 +188,37 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
         </Pressable>
       </View>
 
+      {tab === "home" && !searching ? (
+        <NotesHome
+          notes={notes}
+          nb={nb}
+          onScratch={(t) => setNb({ ...nb, scratch: t })}
+          onSaveScratch={(t) => void addNote(kv, t.trim(), undefined, { notebook: nb.defaultId }).then(() => (setNb({ ...nb, scratch: "" }), refresh()))}
+          onOpen={open}
+          onOpenNotebook={(id) => showFilter({ notebook: id })}
+          onOpenTag={(tag) => showFilter({ tag })}
+        />
+      ) : tab === "books" && !searching ? (
+        <NotebooksScreen
+          notes={notes}
+          nb={nb}
+          onNb={setNb}
+          onDeleteNotebook={(id) => void loadNotes(kv).then((ns) => saveNotes(kv, moveOut(ns, id))).then(() => (notesChanged(), refresh()))}
+          onOpenNotebook={(id) => showFilter({ notebook: id })}
+          onOpenTag={(tag) => showFilter({ tag })}
+        />
+      ) : (
       <FlatList
         data={shown}
         keyExtractor={(n) => n.id}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: NAV_PAD + 120 }}
-        ListHeaderComponent={<Text style={styles.count}>{query.trim() ? `${shown.length} RESULT${shown.length === 1 ? "" : "S"}` : `${all.length} NOTE${all.length === 1 ? "" : "S"}`}</Text>}
+        ListHeaderComponent={<Text style={styles.count}>{filterName && !query.trim() ? `${filterName.toUpperCase()} · ${all.length}` : query.trim() ? `${shown.length} RESULT${shown.length === 1 ? "" : "S"}` : `${all.length} NOTE${all.length === 1 ? "" : "S"}`}</Text>}
         ListEmptyComponent={<Text style={[styles.hint, { marginTop: 24, textAlign: "center" }]}>{query.trim() ? "No notes match." : "No notes yet. Tap the + button, or tell Diablo: “note down …”."}</Text>}
         renderItem={({ item: n }) => {
           const snip = prefs.snippets ? snippetOf(n) : "";
           return (
-            <Pressable android_disableSound accessibilityRole="button" onPress={() => setPage({ page: "edit", id: n.id })} style={styles.row}>
+            <Pressable android_disableSound accessibilityRole="button" onPress={() => open(n.id)} onLongPress={() => setSheet({ move: n.id })} style={styles.row}>
               <View style={{ flexDirection: "row", gap: 8 }}>
                 <Text style={[styles.rowTitle, { flex: 1 }]} numberOfLines={1}>{noteTitle(n)}</Text>
                 {n.pinned ? <MaterialIcons name="push-pin" size={16} color={LOOK.accent} /> : null}
@@ -184,16 +230,16 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
         }}
       />
 
+      )}
+
       <View pointerEvents="box-none" style={[styles.floating, { bottom: NAV_PAD - 20 }]}>
         <View style={styles.bar}>
-          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Create a note" onPress={() => setPage({ page: "edit", id: null })} style={styles.barItem}>
-            <MaterialIcons name="add-circle-outline" size={24} color={LOOK.ink} />
-            <Text style={styles.barText}>Create</Text>
-          </Pressable>
-          <View style={[styles.barItem, styles.barOn]}>
-            <MaterialIcons name="description" size={24} color={LOOK.accent} />
-            <Text style={[styles.barText, { color: LOOK.accent }]}>Notes</Text>
-          </View>
+          {([["home", "home", "Home"], ["notes", "description", "Notes"], ["books", "book", "Notebooks"]] as const).map(([t, icon, label]) => (
+            <Pressable key={t} android_disableSound accessibilityRole="tab" accessibilityState={{ selected: tab === t }} onPress={() => tabTo(t)} style={[styles.barItem, tab === t && styles.barOn]}>
+              <MaterialIcons name={icon} size={24} color={tab === t ? LOOK.accent : LOOK.ink} />
+              <Text style={[styles.barText, tab === t && { color: LOOK.accent }]}>{label}</Text>
+            </Pressable>
+          ))}
           <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="More" onPress={() => setSheet("more")} style={styles.barItem}>
             <MaterialIcons name="more-horiz" size={24} color={LOOK.ink} />
             <Text style={styles.barText}>More</Text>
@@ -203,11 +249,17 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
           <MaterialIcons name="auto-awesome" size={26} color="#FFFFFF" />
         </Pressable>
       </View>
-      <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="New note" onPress={() => setPage({ page: "edit", id: null })} style={[styles.fab, styles.fabNew, { bottom: NAV_PAD + 56 }]}>
+      <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="New note" onPress={newNote} style={[styles.fab, styles.fabNew, { bottom: NAV_PAD + 56 }]}>
         <MaterialIcons name="note-add" size={26} color="#FFFFFF" />
       </Pressable>
 
-      {sheet ? (
+      {sheet && typeof sheet === "object" ? (
+        <SheetFrame title="Move to notebook" onClose={() => setSheet(null)}>
+          <NotebookList nb={nb} notes={notes} current={notebookIdOf(notes.find((n) => n.id === sheet.move) ?? {}, nb)} onPick={(id) => void updateNote(kv, sheet.move, { notebook: id }).then(() => (setSheet(null), notesChanged(), refresh()))} />
+        </SheetFrame>
+      ) : null}
+
+      {sheet === "sort" || sheet === "more" ? (
         <View style={StyleSheet.absoluteFill}>
           <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setSheet(null)} style={styles.backdrop} />
           <View style={styles.sheet}>
@@ -303,7 +355,7 @@ const styles = StyleSheet.create({
   binRow: { alignItems: "center", borderTopColor: LOOK.line, borderTopWidth: 1, flexDirection: "row", gap: 8, paddingVertical: 12 },
   floating: { alignItems: "center", flexDirection: "row", gap: 8, justifyContent: "space-between", left: 16, position: "absolute", right: 16 },
   bar: { alignItems: "center", backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 999, borderWidth: 1, elevation: 4, flexDirection: "row", paddingHorizontal: 4, paddingVertical: 4 },
-  barItem: { alignItems: "center", borderRadius: 999, minWidth: 72, paddingHorizontal: 8, paddingVertical: 4 },
+  barItem: { alignItems: "center", borderRadius: 999, minWidth: 64, paddingHorizontal: 4, paddingVertical: 4 },
   barOn: { backgroundColor: LOOK.chip },
   barText: { color: LOOK.ink, fontSize: 12 },
   fab: { alignItems: "center", borderRadius: 999, elevation: 4, height: 56, justifyContent: "center", width: 56 },

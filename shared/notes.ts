@@ -31,15 +31,17 @@ export function newNoteId(random: () => number = Math.random): string {
 }
 export const idFromCode = (code: string) => `note-${code.toLowerCase()}`;
 
-export function createNote(input: { title?: string; text: string }, now: Date = new Date()): NoteItem {
+export function createNote(input: { title?: string; text: string; notebook?: string; tags?: string[] }, now: Date = new Date()): NoteItem {
   const iso = now.toISOString();
   const note: NoteItem = { id: newNoteId(), text: clean(input.text.trim(), LIMITS.noteText), createdAt: iso, updatedAt: iso };
   const title = input.title ? clean(input.title.trim(), LIMITS.noteTitle) : "";
   if (title) note.title = title;
+  if (input.notebook) note.notebook = input.notebook;
+  if (input.tags?.length) note.tags = input.tags.slice(0, 30);
   return note;
 }
 
-export function editNote(n: NoteItem, change: { title?: string; text?: string; append?: string; pinned?: boolean }, now: Date = new Date()): NoteItem {
+export function editNote(n: NoteItem, change: { title?: string; text?: string; append?: string; pinned?: boolean; notebook?: string | null; tags?: string[] }, now: Date = new Date()): NoteItem {
   const out: NoteItem = { ...n };
   if (change.title !== undefined) {
     const t = clean(change.title.trim(), LIMITS.noteTitle);
@@ -52,7 +54,15 @@ export function editNote(n: NoteItem, change: { title?: string; text?: string; a
     if (change.pinned) out.pinned = true;
     else delete out.pinned;
   }
-  const changed = out.title !== n.title || out.text !== n.text || out.pinned !== n.pinned;
+  if (change.notebook !== undefined) {
+    if (change.notebook) out.notebook = change.notebook;
+    else delete out.notebook;
+  }
+  if (change.tags !== undefined) {
+    if (change.tags.length) out.tags = change.tags.slice(0, 30);
+    else delete out.tags;
+  }
+  const changed = out.title !== n.title || out.text !== n.text || out.pinned !== n.pinned || out.notebook !== n.notebook || (out.tags ?? []).join("\u0001") !== (n.tags ?? []).join("\u0001");
   if (changed) out.updatedAt = now.toISOString();
   return out;
 }
@@ -87,7 +97,7 @@ export function searchNotesIn(notes: NoteItem[], query: string, limit = 10): Not
   return visibleNotes(notes)
     .map((n) => {
       const title = noteTitle(n).toLowerCase();
-      const body = n.text.toLowerCase();
+      const body = `${n.text}\n${(n.tags ?? []).join(" ")}`.toLowerCase();
       let s = 0;
       for (const w of words) s += (title.includes(w) ? 3 : 0) + (body.includes(w) ? 1 : 0);
       return { n, s };
@@ -125,7 +135,11 @@ export const codeOf = (id: string): string => {
   return m ? m[1] : hash32(id).toString(36).padStart(7, "0"); // notes from before 1.34.0 have long ids
 };
 /** A fingerprint of what the person would read: title and body. */
-export const contentHash = (n: Pick<NoteItem, "title" | "text">): string => `${hash32(`${noteTitle(n)}\n${n.text}`).toString(36)}:${n.text.length}`;
+export const contentHash = (n: Pick<NoteItem, "title" | "text"> & { notebook?: string; tags?: string[] }): string => {
+  // Notebook and tags only count once a note has them, so notes from before notebooks keep the fingerprint they had.
+  const extra = n.notebook || n.tags?.length ? `|${n.notebook ?? ""}|${(n.tags ?? []).join(",")}` : "";
+  return `${hash32(`${noteTitle(n)}\n${n.text}${extra}`).toString(36)}:${n.text.length}`;
+};
 
 const safeTitle = (t: string) => t.replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ").replace(/\s+/g, " ").replace(/^\.+/, "").trim().slice(0, 60) || "Untitled";
 
@@ -143,19 +157,36 @@ export function parseFileName(name: string): { title: string; code: string | nul
   return { title: m[1].trim() || "Untitled", code: m[2] ? m[2].toLowerCase() : null };
 }
 
-export function noteToFileText(n: Pick<NoteItem, "title" | "text">): string {
-  return `${noteTitle(n)}\n\n${n.text.replace(/\s+$/, "")}\n`;
+const META_LINE = /^<!-- diablo: (.*) -->$/;
+/** Where a note lives, written as one comment line at the end of its Drive file so other phones get it too. */
+export function noteToFileText(n: Pick<NoteItem, "title" | "text">, meta?: { notebook?: string; tags?: string[] }): string {
+  const parts: string[] = [];
+  if (meta?.notebook) parts.push(`notebook=${meta.notebook.replace(/[;\n]/g, " ")}`);
+  if (meta?.tags?.length) parts.push(`tags=${meta.tags.map((t) => t.replace(/[,;\n]/g, " ")).join(",")}`);
+  return `${noteTitle(n)}\n\n${n.text.replace(/\s+$/, "")}\n${parts.length ? `\n<!-- diablo: ${parts.join("; ")} -->\n` : ""}`;
 }
 
 /** A Drive file's text as a title and a body. The first line is the title. */
-export function fileTextToNote(text: string, fallbackTitle: string): { title: string; text: string } {
+export function fileTextToNote(text: string, fallbackTitle: string): { title: string; text: string; notebook?: string; tags?: string[] } {
   const lines = text.replace(/\r\n?/g, "\n").replace(/^﻿/, "").split("\n");
+  let notebook: string | undefined;
+  let tags: string[] | undefined;
+  for (let k = lines.length - 1; k >= 0 && k >= lines.length - 4; k--) {
+    const m = META_LINE.exec(lines[k].trim());
+    if (!m) continue;
+    for (const part of m[1].split("; ")) {
+      if (part.startsWith("notebook=")) notebook = part.slice(9).trim() || undefined;
+      else if (part.startsWith("tags=")) tags = part.slice(5).split(",").map((t) => t.trim()).filter(Boolean).slice(0, 30);
+    }
+    lines.splice(k, 1);
+    break;
+  }
   let i = 0;
   while (i < lines.length && !lines[i].trim()) i++;
   const title = clean((lines[i] ?? "").trim(), LIMITS.noteTitle) || fallbackTitle;
   let rest = lines.slice(i + 1);
   while (rest.length && !rest[0].trim()) rest = rest.slice(1);
-  return { title, text: clean(rest.join("\n").trim(), LIMITS.noteText) };
+  return { title, text: clean(rest.join("\n").trim(), LIMITS.noteText), ...(notebook ? { notebook } : {}), ...(tags?.length ? { tags } : {}) };
 }
 
 // ---------- the sync planner ----------

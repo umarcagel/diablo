@@ -2,16 +2,21 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 
+import { NotebookList, SheetFrame, TextEntry } from "@/components/note-sheet";
+
 import { NoteBody } from "@/components/note-body";
 import { LOOK } from "@/constants/look";
 import { copyText } from "@/lib/clipboard";
 import { notesChanged } from "@/lib/notes-events";
 import { addNote, binNote, kv, updateNote } from "@/lib/storage";
 import type { NoteItem } from "@/shared/backup";
-import { insertBlock, onTyping, toggleCheck, toggleInline, toggleLine, type LineKind, type Sel } from "@/shared/note-format";
+import { headings, insertBlock, onTyping, toggleCheck, toggleInline, toggleLine, type LineKind, type Sel } from "@/shared/note-format";
 import { TEXT_PX, type NotesPrefs } from "@/shared/notes-prefs";
+import { allTags, backlinks, hasShortcut, notebookIdOf, resolveLink, toggleShortcut, withoutTag, withTag, type NbState } from "@/shared/notebooks";
+import { noteTitle } from "@/shared/notes";
 
 type Menu = null | "style" | "insert";
+type Pick = null | "notebook" | "tag" | "link" | "toc";
 type Tool = { icon: React.ComponentProps<typeof MaterialIcons>["name"]; label: string; run: () => void; active?: boolean; off?: boolean };
 
 const when = (iso?: string) => {
@@ -20,10 +25,17 @@ const when = (iso?: string) => {
 };
 
 /** One note: read it nicely formatted, tap to edit with the toolbar. Saves by itself. */
-export function NoteEditor({ note, prefs, onDone }: { note: NoteItem | null; prefs: NotesPrefs; onDone: () => void }) {
+export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, onDone }: { note: NoteItem | null; prefs: NotesPrefs; nb: NbState; notes: NoteItem[]; initial?: { notebook?: string; tags?: string[] }; onNb: (s: NbState) => void; onOpenNote: (id: string) => void; onDone: () => void }) {
   const [title, setTitle] = useState(note?.title ?? "");
   const [text, setText] = useState(note?.text ?? "");
   const [pinned, setPinned] = useState(Boolean(note?.pinned));
+  const [notebook, setNotebook] = useState<string>(note?.notebook ?? initial?.notebook ?? nb.defaultId);
+  const [tags, setTags] = useState<string[]>(note?.tags ?? initial?.tags ?? []);
+  const [pick, setPick] = useState<Pick>(null);
+  const [linkQuery, setLinkQuery] = useState("");
+  const scroller = useRef<ScrollView>(null);
+  const bodyY = useRef(0);
+  const headY = useRef<Record<number, number>>({});
   const [editing, setEditing] = useState(!note);
   const [sel, setSel] = useState({ start: 0, end: 0 });
   // Only set while we move the cursor ourselves (after a list item, an undo...); typing leaves the cursor to the phone.
@@ -33,8 +45,8 @@ export function NoteEditor({ note, prefs, onDone }: { note: NoteItem | null; pre
   const [keys, setKeys] = useState(false);
   const [copied, setCopied] = useState(false);
   const savedId = useRef<string | null>(note?.id ?? null);
-  const latest = useRef({ title, text, pinned });
-  latest.current = { title, text, pinned };
+  const latest = useRef({ title, text, pinned, notebook, tags });
+  latest.current = { title, text, pinned, notebook, tags };
   const dirty = useRef(false);
   const chain = useRef<Promise<void>>(Promise.resolve());
   const hist = useRef<string[]>([note?.text ?? ""]);
@@ -53,16 +65,16 @@ export function NoteEditor({ note, prefs, onDone }: { note: NoteItem | null; pre
     chain.current = chain.current.then(async () => {
       if (!dirty.current) return;
       dirty.current = false;
-      const { title: ti, text: te, pinned: pi } = latest.current;
+      const { title: ti, text: te, pinned: pi, notebook: bk, tags: tg } = latest.current;
       const t = ti.trim();
       const body = te.trim();
       if (!savedId.current) {
         if (!t && !body) return;
-        const n = await addNote(kv, body, t || undefined);
+        const n = await addNote(kv, body, t || undefined, { notebook: bk, tags: tg });
         savedId.current = n.id;
         if (pi) await updateNote(kv, n.id, { pinned: true });
       } else {
-        await updateNote(kv, savedId.current, { title: t, text: body, pinned: pi });
+        await updateNote(kv, savedId.current, { title: t, text: body, pinned: pi, notebook: bk, tags: tg });
       }
       notesChanged();
     }).catch(() => undefined);
@@ -126,9 +138,12 @@ export function NoteEditor({ note, prefs, onDone }: { note: NoteItem | null; pre
   backRef.current = back;
   const menuRef = useRef(menu);
   menuRef.current = menu;
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (menuRef.current) setMenu(null);
+      if (pickRef.current) setPick(null);
+      else if (menuRef.current) setMenu(null);
       else void backRef.current();
       return true;
     });
@@ -161,12 +176,41 @@ export function NoteEditor({ note, prefs, onDone }: { note: NoteItem | null; pre
     { icon: "format-quote", label: "Quote", run: () => line("quote") },
   ];
   const insertTools: Tool[] = [
+    { icon: "link", label: "Link to note", run: () => (setMenu(null), setLinkQuery(""), setPick("link")) },
     { icon: "format-list-numbered", label: "Numbered list", run: () => line("number") },
     { icon: "horizontal-rule", label: "Divider", run: () => block("hr") },
     { icon: "code", label: "Code block", run: () => block("code") },
     { icon: "table-chart", label: "Table", run: () => block("table") },
   ];
 
+  const setTagList = (next: string[]) => {
+    setTags(next);
+    latest.current.tags = next;
+    touch();
+  };
+  const setBook = (id: string) => {
+    setNotebook(id);
+    latest.current.notebook = id;
+    touch();
+  };
+  const bookName = nb.notebooks.find((b) => b.id === notebookIdOf({ notebook }, nb))?.name ?? "";
+  const heads = headings(text);
+  const here = savedId.current ? notes.find((n) => n.id === savedId.current) ?? null : null;
+  const linkedFrom = here ? backlinks(notes, here) : [];
+  const starred = savedId.current ? hasShortcut(nb, "note", savedId.current) : false;
+  const goNote = async (title: string) => {
+    const hit = resolveLink(notes, title);
+    if (hit) {
+      await save();
+      onOpenNote(hit.id);
+    } else {
+      Alert.alert("No note called that", `Make a new note called “${title}”?`, [
+        { text: "Cancel", style: "cancel" },
+        { text: "Make it", onPress: () => void addNote(kv, "", title, { notebook }).then((n) => (notesChanged(), save().then(() => onOpenNote(n.id)))) },
+      ]);
+    }
+  };
+  const linkChoices = (linkQuery.trim() ? notes.filter((n) => !n.deletedAt && !n.erased && noteTitle(n).toLowerCase().includes(linkQuery.trim().toLowerCase())) : notes.filter((n) => !n.deletedAt && !n.erased)).filter((n) => n.id !== savedId.current).slice(0, 30);
   const fullText = `${title.trim() ? `${title.trim()}\n\n` : ""}${text}`;
 
   return (
@@ -176,6 +220,16 @@ export function NoteEditor({ note, prefs, onDone }: { note: NoteItem | null; pre
           <MaterialIcons name="arrow-back" size={26} color={LOOK.accent} />
         </Pressable>
         <View style={{ flexDirection: "row", gap: 4 }}>
+          {savedId.current ? (
+            <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={starred ? "Remove from shortcuts" : "Add to shortcuts"} onPress={() => onNb(toggleShortcut(nb, "note", savedId.current!))} style={styles.iconBtn}>
+              <MaterialIcons name={starred ? "star" : "star-outline"} size={24} color={starred ? LOOK.accent : LOOK.soft} />
+            </Pressable>
+          ) : null}
+          {!editing && heads.length >= 2 ? (
+            <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Table of contents" onPress={() => setPick("toc")} style={styles.iconBtn}>
+              <MaterialIcons name="toc" size={24} color={LOOK.soft} />
+            </Pressable>
+          ) : null}
           <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={pinned ? "Unpin note" : "Pin note"} onPress={() => (setPinned(!pinned), (latest.current.pinned = !pinned), touch())} style={styles.iconBtn}>
             <MaterialIcons name="push-pin" size={22} color={pinned ? LOOK.accent : LOOK.faint} />
           </Pressable>
@@ -204,7 +258,7 @@ export function NoteEditor({ note, prefs, onDone }: { note: NoteItem | null; pre
         </View>
       </View>
 
-      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 96 }}>
+      <ScrollView ref={scroller} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 96 }}>
         {editing ? (
           <TextInput value={title} onChangeText={(v) => (setTitle(v), touch())} placeholder="Title" placeholderTextColor={LOOK.faint} style={[styles.title, { fontSize: Math.round(size * 1.7) }]} multiline maxLength={200} />
         ) : (
@@ -213,6 +267,22 @@ export function NoteEditor({ note, prefs, onDone }: { note: NoteItem | null; pre
           </Pressable>
         )}
         {note?.updatedAt || note?.createdAt ? <Text style={styles.when}>{when(note.updatedAt ?? note.createdAt)}</Text> : null}
+        <View style={styles.chips}>
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Change notebook" onPress={() => setPick("notebook")} style={styles.chip}>
+            <MaterialIcons name="book" size={16} color={LOOK.soft} />
+            <Text style={styles.chipText} numberOfLines={1}>{bookName}</Text>
+          </Pressable>
+          {tags.map((t) => (
+            <Pressable key={t} android_disableSound accessibilityRole="button" accessibilityLabel={`Remove tag ${t}`} onPress={() => setTagList(withoutTag(tags, t))} style={styles.chip}>
+              <Text style={styles.chipText}>{t}</Text>
+              <MaterialIcons name="close" size={14} color={LOOK.muted} />
+            </Pressable>
+          ))}
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Add tag" onPress={() => setPick("tag")} style={styles.chip}>
+            <MaterialIcons name="add" size={16} color={LOOK.accent} />
+            <Text style={[styles.chipText, { color: LOOK.accent }]}>Add tag</Text>
+          </Pressable>
+        </View>
         {editing ? (
           <TextInput
             ref={bodyRef}
@@ -230,11 +300,14 @@ export function NoteEditor({ note, prefs, onDone }: { note: NoteItem | null; pre
             autoFocus={!note}
           />
         ) : (
-          <Pressable accessibilityRole="button" accessibilityLabel="Edit note" onPress={prefs.editProtect ? undefined : startEdit} style={{ minHeight: 200, marginTop: 8 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Edit note" onPress={prefs.editProtect ? undefined : startEdit} onLayout={(e) => (bodyY.current = e.nativeEvent.layout.y)} style={{ minHeight: 200, marginTop: 8 }}>
             {text.trim() ? (
               <NoteBody
                 text={text}
                 size={size}
+                collapsible
+                onNote={(t) => void goNote(t)}
+                onHeadingY={(ln, y) => (headY.current[ln] = y)}
                 onToggleCheck={(ln) => {
                   const next = toggleCheck(text, ln);
                   setText(next);
@@ -247,7 +320,58 @@ export function NoteEditor({ note, prefs, onDone }: { note: NoteItem | null; pre
             )}
           </Pressable>
         )}
+        {!editing && linkedFrom.length ? (
+          <View style={{ marginTop: 24 }}>
+            <Text style={styles.when}>LINKED FROM</Text>
+            {linkedFrom.map((n) => (
+              <Pressable key={n.id} android_disableSound accessibilityRole="button" onPress={() => void save().then(() => onOpenNote(n.id))} style={styles.linkRow}>
+                <MaterialIcons name="link" size={18} color={LOOK.accent} />
+                <Text style={styles.menuText} numberOfLines={1}>{noteTitle(n)}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
       </ScrollView>
+
+      {pick ? (
+        <SheetFrame title={pick === "notebook" ? "Move to notebook" : pick === "tag" ? "Add a tag" : pick === "link" ? "Link to a note" : "Contents"} onClose={() => setPick(null)}>
+          {pick === "notebook" ? <NotebookList nb={nb} notes={notes} current={notebookIdOf({ notebook }, nb)} onPick={(id) => (setBook(id), setPick(null))} /> : null}
+          {pick === "tag" ? (
+            <>
+              <TextEntry placeholder="Tag name" button="Add" onSubmit={(v) => (setTagList(withTag(tags, v)), setPick(null))} />
+              <View style={styles.chips}>
+                {allTags(notes).filter((x) => !tags.some((t) => t.toLowerCase() === x.tag.toLowerCase())).slice(0, 12).map((x) => (
+                  <Pressable key={x.tag} android_disableSound accessibilityRole="button" onPress={() => (setTagList(withTag(tags, x.tag)), setPick(null))} style={styles.chip}>
+                    <Text style={styles.chipText}>{x.tag}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </>
+          ) : null}
+          {pick === "link" ? (
+            <>
+              <TextInput autoFocus value={linkQuery} onChangeText={setLinkQuery} placeholder="Search your notes" placeholderTextColor={LOOK.faint} style={styles.pickInput} />
+              <ScrollView style={{ maxHeight: 300 }} keyboardShouldPersistTaps="handled">
+                {linkChoices.map((n) => (
+                  <Pressable key={n.id} android_disableSound accessibilityRole="button" onPress={() => (setPick(null), apply({ ...cur(), text: `${text.slice(0, cur().start)}[[${noteTitle(n)}]]${text.slice(cur().end)}`, start: cur().start + noteTitle(n).length + 4, end: cur().start + noteTitle(n).length + 4 }))} style={styles.linkRow}>
+                    <MaterialIcons name="description" size={20} color={LOOK.soft} />
+                    <Text style={styles.menuText} numberOfLines={1}>{noteTitle(n)}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </>
+          ) : null}
+          {pick === "toc" ? (
+            <ScrollView style={{ maxHeight: 360 }}>
+              {heads.map((h) => (
+                <Pressable key={h.line} android_disableSound accessibilityRole="button" onPress={() => (setPick(null), scroller.current?.scrollTo({ y: Math.max(0, bodyY.current + (headY.current[h.line] ?? 0) - 8), animated: true }))} style={[styles.linkRow, { paddingLeft: (h.level - 1) * 16 }]}>
+                  <Text style={[styles.menuText, h.level === 1 && { fontWeight: "700" }]} numberOfLines={1}>{h.text}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          ) : null}
+        </SheetFrame>
+      ) : null}
 
       {!editing && prefs.editProtect ? (
         <Pressable accessibilityRole="button" accessibilityLabel="Edit note" onPress={startEdit} style={styles.fab}>
@@ -291,5 +415,10 @@ const styles = StyleSheet.create({
   tool: { alignItems: "center", borderRadius: 999, flex: 1, height: 44, justifyContent: "center" },
   menu: { backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 16, borderWidth: 1, flexDirection: "row", flexWrap: "wrap", gap: 4, marginBottom: 8, padding: 8 },
   menuItem: { alignItems: "center", flexDirection: "row", gap: 8, minHeight: 44, paddingHorizontal: 12, width: "48%" },
+  chips: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 },
+  chip: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, flexDirection: "row", gap: 4, maxWidth: 200, paddingHorizontal: 12, paddingVertical: 6 },
+  chipText: { color: LOOK.ink, fontSize: 13 },
+  linkRow: { alignItems: "center", flexDirection: "row", gap: 8, minHeight: 44 },
+  pickInput: { backgroundColor: LOOK.chip, borderRadius: 12, color: LOOK.ink, fontSize: 16, marginVertical: 8, minHeight: 48, paddingHorizontal: 12 },
   menuText: { color: LOOK.ink, fontSize: 14 },
 });
