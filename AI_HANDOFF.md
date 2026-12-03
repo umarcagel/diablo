@@ -561,3 +561,6 @@ User test of 1.27.0: "click the first result" never clicked; Stop did not stop (
 
 ## 1.76.0 — menu redesign
 Drawer in app/(tabs)/index.tsx: TILE_MENU (files, search, notes, inbox as 2x2 tiles), MENU_GROUPS (Phone/Settings/Help), no more collapsible 'More settings' (moreOpen removed). 'guide' is reached from the About alert's Tester guide button. menuItems keeps every id; unique icons.
+
+## 1.77.0 — chat features
+Chats: lib/chats.ts + shared/chats.ts + components/chats-panel.tsx (live chat stays in the old store; New chat/open files the live chat under diablo.chats.* then swaps; blocked while agentBusy; old continuous history becomes the first saved chat on first New chat; saved chats are NOT in Google/file backup yet). Message actions: shared/message-actions.ts + components/message-actions-sheet.tsx (long-press or dots in chat-list). Attach: 'phone' choice opens UniversalSearch with onPick -> attachFromPhone (lib/attachments-pick.ts assetAttachment refactor). Cards: shared/path-cards.ts pathsIn() turns full /storage paths in assistant text into tappable cards (chat-list onOpenPath; viewers in index.tsx cardView); Files skill guidance asks the model to write full paths.

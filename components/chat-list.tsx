@@ -21,6 +21,8 @@ import {
 } from "@/shared/scroll-follow";
 import { openLink } from "@/components/key-links";
 import { copyText } from "@/lib/clipboard";
+import { ICONS, kindOf } from "@/shared/files";
+import { pathsIn } from "@/shared/path-cards";
 import { LOOK } from "@/constants/look";
 import type { StoredMessage } from "@/shared/backup";
 
@@ -30,6 +32,10 @@ type Props = {
   emptyState?: ReactNode;
   /** Ephemeral content that follows the last message (progress, typing indicator). */
   children?: ReactNode;
+  /** Long-press (or the dots) on a message opens its actions. */
+  onActions?: (message: StoredMessage) => void;
+  /** A file card under a reply was tapped. */
+  onOpenPath?: (path: string, name: string) => void;
 };
 
 /**
@@ -40,7 +46,7 @@ type Props = {
  *   arrow appears; tapping it scrolls smoothly to the newest message, hides
  *   the arrow and resumes following.
  */
-export function ChatList({ messages, emptyState, children }: Props) {
+export function ChatList({ messages, emptyState, children, onActions, onOpenPath }: Props) {
   const scrollRef = useRef<ScrollView>(null);
   const follow = useRef<FollowState>(initialFollowState);
   const metrics = useRef<ScrollMetrics>({ offsetY: 0, contentHeight: 0, viewportHeight: 0 });
@@ -123,7 +129,7 @@ export function ChatList({ messages, emptyState, children }: Props) {
       >
         {messages.length === 0 ? emptyState : null}
         {messages.map((message) => (
-          <Bubble key={message.id} message={message} />
+          <Bubble key={message.id} message={message} onActions={onActions} onOpenPath={onOpenPath} />
         ))}
         {children}
       </ScrollView>
@@ -157,7 +163,7 @@ function linkify(text: string): { text: string; url?: string }[] {
   return out.length ? out : [{ text }];
 }
 
-function Bubble({ message }: { message: StoredMessage }) {
+function Bubble({ message, onActions, onOpenPath }: { message: StoredMessage; onActions?: (m: StoredMessage) => void; onOpenPath?: (path: string, name: string) => void }) {
   const [copied, setCopied] = useState(false);
   const doCopy = async () => {
     const ok = await copyText(message.text);
@@ -180,8 +186,8 @@ function Bubble({ message }: { message: StoredMessage }) {
     <View style={{ alignItems: isUser ? "flex-end" : "flex-start" }}>
       <Pressable
         android_disableSound
-        accessibilityHint="Long press to copy this message"
-        onLongPress={() => void doCopy()}
+        accessibilityHint="Long press for actions on this message"
+        onLongPress={() => (onActions ? onActions(message) : void doCopy())}
         delayLongPress={350}
         style={[styles.bubble, isUser ? styles.userBubble : styles.assistantBubble, isError && styles.errorBubble]}
       >
@@ -203,6 +209,19 @@ function Bubble({ message }: { message: StoredMessage }) {
           )}
         </Text>
       </Pressable>
+      {onOpenPath && message.role === "assistant" && message.kind === "text"
+        ? pathsIn(message.text).map((c) => (
+            <Pressable key={c.path} android_disableSound accessibilityRole="button" accessibilityLabel={`Open ${c.name}`} onPress={() => onOpenPath(c.path, c.name)} style={styles.card}>
+              <MaterialIcons name={(ICONS[kindOf({ name: c.name, dir: false })] ?? "insert-drive-file") as keyof typeof MaterialIcons.glyphMap} size={22} color={LOOK.folderDark} />
+              <View style={{ flex: 1 }}>
+                <Text numberOfLines={1} style={styles.cardName}>{c.name}</Text>
+                <Text numberOfLines={1} style={styles.cardFolder}>{c.folder}</Text>
+              </View>
+              <MaterialIcons name="chevron-right" size={20} color={LOOK.muted} />
+            </Pressable>
+          ))
+        : null}
+      <View style={{ flexDirection: "row" }}>
       <Pressable
         android_disableSound
         accessibilityRole="button"
@@ -213,6 +232,12 @@ function Bubble({ message }: { message: StoredMessage }) {
       >
         <MaterialIcons name={copied ? "check" : "content-copy"} size={17} color={copied ? LOOK.accent : LOOK.muted} />
       </Pressable>
+      {onActions ? (
+        <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="More actions" hitSlop={10} onPress={() => onActions(message)} style={styles.copyRow}>
+          <MaterialIcons name="more-horiz" size={19} color={LOOK.muted} />
+        </Pressable>
+      ) : null}
+      </View>
     </View>
   );
 }
@@ -237,6 +262,9 @@ const styles = StyleSheet.create({
   bubbleText: { fontSize: 16, lineHeight: 24 },
   userText: { color: LOOK.ink },
   assistantText: { color: LOOK.ink, fontFamily: LOOK.serif, fontSize: 18, lineHeight: 28 },
+  card: { alignItems: "center", backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 16, borderWidth: 1, flexDirection: "row", gap: 12, marginTop: 8, minHeight: 56, paddingHorizontal: 12 },
+  cardName: { color: LOOK.ink, fontSize: 15, fontWeight: "600" },
+  cardFolder: { color: LOOK.muted, fontSize: 12 },
   copyRow: { alignItems: "center", flexDirection: "row", gap: 4, marginTop: 4, paddingHorizontal: 8, paddingVertical: 4 },
   copyText: { color: LOOK.muted, fontSize: 12 },
   voiceTag: { alignItems: "center", flexDirection: "row", gap: 4, marginBottom: 4 },

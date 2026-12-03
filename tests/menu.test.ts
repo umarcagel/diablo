@@ -22,7 +22,7 @@ describe("side menu", () => {
     const groups = src.slice(src.indexOf("const MENU_GROUPS"), src.indexOf("const menuItems"));
     const listed = [...groups.matchAll(/"([a-z]+)"/g)].map((m) => m[1]).filter((x) => x !== "Phone");
     const tiles = ["files", "search", "notes", "inbox"];
-    const all = [...src.slice(src.indexOf("const menuItems")).matchAll(/\{ id: "([a-z]+)", label/g)].map((m) => m[1]).slice(0, 20);
+    const all = [...src.slice(src.indexOf("const menuItems")).matchAll(/\{ id: "([a-z]+)", label/g)].map((m) => m[1]).slice(0, 21);
     for (const id of all) expect(tiles.includes(id) || listed.includes(id)).toBe(true);
     for (const id of ["whatsnew", "about"]) expect(src.includes(`{ id: "${id}"`)).toBe(true);
   });

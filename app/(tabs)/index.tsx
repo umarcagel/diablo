@@ -18,6 +18,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -45,8 +46,16 @@ import { LOOK } from "@/constants/look";
 import { chatFolder, saveToday } from "@/lib/chat-folder";
 import { buildHistory } from "@/shared/history";
 import { attachmentNote, type Attachment } from "@/shared/attachments";
-import { pickDocuments, pickImage, PickError } from "@/lib/attachments-pick";
+import { attachFromPhone, pickDocuments, pickImage, PickError } from "@/lib/attachments-pick";
 import { ActivityPanel } from "@/components/activity-panel";
+import { DocViewer } from "@/components/doc-viewer";
+import { FileViewer, type ViewItem } from "@/components/file-viewer";
+import { docKind } from "@/shared/docs";
+import { kindOf } from "@/shared/files";
+import { openItem, trashItem } from "@/lib/files-api";
+import { ChatsPanel } from "@/components/chats-panel";
+import { MessageActionsSheet } from "@/components/message-actions-sheet";
+import { minutesToMorning, plainText, titleFrom, type MessageAction } from "@/shared/message-actions";
 import { InfoPanel } from "@/components/info-panel";
 import { InboxPanel } from "@/components/inbox-panel";
 import { AttachSheet } from "@/components/attach-sheet";
@@ -112,7 +121,7 @@ import { dress, greeting, parseStyleCommand, personaPromptLines, styleConfirmati
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type VoiceState = "idle" | "listening" | "processing" | "speaking" | "error";
-type MenuItem = "search" | "scout" | "effort" | "inbox" | "notes" | "files" | "devnotes" | "whatsnew" | "guide" | "workspace" | "model" | "skills" | "browser" | "google" | "monitor" | "voice" | "alarms" | "activity" | "shortcuts" | "data" | "about";
+type MenuItem = "chats" | "search" | "scout" | "effort" | "inbox" | "notes" | "files" | "devnotes" | "whatsnew" | "guide" | "workspace" | "model" | "skills" | "browser" | "google" | "monitor" | "voice" | "alarms" | "activity" | "shortcuts" | "data" | "about";
 
 const COMPOSER_MAX = 180;
 const MAX_RECORD_SECONDS = 60;
@@ -134,7 +143,7 @@ const stateCopy: Record<VoiceState, { label: string; detail: string }> = {
 
 const TILE_MENU: MenuItem[] = ["files", "search", "notes", "inbox"];
 const MENU_GROUPS: { title: string; ids: MenuItem[] }[] = [
-  { title: "Phone", ids: ["workspace", "browser", "alarms", "devnotes", "scout", "monitor", "google"] },
+  { title: "Phone", ids: ["chats", "workspace", "browser", "alarms", "devnotes", "scout", "monitor", "google"] },
   { title: "Settings", ids: ["model", "skills", "voice", "effort", "shortcuts", "data"] },
   { title: "Help", ids: ["activity", "whatsnew", "about"] },
 ];
@@ -148,6 +157,7 @@ const menuItems: {
   { id: "search", label: "Search", icon: "search" },
   { id: "notes", label: "Notes", icon: "sticky-note-2" },
   { id: "inbox", label: "Tasks", icon: "checklist" },
+  { id: "chats", label: "Chats", icon: "forum" },
   { id: "workspace", label: "Workspace", icon: "chat" },
   { id: "browser", label: "Browser", icon: "public" },
   { id: "alarms", label: "Alarms", icon: "alarm" },
@@ -243,6 +253,10 @@ export default function HomeScreen() {
   const missedTurns = useRef(0);
   const [convTick, setConvTick] = useState(0);
   const [activityOpen, setActivityOpen] = useState(false);
+  const [chatsOpen, setChatsOpen] = useState(false);
+  const [pickOpen, setPickOpen] = useState(false);
+  const [cardView, setCardView] = useState<{ kind: "doc" | "media"; path: string; name: string; items?: ViewItem[] } | null>(null);
+  const [actionMsg, setActionMsg] = useState<StoredMessage | null>(null);
   const [infoPage, setInfoPage] = useState<null | "whatsnew" | "guide">(null);
   const [newReleases, setNewReleases] = useState<Release[]>([]);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -546,6 +560,46 @@ export default function HomeScreen() {
   const repeatLastReply = () => {
     const text = lastAssistantReply();
     if (text) speak(text);
+  };
+
+  const deleteCardFile = (path: string) =>
+    Alert.alert("Delete?", `“${path.split("/").pop()}” will go to the recycle folder, where it stays for 30 days.`, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: () => { if (trashItem(path).ok) setCardView(null); } },
+    ]);
+
+  const runMessageAction = async (action: MessageAction) => {
+    const msg = actionMsg;
+    setActionMsg(null);
+    if (!msg) return;
+    const text = plainText(msg.text);
+    if (!text) return;
+    const done = (t: string) => addMessage("assistant", t, "text");
+    try {
+      if (action === "copy") {
+        await copyText(text);
+      } else if (action === "read") {
+        const chunks = chunkForSpeechFast(text);
+        if (!chunks.length) return;
+        voiceNow.current = voiceSettings(settingsRef.current.personaStyle, settingsRef.current.deeperVoice);
+        pauseReaderForReply();
+        getSpeechQueue().play(chunks);
+      } else if (action === "share") {
+        await Share.share({ message: text });
+      } else if (action === "note") {
+        await addNote(kv, text, titleFrom(text));
+        done("Saved as a note.");
+      } else if (action === "task") {
+        await addTask(kv, titleFrom(text));
+        done("Added to your tasks.");
+      } else {
+        const minutes = action === "remind-hour" ? 60 : minutesToMorning(new Date());
+        const r = await createAlarm(kv, alarmScheduler, { minutesFromNow: minutes, label: titleFrom(text) });
+        done(r.ok ? (action === "remind-hour" ? "I will remind you in an hour." : "I will remind you tomorrow morning at 9.") : `I couldn't set that reminder: ${r.error}`);
+      }
+    } catch {
+      done("That did not work.");
+    }
   };
 
   useEffect(
@@ -900,6 +954,10 @@ export default function HomeScreen() {
     notesOpen ? () => setNotesOpen(false) : null,
     shortcutsOpen ? () => setShortcutsOpen(false) : null,
     activityOpen ? () => setActivityOpen(false) : null,
+    chatsOpen ? () => setChatsOpen(false) : null,
+    pickOpen ? () => setPickOpen(false) : null,
+    cardView ? () => setCardView(null) : null,
+    actionMsg ? () => setActionMsg(null) : null,
     alarmsOpen ? () => setAlarmsOpen(false) : null,
     monitorOpen ? () => setMonitorOpen(false) : null,
     googleOpen ? () => setGoogleOpen(false) : null,
@@ -937,6 +995,7 @@ export default function HomeScreen() {
     else if (attachments.length >= 4) Alert.alert("Four files at most", "Remove one first, or send this message and attach more in the next one.");
     else if (c === "gallery") void addAttachment(() => pickImage(false));
     else if (c === "camera") void addAttachment(() => pickImage(true));
+    else if (c === "phone") setPickOpen(true);
     else void addFiles();
   };
   const openAttachMenu = () => setAttachSheetOpen(true);
@@ -1247,7 +1306,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!conversation) return;
-    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || googleOpen || monitorOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || shortcutsOpen || scoutOpen || searchOpen || notesOpen || filesOpen || devNotesOpen || inboxOpen || pdfMakerOpen || infoPage) return;
+    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || googleOpen || monitorOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || chatsOpen || pickOpen || cardView || shortcutsOpen || scoutOpen || searchOpen || notesOpen || filesOpen || devNotesOpen || inboxOpen || pdfMakerOpen || infoPage) return;
     // Give the speaker a moment to release the audio so the recogniser can start cleanly.
     const t = setTimeout(() => {
       if (conversationRef.current) {
@@ -1257,7 +1316,7 @@ export default function HomeScreen() {
     }, missedTurns.current > 0 ? 1500 : 900);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, googleOpen, monitorOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, shortcutsOpen, scoutOpen, searchOpen, notesOpen, filesOpen, devNotesOpen, inboxOpen, pdfMakerOpen, infoPage]);
+  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, googleOpen, monitorOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, chatsOpen, pickOpen, cardView, shortcutsOpen, scoutOpen, searchOpen, notesOpen, filesOpen, devNotesOpen, inboxOpen, pdfMakerOpen, infoPage]);
 
   useEffect(() => {
     if (!pending || countdown === null) return;
@@ -1414,6 +1473,8 @@ export default function HomeScreen() {
       setSearchOpen(true);
     } else if (item === "alarms") {
       setAlarmsOpen(true);
+    } else if (item === "chats") {
+      setChatsOpen(true);
     } else if (item === "activity") {
       setActivityOpen(true);
     } else if (item === "shortcuts") {
@@ -1609,6 +1670,14 @@ export default function HomeScreen() {
 
           <ChatList
             messages={messages}
+            onActions={setActionMsg}
+            onOpenPath={(path, name) => {
+              if (docKind(name)) return setCardView({ kind: "doc", path, name });
+              const k = kindOf({ name, dir: false });
+              if (k === "image" || k === "video" || k === "audio") return setCardView({ kind: "media", path, name, items: [{ path, name }] });
+              const r = openItem(path, false);
+              if (!r.ok) Alert.alert("Can't open that", r.error ?? "No app on the phone can open it.");
+            }}
             emptyState={
               <View style={{ paddingHorizontal: 2, paddingTop: 36 }}>
                 <Text style={{ color: LOOK.ink, fontFamily: LOOK.serif, fontSize: 28, lineHeight: 36 }}>
@@ -1858,6 +1927,28 @@ export default function HomeScreen() {
           }}
         />
         {activityOpen ? <ActivityPanel onClose={() => setActivityOpen(false)} /> : null}
+        {actionMsg ? <MessageActionsSheet text={actionMsg.text} onPick={(a) => void runMessageAction(a)} onClose={() => setActionMsg(null)} /> : null}
+        {cardView?.kind === "media" ? <FileViewer items={cardView.items ?? []} index={0} onClose={() => setCardView(null)} onShare={(p) => void openItem(p, true)} onOpenOther={(p) => void openItem(p, false)} onDelete={(p) => deleteCardFile(p)} /> : null}
+        {cardView?.kind === "doc" ? <DocViewer path={cardView.path} name={cardView.name} onClose={() => setCardView(null)} onShare={() => void openItem(cardView.path, true)} onOther={() => void openItem(cardView.path, false)} onDelete={() => deleteCardFile(cardView.path)} /> : null}
+        {pickOpen ? (
+          <UniversalSearch
+            filesOnly
+            onClose={() => setPickOpen(false)}
+            onPick={(h) => {
+              setPickOpen(false);
+              if (attachments.length >= 4) return Alert.alert("Four files at most", "Remove one first.");
+              void addAttachment(() => attachFromPhone(h.path, h.name, h.size));
+            }}
+          />
+        ) : null}
+        {chatsOpen ? (
+          <ChatsPanel
+            current={messagesRef.current}
+            busy={isBusy}
+            onSwitch={(list) => setMessages(list)}
+            onClose={() => setChatsOpen(false)}
+          />
+        ) : null}
         {infoPage === "whatsnew" ? <InfoPanel eyebrow="UPDATED" title="What's new" sections={releaseSections(newReleases.length ? newReleases : RELEASES.slice(0, 4))} onClose={() => { setInfoPage(null); setNewReleases([]); }} /> : null}
         {infoPage === "guide" ? <InfoPanel eyebrow="FOR TESTERS" title="Tester guide" sections={[...TESTER_GUIDE]} onClose={() => setInfoPage(null)} /> : null}
         {shortcutsOpen ? <ShortcutsPanel onClose={() => setShortcutsOpen(false)} /> : null}

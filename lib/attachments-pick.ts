@@ -98,6 +98,36 @@ async function officeAttachment(a: { uri: string; name: string; size?: number },
   return { kind: "text", name: a.name, mime: kind === "docx" ? "text/plain" : "text/tab-separated-values", text: body };
 }
 
+/** One file (already on the phone) turned into an attachment. Throws PickError with a plain reason. */
+async function assetAttachment(a: { uri: string; name: string; mime: string; size?: number }): Promise<Attachment> {
+  const mime = a.mime;
+  const office = officeKind(a.name, mime);
+  if (office === "unsupported-office") throw new PickError(`“${a.name}” is an older or unsupported Office format. Save it as .docx, .xlsx or PDF first.`);
+  if (office) return officeAttachment({ uri: a.uri, name: a.name, size: a.size }, office);
+  const kind = kindFromMime(mime, a.name) ?? (/\.(jpe?g|png|webp|gif|heic)$/i.test(a.name) ? "image" : null);
+  if (!kind) throw new PickError(`“${a.name}”: Diablo can read PDFs, Word, Excel, text files, pictures and videos.`);
+  if (kind === "image") {
+    if ((a.size ?? 0) > ATTACH_LIMITS.maxImageBytes) throw tooBig(a.name);
+    const data = await FileSystem.readAsStringAsync(a.uri, { encoding: FileSystem.EncodingType.Base64 });
+    if (data.length * 0.75 > ATTACH_LIMITS.maxImageBytes) throw tooBig(a.name);
+    const ext = a.name.toLowerCase().split(".").pop();
+    return { kind: "image", name: a.name, mime: mime.startsWith("image/") ? mime : ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg", data };
+  }
+  if (kind === "video") return videoAttachment({ uri: a.uri, name: a.name, mime: mime || "video/mp4", size: a.size ?? 0, durationMs: null });
+  if (kind === "pdf") {
+    if ((a.size ?? 0) > ATTACH_LIMITS.maxPdfBytes) throw tooBig(a.name);
+    return { kind: "pdf", name: a.name, mime: "application/pdf", data: await FileSystem.readAsStringAsync(a.uri, { encoding: FileSystem.EncodingType.Base64 }) };
+  }
+  const text = await FileSystem.readAsStringAsync(a.uri);
+  if (!text.trim()) throw new PickError(`“${a.name}” is empty.`);
+  return { kind: "text", name: a.name, mime: mime || "text/plain", text: text.slice(0, ATTACH_LIMITS.maxTextChars) };
+}
+
+/** A file found on the phone (by search) attached to the message. */
+export async function attachFromPhone(path: string, name: string, size: number): Promise<Attachment> {
+  return assetAttachment({ uri: path.startsWith("file://") ? path : `file://${path}`, name, mime: "", size });
+}
+
 /** Choose up to `room` files (PDF, Word, Excel, text, video) at once. Files that fail are reported, the others are kept. */
 export async function pickDocuments(room: number): Promise<{ attachments: Attachment[]; problems: string[] }> {
   const res = await DocumentPicker.getDocumentAsync({ type: DOC_TYPES, copyToCacheDirectory: true, multiple: room > 1 });
@@ -108,24 +138,7 @@ export async function pickDocuments(room: number): Promise<{ attachments: Attach
   if (res.assets.length > chosen.length) problems.push(`Only ${chosen.length} file${chosen.length === 1 ? "" : "s"} fit in one message, so the rest were left out.`);
   for (const a of chosen) {
     try {
-      const mime = a.mimeType ?? "";
-      const office = officeKind(a.name, mime);
-      if (office === "unsupported-office") throw new PickError(`“${a.name}” is an older or unsupported Office format. Save it as .docx, .xlsx or PDF first.`);
-      if (office) {
-        out.push(await officeAttachment({ uri: a.uri, name: a.name, size: a.size }, office));
-        continue;
-      }
-      const kind = kindFromMime(mime, a.name);
-      if (!kind || kind === "image") throw new PickError(`“${a.name}”: Diablo can read PDFs, Word, Excel, text files, pictures and videos.`);
-      if (kind === "video") out.push(await videoAttachment({ uri: a.uri, name: a.name, mime: mime || "video/mp4", size: a.size ?? 0, durationMs: null }));
-      else if (kind === "pdf") {
-        if ((a.size ?? 0) > ATTACH_LIMITS.maxPdfBytes) throw tooBig(a.name);
-        out.push({ kind: "pdf", name: a.name, mime: "application/pdf", data: await FileSystem.readAsStringAsync(a.uri, { encoding: FileSystem.EncodingType.Base64 }) });
-      } else {
-        const text = await FileSystem.readAsStringAsync(a.uri);
-        if (!text.trim()) throw new PickError(`“${a.name}” is empty.`);
-        out.push({ kind: "text", name: a.name, mime: mime || "text/plain", text: text.slice(0, ATTACH_LIMITS.maxTextChars) });
-      }
+      out.push(await assetAttachment({ uri: a.uri, name: a.name, mime: a.mimeType ?? "", size: a.size }));
     } catch (e) {
       problems.push(e instanceof PickError ? e.message : `“${a.name}” couldn't be attached.`);
     }

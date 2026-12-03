@@ -97,7 +97,7 @@ async function saveRecent(list: string[]): Promise<void> {
 }
 
 /** One place to search the whole phone: files by name and contents, notes and tasks. */
-export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks, filesOnly = false, folder = "" }: { onClose: () => void; onOpenNotes?: () => void; onOpenTasks?: () => void; filesOnly?: boolean; folder?: string }) {
+export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks, filesOnly = false, folder = "", onPick }: { onClose: () => void; onOpenNotes?: () => void; onOpenTasks?: () => void; filesOnly?: boolean; folder?: string; /** When given, tapping a file chooses it instead of opening it. */ onPick?: (h: SearchHit) => void }) {
   const [q, setQ] = useState("");
   const [scope, setScope] = useState<Scope>(filesOnly ? "files" : "everything");
   const [inFolder, setInFolder] = useState(false);
@@ -169,6 +169,7 @@ export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks, filesOnly =
 
   const openHit = (h: SearchHit) => {
     remember(q);
+    if (onPick) return onPick(h);
     const item = { path: h.path, name: h.name, dir: false, size: h.size, modified: h.modified };
     if (isArchive(h.name)) {
       void openItem(h.path, false);
