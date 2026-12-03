@@ -57,6 +57,8 @@ import { loadPins, togglePinned } from "@/lib/pins";
 import { ChatSuggestions } from "@/components/chat-suggestions";
 import { AskModeSheet } from "@/components/ask-mode-sheet";
 import { ASK_MODES, modeProvider, modeSteps, type AskMode } from "@/shared/ask-mode";
+import { documentPages } from "@/lib/doc-actions";
+import { docChatNote, pagesForQuestion, type DocPage } from "@/shared/doc-chat";
 import { ChatsPanel } from "@/components/chats-panel";
 import { MessageActionsSheet } from "@/components/message-actions-sheet";
 import { minutesToMorning, plainText, titleFrom, type MessageAction } from "@/shared/message-actions";
@@ -259,6 +261,11 @@ export default function HomeScreen() {
   const [activityOpen, setActivityOpen] = useState(false);
   const [chatsOpen, setChatsOpen] = useState(false);
   const [pickOpen, setPickOpen] = useState(false);
+  const [pickMode, setPickMode] = useState<"attach" | "doc">("attach");
+  const [docChat, setDocChat] = useState<{ name: string; pages: DocPage[]; label: "Page" | "Part" } | null>(null);
+  const docChatRef = useRef(docChat);
+  docChatRef.current = docChat;
+  const [docLoading, setDocLoading] = useState(false);
   const [askMode, setAskMode] = useState<AskMode>("auto");
   const askModeRef = useRef<AskMode>("auto");
   askModeRef.current = askMode;
@@ -574,6 +581,21 @@ export default function HomeScreen() {
     if (text) speak(text);
   };
 
+  const startDocChat = async (path: string, name: string) => {
+    if (!docKind(name)) return Alert.alert("Not a document", "Pick a PDF, Word, Excel or PowerPoint file.");
+    setDocLoading(true);
+    try {
+      const r = await documentPages(path, name);
+      if (!r.ok || !r.pages?.length || !r.label) return Alert.alert("Couldn't open that document", r.error ?? "It has no text I can read.");
+      setDocChat({ name, pages: r.pages, label: r.label });
+      addMessage("assistant", `I have opened “${name}” (${r.pages.length} ${r.label.toLowerCase()}${r.pages.length === 1 ? "" : "s"}). Ask me anything about it and I will tell you where I found the answer.`, "text");
+    } catch {
+      Alert.alert("Couldn't open that document", "Something went wrong while reading it.");
+    } finally {
+      setDocLoading(false);
+    }
+  };
+
   const deleteCardFile = (path: string) =>
     Alert.alert("Delete?", `“${path.split("/").pop()}” will go to the recycle folder, where it stays for 30 days.`, [
       { text: "Cancel", style: "cancel" },
@@ -761,9 +783,15 @@ export default function HomeScreen() {
       const priv = mode === "private";
       const memoryLines = priv ? [] : await selectMemoryLines(kv, text).catch(() => [] as string[]);
       const history = toWireHistory(priv ? [userMessage] : [...messagesRef.current, userMessage]);
-      if (atts.length) {
+      const doc = !priv ? docChatRef.current : null;
+      let sendAtts = atts;
+      if (doc) {
+        const q = pagesForQuestion(doc.pages, doc.label, text);
+        sendAtts = [...atts, { kind: "text", name: doc.name, mime: "text/plain", text: `${docChatNote(doc.name, doc.label, q.used, q.total)}\n\n${q.text}` }];
+      }
+      if (sendAtts.length) {
         const last = history[history.length - 1];
-        if (last && last.role === "user") history[history.length - 1] = { ...last, attachments: atts };
+        if (last && last.role === "user") history[history.length - 1] = { ...last, attachments: sendAtts };
       }
       // Spoken updates while something is slow ("One moment. Opening the zip."). Each step starts a short timer; the next step
       // or the end of the turn cancels it, so only steps that really take a while are spoken about. At most twice per request.
@@ -1022,7 +1050,8 @@ export default function HomeScreen() {
     else if (attachments.length >= 4) Alert.alert("Four files at most", "Remove one first, or send this message and attach more in the next one.");
     else if (c === "gallery") void addAttachment(() => pickImage(false));
     else if (c === "camera") void addAttachment(() => pickImage(true));
-    else if (c === "phone") setPickOpen(true);
+    else if (c === "phone") { setPickMode("attach"); setPickOpen(true); }
+    else if (c === "docchat") { setPickMode("doc"); setPickOpen(true); }
     else void addFiles();
   };
   const openAttachMenu = () => setAttachSheetOpen(true);
@@ -1778,7 +1807,19 @@ export default function HomeScreen() {
             </View>
           ) : null}
 
-          {!draft && !isBusy && !isListening && !pending && attachments.length === 0 ? (
+          {docChat || docLoading ? (
+            <View style={styles.docBanner}>
+              <MaterialIcons name="menu-book" size={18} color={LOOK.accent} />
+              <Text numberOfLines={1} style={styles.docText}>{docLoading ? "Reading the document…" : `Asking about ${docChat?.name}`}</Text>
+              {docChat ? (
+                <Pressable accessibilityRole="button" accessibilityLabel="Stop asking about this document" hitSlop={10} onPress={() => setDocChat(null)}>
+                  <MaterialIcons name="close" size={20} color={LOOK.muted} />
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
+
+          {!draft && !isBusy && !isListening && !pending && attachments.length === 0 && !docChat ? (
             <View style={styles.quickRow}>
               {([
                 { label: "Search", icon: "search", run: () => setSearchOpen(true) },
@@ -1995,6 +2036,7 @@ export default function HomeScreen() {
             onClose={() => setPickOpen(false)}
             onPick={(h) => {
               setPickOpen(false);
+              if (pickMode === "doc") return void startDocChat(h.path, h.name);
               if (attachments.length >= 4) return Alert.alert("Four files at most", "Remove one first.");
               void addAttachment(() => attachFromPhone(h.path, h.name, h.size));
             }}
@@ -2004,7 +2046,7 @@ export default function HomeScreen() {
           <ChatsPanel
             current={messagesRef.current}
             busy={isBusy}
-            onSwitch={(list) => setMessages(list)}
+            onSwitch={(list) => { setMessages(list); setDocChat(null); }}
             onRead={(t) => {
               const chunks = chunkForSpeechFast(t);
               if (!chunks.length) return;
@@ -2101,6 +2143,8 @@ const styles = StyleSheet.create({
   liveText: { color: LOOK.ink, fontSize: 18, fontStyle: "italic", lineHeight: 26 },
   modeChip: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, flexDirection: "row", gap: 4, minHeight: 36, paddingHorizontal: 12 },
   modeText: { color: LOOK.soft, fontSize: 13 },
+  docBanner: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 16, flexDirection: "row", gap: 8, marginBottom: 8, minHeight: 40, paddingHorizontal: 12 },
+  docText: { color: LOOK.ink, flex: 1, fontSize: 14 },
   quickRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 },
   quickChip: { alignItems: "center", backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 4, minHeight: 36, paddingHorizontal: 12 },
   quickText: { color: LOOK.soft, fontSize: 14 },

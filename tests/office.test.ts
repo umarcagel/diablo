@@ -57,7 +57,7 @@ describe("file kinds", () => {
 
 describe("attach menu", () => {
   it("offers files, gallery, camera and pictures-to-PDF, all reachable (not limited to 3 buttons)", () => {
-    expect(ATTACH_CHOICES.map((c) => c.id)).toEqual(["file", "phone", "gallery", "camera", "pdf-maker"]);
+    expect(ATTACH_CHOICES.map((c) => c.id)).toEqual(["file", "phone", "docchat", "gallery", "camera", "pdf-maker"]);
     expect(ATTACH_CHOICES[0].hint.includes("Word")).toBe(true);
   });
 });

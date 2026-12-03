@@ -570,3 +570,6 @@ Pins (shared/pins.ts, lib/pins.ts; Chats panel has Chats/Pinned tabs). Quick chi
 
 ## 1.79.0
 ChatSuggestions (components/chat-suggestions.tsx) shows <=2 pending inbox suggestions above ChatList. Ask mode (shared/ask-mode.ts, components/ask-mode-sheet.tsx): askModeRef read at start of runTurnInner, reset to auto; private = no memory/history/tools/persona/attachments (still goes to the provider); quick/deep change steps and default provider.
+
+## 1.80.0
+Document chat: shared/doc-chat.ts (splitPages, pagesForQuestion by term score), lib/doc-actions.documentPages, native DiabloReader.extractPdfPages (form-feed between pages; falls back to extractPdfText on older natives), attach choice 'docchat' -> UniversalSearch onPick -> startDocChat in index.tsx; per-turn text attachment with the best pages + citation instructions; reset on chat switch.

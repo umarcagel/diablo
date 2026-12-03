@@ -36,6 +36,37 @@ class DiabloReaderModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("DiabloReader")
 
+    /** The text of a PDF with a form-feed character between pages, so questions can point to a page. */
+    AsyncFunction("extractPdfPages") { uri: String ->
+      val c = ctx()
+      PDFBoxResourceLoader.init(c.applicationContext)
+      val tmp = File(c.cacheDir, "reader-pages-${System.currentTimeMillis()}.pdf")
+      try {
+        val input = c.contentResolver.openInputStream(Uri.parse(uri)) ?: throw IllegalStateException("That PDF could not be opened.")
+        input.use { ins -> tmp.outputStream().use { ins.copyTo(it) } }
+        val doc = PDDocument.load(tmp)
+        try {
+          val pages = minOf(doc.numberOfPages, 600)
+          val stripper = PDFTextStripper()
+          val sb = StringBuilder()
+          for (p in 1..pages) {
+            stripper.startPage = p
+            stripper.endPage = p
+            sb.append(stripper.getText(doc).trim()).append('\u000c')
+          }
+          sb.toString()
+        } finally {
+          doc.close()
+        }
+      } catch (e: IllegalStateException) {
+        throw e
+      } catch (e: Exception) {
+        throw IllegalStateException("That PDF could not be read (it may be protected or damaged).")
+      } finally {
+        tmp.delete()
+      }
+    }
+
     /** All the text of a PDF (embedded text only; scanned pages give nothing). */
     AsyncFunction("extractPdfText") { uri: String ->
       val c = ctx()

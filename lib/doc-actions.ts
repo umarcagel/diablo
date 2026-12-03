@@ -6,6 +6,7 @@ import { readPdf, readText } from "./reader";
 import { nativeReader } from "./reader-native";
 import { addNote, type KV } from "./storage/store";
 import { docKind, docText } from "../shared/docs";
+import { splitPages, type DocPage } from "../shared/doc-chat";
 import { cleanForSpeech } from "../shared/reader";
 
 export type DocResult = { ok: boolean; text?: string; error?: string };
@@ -31,6 +32,27 @@ export async function documentText(path: string, name: string): Promise<DocResul
   if (!d.ok || !d.doc) return { ok: false, error: d.error ?? "It could not be read." };
   const text = docText(d.doc);
   return text.trim() ? { ok: true, text } : { ok: false, error: "There is no text in that file." };
+}
+
+/** The document cut into pages (PDF) or parts (Word, Excel, PowerPoint), for asking questions about it. */
+export async function documentPages(path: string, name: string): Promise<{ ok: boolean; pages?: DocPage[]; label?: "Page" | "Part"; error?: string }> {
+  if (docKind(name) === "pdf") {
+    const r = nativeReader();
+    if (r?.extractPdfPages) {
+      try {
+        const text = await r.extractPdfPages(fileUriFor(path));
+        if (cleanForSpeech(text.replace(/\f/g, " ")).length < 20) return { ok: false, error: "That PDF has no text (it may be scanned pictures)." };
+        const s = splitPages(text);
+        return { ok: true, pages: s.pages, label: s.label };
+      } catch (e) {
+        return { ok: false, error: e instanceof Error ? e.message : "That PDF could not be read." };
+      }
+    }
+  }
+  const t = await documentText(path, name);
+  if (!t.ok || !t.text) return { ok: false, error: t.error };
+  const s = splitPages(t.text);
+  return { ok: true, pages: s.pages, label: s.label };
 }
 
 export async function readDocumentAloud(path: string, name: string): Promise<{ ok: boolean; error?: string; message?: string }> {
