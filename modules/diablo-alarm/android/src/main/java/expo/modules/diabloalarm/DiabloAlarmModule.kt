@@ -238,6 +238,8 @@ class DiabloAlarmModule : Module() {
     Function("trashFile") { path: String -> return@Function PhoneControl.trash(path) }
     Function("listRecycle") { return@Function PhoneControl.listRecycle() }
     Function("restoreFile") { name: String -> return@Function PhoneControl.restore(name) }
+    Function("deleteRecycled") { name: String -> return@Function PhoneControl.deleteRecycled(name) }
+    Function("emptyRecycle") { return@Function PhoneControl.emptyRecycle() }
     Function("purgeRecycle") { days: Int -> return@Function PhoneControl.purgeRecycle(days) }
     AsyncFunction("zipPath") { path: String -> return@AsyncFunction PhoneControl.zip(path) }
     Function("openFile") { path: String, share: Boolean -> return@Function PhoneControl.openFile(ctx(), path, share) }

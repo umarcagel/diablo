@@ -4,6 +4,10 @@ import { Alert, BackHandler, FlatList, Pressable, StyleSheet, Text, TextInput, V
 
 import { LOOK } from "@/constants/look";
 import { SCREEN_PANEL } from "@/constants/screen";
+import { loadPins, removePin } from "@/lib/pins";
+import { copyText } from "@/lib/clipboard";
+import { plainText } from "@/shared/message-actions";
+import type { Pin } from "@/shared/pins";
 import { deleteChat, listChats, renameChat, saveChat, searchChats, takeChat } from "@/lib/chats";
 import type { StoredMessage } from "@/shared/backup";
 import { dayLabel, worthSaving, type ChatMeta } from "@/shared/chats";
@@ -15,10 +19,18 @@ type Props = {
   busy: boolean;
   /** Replace the live chat. */
   onSwitch: (messages: StoredMessage[]) => void;
+  /** Read a pinned reply aloud. */
+  onRead: (text: string) => void;
   onClose: () => void;
 };
 
-export function ChatsPanel({ current, busy, onSwitch, onClose }: Props) {
+export function ChatsPanel({ current, busy, onSwitch, onRead, onClose }: Props) {
+  const [tab, setTab] = useState<"chats" | "pinned">("chats");
+  const [pins, setPins] = useState<Pin[]>([]);
+  const [openPin, setOpenPin] = useState<string | null>(null);
+  useEffect(() => {
+    void loadPins().then(setPins);
+  }, []);
   const [q, setQ] = useState("");
   const [items, setItems] = useState<ChatMeta[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -105,6 +117,45 @@ export function ChatsPanel({ current, busy, onSwitch, onClose }: Props) {
         <Text style={styles.title}>Chats</Text>
       </View>
 
+      <View style={styles.tabs}>
+        {(["chats", "pinned"] as const).map((t) => (
+          <Pressable key={t} accessibilityRole="button" onPress={() => setTab(t)} style={[styles.tab, tab === t && styles.tabOn]}>
+            <Text style={[styles.tabText, tab === t && styles.tabTextOn]}>{t === "chats" ? "Chats" : `Pinned${pins.length ? ` (${pins.length})` : ""}`}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {tab === "pinned" ? (
+        <FlatList
+          data={pins}
+          keyExtractor={(p) => p.id}
+          contentContainerStyle={{ paddingBottom: 24 }}
+          ListEmptyComponent={<Text style={styles.empty}>Nothing pinned yet. Press and hold a message in a chat and choose Pin.</Text>}
+          renderItem={({ item: p }) => (
+            <View style={styles.row}>
+              <Pressable accessibilityRole="button" onPress={() => setOpenPin(openPin === p.id ? null : p.id)} style={styles.rowMain}>
+                <Text style={styles.rowPreview} numberOfLines={openPin === p.id ? undefined : 4}>{plainText(p.text)}</Text>
+                <Text style={styles.rowMeta}>{dayLabel(p.at)}</Text>
+              </Pressable>
+              <View style={styles.actions}>
+                <Pressable accessibilityRole="button" onPress={() => onRead(plainText(p.text))} style={styles.action}>
+                  <MaterialIcons name="volume-up" size={18} color={LOOK.soft} />
+                  <Text style={styles.actionText}>Read</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" onPress={() => void copyText(plainText(p.text))} style={styles.action}>
+                  <MaterialIcons name="content-copy" size={18} color={LOOK.soft} />
+                  <Text style={styles.actionText}>Copy</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" onPress={() => void removePin(p.id).then(setPins)} style={styles.action}>
+                  <MaterialIcons name="push-pin" size={18} color={LOOK.danger} />
+                  <Text style={[styles.actionText, { color: LOOK.danger }]}>Unpin</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+        />
+      ) : (
+      <>
       <Pressable accessibilityRole="button" onPress={() => void startNew()} style={styles.newBtn}>
         <MaterialIcons name="add" size={22} color="#FFFFFF" />
         <Text style={styles.newText}>New chat</Text>
@@ -186,6 +237,8 @@ export function ChatsPanel({ current, busy, onSwitch, onClose }: Props) {
           </View>
         )}
       />
+      </>
+      )}
     </View>
   );
 }
@@ -195,6 +248,11 @@ const styles = StyleSheet.create({
   header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 8, minHeight: 48 },
   backBtn: { alignItems: "center", height: 44, justifyContent: "center", marginLeft: -8, width: 44 },
   title: { color: LOOK.ink, fontFamily: LOOK.serif, fontSize: 24 },
+  tabs: { backgroundColor: LOOK.chip, borderRadius: 999, flexDirection: "row", marginBottom: 12, padding: 4 },
+  tab: { alignItems: "center", borderRadius: 999, flex: 1, justifyContent: "center", minHeight: 40 },
+  tabOn: { backgroundColor: LOOK.card },
+  tabText: { color: LOOK.muted, fontSize: 15 },
+  tabTextOn: { color: LOOK.ink, fontWeight: "600" },
   newBtn: { alignItems: "center", alignSelf: "stretch", backgroundColor: LOOK.accent, borderRadius: 16, flexDirection: "row", gap: 8, justifyContent: "center", minHeight: 48 },
   newText: { color: "#FFFFFF", fontSize: 16, fontWeight: "600" },
   box: { alignItems: "center", backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 8, marginVertical: 12, paddingHorizontal: 16 },

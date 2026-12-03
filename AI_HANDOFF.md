@@ -564,3 +564,6 @@ Drawer in app/(tabs)/index.tsx: TILE_MENU (files, search, notes, inbox as 2x2 ti
 
 ## 1.77.0 — chat features
 Chats: lib/chats.ts + shared/chats.ts + components/chats-panel.tsx (live chat stays in the old store; New chat/open files the live chat under diablo.chats.* then swaps; blocked while agentBusy; old continuous history becomes the first saved chat on first New chat; saved chats are NOT in Google/file backup yet). Message actions: shared/message-actions.ts + components/message-actions-sheet.tsx (long-press or dots in chat-list). Attach: 'phone' choice opens UniversalSearch with onPick -> attachFromPhone (lib/attachments-pick.ts assetAttachment refactor). Cards: shared/path-cards.ts pathsIn() turns full /storage paths in assistant text into tappable cards (chat-list onOpenPath; viewers in index.tsx cardView); Files skill guidance asks the model to write full paths.
+
+## 1.78.0
+Pins (shared/pins.ts, lib/pins.ts; Chats panel has Chats/Pinned tabs). Quick chips row in index.tsx above composer (hidden when typing/busy/attachments). Recycle: PhoneControl.deleteRecycled/emptyRecycle + files-api + files-panel buttons. Backups: BackupFile.chats optional (SavedChat), buildBackup/importBackup merge via diablo.chats.* keys (undoLastImport does not remove imported chats).

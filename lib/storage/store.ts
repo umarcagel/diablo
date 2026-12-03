@@ -27,9 +27,11 @@ import {
   type MemoryLayer,
   type MemorySource,
   type NoteItem,
+  type SavedChat,
   type StoredMessage,
   type TaskItem,
 } from "../../shared/backup";
+import { makeMeta as makeChatMeta, parseIndex as parseChatIndex, upsertMeta as upsertChatMeta } from "../../shared/chats";
 import { createNote, editNote, purgeBin, restoreNote, searchNotesIn, trashNote, visibleNotes } from "../../shared/notes";
 
 export type KV = {
@@ -383,8 +385,44 @@ export async function completeTask(kv: KV, idOrWords: string): Promise<TaskMatch
 // ---------------------------------------------------------------------------
 // Backup / restore
 
+const CHATS_INDEX = "diablo.chats.index.v1";
+const chatBody = (id: string) => `diablo.chats.body.v1.${id}`;
+
+async function loadSavedChats(kv: KV): Promise<SavedChat[]> {
+  try {
+    const raw = await kv.getItem(CHATS_INDEX);
+    const list = raw ? parseChatIndex(JSON.parse(raw)) : [];
+    const out: SavedChat[] = [];
+    for (const c of list) {
+      const body = await kv.getItem(chatBody(c.id));
+      const messages = body ? parseStoredMessages(JSON.parse(body)) : null;
+      if (messages) out.push({ id: c.id, title: c.title, messages });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/** Adds saved chats from a backup that this phone does not have yet. Returns how many were added. */
+async function mergeSavedChats(kv: KV, incoming: SavedChat[]): Promise<number> {
+  if (!incoming.length) return 0;
+  const raw = await kv.getItem(CHATS_INDEX);
+  let index = raw ? parseChatIndex(JSON.parse(raw)) : [];
+  let added = 0;
+  for (const c of incoming) {
+    if (index.some((x) => x.id === c.id)) continue;
+    await kv.setItem(chatBody(c.id), JSON.stringify(c.messages));
+    index = upsertChatMeta(index, makeChatMeta(c.id, c.messages, c.title));
+    added++;
+  }
+  if (added) await kv.setItem(CHATS_INDEX, JSON.stringify(index));
+  return added;
+}
+
 export async function buildBackup(kv: KV): Promise<BackupFile> {
   const { messages } = await loadMessages(kv);
+  const chats = await loadSavedChats(kv);
   return {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
@@ -393,6 +431,7 @@ export async function buildBackup(kv: KV): Promise<BackupFile> {
     memories: await loadMemories(kv),
     notes: await loadNotes(kv),
     tasks: await loadTasks(kv),
+    ...(chats.length ? { chats } : {}),
   };
 }
 
@@ -457,6 +496,7 @@ export async function importBackup(kv: KV, backup: BackupFile): Promise<ImportSu
   await saveList(kv, "memories", mergeById(await loadMemories(kv), backup.memories));
   await saveList(kv, "notes", mergeById(await loadNotes(kv), backup.notes));
   await saveList(kv, "tasks", mergeById(await loadTasks(kv), backup.tasks));
+  await mergeSavedChats(kv, backup.chats ?? []);
   return summary;
 }
 

@@ -829,6 +829,29 @@ object PhoneControl {
     return JSONObject().put("ok", true).put("path", relOf(target)).toString()
   }
 
+  /** Deletes one item from the recycle folder for good (it cannot be restored afterwards). */
+  fun deleteRecycled(name: String): String {
+    needAccess()?.let { return it }
+    val f = safe("Diablo recycle/" + name.trim().substringAfterLast('/'), true) ?: return err("Not found in the recycle folder.")
+    if (!f.exists() || f.parentFile?.canonicalPath != recycle.canonicalPath) return err("Not found in the recycle folder.")
+    if (!f.deleteRecursively()) return err("It could not be deleted.")
+    File(File(recycle, ".origins"), f.name + ".txt").delete()
+    return JSONObject().put("ok", true).toString()
+  }
+
+  /** Empties the recycle folder for good. Returns how many items were removed. */
+  fun emptyRecycle(): String {
+    needAccess()?.let { return it }
+    var n = 0
+    var failed = 0
+    (recycle.listFiles() ?: emptyArray()).filter { !it.name.startsWith(".") }.forEach {
+      if (it.deleteRecursively()) n++ else failed++
+    }
+    File(recycle, ".origins").deleteRecursively()
+    if (failed > 0 && n == 0) return err("Nothing could be deleted.")
+    return JSONObject().put("ok", true).put("count", n).put("failed", failed).toString()
+  }
+
   /** Permanently clears recycle items older than the given number of days. Called quietly when the app starts. */
   /** When something was put in the recycle folder: read from its name (yyyyMMdd-HHmmss_...), which stays true even if the file's own date is old. */
   private fun recycledAt(f: File): Long {

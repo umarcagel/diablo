@@ -5,7 +5,7 @@ import { LOOK } from "@/constants/look";
 import { NAV_PAD } from "@/constants/nav";
 import { MESSAGE_ACTIONS, plainText, type MessageAction } from "@/shared/message-actions";
 
-export function MessageActionsSheet({ text, onPick, onClose }: { text: string; onPick: (a: MessageAction) => void; onClose: () => void }) {
+export function MessageActionsSheet({ text, pinned = false, onPick, onClose }: { text: string; pinned?: boolean; onPick: (a: MessageAction) => void; onClose: () => void }) {
   return (
     <View style={StyleSheet.absoluteFill}>
       <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.backdrop} />
@@ -16,7 +16,7 @@ export function MessageActionsSheet({ text, onPick, onClose }: { text: string; o
             <View style={styles.iconWrap}>
               <MaterialIcons name={a.icon as keyof typeof MaterialIcons.glyphMap} size={20} color={LOOK.accent} />
             </View>
-            <Text style={styles.label}>{a.label}</Text>
+            <Text style={styles.label}>{a.id === "pin" && pinned ? "Unpin" : a.label}</Text>
           </Pressable>
         ))}
       </View>

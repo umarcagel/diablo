@@ -21,6 +21,8 @@ import {
   canUseFiles,
   hasAccess,
   listRecycle,
+  deleteRecycled,
+  emptyRecycle,
   loadOps,
   makeFolder,
   openAccessSettings,
@@ -645,7 +647,29 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
           />
         ) : page === "recycle" ? (
           <ScrollView>
-            <Text style={styles.hint}>Deleted files stay here for 30 days. Tap Restore to put one back.</Text>
+            <Text style={styles.hint}>Deleted files stay here for 30 days. Restore puts one back; the bin button deletes it for good.</Text>
+            {recycle.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() =>
+                  Alert.alert("Empty the recycle folder?", `${recycle.length} item${recycle.length === 1 ? "" : "s"} will be deleted for good. This cannot be undone.`, [
+                    { text: "Cancel", style: "cancel" },
+                    {
+                      text: "Empty",
+                      style: "destructive",
+                      onPress: () => {
+                        const x = emptyRecycle();
+                        setNote(x.ok ? "The recycle folder is empty." : x.error ?? "That did not work.");
+                        setRecycle(listRecycle());
+                      },
+                    },
+                  ])
+                }
+                style={[styles.chip, { alignSelf: "flex-start", marginVertical: 8 }]}
+              >
+                <Text style={[styles.chipText, { color: "#B4233C" }]}>Empty recycle folder</Text>
+              </Pressable>
+            ) : null}
             {recycle.length === 0 ? <Text style={[styles.hint, { marginTop: 16 }]}>Nothing here.</Text> : null}
             {recycle.map((r) => (
               <View key={r.name} style={styles.row}>
@@ -664,6 +688,28 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
                   style={styles.chip}
                 >
                   <Text style={styles.chipText}>Restore</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Delete ${r.name} for good`}
+                  hitSlop={8}
+                  onPress={() =>
+                    Alert.alert("Delete for good?", "This file will be gone for good and cannot be restored.", [
+                      { text: "Cancel", style: "cancel" },
+                      {
+                        text: "Delete",
+                        style: "destructive",
+                        onPress: () => {
+                          const x = deleteRecycled(r.name);
+                          setNote(x.ok ? "Deleted for good." : x.error ?? "That did not work.");
+                          setRecycle(listRecycle());
+                        },
+                      },
+                    ])
+                  }
+                  style={{ padding: 6 }}
+                >
+                  <MaterialIcons name="delete-forever" size={22} color="#B4233C" />
                 </Pressable>
               </View>
             ))}

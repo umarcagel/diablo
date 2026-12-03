@@ -40,3 +40,35 @@ describe("saved chats", () => {
     expect(dayLabel(new Date(2026, 11, 2, 23).toISOString(), now)).toBe("Yesterday");
   });
 });
+
+import { buildBackup, importBackup } from "../lib/storage/store";
+import { validateBackup } from "../shared/backup";
+
+const memKv = () => {
+  const d = new Map<string, string>();
+  return { getItem: async (k: string) => d.get(k) ?? null, setItem: async (k: string, v: string) => void d.set(k, v), removeItem: async (k: string) => void d.delete(k) };
+};
+
+describe("saved chats in backups", () => {
+  it("are exported, validated and imported once", async () => {
+    const a = memKv();
+    const msgs = [m("user", "Plan my week"), m("assistant", "Sure")];
+    await a.setItem("diablo.chats.index.v1", JSON.stringify([makeMeta("c1", msgs)]));
+    await a.setItem("diablo.chats.body.v1.c1", JSON.stringify(msgs));
+    const backup = await buildBackup(a);
+    expect(backup.chats?.length).toBe(1);
+    const v = validateBackup(JSON.parse(JSON.stringify(backup)));
+    expect(v.ok).toBe(true);
+    const b = memKv();
+    if (v.ok) {
+      await importBackup(b, v.backup);
+      await importBackup(b, v.backup);
+    }
+    const idx = JSON.parse((await b.getItem("diablo.chats.index.v1")) ?? "[]");
+    expect(idx.length).toBe(1);
+    expect(idx[0].title).toBe("Plan my week");
+  });
+  it("a backup without chats is unchanged", async () => {
+    expect((await buildBackup(memKv())).chats).toBeUndefined();
+  });
+});

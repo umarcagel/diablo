@@ -53,6 +53,7 @@ import { FileViewer, type ViewItem } from "@/components/file-viewer";
 import { docKind } from "@/shared/docs";
 import { kindOf } from "@/shared/files";
 import { openItem, trashItem } from "@/lib/files-api";
+import { loadPins, togglePinned } from "@/lib/pins";
 import { ChatsPanel } from "@/components/chats-panel";
 import { MessageActionsSheet } from "@/components/message-actions-sheet";
 import { minutesToMorning, plainText, titleFrom, type MessageAction } from "@/shared/message-actions";
@@ -255,6 +256,10 @@ export default function HomeScreen() {
   const [activityOpen, setActivityOpen] = useState(false);
   const [chatsOpen, setChatsOpen] = useState(false);
   const [pickOpen, setPickOpen] = useState(false);
+  const [pinnedIds, setPinnedIds] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    void loadPins().then((p) => setPinnedIds(new Set(p.map((x) => x.id))));
+  }, [chatsOpen]);
   const [cardView, setCardView] = useState<{ kind: "doc" | "media"; path: string; name: string; items?: ViewItem[] } | null>(null);
   const [actionMsg, setActionMsg] = useState<StoredMessage | null>(null);
   const [infoPage, setInfoPage] = useState<null | "whatsnew" | "guide">(null);
@@ -576,7 +581,11 @@ export default function HomeScreen() {
     if (!text) return;
     const done = (t: string) => addMessage("assistant", t, "text");
     try {
-      if (action === "copy") {
+      if (action === "pin") {
+        const next = await togglePinned(msg);
+        setPinnedIds(new Set(next.map((x) => x.id)));
+        done(next.some((x) => x.id === msg.id) ? "Pinned. Find it under Chats, Pinned." : "Unpinned.");
+      } else if (action === "copy") {
         await copyText(text);
       } else if (action === "read") {
         const chunks = chunkForSpeechFast(text);
@@ -1671,6 +1680,7 @@ export default function HomeScreen() {
           <ChatList
             messages={messages}
             onActions={setActionMsg}
+            pinnedIds={pinnedIds}
             onOpenPath={(path, name) => {
               if (docKind(name)) return setCardView({ kind: "doc", path, name });
               const k = kindOf({ name, dir: false });
@@ -1743,6 +1753,22 @@ export default function HomeScreen() {
                   <MaterialIcons name={a.kind === "image" ? "image" : a.kind === "video" ? "movie" : "description"} size={16} color="#A31621" />
                   <Text style={{ color: "#1F1D1B", fontSize: 13, maxWidth: 170 }} numberOfLines={1}>{a.name}</Text>
                   <MaterialIcons name="close" size={16} color="#77736D" />
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+
+          {!draft && !isBusy && !isListening && !pending && attachments.length === 0 ? (
+            <View style={styles.quickRow}>
+              {([
+                { label: "Search", icon: "search", run: () => setSearchOpen(true) },
+                { label: "New note", icon: "edit", run: () => setNotesOpen(true) },
+                { label: "Alarm", icon: "alarm", run: () => setAlarmsOpen(true) },
+                { label: "Today", icon: "today", run: () => void runTurn("What is on my plate today? Give me a short briefing: my tasks, alarms and anything coming up.", "text") },
+              ] as const).map((q) => (
+                <Pressable android_disableSound key={q.label} accessibilityRole="button" onPress={q.run} style={styles.quickChip}>
+                  <MaterialIcons name={q.icon} size={16} color={LOOK.accent} />
+                  <Text style={styles.quickText}>{q.label}</Text>
                 </Pressable>
               ))}
             </View>
@@ -1927,7 +1953,7 @@ export default function HomeScreen() {
           }}
         />
         {activityOpen ? <ActivityPanel onClose={() => setActivityOpen(false)} /> : null}
-        {actionMsg ? <MessageActionsSheet text={actionMsg.text} onPick={(a) => void runMessageAction(a)} onClose={() => setActionMsg(null)} /> : null}
+        {actionMsg ? <MessageActionsSheet text={actionMsg.text} pinned={pinnedIds.has(actionMsg.id)} onPick={(a) => void runMessageAction(a)} onClose={() => setActionMsg(null)} /> : null}
         {cardView?.kind === "media" ? <FileViewer items={cardView.items ?? []} index={0} onClose={() => setCardView(null)} onShare={(p) => void openItem(p, true)} onOpenOther={(p) => void openItem(p, false)} onDelete={(p) => deleteCardFile(p)} /> : null}
         {cardView?.kind === "doc" ? <DocViewer path={cardView.path} name={cardView.name} onClose={() => setCardView(null)} onShare={() => void openItem(cardView.path, true)} onOther={() => void openItem(cardView.path, false)} onDelete={() => deleteCardFile(cardView.path)} /> : null}
         {pickOpen ? (
@@ -1946,6 +1972,13 @@ export default function HomeScreen() {
             current={messagesRef.current}
             busy={isBusy}
             onSwitch={(list) => setMessages(list)}
+            onRead={(t) => {
+              const chunks = chunkForSpeechFast(t);
+              if (!chunks.length) return;
+              voiceNow.current = voiceSettings(settingsRef.current.personaStyle, settingsRef.current.deeperVoice);
+              pauseReaderForReply();
+              getSpeechQueue().play(chunks);
+            }}
             onClose={() => setChatsOpen(false)}
           />
         ) : null}
@@ -2033,6 +2066,9 @@ const styles = StyleSheet.create({
   composerInput: { color: LOOK.ink, fontSize: 17, maxHeight: 180, minHeight: 44, paddingHorizontal: 4, paddingTop: 10, textAlignVertical: "top" },
   liveBox: { paddingHorizontal: 10, paddingBottom: 10 },
   liveText: { color: LOOK.ink, fontSize: 18, fontStyle: "italic", lineHeight: 26 },
+  quickRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 },
+  quickChip: { alignItems: "center", backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 4, minHeight: 36, paddingHorizontal: 12 },
+  quickText: { color: LOOK.soft, fontSize: 14 },
   composerRow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginTop: 4 },
   roundChip: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
   onboardingButton: {

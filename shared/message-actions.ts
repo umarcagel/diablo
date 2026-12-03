@@ -1,7 +1,8 @@
 /** What you can do with a chat message (long-press). Pure helpers, unit tested. */
-export type MessageAction = "copy" | "read" | "share" | "note" | "task" | "remind-hour" | "remind-morning";
+export type MessageAction = "pin" | "copy" | "read" | "share" | "note" | "task" | "remind-hour" | "remind-morning";
 
 export const MESSAGE_ACTIONS: { id: MessageAction; label: string; icon: string }[] = [
+  { id: "pin", label: "Pin", icon: "push-pin" },
   { id: "read", label: "Read aloud", icon: "volume-up" },
   { id: "note", label: "Save as note", icon: "sticky-note-2" },
   { id: "task", label: "Make a task", icon: "checklist" },

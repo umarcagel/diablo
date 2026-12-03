@@ -36,6 +36,8 @@ type Props = {
   onActions?: (message: StoredMessage) => void;
   /** A file card under a reply was tapped. */
   onOpenPath?: (path: string, name: string) => void;
+  /** Ids of pinned messages; they show a pin mark. */
+  pinnedIds?: Set<string>;
 };
 
 /**
@@ -46,7 +48,7 @@ type Props = {
  *   arrow appears; tapping it scrolls smoothly to the newest message, hides
  *   the arrow and resumes following.
  */
-export function ChatList({ messages, emptyState, children, onActions, onOpenPath }: Props) {
+export function ChatList({ messages, emptyState, children, onActions, onOpenPath, pinnedIds }: Props) {
   const scrollRef = useRef<ScrollView>(null);
   const follow = useRef<FollowState>(initialFollowState);
   const metrics = useRef<ScrollMetrics>({ offsetY: 0, contentHeight: 0, viewportHeight: 0 });
@@ -129,7 +131,7 @@ export function ChatList({ messages, emptyState, children, onActions, onOpenPath
       >
         {messages.length === 0 ? emptyState : null}
         {messages.map((message) => (
-          <Bubble key={message.id} message={message} onActions={onActions} onOpenPath={onOpenPath} />
+          <Bubble key={message.id} message={message} onActions={onActions} onOpenPath={onOpenPath} pinned={pinnedIds?.has(message.id) ?? false} />
         ))}
         {children}
       </ScrollView>
@@ -163,7 +165,7 @@ function linkify(text: string): { text: string; url?: string }[] {
   return out.length ? out : [{ text }];
 }
 
-function Bubble({ message, onActions, onOpenPath }: { message: StoredMessage; onActions?: (m: StoredMessage) => void; onOpenPath?: (path: string, name: string) => void }) {
+function Bubble({ message, onActions, onOpenPath, pinned }: { pinned?: boolean; message: StoredMessage; onActions?: (m: StoredMessage) => void; onOpenPath?: (path: string, name: string) => void }) {
   const [copied, setCopied] = useState(false);
   const doCopy = async () => {
     const ok = await copyText(message.text);
@@ -232,6 +234,11 @@ function Bubble({ message, onActions, onOpenPath }: { message: StoredMessage; on
       >
         <MaterialIcons name={copied ? "check" : "content-copy"} size={17} color={copied ? LOOK.accent : LOOK.muted} />
       </Pressable>
+      {pinned ? (
+        <View style={styles.copyRow} accessibilityLabel="Pinned">
+          <MaterialIcons name="push-pin" size={17} color={LOOK.accent} />
+        </View>
+      ) : null}
       {onActions ? (
         <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="More actions" hitSlop={10} onPress={() => onActions(message)} style={styles.copyRow}>
           <MaterialIcons name="more-horiz" size={19} color={LOOK.muted} />

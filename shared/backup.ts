@@ -79,7 +79,11 @@ export type BackupFile = {
   memories: MemoryItem[];
   notes: NoteItem[];
   tasks: TaskItem[];
+  /** Saved chats (older backups have none). */
+  chats?: SavedChat[];
 };
+
+export type SavedChat = { id: string; title: string; messages: StoredMessage[] };
 
 export const LIMITS = {
   messageText: 50_000,
@@ -282,6 +286,13 @@ export function validateBackup(raw: unknown): ValidationResult {
   const memories = readList(raw.memories, "memories", readMemory, errs, LIMITS.maxItems);
   const notes = readList(raw.notes, "notes", readNote, errs, LIMITS.maxItems);
   const tasks = readList(raw.tasks, "tasks", readTask, errs, LIMITS.maxItems);
+  const chats: SavedChat[] = [];
+  if (Array.isArray(raw.chats)) {
+    raw.chats.slice(0, 500).forEach((c, i) => {
+      if (!isRec(c) || typeof c.id !== "string" || !c.id || typeof c.title !== "string") return errs.add(`chats[${i}]: not a saved chat`);
+      chats.push({ id: c.id, title: c.title.slice(0, 200), messages: readList(c.messages, `chats[${i}].messages`, readMessage, errs, LIMITS.maxMessages) });
+    });
+  }
 
   if (errs.list.length) return { ok: false, errors: errs.list };
   return {
@@ -294,6 +305,7 @@ export function validateBackup(raw: unknown): ValidationResult {
       memories,
       notes,
       tasks,
+      ...(chats.length ? { chats } : {}),
     },
   };
 }

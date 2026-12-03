@@ -147,6 +147,8 @@ export const listRecycle = (): { name: string; size: number; modified: number }[
   return r.ok ? ((r.data?.items ?? []) as { name: string; size: number; modified: number }[]) : [];
 };
 export const restoreItem = (name: string): NativeResult => nativeJson("restoreFile", name);
+export const deleteRecycled = (name: string): NativeResult => nativeJson("deleteRecycled", name);
+export const emptyRecycle = (): NativeResult => nativeJson("emptyRecycle");
 export function storageLine(): { free: number; total: number } | null {
   try {
     const r = nativeJson("phoneStatus");
