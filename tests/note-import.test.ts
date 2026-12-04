@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { htmlToText, importFile, parseEnex } from "../shared/note-import";
 import { dropHistory, MAX_VERSIONS, pushVersion, versionsOf } from "../shared/note-history";
 
-const enex = `<?xml version="1.0"?><en-export><note><title>Shopping &amp; more</title><content><![CDATA[<?xml version="1.0"?><en-note><div>Buy:</div><div><en-todo checked="true"/>Milk</div><div><en-todo/>Eggs</div><ul><li>Bread</li></ul><div><b>Bold</b> and <a href="https://a.com">link</a></div><en-media hash="x"/></en-note>]]></content><created>20240102T030405Z</created><tag>home</tag><tag>food</tag></note><note><title>Two</title><content><![CDATA[<en-note>Hello</en-note>]]></content></note></en-export>`;
+const enexSample = `<?xml version="1.0"?><en-export><note><title>Shopping &amp; more</title><content><![CDATA[<?xml version="1.0"?><en-note><div>Buy:</div><div><en-todo checked="true"/>Milk</div><div><en-todo/>Eggs</div><ul><li>Bread</li></ul><div><b>Bold</b> and <a href="https://a.com">link</a></div><en-media hash="x"/></en-note>]]></content><created>20240102T030405Z</created><tag>home</tag><tag>food</tag></note><note><title>Two</title><content><![CDATA[<en-note>Hello</en-note>]]></content></note></en-export>`;
 
 describe("importing notes", () => {
   it("reads Evernote exports", () => {
-    const n = parseEnex(enex);
+    const n = parseEnex(enexSample);
     expect(n).toHaveLength(2);
     expect(n[0].title).toBe("Shopping & more");
     expect(n[0].tags).toEqual(["home", "food"]);
@@ -50,5 +50,37 @@ describe("note history", () => {
     for (let i = 0; i < 30; i++) h = pushVersion(h, "n", { title: "A", text: `v${i}` }, min(100 + i * 10));
     expect(versionsOf(h, "n")).toHaveLength(MAX_VERSIONS);
     expect(Object.keys(dropHistory(h, new Set()))).toEqual([]);
+  });
+});
+
+import { combinedText, enex, markdownFiles } from "../shared/notes-export";
+import { emptyState } from "../shared/notebooks";
+import type { NoteItem } from "../shared/backup";
+
+const nt = (id: string, title: string, text: string, extra: Partial<NoteItem> = {}): NoteItem => ({ id, title, text, createdAt: "2026-01-02T03:04:05.000Z", updatedAt: "2026-01-02T03:04:05.000Z", ...extra } as NoteItem);
+
+describe("exporting notes", () => {
+  const nb = emptyState();
+  it("makes one markdown file per note with unique names", () => {
+    const files = markdownFiles([nt("1", "Plan", "a ++u++"), nt("2", "Plan", "b"), nt("3", "Gone", "c", { deletedAt: "2026-01-01T00:00:00.000Z" })], nb);
+    expect(files.map((f) => f.path)).toEqual(["My notes/Plan.md", "My notes/Plan (2).md"]);
+    expect(files[0].text).toContain("<u>u</u>");
+    expect(files[0].text).toContain('title: "Plan"');
+  });
+  it("evernote export reads back with our importer", () => {
+    const x = enex([nt("1", "Shop & more", "- [x] Milk\n- [ ] Eggs\n# Head\nplain **bold**", { tags: ["home"] })], nb);
+    const back = parseEnex(x);
+    expect(back).toHaveLength(1);
+    expect(back[0].title).toBe("Shop & more");
+    expect(back[0].tags).toEqual(["home"]);
+    expect(back[0].text).toContain("- [x] Milk");
+    expect(back[0].text).toContain("- [ ] Eggs");
+    expect(back[0].text).toContain("**bold**");
+  });
+  it("combined text lists every note", () => {
+    const t = combinedText([nt("1", "A", "one"), nt("2", "B", "two")], nb);
+    expect(t).toContain("==== My notes ====");
+    expect(t).toContain("one");
+    expect(t).toContain("two");
   });
 });

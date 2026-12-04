@@ -5,6 +5,7 @@ import { Alert, BackHandler, FlatList, StyleSheet, Switch, Text, TextInput, View
 import { Press as Pressable } from "@/components/press";
 
 import { pruneHistory } from "@/lib/note-history";
+import { exportNotes, type ExportKind } from "@/lib/notes-export";
 import { importNotes } from "@/lib/note-import";
 import { cleanAttachments, loadAtts } from "@/lib/note-attachments";
 import { searchAttachments, type AttMap } from "@/shared/note-attachments";
@@ -312,6 +313,30 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
                     trackColor={{ true: LOOK.accent, false: LOOK.line }}
                   />
                 </View>
+                <Pressable
+                  android_disableSound
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setSheet(null);
+                    const run = (kind: ExportKind) =>
+                      void exportNotes(kind)
+                        .then((r) => {
+                          if (!r.ok) return r.reason ? Alert.alert("Not exported", r.reason) : undefined;
+                          Alert.alert("Notes exported", `${r.count} note${r.count === 1 ? "" : "s"} saved as “${r.name}” in the folder you chose.${r.skipped ? ` ${r.skipped} attachment${r.skipped === 1 ? " was" : "s were"} too big or unreadable and left out.` : ""}`);
+                        })
+                        .catch(() => Alert.alert("Export failed", "The notes could not be saved there. Try another folder."));
+                    Alert.alert("Export all notes", "Which format?", [
+                      { text: "Markdown files (.zip)", onPress: () => run("markdown") },
+                      { text: "Evernote (.enex)", onPress: () => run("enex") },
+                      { text: "One text file", onPress: () => run("text") },
+                      { text: "Cancel", style: "cancel" },
+                    ]);
+                  }}
+                  style={styles.sheetRow}
+                >
+                  <MaterialIcons name="file-download" size={22} color={LOOK.soft} />
+                  <Text style={styles.sheetText}>Export all notes</Text>
+                </Pressable>
                 <Pressable
                   android_disableSound
                   accessibilityRole="button"

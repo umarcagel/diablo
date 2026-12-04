@@ -607,3 +607,10 @@ shared/note-format.ts (markdown-ish storage, parse/edit helpers, tested), shared
 
 ## 1.86.0
 - Home quick chip Today → Files (setFilesOpen). Press `tick` prop used on send, Set alarm, New note FAB. Empty states for alarms/notes home.
+
+
+## 1.87.0
+- Chat text: shared/chat-prefs.ts, lib/chat-prefs.ts (useChatSize store, kv diablo.chat.size.v1), components/text-size-sheet.tsx, menu item textsize; replies split into paragraphs. Share button under replies.
+- Notes export: shared/notes-export.ts (markdown/enex/text), lib/notes-export.ts (SAF folder, zip with attachments). Notes > More > Export all notes.
+- Daily price watch removed (monitor lib/shared/panel/tools/skill/offline parser/tests); startup cancels the old `diablo-monitor-daily` notification. Network 'guardian' monitor untouched. Old kv data left in storage, unused.
+- components/icon3d.tsx: Icon3D (glossy tile), Folder3D, FileIcon3D; used in menu, files, chat cards, universal search.

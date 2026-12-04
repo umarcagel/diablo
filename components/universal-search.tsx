@@ -1,3 +1,4 @@
+import { FileIcon3D } from "@/components/icon3d";
 import { ScreenFade } from "@/components/screen-fade";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -320,7 +321,7 @@ export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks, filesOnly =
         }
         renderItem={({ item: h }) => (
           <Pressable accessibilityRole="button" onPress={() => openHit(h)} style={styles.row}>
-            <MaterialIcons name={ICONS[kindOf({ path: h.path, name: h.name, dir: false, size: h.size, modified: h.modified })] as never} size={26} color={LOOK.folderDark} />
+            <FileIcon3D kind={kindOf({ path: h.path, name: h.name, dir: false, size: h.size, modified: h.modified })} size={34} />
             <View style={{ flex: 1 }}>
               <Text style={styles.name} numberOfLines={1}>{h.name}</Text>
               {h.snippet ? <Text style={styles.snippet} numberOfLines={2}>…{h.snippet}…</Text> : null}

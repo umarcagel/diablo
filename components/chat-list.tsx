@@ -1,6 +1,9 @@
+import { FileIcon3D } from "@/components/icon3d";
+import { useChatSize } from "@/lib/chat-prefs";
+import { LINE, paragraphs, sizeOf } from "@/shared/chat-prefs";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ScrollView, StyleSheet, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { ScrollView, Share, StyleSheet, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { Press as Pressable } from "@/components/press";
 
 import {
@@ -158,6 +161,7 @@ function linkify(text: string): { text: string; url?: string }[] {
 }
 
 function Bubble({ message, onActions, onOpenPath, pinned }: { pinned?: boolean; message: StoredMessage; onActions?: (m: StoredMessage) => void; onOpenPath?: (path: string, name: string) => void }) {
+  const px = sizeOf(useChatSize());
   const [copied, setCopied] = useState(false);
   const doCopy = async () => {
     const ok = await copyText(message.text);
@@ -191,22 +195,26 @@ function Bubble({ message, onActions, onOpenPath, pinned }: { pinned?: boolean; 
             <Text style={styles.voiceTagText}>Voice</Text>
           </View>
         ) : null}
-        <Text style={[styles.bubbleText, isUser ? styles.userText : styles.assistantText]}>
-          {linkify(message.text).map((part, i) =>
-            part.url ? (
-              <Text key={i} onPress={() => openLink(part.url as string)} style={{ color: LOOK.accent, textDecorationLine: "underline" }}>
-                {part.text}
-              </Text>
-            ) : (
-              part.text
-            ),
-          )}
-        </Text>
+        <View style={{ gap: 12 }}>
+          {(isUser ? [message.text] : paragraphs(message.text)).map((para, pi) => (
+            <Text key={pi} style={[styles.bubbleText, isUser ? styles.userText : styles.assistantText, { fontSize: isUser ? px.mine : px.reply, lineHeight: Math.round((isUser ? px.mine : px.reply) * LINE) }]}>
+              {linkify(para).map((part, i) =>
+                part.url ? (
+                  <Text key={i} onPress={() => openLink(part.url as string)} style={{ color: LOOK.accent, textDecorationLine: "underline" }}>
+                    {part.text}
+                  </Text>
+                ) : (
+                  part.text
+                ),
+              )}
+            </Text>
+          ))}
+        </View>
       </Pressable>
       {onOpenPath && message.role === "assistant" && message.kind === "text"
         ? pathsIn(message.text).map((c) => (
             <Pressable key={c.path} android_disableSound accessibilityRole="button" accessibilityLabel={`Open ${c.name}`} onPress={() => onOpenPath(c.path, c.name)} style={styles.card}>
-              <MaterialIcons name={(ICONS[kindOf({ name: c.name, dir: false })] ?? "insert-drive-file") as keyof typeof MaterialIcons.glyphMap} size={22} color={LOOK.folderDark} />
+              <FileIcon3D kind={kindOf({ name: c.name, dir: false })} size={34} />
               <View style={{ flex: 1 }}>
                 <Text numberOfLines={1} style={styles.cardName}>{c.name}</Text>
                 <Text numberOfLines={1} style={styles.cardFolder}>{c.folder}</Text>
@@ -226,6 +234,11 @@ function Bubble({ message, onActions, onOpenPath, pinned }: { pinned?: boolean; 
       >
         <MaterialIcons name={copied ? "check" : "content-copy"} size={17} color={copied ? LOOK.accent : LOOK.muted} />
       </Pressable>
+      {!isUser && message.kind === "text" ? (
+        <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Share this reply" hitSlop={10} onPress={() => void Share.share({ message: message.text })} style={styles.copyRow}>
+          <MaterialIcons name="ios-share" size={17} color={LOOK.muted} />
+        </Pressable>
+      ) : null}
       {pinned ? (
         <View style={styles.copyRow} accessibilityLabel="Pinned">
           <MaterialIcons name="push-pin" size={17} color={LOOK.accent} />

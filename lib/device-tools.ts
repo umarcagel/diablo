@@ -425,21 +425,6 @@ export async function executeDeviceTool(
         }
         return out.ok ? ok(out.result ?? {}, out.summary) : fail(out.error ?? out.summary, out.summary);
       }
-      case "monitor_add":
-      case "monitor_list":
-      case "monitor_remove":
-      case "monitor_run_now":
-      case "monitor_latest_report":
-      {
-        const { runMonitorTool } = await import("./device-tools-monitor"); // loaded on demand
-        let out;
-        try {
-          out = await runMonitorTool(call.name, a, ctx.confirm);
-        } catch (e) {
-          return fail(e instanceof Error ? e.message : "That did not work.", "That did not work");
-        }
-        return out.ok ? ok(out.result ?? {}, out.summary) : fail(out.error ?? out.summary, out.summary);
-      }
       case "browser_open":
       case "browser_search":
       case "browser_read":

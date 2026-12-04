@@ -92,11 +92,12 @@ import { GooglePanel } from "@/components/google-panel";
 import { BrowserPanel } from "@/components/browser-panel";
 import { browser } from "@/lib/browser/controller";
 import { HOME_URL } from "@/shared/browser";
-import { MonitorPanel } from "@/components/monitor-panel";
 import { allowedToolsFor, skillPrompt } from "@/shared/skills";
 import { defaultSettings, loadSettings, saveSettings, type DiabloSettings } from "@/lib/settings";
 import { narrationPlan } from "@/shared/narration";
 import { turnSteps } from "@/shared/effort";
+import { Icon3D, menuTone } from "@/components/icon3d";
+import { TextSizeSheet } from "@/components/text-size-sheet";
 import { EffortSheet } from "@/components/effort-sheet";
 import { addNote, addTask, kv, loadMessages, saveMessages, selectMemoryLines } from "@/lib/storage";
 import { trpc } from "@/lib/trpc";
@@ -117,7 +118,7 @@ import { dress, greeting, parseStyleCommand, personaPromptLines, styleConfirmati
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type VoiceState = "idle" | "listening" | "processing" | "speaking" | "error";
-type MenuItem = "chats" | "search" | "scout" | "effort" | "inbox" | "notes" | "files" | "devnotes" | "whatsnew" | "guide" | "workspace" | "model" | "skills" | "browser" | "google" | "monitor" | "voice" | "alarms" | "activity" | "shortcuts" | "data" | "about";
+type MenuItem = "chats" | "search" | "scout" | "effort" | "textsize" | "inbox" | "notes" | "files" | "devnotes" | "whatsnew" | "guide" | "workspace" | "model" | "skills" | "browser" | "google" | "voice" | "alarms" | "activity" | "shortcuts" | "data" | "about";
 
 const COMPOSER_MAX = 180;
 const MAX_RECORD_SECONDS = 60;
@@ -139,8 +140,8 @@ const stateCopy: Record<VoiceState, { label: string; detail: string }> = {
 
 const TILE_MENU: MenuItem[] = ["files", "search", "notes", "inbox"];
 const MENU_GROUPS: { title: string; ids: MenuItem[] }[] = [
-  { title: "Phone", ids: ["chats", "workspace", "browser", "alarms", "devnotes", "scout", "monitor", "google"] },
-  { title: "Settings", ids: ["model", "skills", "voice", "effort", "shortcuts", "data"] },
+  { title: "Phone", ids: ["chats", "workspace", "browser", "alarms", "devnotes", "scout", "google"] },
+  { title: "Settings", ids: ["model", "skills", "voice", "effort", "textsize", "shortcuts", "data"] },
   { title: "Help", ids: ["activity", "whatsnew", "about"] },
 ];
 
@@ -159,12 +160,12 @@ const menuItems: {
   { id: "alarms", label: "Alarms", icon: "alarm" },
   { id: "devnotes", label: "Phone notes", icon: "description" },
   { id: "scout", label: "Proactive", icon: "notifications-active" },
-  { id: "monitor", label: "Daily price watch", icon: "visibility" },
   { id: "google", label: "Google & backups", icon: "cloud" },
   { id: "model", label: "AI providers", icon: "tune" },
   { id: "skills", label: "Skills", icon: "extension" },
   { id: "voice", label: "Voice settings", icon: "mic" },
   { id: "effort", label: "Effort", icon: "speed" },
+  { id: "textsize", label: "Text size", icon: "text-fields" },
   { id: "shortcuts", label: "Learned shortcuts", icon: "bolt" },
   { id: "data", label: "Data & backup", icon: "storage" },
   { id: "activity", label: "Activity log", icon: "history" },
@@ -222,6 +223,7 @@ export default function HomeScreen() {
   const [selectedMenu, setSelectedMenu] = useState<MenuItem>("workspace");
   const [voicePanelOpen, setVoicePanelOpen] = useState(false);
   const [effortOpen, setEffortOpen] = useState(false);
+  const [sizeOpen, setSizeOpen] = useState(false);
   const [scoutOpen, setScoutOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [dataPanelOpen, setDataPanelOpen] = useState(false);
@@ -238,7 +240,6 @@ export default function HomeScreen() {
   const [providersOpen, setProvidersOpen] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
   const [googleOpen, setGoogleOpen] = useState(false);
-  const [monitorOpen, setMonitorOpen] = useState(false);
   const [alarmsOpen, setAlarmsOpen] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const attachmentsRef = useRef<Attachment[]>([]);
@@ -1013,11 +1014,11 @@ export default function HomeScreen() {
     cardView ? () => setCardView(null) : null,
     actionMsg ? () => setActionMsg(null) : null,
     alarmsOpen ? () => setAlarmsOpen(false) : null,
-    monitorOpen ? () => setMonitorOpen(false) : null,
     googleOpen ? () => setGoogleOpen(false) : null,
     skillsOpen ? () => setSkillsOpen(false) : null,
     providersOpen ? () => setProvidersOpen(false) : null,
     effortOpen ? () => setEffortOpen(false) : null,
+    sizeOpen ? () => setSizeOpen(false) : null,
     scoutOpen ? () => setScoutOpen(false) : null,
     searchOpen ? () => setSearchOpen(false) : null,
     voicePanelOpen ? () => setVoicePanelOpen(false) : null,
@@ -1361,7 +1362,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!conversation) return;
-    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || googleOpen || monitorOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || chatsOpen || pickOpen || cardView || shortcutsOpen || scoutOpen || searchOpen || notesOpen || filesOpen || devNotesOpen || inboxOpen || pdfMakerOpen || infoPage) return;
+    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || googleOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || chatsOpen || pickOpen || cardView || shortcutsOpen || scoutOpen || searchOpen || notesOpen || filesOpen || devNotesOpen || inboxOpen || pdfMakerOpen || infoPage) return;
     // Give the speaker a moment to release the audio so the recogniser can start cleanly.
     const t = setTimeout(() => {
       if (conversationRef.current) {
@@ -1371,7 +1372,7 @@ export default function HomeScreen() {
     }, missedTurns.current > 0 ? 1500 : 900);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, googleOpen, monitorOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, chatsOpen, pickOpen, cardView, shortcutsOpen, scoutOpen, searchOpen, notesOpen, filesOpen, devNotesOpen, inboxOpen, pdfMakerOpen, infoPage]);
+  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, googleOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, chatsOpen, pickOpen, cardView, shortcutsOpen, scoutOpen, searchOpen, notesOpen, filesOpen, devNotesOpen, inboxOpen, pdfMakerOpen, infoPage]);
 
   useEffect(() => {
     if (!pending || countdown === null) return;
@@ -1424,9 +1425,13 @@ export default function HomeScreen() {
       void import("@/lib/suggest").then((m) => m.maybeSuggest()).then((tip) => {
         if (tip) setMessages((cur) => [...cur, makeMessage("assistant", tip, "text")]);
       }).catch(() => undefined);
-      void import("@/lib/monitor").then((m) => m.maybeDailyRun()).then((report) => {
-        if (report) setMessages((cur) => [...cur, makeMessage("assistant", report, "text")]);
-      }).catch(() => undefined);
+      // The daily price watch was removed: cancel its old 8:00 reminder if this phone still has it.
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        void require("expo-notifications").cancelScheduledNotificationAsync("diablo-monitor-daily").catch(() => undefined);
+      } catch {
+        /* nothing to cancel */
+      }
       void import("@/lib/phone-control").then((m) => {
         m.purgeOldRecycle();
         void import("@/lib/google-backup").then((g) => g.maybeAutoBackup()).catch(() => undefined);
@@ -1499,7 +1504,7 @@ export default function HomeScreen() {
                     selectedMenu === item.id && styles.menuItemSelected,
                   ]}
                 >
-                  <MaterialIcons name={item.icon} size={22} color={LOOK.soft} />
+                  <Icon3D icon={item.icon} tone={menuTone(menuItems.findIndex((m) => m.id === item.id))} size={30} />
                   <Text style={styles.menuLabel}>{item.label}</Text>
                 </Pressable>
   );
@@ -1516,10 +1521,10 @@ export default function HomeScreen() {
     } else if (item === "browser") {
       if (browser.get().tabs.length === 0) browser.open(HOME_URL);
       else browser.show();
-    } else if (item === "monitor") {
-      setMonitorOpen(true);
     } else if (item === "voice") {
       setVoicePanelOpen(true);
+    } else if (item === "textsize") {
+      setSizeOpen(true);
     } else if (item === "effort") {
       setEffortOpen(true);
     } else if (item === "scout") {
@@ -1954,7 +1959,7 @@ export default function HomeScreen() {
                       onPress={() => selectMenuItem(id)}
                       style={styles.tile}
                     >
-                      <MaterialIcons name={item.icon} size={28} color={LOOK.accent} />
+                      <Icon3D icon={item.icon} tone={menuTone(TILE_MENU.indexOf(id))} size={44} />
                       <Text style={styles.tileLabel}>{item.label}</Text>
                     </Pressable>
                   );
@@ -1971,6 +1976,7 @@ export default function HomeScreen() {
           </View>
         ) : null}
 
+        {sizeOpen ? <TextSizeSheet onClose={() => setSizeOpen(false)} /> : null}
         {effortOpen ? <EffortSheet value={settings.effort} onPick={(id) => updateSettings({ ...settings, effort: id })} onClose={() => setEffortOpen(false)} /> : null}
 
         {providersOpen ? (
@@ -1991,12 +1997,6 @@ export default function HomeScreen() {
         ) : null}
 
         {googleOpen ? <GooglePanel onClose={() => setGoogleOpen(false)} /> : null}
-        {monitorOpen ? (
-          <MonitorPanel
-            onClose={() => setMonitorOpen(false)}
-            onReport={(text) => setMessages((cur) => [...cur, makeMessage("assistant", text, "text")])}
-          />
-        ) : null}
         <BrowserPanel
           onAsk={(text) => void runTurn(text, "text")}
           stepCap={settings.browserStepCap}
@@ -2138,7 +2138,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.05,
     shadowRadius: 8,
   },
-  composerInput: { color: LOOK.ink, fontSize: 17, maxHeight: 180, minHeight: 44, paddingHorizontal: 4, paddingTop: 10, textAlignVertical: "top" },
+  composerInput: { color: LOOK.ink, fontSize: 16, maxHeight: 180, minHeight: 44, paddingHorizontal: 4, paddingTop: 10, textAlignVertical: "top" },
   liveBox: { paddingHorizontal: 10, paddingBottom: 10 },
   liveText: { color: LOOK.ink, fontSize: 18, fontStyle: "italic", lineHeight: 26 },
   modeChip: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, flexDirection: "row", gap: 4, minHeight: 36, paddingHorizontal: 12 },
