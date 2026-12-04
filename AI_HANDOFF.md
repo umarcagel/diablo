@@ -603,3 +603,7 @@ shared/note-format.ts (markdown-ish storage, parse/edit helpers, tested), shared
 ## 1.85.0 — polish
 - components/press.tsx `Press` (scale-on-press; imported as `Pressable` alias in most UI files), components/screen-fade.tsx (svg top glow at the start of every full-screen panel), constants/look.ts LIFT/LIFT_HIGH shadows (tile, quickChip, notes bar/FABs, SheetFrame). SheetFrame animates in.
 - Full-screen panels (activity/alarms/info/shortcuts/voice) used maxHeight on their ScrollView, cutting the bottom: now flex:1 + bottom padding. Files TextEditor is now a Modal with KeyboardAvoidingView.
+
+
+## 1.86.0
+- Home quick chip Today → Files (setFilesOpen). Press `tick` prop used on send, Set alarm, New note FAB. Empty states for alarms/notes home.

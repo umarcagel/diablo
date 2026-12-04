@@ -96,7 +96,12 @@ export function NotesHome({ notes, nb, onScratch, onSaveScratch, onOpen, onOpenN
           </View>
         </View>
       ) : null}
-      {!live.length ? <Text style={[styles.hint, { marginTop: 24, textAlign: "center" }]}>Your notes will show up here. Tap the + button to write one.</Text> : null}
+      {!live.length ? (
+        <View style={{ alignItems: "center", gap: 8, marginTop: 32 }}>
+          <MaterialIcons name="edit-note" size={44} color={LOOK.faint} />
+          <Text style={[styles.hint, { textAlign: "center" }]}>Your notes will show up here. Tap the + button to write one.</Text>
+        </View>
+      ) : null}
     </ScrollView>
   );
 }

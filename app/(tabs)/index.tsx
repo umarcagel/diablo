@@ -1824,7 +1824,7 @@ export default function HomeScreen() {
                 { label: "Search", icon: "search", run: () => setSearchOpen(true) },
                 { label: "New note", icon: "edit", run: () => setNotesOpen(true) },
                 { label: "Alarm", icon: "alarm", run: () => setAlarmsOpen(true) },
-                { label: "Today", icon: "today", run: () => void runTurn("What is on my plate today? Give me a short briefing: my tasks, alarms and anything coming up.", "text") },
+                { label: "Files", icon: "folder-open", run: () => setFilesOpen(true) },
               ] as const).map((q) => (
                 <Pressable android_disableSound key={q.label} accessibilityRole="button" onPress={q.run} style={styles.quickChip}>
                   <MaterialIcons name={q.icon} size={16} color={LOOK.accent} />
@@ -1907,6 +1907,7 @@ export default function HomeScreen() {
                 ) : null}
                 <Pressable android_disableSound
                   accessibilityRole="button"
+                  tick
                   accessibilityLabel="Send message"
                   disabled={!canSend}
                   onPress={sendCurrentInput}

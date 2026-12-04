@@ -1,5 +1,6 @@
 import { ScreenFade } from "@/components/screen-fade";
 import { MaterialIcons } from "@expo/vector-icons";
+import { LOOK } from "@/constants/look";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, AppState, Linking, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
@@ -149,12 +150,17 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
             style={styles.labelInput}
             value={newLabel}
           />
-          <Pressable android_disableSound accessibilityRole="button" onPress={() => void addManual()} style={[styles.btn, { backgroundColor: "#A31621", marginTop: 8 }]}>
+          <Pressable tick android_disableSound accessibilityRole="button" onPress={() => void addManual()} style={[styles.btn, { backgroundColor: "#A31621", marginTop: 8 }]}>
             <Text style={[styles.btnText, { color: "#FFFFFF" }]}>Set alarm for {formatTime(hour24, min)}</Text>
           </Pressable>
 
           <Text style={styles.label}>Your alarms</Text>
-          {alarms.length === 0 ? <Text style={styles.hint}>No alarms yet.</Text> : null}
+          {alarms.length === 0 ? (
+            <View style={{ alignItems: "center", gap: 8, paddingVertical: 24 }}>
+              <MaterialIcons name="alarm-add" size={40} color={LOOK.faint} />
+              <Text style={styles.hint}>No alarms yet. Set one above, or just say “wake me at 6”.</Text>
+            </View>
+          ) : null}
           {alarms.map((a) => (
             <View key={a.id} style={styles.row}>
               <View style={{ flex: 1 }}>

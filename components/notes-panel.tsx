@@ -263,7 +263,7 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
           <MaterialIcons name="auto-awesome" size={26} color="#FFFFFF" />
         </Pressable>
       </View>
-      <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="New note" onPress={newNote} style={[styles.fab, styles.fabNew, { bottom: NAV_PAD + 56 }]}>
+      <Pressable android_disableSound accessibilityRole="button" tick accessibilityLabel="New note" onPress={newNote} style={[styles.fab, styles.fabNew, { bottom: NAV_PAD + 56 }]}>
         <MaterialIcons name="note-add" size={26} color="#FFFFFF" />
       </Pressable>
 
