@@ -290,6 +290,26 @@ object FileIndex {
     }
   }
 
+  /** Reads the words in one picture that lives in Diablo's own storage (note attachments). */
+  fun ocrOne(c: Context, path: String): String {
+    return try {
+      val f = File(path.removePrefix("file://")).canonicalFile
+      val ok = f.path.startsWith(c.filesDir.canonicalPath) || f.path.startsWith(c.cacheDir.canonicalPath)
+      if (!ok || !f.exists() || f.length() > 20L * 1024 * 1024) return JSONObject().put("ok", false).put("error", "That picture cannot be read.").toString()
+      val bmp = decode(f) ?: return JSONObject().put("ok", false).put("error", "That picture cannot be read.").toString()
+      val ocr = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+      try {
+        val words = Tasks.await(ocr.process(InputImage.fromBitmap(bmp, 0)), 25, java.util.concurrent.TimeUnit.SECONDS).text
+        JSONObject().put("ok", true).put("text", words.replace(Regex("\\s+"), " ").trim().take(20000)).toString()
+      } finally {
+        ocr.close()
+        bmp.recycle()
+      }
+    } catch (e: Throwable) {
+      JSONObject().put("ok", false).put("error", "That picture could not be read.").toString()
+    }
+  }
+
   private fun decode(f: File): Bitmap? {
     val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(f.path, o)

@@ -584,3 +584,10 @@ shared/note-format.ts (markdown-ish storage, parse/edit helpers, tested), shared
 - Backup: `notebooks` (NbState) in BackupFile; import maps notebook ids by id or name and remaps notes.
 - UI: components/notes-panel.tsx tabs Home|Notes|Notebooks (+More), notes-home.tsx, notebooks-screen.tsx (Notebooks/Tags), note-sheet.tsx (SheetFrame, NotebookList, TextEntry); note-editor.tsx has notebook chip, tag chips, star, table of contents, Link to note; note-body.tsx folds headers and taps `[[links]]`.
 - Not device-tested. Next: Build 3 (capture: attachments, scan, audio, sketch, share-to-Diablo), Build 4 (tasks/reminders, AI tools, versions, import).
+
+
+## 1.83.0 — Notes Build 3 (capture)
+- Attachments live outside the note (so sync/backup/hash are untouched): kv `diablo.noteatt.v1` map noteId→NoteAtt[] (shared/note-attachments.ts, lib/note-attachments.ts); files copied to documentDirectory/note-files/. Sketches are stored inline as stroke paths.
+- New Kotlin `ocrImage(path)` (FileIndex.ocrOne, ML Kit, only paths under filesDir/cacheDir); PDFs use nativeReader.extractPdfText. Words saved on the attachment and searched by the Notes search.
+- UI: Insert menu in note-editor (Photo, Camera, Scan = camera with crop, File, Voice note via expo-audio, Sketch via react-native-svg); components note-attachments/note-sketch/note-voice. Share-to-Diablo gained "Keep in a note" (images/pdf/mixed).
+- Not built: home-screen long-press "New note" shortcut. Attachments are not in Drive sync or backup. Opening non-image files relies on nativeMedia.openUri working for app-private files (unverified on device).

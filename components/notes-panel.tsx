@@ -2,6 +2,8 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, BackHandler, FlatList, Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 
+import { cleanAttachments, loadAtts } from "@/lib/note-attachments";
+import { searchAttachments, type AttMap } from "@/shared/note-attachments";
 import { NoteEditor } from "@/components/note-editor";
 import { NotebooksScreen } from "@/components/notebooks-screen";
 import { NotesHome } from "@/components/notes-home";
@@ -41,6 +43,7 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
   const [status, setStatus] = useState("");
   const [syncOn, setSyncOn] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const [atts, setAtts] = useState<AttMap>({});
   const [tab, setTab] = useState<Tab>("home");
   const [nb, setNbState] = useState<NbState>(emptyState());
   const [filter, setFilter] = useState<NoteFilter>({});
@@ -48,6 +51,8 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
   const refresh = useCallback(async () => {
     setNotes(await loadNotes(kv));
     setNbState(await loadNbState(kv));
+    setAtts(await loadAtts(kv));
+    void cleanAttachments(kv, new Set((await loadNotes(kv)).filter((n) => !n.erased).map((n) => n.id)));
     setSyncOn(await notesSyncEnabled(kv));
     setStatus(syncStatusLine(await lastNotesSync(kv)));
   }, []);
@@ -89,7 +94,8 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
   };
 
   const all = sortedNotes(filterNotes(notes, filter, nb), prefs.sort);
-  const shown = query.trim() ? searchNotesIn(notes, query, 100) : all;
+  const attHits = query.trim() ? searchAttachments(atts, query) : [];
+  const shown = query.trim() ? [...searchNotesIn(notes, query, 100), ...notes.filter((n) => attHits.includes(n.id) && !n.deletedAt && !n.erased && !searchNotesIn(notes, query, 100).some((x) => x.id === n.id))] : all;
   const open = (id: string) => setPage({ page: "edit", id });
   const showFilter = (f: NoteFilter) => (setFilter(f), setQuery(""), setSearching(false), setTab("notes"));
   const filterName = filter.notebook ? nb.notebooks.find((b) => b.id === filter.notebook)?.name : filter.tag;

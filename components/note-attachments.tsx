@@ -1,0 +1,99 @@
+import { MaterialIcons } from "@expo/vector-icons";
+import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
+import { Image } from "expo-image";
+import { useState } from "react";
+import { Alert, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+
+import { SketchView } from "@/components/note-sketch";
+import { LOOK } from "@/constants/look";
+import { openAttachment } from "@/lib/note-attachments";
+import { fmtSize, fmtTime, type NoteAtt } from "@/shared/note-attachments";
+
+function AudioRow({ a, onRemove }: { a: NoteAtt; onRemove: () => void }) {
+  const player = useAudioPlayer({ uri: a.uri });
+  const st = useAudioPlayerStatus(player);
+  return (
+    <View style={styles.card}>
+      <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={st.playing ? "Pause" : "Play voice note"} onPress={() => (st.playing ? player.pause() : player.play())} style={styles.play}>
+        <MaterialIcons name={st.playing ? "pause" : "play-arrow"} size={24} color={LOOK.card} />
+      </Pressable>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.name} numberOfLines={1}>{a.name}</Text>
+        <Text style={styles.meta}>{a.ms ? fmtTime(a.ms) : fmtSize(a.size)}</Text>
+      </View>
+      <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Remove" onPress={onRemove} style={styles.x}>
+        <MaterialIcons name="close" size={20} color={LOOK.muted} />
+      </Pressable>
+    </View>
+  );
+}
+
+/** Everything attached to a note: pictures, sketches, files and voice notes. */
+export function NoteAttachments({ items, width, onRemove, onDraw }: { items: NoteAtt[]; width: number; onRemove: (a: NoteAtt) => void; onDraw: (a: NoteAtt) => void }) {
+  const [big, setBig] = useState<NoteAtt | null>(null);
+  if (!items.length) return null;
+  const ask = (a: NoteAtt) => Alert.alert("Remove attachment?", a.name, [{ text: "Cancel", style: "cancel" }, { text: "Remove", style: "destructive", onPress: () => onRemove(a) }]);
+  return (
+    <View style={{ gap: 8, marginTop: 16 }}>
+      <Text style={styles.head}>ATTACHMENTS</Text>
+      {items.map((a) => {
+        if (a.kind === "audio") return <AudioRow key={a.id} a={a} onRemove={() => ask(a)} />;
+        if (a.kind === "sketch" && a.sketch) {
+          return (
+            <Pressable key={a.id} android_disableSound accessibilityRole="button" accessibilityLabel="Sketch, hold to remove" onLongPress={() => ask(a)} onPress={() => setBig(a)}>
+              <SketchView sketch={a.sketch} width={Math.min(width, 280)} />
+            </Pressable>
+          );
+        }
+        if (a.kind === "image" || a.kind === "scan") {
+          return (
+            <Pressable key={a.id} android_disableSound accessibilityRole="button" accessibilityLabel={`${a.name}, hold to remove`} onLongPress={() => ask(a)} onPress={() => setBig(a)}>
+              <Image source={{ uri: a.uri }} style={{ width: Math.min(width, 280), height: 200, borderRadius: 8 }} contentFit="cover" />
+            </Pressable>
+          );
+        }
+        return (
+          <Pressable key={a.id} android_disableSound accessibilityRole="button" onPress={() => openAttachment(a) || Alert.alert("Cannot open", "No app on this phone could open that file.")} onLongPress={() => ask(a)} style={styles.card}>
+            <MaterialIcons name={a.kind === "pdf" ? "picture-as-pdf" : "insert-drive-file"} size={28} color={LOOK.accent} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.name} numberOfLines={1}>{a.name}</Text>
+              <Text style={styles.meta}>{fmtSize(a.size)} · hold to remove</Text>
+            </View>
+          </Pressable>
+        );
+      })}
+      <Modal visible={!!big} animationType="fade" onRequestClose={() => setBig(null)}>
+        <View style={styles.viewer}>
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close picture" onPress={() => setBig(null)} style={StyleSheet.absoluteFill}>
+            {big?.sketch ? (
+              <View style={styles.center}>
+                <SketchView sketch={big.sketch} width={width} />
+              </View>
+            ) : big ? (
+              <Image source={{ uri: big.uri }} style={StyleSheet.absoluteFill} contentFit="contain" />
+            ) : null}
+          </Pressable>
+          {big && big.kind !== "sketch" ? (
+            <Pressable android_disableSound accessibilityRole="button" onPress={() => (setBig(null), onDraw(big))} style={styles.draw}>
+              <MaterialIcons name="edit" size={20} color={LOOK.card} />
+              <Text style={styles.drawText}>Draw on it</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  head: { color: LOOK.muted, fontSize: 13, fontWeight: "600", letterSpacing: 1 },
+  card: { alignItems: "center", backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 12, borderWidth: 1, flexDirection: "row", gap: 12, minHeight: 56, padding: 12 },
+  play: { alignItems: "center", backgroundColor: LOOK.accent, borderRadius: 999, height: 40, justifyContent: "center", width: 40 },
+  name: { color: LOOK.ink, fontSize: 15 },
+  meta: { color: LOOK.muted, fontSize: 12 },
+  x: { alignItems: "center", height: 44, justifyContent: "center", width: 44 },
+  viewer: { backgroundColor: LOOK.ink, flex: 1 },
+  center: { alignItems: "center", flex: 1, justifyContent: "center" },
+  draw: { alignItems: "center", alignSelf: "center", backgroundColor: LOOK.accent, borderRadius: 999, bottom: 48, flexDirection: "row", gap: 8, minHeight: 44, paddingHorizontal: 16, position: "absolute" },
+  drawText: { color: LOOK.card, fontSize: 15, fontWeight: "600" },
+});

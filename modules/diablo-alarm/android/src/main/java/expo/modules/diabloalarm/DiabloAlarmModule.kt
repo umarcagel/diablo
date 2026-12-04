@@ -274,6 +274,7 @@ class DiabloAlarmModule : Module() {
     Function("absolutePath") { path: String -> return@Function (PhoneControl.safe(path)?.path ?: "") }
     Function("canInstallApks") { return@Function PhoneControl.canInstallApks(ctx()) }
     Function("openInstallSettings") { PhoneControl.openInstallSettings(ctx()) }
+    AsyncFunction("ocrImage") { path: String -> return@AsyncFunction FileIndex.ocrOne(ctx(), path) }
     AsyncFunction("docRead") { path: String -> return@AsyncFunction DocReader.read(path) }
     AsyncFunction("pdfInfo") { path: String -> return@AsyncFunction DocReader.pdfInfo(path) }
     AsyncFunction("pdfPage") { path: String, page: Int, width: Int -> return@AsyncFunction DocReader.pdfPage(ctx(), path, page, width) }

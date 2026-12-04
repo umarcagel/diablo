@@ -1,10 +1,17 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import * as DocumentPicker from "expo-document-picker";
+import * as ImagePicker from "expo-image-picker";
+import { Alert, BackHandler, useWindowDimensions, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { NotebookList, SheetFrame, TextEntry } from "@/components/note-sheet";
 
+import { NoteAttachments } from "@/components/note-attachments";
 import { NoteBody } from "@/components/note-body";
+import { SketchPad } from "@/components/note-sketch";
+import { VoiceRecorder } from "@/components/note-voice";
+import { attachFile, attachSketch, dropAtt, loadAtts } from "@/lib/note-attachments";
+import { attachmentsOf, kindOf, type NoteAtt } from "@/shared/note-attachments";
 import { LOOK } from "@/constants/look";
 import { copyText } from "@/lib/clipboard";
 import { notesChanged } from "@/lib/notes-events";
@@ -32,6 +39,11 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
   const [notebook, setNotebook] = useState<string>(note?.notebook ?? initial?.notebook ?? nb.defaultId);
   const [tags, setTags] = useState<string[]>(note?.tags ?? initial?.tags ?? []);
   const [pick, setPick] = useState<Pick>(null);
+  const [atts, setAtts] = useState<NoteAtt[]>([]);
+  const [overlay, setOverlay] = useState<null | "voice" | { sketch: string | undefined }>(null);
+  const overlayRef = useRef(overlay);
+  overlayRef.current = overlay;
+  const { width: screenW } = useWindowDimensions();
   const [linkQuery, setLinkQuery] = useState("");
   const scroller = useRef<ScrollView>(null);
   const bodyY = useRef(0);
@@ -142,7 +154,8 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
   pickRef.current = pick;
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (pickRef.current) setPick(null);
+      if (overlayRef.current) setOverlay(null);
+      else if (pickRef.current) setPick(null);
       else if (menuRef.current) setMenu(null);
       else void backRef.current();
       return true;
@@ -175,7 +188,54 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
     { icon: "border-color", label: "Highlight", run: () => inline("==") },
     { icon: "format-quote", label: "Quote", run: () => line("quote") },
   ];
+  const reloadAtts = async () => {
+    if (savedId.current) setAtts(attachmentsOf(await loadAtts(kv), savedId.current));
+  };
+  useEffect(() => {
+    void reloadAtts();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  /** Attachments belong to a saved note, so an empty new note is saved first. */
+  const guard = async (fn: (id: string) => Promise<void>) => {
+    setMenu(null);
+    try {
+      if (!savedId.current && !latest.current.title.trim() && !latest.current.text.trim()) {
+        setTitle("Untitled");
+        latest.current.title = "Untitled";
+      }
+      dirty.current = true;
+      await save();
+      if (!savedId.current) return;
+      await fn(savedId.current);
+      await reloadAtts();
+    } catch (e) {
+      Alert.alert("Could not attach", e instanceof Error ? e.message : "Please try again.");
+    }
+  };
+  const addPhotos = (camera: boolean, scan: boolean) =>
+    guard(async (id) => {
+      if (camera) {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) throw new Error("Camera permission is blocked. Allow it in Android Settings > Apps > Diablo AI > Permissions.");
+      }
+      const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.8, allowsEditing: scan };
+      const res = camera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync({ ...opts, allowsMultipleSelection: true, selectionLimit: 5 });
+      if (res.canceled) return;
+      for (const a of res.assets) await attachFile(kv, id, { uri: a.uri, name: a.fileName ?? `${scan ? "scan" : "photo"}-${Date.now().toString(36)}.jpg`, mime: a.mimeType ?? "image/jpeg", kind: scan ? "scan" : "image" });
+    });
+  const addFiles = () =>
+    guard(async (id) => {
+      const res = await DocumentPicker.getDocumentAsync({ type: "*/*", copyToCacheDirectory: true, multiple: true });
+      if (res.canceled) return;
+      for (const a of res.assets) await attachFile(kv, id, { uri: a.uri, name: a.name, mime: a.mimeType ?? "", kind: kindOf(a.mimeType ?? "", a.name) });
+    });
   const insertTools: Tool[] = [
+    { icon: "photo-library", label: "Photo", run: () => void addPhotos(false, false) },
+    { icon: "photo-camera", label: "Camera", run: () => void addPhotos(true, false) },
+    { icon: "document-scanner", label: "Scan", run: () => void addPhotos(true, true) },
+    { icon: "attach-file", label: "File", run: () => void addFiles() },
+    { icon: "mic", label: "Voice note", run: () => (setMenu(null), setOverlay("voice")) },
+    { icon: "draw", label: "Sketch", run: () => (setMenu(null), setOverlay({ sketch: undefined })) },
     { icon: "link", label: "Link to note", run: () => (setMenu(null), setLinkQuery(""), setPick("link")) },
     { icon: "format-list-numbered", label: "Numbered list", run: () => line("number") },
     { icon: "horizontal-rule", label: "Divider", run: () => block("hr") },
@@ -320,6 +380,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
             )}
           </Pressable>
         )}
+        <NoteAttachments items={atts} width={screenW - 40} onRemove={(a) => void dropAtt(kv, savedId.current!, a.id).then(reloadAtts)} onDraw={(a) => setOverlay({ sketch: a.uri })} />
         {!editing && linkedFrom.length ? (
           <View style={{ marginTop: 24 }}>
             <Text style={styles.when}>LINKED FROM</Text>
@@ -332,6 +393,16 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
           </View>
         ) : null}
       </ScrollView>
+
+      {overlay === "voice" ? (
+        <SheetFrame title="Voice note" onClose={() => setOverlay(null)}>
+          <VoiceRecorder
+            onCancel={() => setOverlay(null)}
+            onDone={(uri, ms) => (setOverlay(null), void guard((id) => attachFile(kv, id, { uri, name: `Voice note ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.m4a`, mime: "audio/mp4", kind: "audio", ms }).then(() => undefined)))}
+          />
+        </SheetFrame>
+      ) : null}
+      {overlay && typeof overlay === "object" ? <SketchPad bg={overlay.sketch} onCancel={() => setOverlay(null)} onDone={(sk) => (setOverlay(null), void guard((id) => attachSketch(kv, id, sk)))} /> : null}
 
       {pick ? (
         <SheetFrame title={pick === "notebook" ? "Move to notebook" : pick === "tag" ? "Add a tag" : pick === "link" ? "Link to a note" : "Contents"} onClose={() => setPick(null)}>

@@ -64,14 +64,16 @@ export function actionsFor(kind: ShareKind, p: SharePayload): { action: ShareAct
       return [
         { action: "pdf-maker", label: p.files.length === 1 ? "Make a PDF" : `Make one PDF from ${p.files.length} pictures` },
         { action: "attach", label: "Show to Diablo (first 4)" },
+        { action: "note", label: "Keep in a note" },
       ];
     case "pdf":
       return [
         { action: "read", label: "Read it aloud" },
         { action: "attach", label: "Show to Diablo (first 4)" },
+        { action: "note", label: "Keep in a note" },
       ];
     case "mixed":
-      return [{ action: "pdf-maker", label: "Make a PDF from the pictures" }, { action: "attach", label: "Show to Diablo (first 4)" }];
+      return [{ action: "pdf-maker", label: "Make a PDF from the pictures" }, { action: "attach", label: "Show to Diablo (first 4)" }, { action: "note", label: "Keep in a note" }];
     default:
       return [];
   }
@@ -97,7 +99,7 @@ export function shareTitle(kind: ShareKind, p: SharePayload): string {
 /** Short title and body for a note made from shared text. */
 export function noteFromShare(p: SharePayload): { title: string; text: string } {
   const text = p.text.trim();
-  const title = (p.subject.trim() || text.split("\n")[0]).replace(/\s+/g, " ").slice(0, 80) || "Shared";
+  const title = (p.subject.trim() || text.split("\n")[0] || p.files[0]?.name.replace(/\.[^.]+$/, "") || "").replace(/\s+/g, " ").slice(0, 80) || "Shared";
   return { title, text };
 }
 

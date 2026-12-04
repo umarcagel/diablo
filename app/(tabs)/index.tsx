@@ -68,6 +68,8 @@ import { AttachSheet } from "@/components/attach-sheet";
 import type { AttachChoice } from "@/shared/attach-choices";
 import { PdfMakerPanel } from "@/components/pdf-maker-panel";
 import { SharePanel } from "@/components/share-panel";
+import { attachFile } from "@/lib/note-attachments";
+import { kindOf } from "@/shared/note-attachments";
 import { attachmentFromShared, cleanSharedFiles, onShareReceived, takeShare } from "@/lib/share-intake";
 import { isImage, isPdf, linkIn, noteFromShare, taskTitleFromShare, type ShareAction, type SharePayload } from "@/shared/share";
 import { setPdfMakerOpener } from "@/lib/pdf-maker-events";
@@ -316,8 +318,17 @@ export default function HomeScreen() {
     try {
       if (action === "note") {
         const n = noteFromShare(p);
-        await addNote(kv, n.text, n.title);
-        say(`Saved as a note: “${n.title}”.`);
+        const saved = await addNote(kv, n.text, n.title);
+        let kept = 0;
+        for (const f of p.files.slice(0, 10)) {
+          try {
+            await attachFile(kv, saved.id, { uri: f.path, name: f.name, mime: f.mime, kind: kindOf(f.mime, f.name) });
+            kept++;
+          } catch {
+            /* too big or the note is full; the rest still go in */
+          }
+        }
+        say(`Saved as a note: “${n.title}”.${kept ? ` ${kept} file${kept === 1 ? "" : "s"} kept inside it.` : ""}`);
       } else if (action === "task") {
         const title = taskTitleFromShare(p);
         await addTask(kv, title, undefined, { source: "shared" });

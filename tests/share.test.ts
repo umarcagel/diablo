@@ -26,7 +26,7 @@ describe("classifying and choices", () => {
   });
   it("offers sensible actions and never an automatic one", () => {
     const imgs = mk({ files: [file("a.jpg", "image/jpeg"), file("b.jpg", "image/jpeg")] });
-    expect(actionsFor("images", imgs).map((a) => a.action)).toEqual(["pdf-maker", "attach"]);
+    expect(actionsFor("images", imgs).map((a) => a.action)).toEqual(["pdf-maker", "attach", "note"]);
     expect(actionsFor("images", imgs)[0].label).toBe("Make one PDF from 2 pictures");
     expect(actionsFor("link", mk({ text: "https://a.com" })).map((a) => a.action)).toContain("read");
     expect(actionsFor("other", mk({})).length).toBe(0);
