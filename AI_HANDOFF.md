@@ -598,3 +598,8 @@ shared/note-format.ts (markdown-ish storage, parse/edit helpers, tested), shared
 - Editor header now: back, star, contents, pin, ⋮ (sheet: task, AI helper, versions, share, copy, delete). Tasks use addTask with dueDate/critical, source "note", then rescheduleReminders.
 - shared/note-ai.ts + lib/note-ai.ts (directStep, directTranscribe); shared/note-history.ts + lib/note-history.ts (kv `diablo.notehist.v1`, last 10, one version per 5 min); shared/note-import.ts + lib/note-import.ts (.enex → notebook named after file, tags kept).
 - Not device-tested. Excluded by choice: shared notebooks/teams, email-to-note, web clipper, widget, home-screen "New note" shortcut.
+
+
+## 1.85.0 — polish
+- components/press.tsx `Press` (scale-on-press; imported as `Pressable` alias in most UI files), components/screen-fade.tsx (svg top glow at the start of every full-screen panel), constants/look.ts LIFT/LIFT_HIGH shadows (tile, quickChip, notes bar/FABs, SheetFrame). SheetFrame animates in.
+- Full-screen panels (activity/alarms/info/shortcuts/voice) used maxHeight on their ScrollView, cutting the bottom: now flex:1 + bottom padding. Files TextEditor is now a Modal with KeyboardAvoidingView.

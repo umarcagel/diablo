@@ -1,6 +1,7 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useState } from "react";
-import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
+import { AppState, StyleSheet, Text, View } from "react-native";
+import { Press as Pressable } from "@/components/press";
 
 import { LOOK } from "@/constants/look";
 import { acceptSuggestion, dismissSuggestion, loadInbox } from "@/lib/inbox";

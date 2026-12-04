@@ -24,3 +24,14 @@ export const LOOK = {
   /** Android's own serif (Noto Serif); no font files to ship. */
   serif: "serif",
 } as const;
+
+/** Soft depth for cards and floating buttons: a light, warm shadow instead of a hard border. */
+export const LIFT = {
+  shadowColor: LOOK.ink,
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.08,
+  shadowRadius: 8,
+  elevation: 3,
+} as const;
+/** A little more lift, for things that float above the page (sheets, buttons that sit over content). */
+export const LIFT_HIGH = { ...LIFT, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.14, shadowRadius: 14, elevation: 8 } as const;

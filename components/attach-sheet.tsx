@@ -1,5 +1,6 @@
 import { MaterialIcons } from "@expo/vector-icons";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { Press as Pressable } from "@/components/press";
 
 import { ATTACH_CHOICES, type AttachChoice } from "@/shared/attach-choices";
 

@@ -1,7 +1,9 @@
+import { ScreenFade } from "@/components/screen-fade";
 import { MaterialIcons } from "@expo/vector-icons";
 import type { ComponentProps } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, AppState, BackHandler, FlatList, Image, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Alert, AppState, BackHandler, FlatList, Image, ScrollView, StatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Press as Pressable } from "@/components/press";
 import { LOOK } from "@/constants/look";
 
 import {
@@ -557,6 +559,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
   return (
     <View style={StyleSheet.absoluteFill}>
       <View style={styles.panel}>
+      <ScreenFade />
         <View style={styles.header}>
           <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => { if (!goUp()) onClose(); }} style={styles.backBtn}>
             <MaterialIcons name="arrow-back" size={26} color={LOOK.accent} />

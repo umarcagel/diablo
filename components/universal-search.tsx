@@ -1,6 +1,8 @@
+import { ScreenFade } from "@/components/screen-fade";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, BackHandler, FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, BackHandler, FlatList, StyleSheet, Text, TextInput, View } from "react-native";
+import { Press as Pressable } from "@/components/press";
 
 import { LOOK } from "@/constants/look";
 import { SCREEN_PANEL } from "@/constants/screen";
@@ -208,6 +210,7 @@ export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks, filesOnly =
 
   return (
     <View style={styles.panel}>
+      <ScreenFade />
       <View style={styles.header}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onClose} style={styles.backBtn}>
           <MaterialIcons name="arrow-back" size={26} color={LOOK.accent} />

@@ -2,7 +2,8 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
-import { Alert, BackHandler, useWindowDimensions, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, BackHandler, useWindowDimensions, Keyboard, KeyboardAvoidingView, Platform, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { Press as Pressable } from "@/components/press";
 
 import { NotebookList, SheetFrame, TextEntry } from "@/components/note-sheet";
 

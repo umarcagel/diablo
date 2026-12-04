@@ -1,8 +1,9 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import type { ComponentProps } from "react";
 import { useMemo, useState } from "react";
-import { Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from "react-native";
 
+import { NAV_PAD } from "@/constants/nav";
 import { planRename, type RenameOptions } from "@/shared/files";
 
 type IconName = ComponentProps<typeof MaterialIcons>["name"];
@@ -40,7 +41,8 @@ export function TextEditor({ name, initial, onSave, onClose }: { name: string; i
   const [msg, setMsg] = useState("");
   const dirty = text !== initial;
   return (
-    <View style={styles.full}>
+    <Modal visible animationType="slide" onRequestClose={onClose}>
+    <KeyboardAvoidingView behavior="padding" style={[styles.full, { flex: 1, position: "relative", paddingBottom: NAV_PAD }]}>
       <View style={styles.editHead}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onClose} style={styles.round}>
           <MaterialIcons name="arrow-back" size={22} color="#1F1D1B" />
@@ -59,7 +61,8 @@ export function TextEditor({ name, initial, onSave, onClose }: { name: string; i
       </View>
       <TextInput multiline value={text} onChangeText={setText} textAlignVertical="top" style={styles.editor} autoCorrect={false} />
       {msg ? <Text style={styles.hint}>{msg}</Text> : null}
-    </View>
+    </KeyboardAvoidingView>
+    </Modal>
   );
 }
 

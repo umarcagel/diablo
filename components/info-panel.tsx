@@ -1,6 +1,8 @@
+import { ScreenFade } from "@/components/screen-fade";
 import { MaterialIcons } from "@expo/vector-icons";
 import { SCREEN_PANEL } from "@/constants/screen";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Press as Pressable } from "@/components/press";
 
 import type { InfoSection } from "@/shared/whats-new";
 
@@ -10,6 +12,7 @@ export function InfoPanel({ eyebrow, title, sections, onClose }: { eyebrow: stri
     <View style={StyleSheet.absoluteFill}>
       <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={`Close ${title}`} onPress={onClose} style={styles.backdrop} />
       <View style={styles.panel}>
+      <ScreenFade />
         <View style={styles.header}>
           <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={`Close ${title}`} onPress={onClose} style={styles.backBtn}>
             <MaterialIcons name="arrow-back" size={26} color="#A31621" />
@@ -18,7 +21,7 @@ export function InfoPanel({ eyebrow, title, sections, onClose }: { eyebrow: stri
             <Text numberOfLines={1} style={styles.title}>{title}</Text>
           </View>
         </View>
-        <ScrollView style={{ maxHeight: 520 }}>
+        <ScrollView contentContainerStyle={{ paddingBottom: 24 }} style={{ flex: 1 }}>
           {sections.map((s) => (
             <View key={s.heading} style={{ marginTop: 12 }}>
               <Text style={styles.heading}>{s.heading}</Text>

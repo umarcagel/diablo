@@ -1,7 +1,9 @@
+import { ScreenFade } from "@/components/screen-fade";
 import { MaterialIcons } from "@expo/vector-icons";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { Alert, AppState, Linking, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { Press as Pressable } from "@/components/press";
 
 import { cancelAlarms, createAlarm, loadAlarms } from "@/lib/alarm-store";
 import { alarmScheduler } from "@/lib/alarm-scheduler";
@@ -102,6 +104,7 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
     <View style={StyleSheet.absoluteFill}>
       <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close alarms" onPress={onClose} style={styles.backdrop} />
       <View style={styles.panel}>
+      <ScreenFade />
         <View style={styles.header}>
           <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close alarms" onPress={onClose} style={styles.backBtn}>
             <MaterialIcons name="arrow-back" size={26} color="#A31621" />
@@ -110,7 +113,7 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
             <Text numberOfLines={1} style={styles.title}>Talking alarms</Text>
           </View>
         </View>
-        <ScrollView style={{ maxHeight: 460 }}>
+        <ScrollView contentContainerStyle={{ paddingBottom: 24 }} style={{ flex: 1 }}>
           <Text style={styles.hint}>Say or type things like “wake me at 6:30 tomorrow” or “timer for 20 minutes”.</Text>
 
           <Text style={styles.label}>New alarm</Text>

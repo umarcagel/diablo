@@ -1,6 +1,8 @@
+import { ScreenFade } from "@/components/screen-fade";
 import { useCallback, useEffect, useState } from "react";
 import { SCREEN_PANEL } from "@/constants/screen";
-import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { Press as Pressable } from "@/components/press";
 import { MaterialIcons } from "@expo/vector-icons";
 
 import { readBackupFile, saveBackupFile } from "@/lib/backup-file";
@@ -196,6 +198,7 @@ export function DataPanel({ onClose, onConversationChanged }: Props) {
     <View style={StyleSheet.absoluteFill}>
       <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close data panel" onPress={onClose} style={styles.backdrop} />
       <View style={styles.panel}>
+      <ScreenFade />
         <View style={styles.header}>
           <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close data panel" onPress={onClose} style={styles.backBtn}>
             <MaterialIcons name="arrow-back" size={26} color="#A31621" />

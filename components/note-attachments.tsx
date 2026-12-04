@@ -2,7 +2,8 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { Image } from "expo-image";
 import { useState } from "react";
-import { Alert, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Modal, StyleSheet, Text, View } from "react-native";
+import { Press as Pressable } from "@/components/press";
 
 import { SketchView } from "@/components/note-sketch";
 import { LOOK } from "@/constants/look";

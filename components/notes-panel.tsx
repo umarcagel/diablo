@@ -1,6 +1,8 @@
+import { ScreenFade } from "@/components/screen-fade";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, BackHandler, FlatList, Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { Alert, BackHandler, FlatList, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { Press as Pressable } from "@/components/press";
 
 import { pruneHistory } from "@/lib/note-history";
 import { importNotes } from "@/lib/note-import";
@@ -10,7 +12,7 @@ import { NoteEditor } from "@/components/note-editor";
 import { NotebooksScreen } from "@/components/notebooks-screen";
 import { NotesHome } from "@/components/notes-home";
 import { NotebookList, SheetFrame } from "@/components/note-sheet";
-import { LOOK } from "@/constants/look";
+import { LIFT_HIGH, LOOK } from "@/constants/look";
 import { NAV_PAD } from "@/constants/nav";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { notesChanged, onNotesChanged } from "@/lib/notes-events";
@@ -120,6 +122,7 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
   if (page.page === "edit") {
     return (
       <View style={styles.panel}>
+      <ScreenFade />
         <NoteEditor
           key={page.id ?? "new"}
           note={notes.find((n) => n.id === page.id) ?? null}
@@ -141,6 +144,7 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
   if (page.page === "bin") {
     return (
       <View style={styles.panel}>
+      <ScreenFade />
         <View style={styles.header}>
           <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Back to notes" onPress={() => setPage({ page: "list" })} style={styles.iconBtn}>
             <MaterialIcons name="arrow-back" size={26} color={LOOK.accent} />
@@ -180,6 +184,7 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
 
   return (
     <View style={styles.panel}>
+      <ScreenFade />
       <View style={styles.header}>
         <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close notes" onPress={onClose} style={styles.iconBtn}>
           <MaterialIcons name="arrow-back" size={26} color={LOOK.accent} />
@@ -379,11 +384,11 @@ const styles = StyleSheet.create({
   rowDate: { color: LOOK.quiet, fontSize: 13, marginTop: 4 },
   binRow: { alignItems: "center", borderTopColor: LOOK.line, borderTopWidth: 1, flexDirection: "row", gap: 8, paddingVertical: 12 },
   floating: { alignItems: "center", flexDirection: "row", gap: 8, justifyContent: "space-between", left: 16, position: "absolute", right: 16 },
-  bar: { alignItems: "center", backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 999, borderWidth: 1, elevation: 4, flexDirection: "row", paddingHorizontal: 4, paddingVertical: 4 },
+  bar: { ...LIFT_HIGH, alignItems: "center", backgroundColor: LOOK.card, borderRadius: 999, flexDirection: "row", paddingHorizontal: 4, paddingVertical: 4 },
   barItem: { alignItems: "center", borderRadius: 999, minWidth: 64, paddingHorizontal: 4, paddingVertical: 4 },
   barOn: { backgroundColor: LOOK.chip },
   barText: { color: LOOK.ink, fontSize: 12 },
-  fab: { alignItems: "center", borderRadius: 999, elevation: 4, height: 56, justifyContent: "center", width: 56 },
+  fab: { ...LIFT_HIGH, alignItems: "center", borderRadius: 999, height: 56, justifyContent: "center", width: 56 },
   fabNew: { backgroundColor: LOOK.accent, position: "absolute", right: 16 },
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
   sheet: { backgroundColor: LOOK.card, borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, paddingBottom: NAV_PAD, paddingHorizontal: 20, paddingTop: 20, position: "absolute", right: 0 },

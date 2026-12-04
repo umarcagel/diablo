@@ -1,7 +1,9 @@
+import { ScreenFade } from "@/components/screen-fade";
 import { MaterialIcons } from "@expo/vector-icons";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { useCallback, useEffect, useState } from "react";
-import { Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { Linking, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { Press as Pressable } from "@/components/press";
 
 import { saveHandoffToFolder } from "@/lib/chat-folder";
 import { copyText } from "@/lib/clipboard";
@@ -80,6 +82,7 @@ export function GooglePanel({ onClose }: { onClose: () => void }) {
     <View style={StyleSheet.absoluteFill}>
       <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.backdrop} />
       <View style={styles.panel}>
+      <ScreenFade />
         <View style={styles.header}>
           <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.backBtn}>
             <MaterialIcons name="arrow-back" size={26} color="#A31621" />

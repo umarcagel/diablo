@@ -1,6 +1,7 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Press as Pressable } from "@/components/press";
 
 import { NAV_PAD } from "@/constants/nav";
 import { LOOK } from "@/constants/look";

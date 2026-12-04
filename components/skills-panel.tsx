@@ -1,7 +1,9 @@
+import { ScreenFade } from "@/components/screen-fade";
 import { MaterialIcons } from "@expo/vector-icons";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { useCallback, useEffect, useState } from "react";
-import { AppState, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { AppState, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { Press as Pressable } from "@/components/press";
 
 import type { DiabloSettings } from "@/lib/settings";
 import { nativeAlarm } from "@/lib/alarm-native";
@@ -97,6 +99,7 @@ export function SkillsPanel({ settings, onSettingsChange, onClose }: Props) {
     <View style={StyleSheet.absoluteFill}>
       <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close skills" onPress={onClose} style={styles.backdrop} />
       <View style={styles.panel}>
+      <ScreenFade />
         <View style={styles.header}>
           <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close skills" onPress={onClose} style={styles.backBtn}>
             <MaterialIcons name="arrow-back" size={26} color="#A31621" />

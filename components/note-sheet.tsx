@@ -1,21 +1,29 @@
 import { MaterialIcons } from "@expo/vector-icons";
-import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Animated, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Press as Pressable } from "@/components/press";
 
-import { LOOK } from "@/constants/look";
+import { LIFT_HIGH, LOOK } from "@/constants/look";
 import { NAV_PAD } from "@/constants/nav";
 import { notebookCounts, stacked, type NbState } from "@/shared/notebooks";
 import type { NoteItem } from "@/shared/backup";
 
 /** A card that slides up over the Notes screens. Tapping outside closes it. */
 export function SheetFrame({ title, onClose, children }: { title?: string; onClose: () => void; children: React.ReactNode }) {
+  const t = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(t, { toValue: 1, duration: 200, useNativeDriver: true }).start();
+  }, [t]);
   return (
     <View style={StyleSheet.absoluteFill}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.backdrop} />
-      <View style={styles.sheet}>
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: t }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.backdrop} />
+      </Animated.View>
+      <Animated.View style={[styles.sheet, { opacity: t, transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [32, 0] }) }] }]}>
+        <View style={styles.grab} />
         {title ? <Text style={styles.title}>{title}</Text> : null}
         {children}
-      </View>
+      </Animated.View>
     </View>
   );
 }
@@ -57,7 +65,8 @@ export function TextEntry({ placeholder, button, initial = "", onSubmit }: { pla
 
 const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
-  sheet: { backgroundColor: LOOK.card, borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, paddingBottom: NAV_PAD, paddingHorizontal: 20, paddingTop: 20, position: "absolute", right: 0 },
+  sheet: { ...LIFT_HIGH, backgroundColor: LOOK.card, borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, left: 0, paddingBottom: NAV_PAD, paddingHorizontal: 20, paddingTop: 20, position: "absolute", right: 0 },
+  grab: { alignSelf: "center", backgroundColor: LOOK.line, borderRadius: 999, height: 4, marginBottom: 12, width: 36 },
   title: { color: LOOK.muted, fontSize: 13, letterSpacing: 1, marginBottom: 4, textTransform: "uppercase" },
   stack: { color: LOOK.muted, fontSize: 12, fontWeight: "600", marginTop: 8 },
   row: { alignItems: "center", flexDirection: "row", gap: 12, minHeight: 48 },

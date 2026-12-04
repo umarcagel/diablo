@@ -1,7 +1,9 @@
+import { ScreenFade } from "@/components/screen-fade";
 import { MaterialIcons } from "@expo/vector-icons";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { Press as Pressable } from "@/components/press";
 
 import { clearShortcuts, deleteShortcut, learningOn, loadShortcuts, setLearningOn } from "@/lib/learned";
 import { pendingCount } from "@/lib/pending";
@@ -38,6 +40,7 @@ export function ShortcutsPanel({ onClose }: { onClose: () => void }) {
     <View style={StyleSheet.absoluteFill}>
       <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close shortcuts" onPress={onClose} style={styles.backdrop} />
       <View style={styles.panel}>
+      <ScreenFade />
         <View style={styles.header}>
           <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close shortcuts" onPress={onClose} style={styles.backBtn}>
             <MaterialIcons name="arrow-back" size={26} color="#A31621" />
@@ -46,7 +49,7 @@ export function ShortcutsPanel({ onClose }: { onClose: () => void }) {
             <Text numberOfLines={1} style={styles.title}>Learned shortcuts</Text>
           </View>
         </View>
-        <ScrollView style={{ maxHeight: 460 }}>
+        <ScrollView contentContainerStyle={{ paddingBottom: 24 }} style={{ flex: 1 }}>
           <Text style={styles.hint}>
             When you ask for something simple the same way twice (like “my gym reminder”) and the AI sets it up, Diablo AI remembers that phrase and handles it on the phone from then on: instantly, free, and without internet.
           </Text>

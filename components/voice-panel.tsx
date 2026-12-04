@@ -1,7 +1,9 @@
+import { ScreenFade } from "@/components/screen-fade";
 import { MaterialIcons } from "@expo/vector-icons";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { useState } from "react";
-import { Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { Linking, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { Press as Pressable } from "@/components/press";
 
 import { downloadOfflineSpeech, offlineSpeechSupported } from "@/lib/native-stt";
 
@@ -48,6 +50,7 @@ export function VoicePanel({ directMode, directLabel, settings, onChange, onClos
     <View style={StyleSheet.absoluteFill}>
       <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close voice settings" onPress={onClose} style={styles.backdrop} />
       <View style={styles.panel}>
+      <ScreenFade />
         <View style={styles.header}>
           <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close voice settings" onPress={onClose} style={styles.backBtn}>
             <MaterialIcons name="arrow-back" size={26} color="#A31621" />
@@ -57,7 +60,7 @@ export function VoicePanel({ directMode, directLabel, settings, onChange, onClos
           </View>
         </View>
 
-        <ScrollView style={{ maxHeight: 520 }} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={{ paddingBottom: 24 }} style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
         <Text style={styles.label}>Speech to text</Text>
         <View style={styles.switchRow}>
           <View style={{ flex: 1 }}>

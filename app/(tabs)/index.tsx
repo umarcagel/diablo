@@ -10,20 +10,8 @@ import * as FileSystem from "expo-file-system/legacy";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import * as Speech from "expo-speech";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Alert,
-  AppState,
-  BackHandler,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  Share,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Alert, AppState, BackHandler, KeyboardAvoidingView, Platform, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { Press as Pressable } from "@/components/press";
 
 import { ChatList } from "@/components/chat-list";
 import { KeyLinks } from "@/components/key-links";
@@ -42,7 +30,7 @@ import { ingestScoutFindings, syncScoutTasks } from "@/lib/scout";
 import { syncDigestKey } from "@/lib/scout-digest";
 import { scoutStatus } from "@/lib/scout";
 import { LOCAL_FIRST, parseOffline, parsePhone } from "@/shared/offline";
-import { LOOK } from "@/constants/look";
+import { LIFT, LOOK } from "@/constants/look";
 import { chatFolder, saveToday } from "@/lib/chat-folder";
 import { buildHistory } from "@/shared/history";
 import { attachmentNote, type Attachment } from "@/shared/attachments";
@@ -2141,7 +2129,7 @@ const styles = StyleSheet.create({
     borderColor: LOOK.line,
     borderRadius: 28,
     borderWidth: 1,
-    elevation: 2,
+    elevation: 4,
     paddingBottom: 10,
     paddingHorizontal: 14,
     paddingTop: 6,
@@ -2157,7 +2145,7 @@ const styles = StyleSheet.create({
   docBanner: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 16, flexDirection: "row", gap: 8, marginBottom: 8, minHeight: 40, paddingHorizontal: 12 },
   docText: { color: LOOK.ink, flex: 1, fontSize: 14 },
   quickRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 },
-  quickChip: { alignItems: "center", backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 4, minHeight: 36, paddingHorizontal: 12 },
+  quickChip: { ...LIFT, alignItems: "center", backgroundColor: LOOK.card, borderRadius: 999, flexDirection: "row", gap: 4, minHeight: 36, paddingHorizontal: 12 },
   quickText: { color: LOOK.soft, fontSize: 14 },
   composerRow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginTop: 4 },
   roundChip: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
@@ -2198,6 +2186,6 @@ const styles = StyleSheet.create({
   menuLabel: { color: LOOK.ink, flex: 1, fontSize: 18 },
   menuGroup: { color: LOOK.muted, fontSize: 13, letterSpacing: 1, marginBottom: 4, marginTop: 20, paddingHorizontal: 12, textTransform: "uppercase" },
   tileGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  tile: { alignItems: "center", backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 16, borderWidth: 1, gap: 8, justifyContent: "center", minHeight: 88, width: "48%", flexGrow: 1 },
+  tile: { ...LIFT, alignItems: "center", backgroundColor: LOOK.card, borderRadius: 16, gap: 8, justifyContent: "center", minHeight: 88, width: "48%", flexGrow: 1 },
   tileLabel: { color: LOOK.ink, fontSize: 16 },
 });

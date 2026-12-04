@@ -1,7 +1,9 @@
+import { ScreenFade } from "@/components/screen-fade";
 import { MaterialIcons } from "@expo/vector-icons";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { useEffect, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Press as Pressable } from "@/components/press";
 
 import { clearActivity, loadActivity, type ActivityEntry } from "@/lib/activity";
 import { kv } from "@/lib/storage";
@@ -15,6 +17,7 @@ export function ActivityPanel({ onClose }: { onClose: () => void }) {
     <View style={StyleSheet.absoluteFill}>
       <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close activity" onPress={onClose} style={styles.backdrop} />
       <View style={styles.panel}>
+      <ScreenFade />
         <View style={styles.header}>
           <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close activity" onPress={onClose} style={styles.backBtn}>
             <MaterialIcons name="arrow-back" size={26} color="#A31621" />
@@ -24,7 +27,7 @@ export function ActivityPanel({ onClose }: { onClose: () => void }) {
           </View>
         </View>
         <Text style={styles.hint}>Everything Diablo AI did with its tools (notes, alarms, web lookups, memory). It stays on this phone.</Text>
-        <ScrollView style={{ maxHeight: 420, marginTop: 10 }}>
+        <ScrollView contentContainerStyle={{ paddingBottom: 24 }} style={{ flex: 1, marginTop: 10 }}>
           {items.length === 0 ? <Text style={styles.hint}>Nothing yet.</Text> : null}
           {items.map((e, i) => (
             <View key={`${e.at}-${i}`} style={styles.row}>
