@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import { htmlToText, importFile, parseEnex } from "../shared/note-import";
+import { dropHistory, MAX_VERSIONS, pushVersion, versionsOf } from "../shared/note-history";
+
+const enex = `<?xml version="1.0"?><en-export><note><title>Shopping &amp; more</title><content><![CDATA[<?xml version="1.0"?><en-note><div>Buy:</div><div><en-todo checked="true"/>Milk</div><div><en-todo/>Eggs</div><ul><li>Bread</li></ul><div><b>Bold</b> and <a href="https://a.com">link</a></div><en-media hash="x"/></en-note>]]></content><created>20240102T030405Z</created><tag>home</tag><tag>food</tag></note><note><title>Two</title><content><![CDATA[<en-note>Hello</en-note>]]></content></note></en-export>`;
+
+describe("importing notes", () => {
+  it("reads Evernote exports", () => {
+    const n = parseEnex(enex);
+    expect(n).toHaveLength(2);
+    expect(n[0].title).toBe("Shopping & more");
+    expect(n[0].tags).toEqual(["home", "food"]);
+    expect(n[0].created).toBe("2024-01-02T03:04:05.000Z");
+    expect(n[0].text).toContain("- [x] Milk");
+    expect(n[0].text).toContain("- [ ] Eggs");
+    expect(n[0].text).toContain("- Bread");
+    expect(n[0].text).toContain("**Bold**");
+    expect(n[0].text).toContain("[link](https://a.com)");
+    expect(n[1].text).toBe("Hello");
+  });
+  it("reads html, markdown and text", () => {
+    expect(htmlToText("<p>a&nbsp;b</p><p>c</p>")).toBe("a b\n\nc");
+    const h = importFile("page.html", "<html><head><title>My page</title></head><body><h1>Head</h1><p>Body</p></body></html>")[0];
+    expect(h.title).toBe("My page");
+    expect(h.text).toContain("# Head");
+    const md = importFile("x.md", "# Title here\n\nSome text")[0];
+    expect(md.title).toBe("Title here");
+    expect(md.text).toBe("Some text");
+    expect(importFile("my_notes.txt", "just words")[0].title).toBe("my notes");
+    expect(importFile("a.zip", "x")).toEqual([]);
+    expect(importFile("empty.txt", "  ")).toEqual([]);
+  });
+});
+
+describe("note history", () => {
+  const t0 = new Date("2026-01-01T10:00:00Z");
+  const min = (m: number) => new Date(t0.getTime() + m * 60000);
+  it("keeps versions newest first and skips repeats", () => {
+    let h = pushVersion({}, "n", { title: "A", text: "one" }, t0);
+    h = pushVersion(h, "n", { title: "A", text: "one" }, min(1));
+    expect(versionsOf(h, "n")).toHaveLength(1);
+    h = pushVersion(h, "n", { title: "A", text: "two" }, min(10));
+    expect(versionsOf(h, "n").map((v) => v.text)).toEqual(["two", "one"]);
+  });
+  it("one editing session is one version, and the list is capped", () => {
+    let h = pushVersion({}, "n", { title: "A", text: "base" }, t0);
+    h = pushVersion(h, "n", { title: "A", text: "e1" }, min(10));
+    h = pushVersion(h, "n", { title: "A", text: "e2" }, min(12));
+    expect(versionsOf(h, "n").map((v) => v.text)).toEqual(["e2", "base"]);
+    for (let i = 0; i < 30; i++) h = pushVersion(h, "n", { title: "A", text: `v${i}` }, min(100 + i * 10));
+    expect(versionsOf(h, "n")).toHaveLength(MAX_VERSIONS);
+    expect(Object.keys(dropHistory(h, new Set()))).toEqual([]);
+  });
+});

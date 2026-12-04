@@ -2,6 +2,8 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, BackHandler, FlatList, Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 
+import { pruneHistory } from "@/lib/note-history";
+import { importNotes } from "@/lib/note-import";
 import { cleanAttachments, loadAtts } from "@/lib/note-attachments";
 import { searchAttachments, type AttMap } from "@/shared/note-attachments";
 import { NoteEditor } from "@/components/note-editor";
@@ -52,6 +54,7 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
     setNotes(await loadNotes(kv));
     setNbState(await loadNbState(kv));
     setAtts(await loadAtts(kv));
+    void pruneHistory(kv, new Set((await loadNotes(kv)).filter((n) => !n.erased).map((n) => n.id)));
     void cleanAttachments(kv, new Set((await loadNotes(kv)).filter((n) => !n.erased).map((n) => n.id)));
     setSyncOn(await notesSyncEnabled(kv));
     setStatus(syncStatusLine(await lastNotesSync(kv)));
@@ -304,6 +307,22 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
                     trackColor={{ true: LOOK.accent, false: LOOK.line }}
                   />
                 </View>
+                <Pressable
+                  android_disableSound
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setSheet(null);
+                    void importNotes().then((r) => {
+                      if (!r) return;
+                      void refresh();
+                      Alert.alert(r.notes ? `Imported ${r.notes} note${r.notes === 1 ? "" : "s"}` : "Nothing imported", r.skipped.length ? `Could not use: ${r.skipped.slice(0, 5).join(", ")}. Diablo can import Evernote (.enex), Markdown, HTML and text files.` : "They are in your notes now.");
+                    }).catch(() => Alert.alert("Import failed", "That file could not be read."));
+                  }}
+                  style={styles.sheetRow}
+                >
+                  <MaterialIcons name="file-upload" size={22} color={LOOK.soft} />
+                  <Text style={styles.sheetText}>Import notes (Evernote, Markdown, HTML, text)</Text>
+                </Pressable>
                 <Pressable android_disableSound accessibilityRole="button" onPress={() => (setSheet(null), setPage({ page: "bin" }))} style={styles.sheetRow}>
                   <MaterialIcons name="delete-outline" size={22} color={LOOK.soft} />
                   <Text style={styles.sheetText}>{bin.length ? `Deleted notes (${bin.length})` : "Deleted notes"}</Text>

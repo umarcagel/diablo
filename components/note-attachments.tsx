@@ -9,7 +9,7 @@ import { LOOK } from "@/constants/look";
 import { openAttachment } from "@/lib/note-attachments";
 import { fmtSize, fmtTime, type NoteAtt } from "@/shared/note-attachments";
 
-function AudioRow({ a, onRemove }: { a: NoteAtt; onRemove: () => void }) {
+function AudioRow({ a, onRemove, onTranscribe }: { a: NoteAtt; onRemove: () => void; onTranscribe: () => void }) {
   const player = useAudioPlayer({ uri: a.uri });
   const st = useAudioPlayerStatus(player);
   return (
@@ -21,6 +21,9 @@ function AudioRow({ a, onRemove }: { a: NoteAtt; onRemove: () => void }) {
         <Text style={styles.name} numberOfLines={1}>{a.name}</Text>
         <Text style={styles.meta}>{a.ms ? fmtTime(a.ms) : fmtSize(a.size)}</Text>
       </View>
+      <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Write it out as text" onPress={onTranscribe} style={styles.x}>
+        <MaterialIcons name="notes" size={20} color={LOOK.accent} />
+      </Pressable>
       <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Remove" onPress={onRemove} style={styles.x}>
         <MaterialIcons name="close" size={20} color={LOOK.muted} />
       </Pressable>
@@ -29,7 +32,7 @@ function AudioRow({ a, onRemove }: { a: NoteAtt; onRemove: () => void }) {
 }
 
 /** Everything attached to a note: pictures, sketches, files and voice notes. */
-export function NoteAttachments({ items, width, onRemove, onDraw }: { items: NoteAtt[]; width: number; onRemove: (a: NoteAtt) => void; onDraw: (a: NoteAtt) => void }) {
+export function NoteAttachments({ items, width, onRemove, onDraw, onTranscribe }: { items: NoteAtt[]; width: number; onRemove: (a: NoteAtt) => void; onDraw: (a: NoteAtt) => void; onTranscribe: (a: NoteAtt) => void }) {
   const [big, setBig] = useState<NoteAtt | null>(null);
   if (!items.length) return null;
   const ask = (a: NoteAtt) => Alert.alert("Remove attachment?", a.name, [{ text: "Cancel", style: "cancel" }, { text: "Remove", style: "destructive", onPress: () => onRemove(a) }]);
@@ -37,7 +40,7 @@ export function NoteAttachments({ items, width, onRemove, onDraw }: { items: Not
     <View style={{ gap: 8, marginTop: 16 }}>
       <Text style={styles.head}>ATTACHMENTS</Text>
       {items.map((a) => {
-        if (a.kind === "audio") return <AudioRow key={a.id} a={a} onRemove={() => ask(a)} />;
+        if (a.kind === "audio") return <AudioRow key={a.id} a={a} onRemove={() => ask(a)} onTranscribe={() => onTranscribe(a)} />;
         if (a.kind === "sketch" && a.sketch) {
           return (
             <Pressable key={a.id} android_disableSound accessibilityRole="button" accessibilityLabel="Sketch, hold to remove" onLongPress={() => ask(a)} onPress={() => setBig(a)}>

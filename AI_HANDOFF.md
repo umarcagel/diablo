@@ -591,3 +591,10 @@ shared/note-format.ts (markdown-ish storage, parse/edit helpers, tested), shared
 - New Kotlin `ocrImage(path)` (FileIndex.ocrOne, ML Kit, only paths under filesDir/cacheDir); PDFs use nativeReader.extractPdfText. Words saved on the attachment and searched by the Notes search.
 - UI: Insert menu in note-editor (Photo, Camera, Scan = camera with crop, File, Voice note via expo-audio, Sketch via react-native-svg); components note-attachments/note-sketch/note-voice. Share-to-Diablo gained "Keep in a note" (images/pdf/mixed).
 - Not built: home-screen long-press "New note" shortcut. Attachments are not in Drive sync or backup. Opening non-image files relies on nativeMedia.openUri working for app-private files (unverified on device).
+
+
+## 1.84.0 — Notes Build 4 (tasks, AI, versions, import)
+- Build 1.83.0 failed in CI (duplicate `kindOf` import in index.tsx); fixed here, so 1.83.0 and 1.84.0 ship together.
+- Editor header now: back, star, contents, pin, ⋮ (sheet: task, AI helper, versions, share, copy, delete). Tasks use addTask with dueDate/critical, source "note", then rescheduleReminders.
+- shared/note-ai.ts + lib/note-ai.ts (directStep, directTranscribe); shared/note-history.ts + lib/note-history.ts (kv `diablo.notehist.v1`, last 10, one version per 5 min); shared/note-import.ts + lib/note-import.ts (.enex → notebook named after file, tags kept).
+- Not device-tested. Excluded by choice: shared notebooks/teams, email-to-note, web clipper, widget, home-screen "New note" shortcut.

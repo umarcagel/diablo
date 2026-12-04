@@ -69,7 +69,7 @@ import type { AttachChoice } from "@/shared/attach-choices";
 import { PdfMakerPanel } from "@/components/pdf-maker-panel";
 import { SharePanel } from "@/components/share-panel";
 import { attachFile } from "@/lib/note-attachments";
-import { kindOf } from "@/shared/note-attachments";
+import { kindOf as attKindOf } from "@/shared/note-attachments";
 import { attachmentFromShared, cleanSharedFiles, onShareReceived, takeShare } from "@/lib/share-intake";
 import { isImage, isPdf, linkIn, noteFromShare, taskTitleFromShare, type ShareAction, type SharePayload } from "@/shared/share";
 import { setPdfMakerOpener } from "@/lib/pdf-maker-events";
@@ -322,7 +322,7 @@ export default function HomeScreen() {
         let kept = 0;
         for (const f of p.files.slice(0, 10)) {
           try {
-            await attachFile(kv, saved.id, { uri: f.path, name: f.name, mime: f.mime, kind: kindOf(f.mime, f.name) });
+            await attachFile(kv, saved.id, { uri: f.path, name: f.name, mime: f.mime, kind: attKindOf(f.mime, f.name) });
             kept++;
           } catch {
             /* too big or the note is full; the rest still go in */

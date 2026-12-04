@@ -10,12 +10,16 @@ import { NoteAttachments } from "@/components/note-attachments";
 import { NoteBody } from "@/components/note-body";
 import { SketchPad } from "@/components/note-sketch";
 import { VoiceRecorder } from "@/components/note-voice";
+import { actionLines, AI_LABELS, DUE_LABELS, dueDateFor, LANGS, openChecks, type DueChoice, type NoteAiAction } from "@/shared/note-ai";
+import { runNoteAi, transcribeVoiceNote } from "@/lib/note-ai";
+import { loadHist, recordVersion } from "@/lib/note-history";
+import { versionsOf, type Version } from "@/shared/note-history";
 import { attachFile, attachSketch, dropAtt, loadAtts } from "@/lib/note-attachments";
 import { attachmentsOf, kindOf, type NoteAtt } from "@/shared/note-attachments";
 import { LOOK } from "@/constants/look";
 import { copyText } from "@/lib/clipboard";
 import { notesChanged } from "@/lib/notes-events";
-import { addNote, binNote, kv, updateNote } from "@/lib/storage";
+import { addNote, addTask, binNote, kv, updateNote } from "@/lib/storage";
 import type { NoteItem } from "@/shared/backup";
 import { headings, insertBlock, onTyping, toggleCheck, toggleInline, toggleLine, type LineKind, type Sel } from "@/shared/note-format";
 import { TEXT_PX, type NotesPrefs } from "@/shared/notes-prefs";
@@ -23,7 +27,7 @@ import { allTags, backlinks, hasShortcut, notebookIdOf, resolveLink, toggleShort
 import { noteTitle } from "@/shared/notes";
 
 type Menu = null | "style" | "insert";
-type Pick = null | "notebook" | "tag" | "link" | "toc";
+type Pick = null | "notebook" | "tag" | "link" | "toc" | "tools" | "ai" | "result" | "task" | "history";
 type Tool = { icon: React.ComponentProps<typeof MaterialIcons>["name"]; label: string; run: () => void; active?: boolean; off?: boolean };
 
 const when = (iso?: string) => {
@@ -39,6 +43,11 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
   const [notebook, setNotebook] = useState<string>(note?.notebook ?? initial?.notebook ?? nb.defaultId);
   const [tags, setTags] = useState<string[]>(note?.tags ?? initial?.tags ?? []);
   const [pick, setPick] = useState<Pick>(null);
+  const [aiOut, setAiOut] = useState<{ action: NoteAiAction; text: string; error?: string } | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [dueChoice, setDueChoice] = useState<DueChoice>("tomorrow");
+  const [high, setHigh] = useState(false);
+  const [versions, setVersions] = useState<Version[]>([]);
   const [atts, setAtts] = useState<NoteAtt[]>([]);
   const [overlay, setOverlay] = useState<null | "voice" | { sketch: string | undefined }>(null);
   const overlayRef = useRef(overlay);
@@ -88,6 +97,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
       } else {
         await updateNote(kv, savedId.current, { title: t, text: body, pinned: pi, notebook: bk, tags: tg });
       }
+      if (savedId.current) void recordVersion(kv, savedId.current, { title: t, text: body });
       notesChanged();
     }).catch(() => undefined);
     return chain.current;
@@ -192,6 +202,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
     if (savedId.current) setAtts(attachmentsOf(await loadAtts(kv), savedId.current));
   };
   useEffect(() => {
+    if (note) void recordVersion(kv, note.id, { title: (note.title ?? "").trim(), text: note.text });
     void reloadAtts();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -271,6 +282,39 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
     }
   };
   const linkChoices = (linkQuery.trim() ? notes.filter((n) => !n.deletedAt && !n.erased && noteTitle(n).toLowerCase().includes(linkQuery.trim().toLowerCase())) : notes.filter((n) => !n.deletedAt && !n.erased)).filter((n) => n.id !== savedId.current).slice(0, 30);
+  const runAi = async (action: NoteAiAction, lang?: string) => {
+    setPick("result");
+    setAiBusy(true);
+    setAiOut({ action, text: "" });
+    const r = await runNoteAi(action, text, lang);
+    setAiBusy(false);
+    setAiOut(r.ok ? { action, text: r.text } : { action, text: "", error: r.error });
+  };
+  const applyText = (next: string) => {
+    setText(next);
+    latest.current.text = next;
+    touch();
+    setPick(null);
+  };
+  const makeTasks = async (titles: string[]) => {
+    const due = dueDateFor(dueChoice);
+    for (const t of titles) await addTask(kv, t, undefined, { ...(due ? { dueDate: due } : {}), ...(high ? { critical: true } : {}), source: "note" });
+    void import("@/lib/reminders").then((m) => m.rescheduleReminders(kv)).catch(() => undefined);
+    setPick(null);
+    Alert.alert(titles.length === 1 ? "Task added" : `${titles.length} tasks added`, due ? `Diablo will remind you before ${due}.` : "It is in your task list.");
+  };
+  const openHistory = async () => {
+    setVersions(savedId.current ? versionsOf(await loadHist(kv), savedId.current) : []);
+    setPick("history");
+  };
+  const transcribe = async (a: NoteAtt) => {
+    const r = await transcribeVoiceNote(a.uri);
+    if (!r.ok) return Alert.alert("Could not write it out", r.error);
+    const next = `${text.trim()}${text.trim() ? "\n\n" : ""}${r.text}`;
+    setText(next);
+    latest.current.text = next;
+    touch();
+  };
   const fullText = `${title.trim() ? `${title.trim()}\n\n` : ""}${text}`;
 
   return (
@@ -293,28 +337,9 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
           <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={pinned ? "Unpin note" : "Pin note"} onPress={() => (setPinned(!pinned), (latest.current.pinned = !pinned), touch())} style={styles.iconBtn}>
             <MaterialIcons name="push-pin" size={22} color={pinned ? LOOK.accent : LOOK.faint} />
           </Pressable>
-          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Share note" onPress={() => void Share.share({ message: fullText })} style={styles.iconBtn}>
-            <MaterialIcons name="share" size={22} color={LOOK.soft} />
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="More actions" onPress={() => setPick("tools")} style={styles.iconBtn}>
+            <MaterialIcons name="more-vert" size={24} color={LOOK.soft} />
           </Pressable>
-          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Copy note" onPress={() => void copyText(fullText).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)))} style={styles.iconBtn}>
-            <MaterialIcons name={copied ? "check" : "content-copy"} size={22} color={copied ? LOOK.accent : LOOK.soft} />
-          </Pressable>
-          {savedId.current ? (
-            <Pressable
-              android_disableSound
-              accessibilityRole="button"
-              accessibilityLabel="Delete note"
-              onPress={() =>
-                Alert.alert("Delete?", "This note will go to the recycle bin, where it stays for 30 days.", [
-                  { text: "Cancel", style: "cancel" },
-                  { text: "Delete", style: "destructive", onPress: () => void binNote(kv, savedId.current!).then(() => (notesChanged(), onDone())) },
-                ])
-              }
-              style={styles.iconBtn}
-            >
-              <MaterialIcons name="delete-outline" size={24} color={LOOK.danger} />
-            </Pressable>
-          ) : null}
         </View>
       </View>
 
@@ -380,7 +405,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
             )}
           </Pressable>
         )}
-        <NoteAttachments items={atts} width={screenW - 40} onRemove={(a) => void dropAtt(kv, savedId.current!, a.id).then(reloadAtts)} onDraw={(a) => setOverlay({ sketch: a.uri })} />
+        <NoteAttachments items={atts} width={screenW - 40} onRemove={(a) => void dropAtt(kv, savedId.current!, a.id).then(reloadAtts)} onDraw={(a) => setOverlay({ sketch: a.uri })} onTranscribe={(a) => void transcribe(a)} />
         {!editing && linkedFrom.length ? (
           <View style={{ marginTop: 24 }}>
             <Text style={styles.when}>LINKED FROM</Text>
@@ -405,7 +430,110 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
       {overlay && typeof overlay === "object" ? <SketchPad bg={overlay.sketch} onCancel={() => setOverlay(null)} onDone={(sk) => (setOverlay(null), void guard((id) => attachSketch(kv, id, sk)))} /> : null}
 
       {pick ? (
-        <SheetFrame title={pick === "notebook" ? "Move to notebook" : pick === "tag" ? "Add a tag" : pick === "link" ? "Link to a note" : "Contents"} onClose={() => setPick(null)}>
+        <SheetFrame title={{ notebook: "Move to notebook", tag: "Add a tag", link: "Link to a note", toc: "Contents", tools: "This note", ai: "AI helper", result: aiOut ? AI_LABELS[aiOut.action] : "", task: "Make a task", history: "Earlier versions" }[pick]} onClose={() => setPick(null)}>
+          {pick === "tools" ? (
+            <>
+              {[
+                { icon: "task-alt", label: "Make a task or reminder", run: () => setPick("task") },
+                { icon: "auto-awesome", label: "AI helper (tidy, summarise, translate)", run: () => setPick("ai") },
+                { icon: "history", label: "Earlier versions", run: () => void openHistory() },
+                { icon: "share", label: "Share", run: () => (setPick(null), void Share.share({ message: fullText })) },
+                { icon: copied ? "check" : "content-copy", label: "Copy text", run: () => void copyText(fullText).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500))) },
+                ...(savedId.current
+                  ? [{ icon: "delete-outline", label: "Delete note", run: () => (setPick(null), Alert.alert("Delete?", "This note will go to the recycle bin, where it stays for 30 days.", [{ text: "Cancel", style: "cancel" }, { text: "Delete", style: "destructive", onPress: () => void binNote(kv, savedId.current!).then(() => (notesChanged(), onDone())) }])) }]
+                  : []),
+              ].map((r) => (
+                <Pressable key={r.label} android_disableSound accessibilityRole="button" onPress={r.run} style={styles.linkRow}>
+                  <MaterialIcons name={r.icon as never} size={22} color={r.label === "Delete note" ? LOOK.danger : LOOK.soft} />
+                  <Text style={[styles.menuText, r.label === "Delete note" && { color: LOOK.danger }]}>{r.label}</Text>
+                </Pressable>
+              ))}
+            </>
+          ) : null}
+          {pick === "ai" ? (
+            <>
+              {(["tidy", "summary", "actions"] as const).map((a) => (
+                <Pressable key={a} android_disableSound accessibilityRole="button" onPress={() => void runAi(a)} style={styles.linkRow}>
+                  <Text style={styles.menuText}>{AI_LABELS[a]}</Text>
+                </Pressable>
+              ))}
+              <Text style={[styles.when, { marginTop: 8 }]}>TRANSLATE TO</Text>
+              <View style={styles.chips}>
+                {LANGS.map((l) => (
+                  <Pressable key={l} android_disableSound accessibilityRole="button" onPress={() => void runAi("translate", l)} style={styles.chip}>
+                    <Text style={styles.chipText}>{l}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </>
+          ) : null}
+          {pick === "result" && aiOut ? (
+            aiBusy ? (
+              <Text style={styles.menuText}>Working on it…</Text>
+            ) : aiOut.error ? (
+              <Text style={[styles.menuText, { color: LOOK.danger }]}>{aiOut.error}</Text>
+            ) : (
+              <>
+                <ScrollView style={{ maxHeight: 260 }}>
+                  <Text style={styles.menuText} selectable>{aiOut.text}</Text>
+                </ScrollView>
+                <View style={styles.chips}>
+                  {aiOut.action === "tidy" || aiOut.action === "translate" ? (
+                    <Pressable android_disableSound accessibilityRole="button" onPress={() => applyText(aiOut.text)} style={styles.chip}>
+                      <Text style={styles.chipText}>Replace my note</Text>
+                    </Pressable>
+                  ) : null}
+                  <Pressable android_disableSound accessibilityRole="button" onPress={() => applyText(`${text.trim()}\n\n${aiOut.text}`)} style={styles.chip}>
+                    <Text style={styles.chipText}>Add below my note</Text>
+                  </Pressable>
+                  {aiOut.action === "actions" && actionLines(aiOut.text).length ? (
+                    <Pressable android_disableSound accessibilityRole="button" onPress={() => (setPick("task"), setAiOut({ ...aiOut }))} style={styles.chip}>
+                      <Text style={styles.chipText}>Make tasks</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              </>
+            )
+          ) : null}
+          {pick === "task" ? (
+            <>
+              <Text style={styles.when}>DUE</Text>
+              <View style={styles.chips}>
+                {(Object.keys(DUE_LABELS) as DueChoice[]).map((d) => (
+                  <Pressable key={d} android_disableSound accessibilityRole="button" onPress={() => setDueChoice(d)} style={[styles.chip, dueChoice === d && { backgroundColor: LOOK.accent }]}>
+                    <Text style={[styles.chipText, dueChoice === d && { color: LOOK.card }]}>{DUE_LABELS[d]}</Text>
+                  </Pressable>
+                ))}
+                <Pressable android_disableSound accessibilityRole="button" onPress={() => setHigh(!high)} style={[styles.chip, high && { backgroundColor: LOOK.danger }]}>
+                  <Text style={[styles.chipText, high && { color: LOOK.card }]}>High priority</Text>
+                </Pressable>
+              </View>
+              <Pressable android_disableSound accessibilityRole="button" onPress={() => void makeTasks([noteTitle({ title, text } as NoteItem)])} style={styles.linkRow}>
+                <MaterialIcons name="task-alt" size={22} color={LOOK.accent} />
+                <Text style={styles.menuText} numberOfLines={1}>This note: {noteTitle({ title, text } as NoteItem)}</Text>
+              </Pressable>
+              {(aiOut?.action === "actions" && actionLines(aiOut.text).length ? actionLines(aiOut.text) : openChecks(text)).length ? (
+                <Pressable android_disableSound accessibilityRole="button" onPress={() => void makeTasks(aiOut?.action === "actions" && actionLines(aiOut.text).length ? actionLines(aiOut.text) : openChecks(text))} style={styles.linkRow}>
+                  <MaterialIcons name="checklist" size={22} color={LOOK.accent} />
+                  <Text style={styles.menuText}>{aiOut?.action === "actions" && actionLines(aiOut.text).length ? "The action items the AI found" : "Each unchecked box in this note"}</Text>
+                </Pressable>
+              ) : null}
+            </>
+          ) : null}
+          {pick === "history" ? (
+            versions.length > 1 ? (
+              <ScrollView style={{ maxHeight: 360 }}>
+                {versions.slice(1).map((v) => (
+                  <Pressable key={v.at} android_disableSound accessibilityRole="button" onPress={() => Alert.alert("Go back to this version?", "Your current text is kept as another version, so you can come back.", [{ text: "Cancel", style: "cancel" }, { text: "Restore", onPress: () => { void recordVersion(kv, savedId.current!, { title, text }); setTitle(v.title); latest.current.title = v.title; applyText(v.text); } }])} style={{ paddingVertical: 8 }}>
+                    <Text style={styles.menuText}>{new Date(v.at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</Text>
+                    <Text style={styles.chipText} numberOfLines={2}>{v.text.replace(/\s+/g, " ").slice(0, 120)}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            ) : (
+              <Text style={styles.chipText}>No earlier versions yet. They appear as you edit this note.</Text>
+            )
+          ) : null}
           {pick === "notebook" ? <NotebookList nb={nb} notes={notes} current={notebookIdOf({ notebook }, nb)} onPick={(id) => (setBook(id), setPick(null))} /> : null}
           {pick === "tag" ? (
             <>
