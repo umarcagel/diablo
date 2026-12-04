@@ -49,7 +49,7 @@ import { FileViewer, type ViewItem } from "./file-viewer";
 import { DocViewer } from "./doc-viewer";
 import { UniversalSearch } from "./universal-search";
 import { docKind } from "@/shared/docs";
-import { FileIcon3D } from "@/components/icon3d";
+import { FileIcon } from "@/components/art-icons";
 import { BatchRename, MoreMenu, TextEditor } from "./files-overlays";
 import { AppSizesPage, BackupPage, DetailsSheet, PasswordPrompt, VaultPage, WifiSharePanel } from "./files-extras";
 
@@ -856,7 +856,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
                         <Image source={{ uri: ROOT_URI + i.path }} resizeMethod="resize" style={{ backgroundColor: "#F0EEE9", borderRadius: 12, height: cell - 14, width: cell - 14 }} />
                       ) : (
                         <View style={{ alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 12, height: cell - 14, justifyContent: "center", width: cell - 14 }}>
-                          <FileIcon3D kind={k} size={52} />
+                          <FileIcon kind={k} size={52} />
                         </View>
                       )}
                       {selected.length ? <MaterialIcons name={on ? "check-circle" : "radio-button-unchecked"} size={20} color={on ? "#A31621" : "#FFFFFF"} style={styles.cellCheck} /> : null}
@@ -1026,7 +1026,7 @@ function FileGlyph({ item, kind }: { item: FileItem; kind: Kind }) {
     const badge = BADGES[item.name.toLowerCase()];
     return (
       <View style={styles.glyph}>
-        <FileIcon3D kind="folder" size={44} />
+        <FileIcon kind="folder" size={44} />
         {badge ? (
           <View style={styles.badge}>
             <MaterialIcons name={badge as IconName} size={11} color="#FFFFFF" />
@@ -1038,7 +1038,7 @@ function FileGlyph({ item, kind }: { item: FileItem; kind: Kind }) {
   if (kind === "apk") return <ApkGlyph path={item.path} />;
   return (
     <View style={styles.glyph}>
-      <FileIcon3D kind={kind} size={38} />
+      <FileIcon kind={kind} size={38} />
     </View>
   );
 }

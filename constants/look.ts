@@ -25,6 +25,21 @@ export const LOOK = {
   serif: "serif",
 } as const;
 
+/** Colours for the drawn icons (components/art-icons.tsx): crimson, charcoal, steel blue, forest green, a little gold. */
+export const ART = {
+  crimson: "#781A29",
+  crimsonLight: "#9C2738",
+  charcoal: "#2A2A2A",
+  charcoalLight: "#4A4A4A",
+  steel: "#5A6F82",
+  steelLight: "#7D93A8",
+  forest: "#1A3A2C",
+  forestLight: "#2F5A45",
+  gold: "#E5C158",
+  silver: "#C9CDD2",
+  white: "#FFFFFF",
+} as const;
+
 /** Soft depth for cards and floating buttons: a light, warm shadow instead of a hard border. */
 export const LIFT = {
   shadowColor: LOOK.ink,

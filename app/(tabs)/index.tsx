@@ -96,7 +96,7 @@ import { allowedToolsFor, skillPrompt } from "@/shared/skills";
 import { defaultSettings, loadSettings, saveSettings, type DiabloSettings } from "@/lib/settings";
 import { narrationPlan } from "@/shared/narration";
 import { turnSteps } from "@/shared/effort";
-import { Icon3D, menuTone } from "@/components/icon3d";
+import { MenuIcon } from "@/components/art-icons";
 import { TextSizeSheet } from "@/components/text-size-sheet";
 import { EffortSheet } from "@/components/effort-sheet";
 import { addNote, addTask, kv, loadMessages, saveMessages, selectMemoryLines } from "@/lib/storage";
@@ -1514,7 +1514,7 @@ export default function HomeScreen() {
                     selectedMenu === item.id && styles.menuItemSelected,
                   ]}
                 >
-                  <Icon3D icon={item.icon} tone={menuTone(menuItems.findIndex((m) => m.id === item.id))} size={30} />
+                  <MenuIcon id={item.id} icon={item.icon} size={30} />
                   <Text style={styles.menuLabel}>{item.label}</Text>
                 </Pressable>
   );
@@ -1964,7 +1964,7 @@ export default function HomeScreen() {
                       onPress={() => selectMenuItem(id)}
                       style={styles.tile}
                     >
-                      <Icon3D icon={item.icon} tone={menuTone(TILE_MENU.indexOf(id))} size={44} />
+                      <MenuIcon id={id} icon={item.icon} size={44} />
                       <Text style={styles.tileLabel}>{item.label}</Text>
                     </Pressable>
                   );

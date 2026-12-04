@@ -1,4 +1,4 @@
-import { FileIcon3D } from "@/components/icon3d";
+import { FileIcon } from "@/components/art-icons";
 import { useChatSize } from "@/lib/chat-prefs";
 import { LINE, paragraphs, sizeOf } from "@/shared/chat-prefs";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -214,7 +214,7 @@ function Bubble({ message, onActions, onOpenPath, pinned }: { pinned?: boolean; 
       {onOpenPath && message.role === "assistant" && message.kind === "text"
         ? pathsIn(message.text).map((c) => (
             <Pressable key={c.path} android_disableSound accessibilityRole="button" accessibilityLabel={`Open ${c.name}`} onPress={() => onOpenPath(c.path, c.name)} style={styles.card}>
-              <FileIcon3D kind={kindOf({ name: c.name, dir: false })} size={34} />
+              <FileIcon kind={kindOf({ name: c.name, dir: false })} size={34} />
               <View style={{ flex: 1 }}>
                 <Text numberOfLines={1} style={styles.cardName}>{c.name}</Text>
                 <Text numberOfLines={1} style={styles.cardFolder}>{c.folder}</Text>

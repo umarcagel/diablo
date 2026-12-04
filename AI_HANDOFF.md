@@ -617,3 +617,6 @@ shared/note-format.ts (markdown-ish storage, parse/edit helpers, tested), shared
 
 ## 1.88.0
 Chat-space redesign. index.tsx: quick chips are a single horizontal ScrollView row (Search, Notes→setNotesOpen, Alarm, Files), hidden while keyboard open (kbOpen via Keyboard listeners). Composer is one row [+][mode indicator only if askMode!=auto][TextInput flex:1, 40..180][mic][stop][send]; bottom margin max(inset,8). "mode" added to ATTACH_CHOICES (opens ask-mode sheet). chat-list: smaller action icons (15), tighter spacing (gap 12). Not device-tested.
+
+## 1.89.0
+Icons redone: components/icon3d.tsx removed; components/art-icons.tsx has flat 48x48 SVG illustrations (ArtIcon, MenuIcon by menu id with plain glyph fallback, FileIcon by file Kind), palette ART in constants/look.ts, spec from user's Gemini prompt. Not device-tested; user may ask to tweak individual icons.
