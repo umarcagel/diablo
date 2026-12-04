@@ -10,7 +10,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import * as Speech from "expo-speech";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, AppState, BackHandler, KeyboardAvoidingView, Platform, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Platform, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { Press as Pressable } from "@/components/press";
 
 import { ChatList } from "@/components/chat-list";
@@ -371,7 +371,16 @@ export default function HomeScreen() {
   const stoppingRef = useRef(false);
   const nativeSession = useRef<NativeSession | null>(null);
   const [livePartial, setLivePartial] = useState("");
-  const [inputHeight, setInputHeight] = useState(44);
+  const [inputHeight, setInputHeight] = useState(40);
+  const [kbOpen, setKbOpen] = useState(false);
+  useEffect(() => {
+    const a = Keyboard.addListener("keyboardDidShow", () => setKbOpen(true));
+    const b = Keyboard.addListener("keyboardDidHide", () => setKbOpen(false));
+    return () => {
+      a.remove();
+      b.remove();
+    };
+  }, []);
   const liveScroll = useRef<ScrollView>(null);
   const playerRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
 
@@ -1046,7 +1055,8 @@ export default function HomeScreen() {
   };
   const chooseAttach = (c: AttachChoice) => {
     setAttachSheetOpen(false);
-    if (c === "pdf-maker") setPdfMakerOpen(true);
+    if (c === "mode") setModeSheetOpen(true);
+    else if (c === "pdf-maker") setPdfMakerOpen(true);
     else if (attachments.length >= 4) Alert.alert("Four files at most", "Remove one first, or send this message and attach more in the next one.");
     else if (c === "gallery") void addAttachment(() => pickImage(false));
     else if (c === "camera") void addAttachment(() => pickImage(true));
@@ -1823,20 +1833,20 @@ export default function HomeScreen() {
             </View>
           ) : null}
 
-          {!draft && !isBusy && !isListening && !pending && attachments.length === 0 && !docChat ? (
-            <View style={styles.quickRow}>
+          {!kbOpen && !draft && !isBusy && !isListening && !pending && attachments.length === 0 && !docChat ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.quickScroll} contentContainerStyle={styles.quickRow}>
               {([
                 { label: "Search", icon: "search", run: () => setSearchOpen(true) },
-                { label: "New note", icon: "edit", run: () => setNotesOpen(true) },
+                { label: "Notes", icon: "edit-note", run: () => setNotesOpen(true) },
                 { label: "Alarm", icon: "alarm", run: () => setAlarmsOpen(true) },
                 { label: "Files", icon: "folder-open", run: () => setFilesOpen(true) },
               ] as const).map((q) => (
                 <Pressable android_disableSound key={q.label} accessibilityRole="button" onPress={q.run} style={styles.quickChip}>
-                  <MaterialIcons name={q.icon} size={16} color={LOOK.accent} />
+                  <MaterialIcons name={q.icon} size={15} color={LOOK.accent} />
                   <Text style={styles.quickText}>{q.label}</Text>
                 </Pressable>
               ))}
-            </View>
+            </ScrollView>
           ) : null}
 
           {isListening ? (
@@ -1847,13 +1857,34 @@ export default function HomeScreen() {
             </View>
           ) : null}
 
-          <View style={[styles.composer, { marginBottom: Math.max(insets.bottom, 16) }]}>
+          <View style={[styles.composer, { marginBottom: Math.max(insets.bottom, 8) }]}>
+            <Pressable android_disableSound
+              accessibilityRole="button"
+              accessibilityLabel="Attach a photo, PDF or text file, or choose how Diablo answers"
+              disabled={isBusy || isListening}
+              hitSlop={6}
+              onPress={openAttachMenu}
+              style={[styles.roundChip, { opacity: isBusy || isListening ? 0.4 : 1 }]}
+            >
+              <MaterialIcons name="add" size={24} color={LOOK.ink} />
+            </Pressable>
+            {askMode !== "auto" ? (
+              <Pressable android_disableSound
+                accessibilityRole="button"
+                accessibilityLabel="Change how Diablo answers"
+                disabled={isBusy || isListening}
+                onPress={() => setModeSheetOpen(true)}
+                style={[styles.roundChip, { backgroundColor: LOOK.accent }]}
+              >
+                <MaterialIcons name={ASK_MODES.find((m) => m.id === askMode)!.icon as keyof typeof MaterialIcons.glyphMap} size={18} color="#FFFFFF" />
+              </Pressable>
+            ) : null}
             <TextInput
               accessibilityLabel="Message"
               editable={!isBusy && !isListening}
               multiline
               onChangeText={setDraft}
-              onContentSizeChange={(e) => setInputHeight(Math.min(COMPOSER_MAX, Math.max(44, Math.ceil(e.nativeEvent.contentSize.height) + 14)))}
+              onContentSizeChange={(e) => setInputHeight(Math.min(COMPOSER_MAX, Math.max(40, Math.ceil(e.nativeEvent.contentSize.height) + 16)))}
               scrollEnabled={inputHeight >= COMPOSER_MAX}
               onSubmitEditing={sendCurrentInput}
               placeholder={
@@ -1868,60 +1899,34 @@ export default function HomeScreen() {
               style={[styles.composerInput, { height: inputHeight }]}
               value={draft}
             />
-            <View style={styles.composerRow}>
-              <View style={{ alignItems: "center", flexDirection: "row", gap: 8 }}>
+            <Pressable android_disableSound
+              accessibilityRole="button"
+              accessibilityLabel={isListening ? "Stop recording" : "Start recording"}
+              onPress={toggleListening}
+              style={[styles.roundChip, isListening && { backgroundColor: LOOK.accent }]}
+            >
+              <MaterialIcons name={isListening ? "stop" : "mic"} size={22} color={isListening ? "#FFFFFF" : LOOK.ink} />
+            </Pressable>
+            {isBusy && !isListening ? (
               <Pressable android_disableSound
                 accessibilityRole="button"
-                accessibilityLabel="Attach a photo, PDF or text file"
-                disabled={isBusy || isListening}
-                hitSlop={6}
-                onPress={openAttachMenu}
-                style={[styles.roundChip, { opacity: isBusy || isListening ? 0.4 : 1 }]}
+                accessibilityLabel="Stop"
+                onPress={() => stopNow.current?.()}
+                style={[styles.roundChip, { backgroundColor: LOOK.accent }]}
               >
-                <MaterialIcons name="add" size={24} color={LOOK.ink} />
+                <MaterialIcons name="stop" size={22} color="#FFFFFF" />
               </Pressable>
-              <Pressable android_disableSound
-                accessibilityRole="button"
-                accessibilityLabel="Choose how Diablo answers this question"
-                disabled={isBusy || isListening}
-                onPress={() => setModeSheetOpen(true)}
-                style={[styles.modeChip, askMode !== "auto" && { backgroundColor: LOOK.accent }, { opacity: isBusy || isListening ? 0.4 : 1 }]}
-              >
-                <MaterialIcons name={ASK_MODES.find((m) => m.id === askMode)!.icon as keyof typeof MaterialIcons.glyphMap} size={16} color={askMode !== "auto" ? "#FFFFFF" : LOOK.soft} />
-                <Text style={[styles.modeText, askMode !== "auto" && { color: "#FFFFFF" }]}>{ASK_MODES.find((m) => m.id === askMode)!.label}</Text>
-              </Pressable>
-              </View>
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                <Pressable android_disableSound
-                  accessibilityRole="button"
-                  accessibilityLabel={isListening ? "Stop recording" : "Start recording"}
-                  onPress={toggleListening}
-                  style={[styles.roundChip, isListening && { backgroundColor: LOOK.accent }]}
-                >
-                  <MaterialIcons name={isListening ? "stop" : "mic"} size={22} color={isListening ? "#FFFFFF" : LOOK.ink} />
-                </Pressable>
-                {isBusy && !isListening ? (
-                  <Pressable android_disableSound
-                    accessibilityRole="button"
-                    accessibilityLabel="Stop"
-                    onPress={() => stopNow.current?.()}
-                    style={[styles.roundChip, { backgroundColor: LOOK.accent }]}
-                  >
-                    <MaterialIcons name="stop" size={22} color="#FFFFFF" />
-                  </Pressable>
-                ) : null}
-                <Pressable android_disableSound
-                  accessibilityRole="button"
-                  tick
-                  accessibilityLabel="Send message"
-                  disabled={!canSend}
-                  onPress={sendCurrentInput}
-                  style={[styles.roundChip, { backgroundColor: LOOK.ink, opacity: canSend ? 1 : 0.28 }]}
-                >
-                  <MaterialIcons name="arrow-upward" size={22} color="#FFFFFF" />
-                </Pressable>
-              </View>
-            </View>
+            ) : null}
+            <Pressable android_disableSound
+              accessibilityRole="button"
+              tick
+              accessibilityLabel="Send message"
+              disabled={!canSend}
+              onPress={sendCurrentInput}
+              style={[styles.roundChip, { backgroundColor: LOOK.ink, opacity: canSend ? 1 : 0.28 }]}
+            >
+              <MaterialIcons name="arrow-upward" size={22} color="#FFFFFF" />
+            </Pressable>
           </View>
         </View>
 
@@ -2122,7 +2127,7 @@ function makeMessage(role: MessageRole, text: string, kind: MessageKind): Stored
 
 const styles = StyleSheet.create({
   header: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: 6, minHeight: 48 },
-  headerIcon: { alignItems: "center", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
+  headerIcon: { alignItems: "center", borderRadius: 999, height: 40, justifyContent: "center", width: 40 },
   headerTitle: { color: LOOK.ink, fontFamily: LOOK.serif, fontSize: 21 },
   headerStatus: { color: LOOK.muted, fontSize: 12, marginTop: 1 },
   composer: {
@@ -2130,24 +2135,27 @@ const styles = StyleSheet.create({
     borderColor: LOOK.line,
     borderRadius: 28,
     borderWidth: 1,
-    elevation: 4,
-    paddingBottom: 10,
-    paddingHorizontal: 14,
-    paddingTop: 6,
+    alignItems: "flex-end",
+    elevation: 1,
+    flexDirection: "row",
+    gap: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 6,
     shadowColor: "#000",
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
+    shadowOpacity: 0.03,
+    shadowRadius: 4,
   },
-  composerInput: { color: LOOK.ink, fontSize: 16, maxHeight: 180, minHeight: 44, paddingHorizontal: 4, paddingTop: 10, textAlignVertical: "top" },
+  composerInput: { color: LOOK.ink, flex: 1, fontSize: 16, maxHeight: 180, minHeight: 40, paddingHorizontal: 4, paddingVertical: 8, textAlignVertical: "center" },
   liveBox: { paddingHorizontal: 10, paddingBottom: 10 },
   liveText: { color: LOOK.ink, fontSize: 18, fontStyle: "italic", lineHeight: 26 },
   modeChip: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, flexDirection: "row", gap: 4, minHeight: 36, paddingHorizontal: 12 },
   modeText: { color: LOOK.soft, fontSize: 13 },
   docBanner: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 16, flexDirection: "row", gap: 8, marginBottom: 8, minHeight: 40, paddingHorizontal: 12 },
   docText: { color: LOOK.ink, flex: 1, fontSize: 14 },
-  quickRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 },
-  quickChip: { ...LIFT, alignItems: "center", backgroundColor: LOOK.card, borderRadius: 999, flexDirection: "row", gap: 4, minHeight: 36, paddingHorizontal: 12 },
-  quickText: { color: LOOK.soft, fontSize: 14 },
+  quickScroll: { flexGrow: 0, marginBottom: 6 },
+  quickRow: { alignItems: "center", flexDirection: "row", gap: 8 },
+  quickChip: { alignItems: "center", backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 4, minHeight: 32, paddingHorizontal: 12 },
+  quickText: { color: LOOK.soft, fontSize: 13 },
   composerRow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginTop: 4 },
   roundChip: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
   onboardingButton: {

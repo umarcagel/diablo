@@ -614,3 +614,6 @@ shared/note-format.ts (markdown-ish storage, parse/edit helpers, tested), shared
 - Notes export: shared/notes-export.ts (markdown/enex/text), lib/notes-export.ts (SAF folder, zip with attachments). Notes > More > Export all notes.
 - Daily price watch removed (monitor lib/shared/panel/tools/skill/offline parser/tests); startup cancels the old `diablo-monitor-daily` notification. Network 'guardian' monitor untouched. Old kv data left in storage, unused.
 - components/icon3d.tsx: Icon3D (glossy tile), Folder3D, FileIcon3D; used in menu, files, chat cards, universal search.
+
+## 1.88.0
+Chat-space redesign. index.tsx: quick chips are a single horizontal ScrollView row (Search, Notes→setNotesOpen, Alarm, Files), hidden while keyboard open (kbOpen via Keyboard listeners). Composer is one row [+][mode indicator only if askMode!=auto][TextInput flex:1, 40..180][mic][stop][send]; bottom margin max(inset,8). "mode" added to ATTACH_CHOICES (opens ask-mode sheet). chat-list: smaller action icons (15), tighter spacing (gap 12). Not device-tested.

@@ -232,21 +232,21 @@ function Bubble({ message, onActions, onOpenPath, pinned }: { pinned?: boolean; 
         onPress={() => void doCopy()}
         style={styles.copyRow}
       >
-        <MaterialIcons name={copied ? "check" : "content-copy"} size={17} color={copied ? LOOK.accent : LOOK.muted} />
+        <MaterialIcons name={copied ? "check" : "content-copy"} size={15} color={copied ? LOOK.accent : LOOK.muted} />
       </Pressable>
       {!isUser && message.kind === "text" ? (
         <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Share this reply" hitSlop={10} onPress={() => void Share.share({ message: message.text })} style={styles.copyRow}>
-          <MaterialIcons name="ios-share" size={17} color={LOOK.muted} />
+          <MaterialIcons name="ios-share" size={15} color={LOOK.muted} />
         </Pressable>
       ) : null}
       {pinned ? (
         <View style={styles.copyRow} accessibilityLabel="Pinned">
-          <MaterialIcons name="push-pin" size={17} color={LOOK.accent} />
+          <MaterialIcons name="push-pin" size={15} color={LOOK.accent} />
         </View>
       ) : null}
       {onActions ? (
         <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="More actions" hitSlop={10} onPress={() => onActions(message)} style={styles.copyRow}>
-          <MaterialIcons name="more-horiz" size={19} color={LOOK.muted} />
+          <MaterialIcons name="more-horiz" size={17} color={LOOK.muted} />
         </Pressable>
       ) : null}
       </View>
@@ -257,7 +257,7 @@ function Bubble({ message, onActions, onOpenPath, pinned }: { pinned?: boolean; 
 const styles = StyleSheet.create({
   wrap: { flex: 1 },
   list: { flex: 1 },
-  content: { gap: 16, paddingBottom: 18, paddingTop: 6 },
+  content: { gap: 12, paddingBottom: 12, paddingTop: 4 },
   bubble: { maxWidth: "100%" },
   userBubble: {
     alignSelf: "flex-end",
@@ -277,7 +277,7 @@ const styles = StyleSheet.create({
   card: { alignItems: "center", backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 16, borderWidth: 1, flexDirection: "row", gap: 12, marginTop: 8, minHeight: 56, paddingHorizontal: 12 },
   cardName: { color: LOOK.ink, fontSize: 15, fontWeight: "600" },
   cardFolder: { color: LOOK.muted, fontSize: 12 },
-  copyRow: { alignItems: "center", flexDirection: "row", gap: 4, marginTop: 4, paddingHorizontal: 8, paddingVertical: 4 },
+  copyRow: { alignItems: "center", flexDirection: "row", gap: 4, marginTop: 0, opacity: 0.7, paddingHorizontal: 6, paddingVertical: 2 },
   copyText: { color: LOOK.muted, fontSize: 12 },
   voiceTag: { alignItems: "center", flexDirection: "row", gap: 4, marginBottom: 4 },
   voiceTagText: { color: LOOK.muted, fontSize: 11, fontWeight: "600", letterSpacing: 0.5 },
