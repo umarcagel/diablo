@@ -1,10 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { htmlToText, importFile, parseEnex } from "../shared/note-import";
+import { EnexStream, htmlToText, importFile, parseEnex } from "../shared/note-import";
 import { dropHistory, MAX_VERSIONS, pushVersion, versionsOf } from "../shared/note-history";
 
 const enexSample = `<?xml version="1.0"?><en-export><note><title>Shopping &amp; more</title><content><![CDATA[<?xml version="1.0"?><en-note><div>Buy:</div><div><en-todo checked="true"/>Milk</div><div><en-todo/>Eggs</div><ul><li>Bread</li></ul><div><b>Bold</b> and <a href="https://a.com">link</a></div><en-media hash="x"/></en-note>]]></content><created>20240102T030405Z</created><tag>home</tag><tag>food</tag></note><note><title>Two</title><content><![CDATA[<en-note>Hello</en-note>]]></content></note></en-export>`;
 
 describe("importing notes", () => {
+  it("streams a big Evernote file in small pieces and drops attachments", () => {
+    const withRes = enexSample.replace("<created>20240102", "<resource><data>" + "QUJD".repeat(500) + "</data><resource-attributes><file-name>a.png</file-name></resource-attributes></resource><created>20240102");
+    for (const size of [1, 7, 64, 100000]) {
+      const st = new EnexStream();
+      const got = [];
+      for (let i = 0; i < withRes.length; i += size) got.push(...st.push(withRes.slice(i, i + size)));
+      got.push(...st.end());
+      expect(got).toHaveLength(2);
+      expect(got[0].title).toBe("Shopping & more");
+      expect(got[0].created).toBe("2024-01-02T03:04:05.000Z");
+      expect(got[1].title).toBe("Two");
+    }
+  });
   it("reads Evernote exports", () => {
     const n = parseEnex(enexSample);
     expect(n).toHaveLength(2);

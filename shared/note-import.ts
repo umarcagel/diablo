@@ -87,3 +87,53 @@ export function importFile(name: string, content: string): ImportedNote[] {
   }
   return [];
 }
+
+/** Reads a big Evernote export piece by piece: attachments (the huge part) are dropped as they pass, finished notes are handed back. */
+export class EnexStream {
+  private buf = "";
+  private cur = "";
+  private inRes = false;
+  /** Feed the next piece of the file; returns the notes that are now complete. */
+  push(chunk: string): ImportedNote[] {
+    this.buf += chunk;
+    for (;;) {
+      if (this.inRes) {
+        const i = this.buf.indexOf("</resource>");
+        if (i < 0) {
+          this.buf = this.buf.slice(-12);
+          break;
+        }
+        this.buf = this.buf.slice(i + 11);
+        this.inRes = false;
+        continue;
+      }
+      const r = this.buf.indexOf("<resource");
+      if (r < 0) {
+        const keep = Math.min(10, this.buf.length);
+        this.cur += this.buf.slice(0, this.buf.length - keep);
+        this.buf = this.buf.slice(this.buf.length - keep);
+        break;
+      }
+      this.cur += this.buf.slice(0, r);
+      this.buf = this.buf.slice(r);
+      this.inRes = true;
+    }
+    return this.take();
+  }
+  /** Call after the last piece. */
+  end(): ImportedNote[] {
+    if (!this.inRes) this.cur += this.buf;
+    this.buf = "";
+    return this.take();
+  }
+  private take(): ImportedNote[] {
+    const out: ImportedNote[] = [];
+    for (;;) {
+      const e = this.cur.indexOf("</note>");
+      if (e < 0) break;
+      out.push(...parseEnex(this.cur.slice(0, e + 7)));
+      this.cur = this.cur.slice(e + 7);
+    }
+    return out;
+  }
+}

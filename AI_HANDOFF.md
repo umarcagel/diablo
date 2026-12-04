@@ -620,3 +620,6 @@ Chat-space redesign. index.tsx: quick chips are a single horizontal ScrollView r
 
 ## 1.89.0
 Icons redone: components/icon3d.tsx removed; components/art-icons.tsx has flat 48x48 SVG illustrations (ArtIcon, MenuIcon by menu id with plain glyph fallback, FileIcon by file Kind), palette ART in constants/look.ts, spec from user's Gemini prompt. Not device-tested; user may ask to tweak individual icons.
+
+## 1.89.1
+Evernote import: no size limit. lib/note-import.ts reads .enex in 3 MB pieces via FileSystem position/length into shared EnexStream (drops <resource> blocks, emits finished notes); other files still capped at 50 MB. Note text still capped 20k chars. Attachments from Evernote are not imported. Not device-tested.
