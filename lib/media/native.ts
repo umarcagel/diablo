@@ -4,6 +4,8 @@ export type NativeMedia = {
   extractFrames(uri: string, timesMs: number[], maxWidth: number): Promise<{ atMs: number; data: string }[]>;
   /** Lays out a report (shared/report.ts PdfJson as a string) and returns the PDF as base64. */
   renderReportPdf(json: string): Promise<string>;
+  /** Copies a private file into Downloads/<folder>. */
+  copyToDownloads(src: string, name: string, mime: string, folder: string): Promise<{ uri: string; path: string }>;
   /** Saves a file into Downloads/Diablo Reports. */
   saveFile(name: string, mime: string, base64: string): Promise<{ uri: string; path: string }>;
   /** One PDF from many pictures, saved in Downloads/Diablo PDFs. */

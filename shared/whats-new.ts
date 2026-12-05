@@ -3,6 +3,7 @@ export type Release = { version: string; title: string; items: string[] };
 export type InfoSection = { heading: string; lines: string[] };
 
 export const RELEASES: readonly Release[] = [
+  { version: "1.93.0", title: "Save attachments, lists remember", items: ["Hold an attachment in a note and choose Save to phone. It goes to Downloads, in a Diablo folder, named after the note, and shows up in Files.", "In a note, the ⋮ menu has Save all attachments to phone.", "Files lists such as Videos, Music, Documents and Recent files now remember where you stopped, each on its own."] },
   { version: "1.92.1", title: "Attachments open, lists keep their place", items: ["Files attached to notes (PDFs, Word files and others, including ones from Evernote) now open in your other apps instead of saying \"Cannot open\".", "The Notes list jumps back to where you were after you open and close a note, or switch tabs."] },
   { version: "1.92.0", title: "Every file, every type", items: ["Importing notes now offers Diablo Files, which shows every file whatever its type (like Evernote .enex), as well as the phone's own chooser.", "Files home has a new \"All files, every type\" list, sorted by name, with the Newest and Biggest options."] },
   { version: "1.91.1", title: "Back button", items: ["Back now closes What's new, the Tester guide and the Share sheet instead of skipping past them.", "On the chat screen, the first back press shows \"Press back again to exit\" so you do not leave the app by accident."] },

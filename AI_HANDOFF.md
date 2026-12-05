@@ -638,3 +638,6 @@ Samsung's chooser hid .enex. FilesPanel gained optional `pick` prop (tap a file 
 
 ## 1.92.1
 Note attachments opened via raw file:// (refused on Android 7+). New native FileTools.contentUri (FileProvider authority <pkg>.diablofiles; diablo_file_paths.xml now has files-path + cache-path) exposed as Function "contentUri"; lib/files-api shareableUri() converts; openAttachment uses it. Native code only compiled by CI. useResume gained `again()` (restore when a list remounts) and keeps nudging scrollTo until content is long enough; notes-panel list uses a stable ref callback. Not device-tested.
+
+## 1.93.0
+Save note attachments: native media AsyncFunction copyToDownloads(src,name,mime,folder) (MediaStore Downloads/Diablo; Android 10+); lib saveAttachmentToPhone (random/UUID names -> note title); hold menu on attachments (Save to phone / Remove); "Save all attachments to phone" in note ⋮ sheet. Files lens lists remember position (useResume key lens:<title>). Search results still not remembered. Not device-tested.

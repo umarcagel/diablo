@@ -96,6 +96,22 @@ export async function cleanAttachments(kv: KV, liveIds: Set<string>): Promise<vo
   await save(kv, next);
 }
 
+const randomName = (n: string) => /^[0-9a-f]{8}-[0-9a-f]{4}/i.test(n) || /^attachment-\d+\./i.test(n);
+
+/** Copies an attachment into Downloads/Diablo (named after the note when its own name is a random string). Returns the path, or an error text. */
+export async function saveAttachmentToPhone(a: NoteAtt, noteTitle: string, index = 0): Promise<{ ok: true; path: string } | { ok: false; error: string }> {
+  const native = nativeMedia();
+  if (!native?.copyToDownloads || !a.uri) return { ok: false, error: "Saving is not available in this version of the app." };
+  const ext = /\.[A-Za-z0-9]{1,6}$/.exec(a.name)?.[0] ?? "";
+  const base = randomName(a.name) ? `${safeName(noteTitle || "Note")}${index ? ` ${index + 1}` : ""}${ext}` : safeName(a.name);
+  try {
+    const r = await native.copyToDownloads(a.uri, base, a.mime || "application/octet-stream", "Diablo");
+    return { ok: true, path: r.path };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "The file could not be saved." };
+  }
+}
+
 export const openAttachment = (a: NoteAtt): boolean => (a.uri ? nativeMedia()?.openUri(shareableUri(a.uri), a.mime || "*/*") ?? false : false);
 
 /** Reads the words in imported pictures and PDFs one at a time, in the background, so searching finds them. */

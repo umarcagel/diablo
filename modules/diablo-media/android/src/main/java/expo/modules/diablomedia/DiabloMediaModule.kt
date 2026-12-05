@@ -51,6 +51,32 @@ class DiabloMediaModule : Module() {
       Base64.encodeToString(ReportPdf.render(json), Base64.NO_WRAP)
     }
 
+    // Copies one of Diablo's own files (file:// or content://) into Downloads/<folder>. Android renames it if the name is taken.
+    AsyncFunction("copyToDownloads") { src: String, name: String, mime: String, folder: String ->
+      val context = appContext.reactContext ?: throw IllegalStateException("The app is not ready yet.")
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) throw IllegalStateException("Saving needs Android 10 or newer.")
+      val resolver = context.contentResolver
+      val values = ContentValues().apply {
+        put(MediaStore.Downloads.DISPLAY_NAME, name)
+        put(MediaStore.Downloads.MIME_TYPE, mime)
+        put(MediaStore.Downloads.RELATIVE_PATH, "Download/$folder")
+        put(MediaStore.Downloads.IS_PENDING, 1)
+      }
+      val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw IllegalStateException("The file could not be saved.")
+      try {
+        val input = resolver.openInputStream(Uri.parse(src)) ?: throw IllegalStateException("The file could not be read.")
+        val output = resolver.openOutputStream(uri) ?: throw IllegalStateException("The file could not be saved.")
+        input.use { i -> output.use { o -> i.copyTo(o) } }
+        values.clear()
+        values.put(MediaStore.Downloads.IS_PENDING, 0)
+        resolver.update(uri, values, null, null)
+      } catch (e: Exception) {
+        resolver.delete(uri, null, null)
+        throw IllegalStateException("The file could not be saved.")
+      }
+      mapOf("uri" to uri.toString(), "path" to "Download/$folder/$name")
+    }
+
     // Saves a file into Downloads/Diablo Reports. Android renames it if the name is taken.
     AsyncFunction("saveFile") { name: String, mime: String, base64: String ->
       val context = appContext.reactContext ?: throw IllegalStateException("The app is not ready yet.")

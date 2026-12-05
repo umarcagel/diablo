@@ -15,7 +15,7 @@ import { actionLines, AI_LABELS, DUE_LABELS, dueDateFor, LANGS, openChecks, type
 import { runNoteAi, transcribeVoiceNote } from "@/lib/note-ai";
 import { loadHist, recordVersion } from "@/lib/note-history";
 import { versionsOf, type Version } from "@/shared/note-history";
-import { attachFile, attachSketch, dropAtt, loadAtts } from "@/lib/note-attachments";
+import { attachFile, attachSketch, dropAtt, loadAtts, saveAttachmentToPhone } from "@/lib/note-attachments";
 import { attachmentsOf, kindOf, type NoteAtt } from "@/shared/note-attachments";
 import { ResumePill } from "@/components/resume-pill";
 import { useResume } from "@/lib/position";
@@ -59,6 +59,18 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
   const { width: screenW } = useWindowDimensions();
   const [linkQuery, setLinkQuery] = useState("");
   const scroller = useRef<ScrollView>(null);
+  const saveAll = async () => {
+    setPick(null);
+    const list = atts.filter((a) => a.kind !== "sketch");
+    let ok = 0;
+    let last = "";
+    for (let i = 0; i < list.length; i++) {
+      const r = await saveAttachmentToPhone(list[i], title, i);
+      if (r.ok) ok++;
+      else last = r.error;
+    }
+    Alert.alert(ok ? `Saved ${ok} file${ok === 1 ? "" : "s"}` : "Could not save", ok ? "They are in Downloads, in the Diablo folder. You can find them in Files." : last);
+  };
   const resume = useResume(note ? `note:${note.id}` : null, (y) => scroller.current?.scrollTo({ y, animated: false }));
   const bodyY = useRef(0);
   const headY = useRef<Record<number, number>>({});
@@ -410,7 +422,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
             )}
           </Pressable>
         )}
-        <NoteAttachments items={atts} width={screenW - 40} onRemove={(a) => void dropAtt(kv, savedId.current!, a.id).then(reloadAtts)} onDraw={(a) => setOverlay({ sketch: a.uri })} onTranscribe={(a) => void transcribe(a)} />
+        <NoteAttachments items={atts} width={screenW - 40} noteTitle={title} onRemove={(a) => void dropAtt(kv, savedId.current!, a.id).then(reloadAtts)} onDraw={(a) => setOverlay({ sketch: a.uri })} onTranscribe={(a) => void transcribe(a)} />
         {!editing && linkedFrom.length ? (
           <View style={{ marginTop: 24 }}>
             <Text style={styles.when}>LINKED FROM</Text>
@@ -442,6 +454,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
               {[
                 { icon: "task-alt", label: "Make a task or reminder", run: () => setPick("task") },
                 { icon: "auto-awesome", label: "AI helper (tidy, summarise, translate)", run: () => setPick("ai") },
+                ...(atts.some((a) => a.kind !== "sketch") ? [{ icon: "download", label: "Save all attachments to phone", run: () => void saveAll() }] : []),
                 { icon: "history", label: "Earlier versions", run: () => void openHistory() },
                 { icon: "share", label: "Share", run: () => (setPick(null), void Share.share({ message: fullText })) },
                 { icon: copied ? "check" : "content-copy", label: "Copy text", run: () => void copyText(fullText).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500))) },

@@ -116,7 +116,7 @@ export function FilesPanel({ onClose, pick }: { onClose: () => void; pick?: (ite
   const [ops, setOps] = useState<FileOp[]>([]);
   const [busy, setBusy] = useState(false);
   const listRef = useRef<FlatList<FileItem>>(null);
-  const resume = useResume(path ? `dir:${path}` : null, (y) => listRef.current?.scrollToOffset({ offset: y, animated: false }));
+  const resume = useResume(lens ? `lens:${lens.title}` : path ? `dir:${path}` : null, (y) => listRef.current?.scrollToOffset({ offset: y, animated: false }));
 
   const load = useCallback(
     (p: string) => {

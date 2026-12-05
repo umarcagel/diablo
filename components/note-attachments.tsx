@@ -7,7 +7,7 @@ import { Press as Pressable } from "@/components/press";
 
 import { SketchView } from "@/components/note-sketch";
 import { LOOK } from "@/constants/look";
-import { openAttachment } from "@/lib/note-attachments";
+import { openAttachment, saveAttachmentToPhone } from "@/lib/note-attachments";
 import { fmtSize, fmtTime, type NoteAtt } from "@/shared/note-attachments";
 
 function AudioRow({ a, onRemove, onTranscribe }: { a: NoteAtt; onRemove: () => void; onTranscribe: () => void }) {
@@ -33,10 +33,18 @@ function AudioRow({ a, onRemove, onTranscribe }: { a: NoteAtt; onRemove: () => v
 }
 
 /** Everything attached to a note: pictures, sketches, files and voice notes. */
-export function NoteAttachments({ items, width, onRemove, onDraw, onTranscribe }: { items: NoteAtt[]; width: number; onRemove: (a: NoteAtt) => void; onDraw: (a: NoteAtt) => void; onTranscribe: (a: NoteAtt) => void }) {
+export function NoteAttachments({ items, width, noteTitle = "", onRemove, onDraw, onTranscribe }: { items: NoteAtt[]; noteTitle?: string; width: number; onRemove: (a: NoteAtt) => void; onDraw: (a: NoteAtt) => void; onTranscribe: (a: NoteAtt) => void }) {
   const [big, setBig] = useState<NoteAtt | null>(null);
   if (!items.length) return null;
-  const ask = (a: NoteAtt) => Alert.alert("Remove attachment?", a.name, [{ text: "Cancel", style: "cancel" }, { text: "Remove", style: "destructive", onPress: () => onRemove(a) }]);
+  const save = (a: NoteAtt) => {
+    void saveAttachmentToPhone(a, noteTitle, items.filter((x) => x.kind !== "sketch").indexOf(a)).then((r) => Alert.alert(r.ok ? "Saved to your phone" : "Could not save", r.ok ? `${r.path}\n\nYou can find it in Files.` : r.error));
+  };
+  const ask = (a: NoteAtt) =>
+    Alert.alert(a.name, undefined, [
+      { text: "Cancel", style: "cancel" },
+      ...(a.kind === "sketch" ? [] : [{ text: "Save to phone", onPress: () => save(a) }]),
+      { text: "Remove", style: "destructive" as const, onPress: () => onRemove(a) },
+    ]);
   return (
     <View style={{ gap: 8, marginTop: 16 }}>
       <Text style={styles.head}>ATTACHMENTS</Text>
@@ -61,7 +69,7 @@ export function NoteAttachments({ items, width, onRemove, onDraw, onTranscribe }
             <MaterialIcons name={a.kind === "pdf" ? "picture-as-pdf" : "insert-drive-file"} size={28} color={LOOK.accent} />
             <View style={{ flex: 1 }}>
               <Text style={styles.name} numberOfLines={1}>{a.name}</Text>
-              <Text style={styles.meta}>{fmtSize(a.size)} · hold to remove</Text>
+              <Text style={styles.meta}>{fmtSize(a.size)} · hold for options</Text>
             </View>
           </Pressable>
         );
