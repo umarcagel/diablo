@@ -50,6 +50,7 @@ import { DocViewer } from "./doc-viewer";
 import { UniversalSearch } from "./universal-search";
 import { docKind } from "@/shared/docs";
 import { FileIcon } from "@/components/art-icons";
+import { useResume } from "@/lib/position";
 import { BatchRename, MoreMenu, TextEditor } from "./files-overlays";
 import { AppSizesPage, BackupPage, DetailsSheet, PasswordPrompt, VaultPage, WifiSharePanel } from "./files-extras";
 
@@ -115,6 +116,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
   const [ops, setOps] = useState<FileOp[]>([]);
   const [busy, setBusy] = useState(false);
   const listRef = useRef<FlatList<FileItem>>(null);
+  const resume = useResume(path ? `dir:${path}` : null, (y) => listRef.current?.scrollToOffset({ offset: y, animated: false }));
 
   const load = useCallback(
     (p: string) => {
@@ -834,6 +836,9 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
               key={grid ? "grid" : "list"}
               numColumns={grid ? 3 : 1}
               ref={listRef}
+              onScroll={resume.onScroll}
+              scrollEventThrottle={resume.scrollEventThrottle}
+              onContentSizeChange={resume.onContentSizeChange}
               data={shown}
               keyExtractor={(i) => i.path}
               style={{ flex: 1 }}

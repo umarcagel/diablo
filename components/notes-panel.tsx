@@ -1,12 +1,13 @@
 import { ScreenFade } from "@/components/screen-fade";
 import { MaterialIcons } from "@expo/vector-icons";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, BackHandler, FlatList, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { Press as Pressable } from "@/components/press";
 
 import { pruneHistory } from "@/lib/note-history";
 import { exportNotes, type ExportKind } from "@/lib/notes-export";
 import { importNotes } from "@/lib/note-import";
+import { useResume } from "@/lib/position";
 import { cleanAttachments, loadAtts } from "@/lib/note-attachments";
 import { searchAttachments, type AttMap } from "@/shared/note-attachments";
 import { NoteEditor } from "@/components/note-editor";
@@ -45,6 +46,8 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
   const [searching, setSearching] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [importing, setImporting] = useState<string | null>(null);
+  const listRef = useRef<FlatList<NoteItem>>(null);
+  const listResume = useResume("list:notes", (y) => listRef.current?.scrollToOffset({ offset: y, animated: false }));
   const [prefs, setPrefs] = useState<NotesPrefs>(DEFAULT_PREFS);
   const [status, setStatus] = useState("");
   const [syncOn, setSyncOn] = useState(true);
@@ -225,6 +228,10 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
         />
       ) : (
       <FlatList
+        ref={listRef}
+        onScroll={listResume.onScroll}
+        scrollEventThrottle={listResume.scrollEventThrottle}
+        onContentSizeChange={listResume.onContentSizeChange}
         data={shown}
         keyExtractor={(n) => n.id}
         keyboardShouldPersistTaps="handled"

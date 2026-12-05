@@ -1,12 +1,14 @@
 import { NAV_PAD } from "@/constants/nav";
 import { MaterialIcons } from "@expo/vector-icons";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Image, Modal, PixelRatio, Pressable, ScrollView, StatusBar, StyleSheet, Text, useWindowDimensions, View, type ViewToken } from "react-native";
 
 import { pdfInfo, pdfPage, readDocument, type DocData } from "@/lib/files-api";
 import { kv } from "@/lib/storage";
 import { findDocumentTasks, readDocumentAloud, saveDocumentAsNote } from "@/lib/doc-actions";
 import { controlReader, readerStatus } from "@/lib/reader";
+import { rememberPosition, savedPosition, useResume } from "@/lib/position";
+import { ResumePill } from "@/components/resume-pill";
 import { colLetter, docKind, FONT_STEPS, pageHeight, PDF_ZOOMS, step, widest } from "@/shared/docs";
 
 type Props = { path: string; name: string; onClose: () => void; onShare: () => void; onOther: () => void; onDelete?: () => void };
@@ -34,6 +36,23 @@ function PdfPageView({ path, index, width, height }: { path: string; index: numb
 }
 
 function PdfView({ path, height }: { path: string; height: number }) {
+  const listRef = useRef<FlatList<number>>(null);
+  const [start, setStart] = useState<number | null>(null);
+  const [resumed, setResumed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void savedPosition(`pdf:${path}`).then((p) => {
+      if (!live) return;
+      setStart(p);
+      if (p > 1) {
+        setResumed(true);
+        setTimeout(() => live && setResumed(false), 6000);
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [path]);
   const { width: sw } = useWindowDimensions();
   const [info, setInfo] = useState<{ pages: number; sizes: [number, number][] } | null>(null);
   const [err, setErr] = useState("");
@@ -44,11 +63,23 @@ function PdfView({ path, height }: { path: string; height: number }) {
   }, [path]);
   const onView = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
     const first = viewableItems.find((v) => v.index != null);
-    if (first?.index != null) setAt(first.index + 1);
+    if (first?.index != null) {
+      setAt(first.index + 1);
+      rememberPosition(`pdf:${path}`, first.index + 1);
+    }
   }).current;
-  if (err) return <Text style={styles.msg}>{err}</Text>;
-  if (!info) return <Text style={styles.msg}>Opening…</Text>;
   const w = sw * zoom;
+  const offsets = useMemo(() => {
+    const out: number[] = [];
+    let y = 0;
+    for (let i = 0; i < (info?.pages ?? 0); i++) {
+      out.push(y);
+      y += pageHeight(info!.sizes[i], w) + 8;
+    }
+    return out;
+  }, [info, w]);
+  if (err) return <Text style={styles.msg}>{err}</Text>;
+  if (!info || start == null) return <Text style={styles.msg}>Opening…</Text>;
   return (
     <View style={{ flex: 1 }}>
       <View style={styles.zoomBar}>
@@ -63,6 +94,9 @@ function PdfView({ path, height }: { path: string; height: number }) {
       </View>
       <ScrollView horizontal nestedScrollEnabled style={{ flex: 1 }} contentContainerStyle={{ width: w }}>
         <FlatList
+          ref={listRef}
+          getItemLayout={(_d, i) => ({ index: i, length: pageHeight(info.sizes[i], w), offset: offsets[i] ?? 0 })}
+          initialScrollIndex={Math.min(Math.max(0, start - 1), info.pages - 1)}
           data={Array.from({ length: info.pages }, (_, i) => i)}
           keyExtractor={(i) => String(i)}
           style={{ height: height - 52, width: w }}
@@ -76,13 +110,17 @@ function PdfView({ path, height }: { path: string; height: number }) {
           renderItem={({ item }) => <PdfPageView path={path} index={item} width={w} height={pageHeight(info.sizes[item], w)} />}
         />
       </ScrollView>
+      <ResumePill show={resumed} bottom={NAV_PAD + 24} onStartOver={() => (listRef.current?.scrollToIndex({ index: 0, animated: false }), setResumed(false), rememberPosition(`pdf:${path}`, 1))} />
     </View>
   );
 }
 
-function DocxView({ doc, size }: { doc: Extract<DocData, { kind: "docx" }>; size: number }) {
+function DocxView({ doc, size, k }: { doc: Extract<DocData, { kind: "docx" }>; size: number; k: string }) {
+  const ref = useRef<ScrollView>(null);
+  const r = useResume(`doc:${k}`, (y) => ref.current?.scrollTo({ y, animated: false }));
   return (
-    <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 90 + NAV_PAD }}>
+    <View style={{ flex: 1 }}>
+    <ScrollView ref={ref} onScroll={r.onScroll} scrollEventThrottle={r.scrollEventThrottle} onContentSizeChange={r.onContentSizeChange} contentContainerStyle={{ padding: 18, paddingBottom: 90 + NAV_PAD }}>
       {doc.blocks.map((b, i) => {
         if (b.t === "tbl") {
           const rows = b.rows ?? [];
@@ -108,11 +146,15 @@ function DocxView({ doc, size }: { doc: Extract<DocData, { kind: "docx" }>; size
       {doc.truncated ? <Text style={styles.msg}>This document is very long, so only the first part is shown. Use “Other app” for the rest.</Text> : null}
       {doc.pictures > 0 ? <Text style={styles.note}>This document has {doc.pictures} picture{doc.pictures === 1 ? "" : "s"} and a layout that Diablo does not draw. Use “Other app” to see it exactly.</Text> : null}
     </ScrollView>
+    <ResumePill show={r.resumed} bottom={NAV_PAD + 24} onStartOver={r.startOver} />
+    </View>
   );
 }
 
-function XlsxView({ doc, size }: { doc: Extract<DocData, { kind: "xlsx" }>; size: number }) {
+function XlsxView({ doc, size, k }: { doc: Extract<DocData, { kind: "xlsx" }>; size: number; k: string }) {
   const [tab, setTab] = useState(0);
+  const ref = useRef<ScrollView>(null);
+  const r = useResume(`doc:${k}:${tab}`, (y) => ref.current?.scrollTo({ y, animated: false }));
   const sheet = doc.sheets[Math.min(tab, doc.sheets.length - 1)];
   if (!sheet) return <Text style={styles.msg}>This workbook is empty.</Text>;
   const cols = widest(sheet.rows);
@@ -126,7 +168,7 @@ function XlsxView({ doc, size }: { doc: Extract<DocData, { kind: "xlsx" }>; size
         ))}
       </ScrollView>
       <ScrollView horizontal>
-        <ScrollView contentContainerStyle={{ paddingBottom: 90 + NAV_PAD }}>
+        <ScrollView ref={ref} onScroll={r.onScroll} scrollEventThrottle={r.scrollEventThrottle} onContentSizeChange={r.onContentSizeChange} contentContainerStyle={{ paddingBottom: 90 + NAV_PAD }}>
           <View style={{ flexDirection: "row" }}>
             <Text style={[styles.cellHead, { width: 40 }]} />
             {Array.from({ length: cols }, (_, c) => (
@@ -145,13 +187,17 @@ function XlsxView({ doc, size }: { doc: Extract<DocData, { kind: "xlsx" }>; size
           <Text style={styles.note}>Numbers show as stored: dates appear as serial numbers and formulas show their last saved result.</Text>
         </ScrollView>
       </ScrollView>
+      <ResumePill show={r.resumed} bottom={NAV_PAD + 24} onStartOver={r.startOver} />
     </View>
   );
 }
 
-function PptxView({ doc, size }: { doc: Extract<DocData, { kind: "pptx" }>; size: number }) {
+function PptxView({ doc, size, k }: { doc: Extract<DocData, { kind: "pptx" }>; size: number; k: string }) {
+  const ref = useRef<ScrollView>(null);
+  const r = useResume(`doc:${k}`, (y) => ref.current?.scrollTo({ y, animated: false }));
   return (
-    <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 90 + NAV_PAD, gap: 12 }}>
+    <View style={{ flex: 1 }}>
+    <ScrollView ref={ref} onScroll={r.onScroll} scrollEventThrottle={r.scrollEventThrottle} onContentSizeChange={r.onContentSizeChange} contentContainerStyle={{ padding: 14, paddingBottom: 90 + NAV_PAD, gap: 12 }}>
       {doc.slides.map((s) => (
         <View key={s.n} style={styles.slide}>
           <Text style={styles.slideNo}>Slide {s.n}</Text>
@@ -166,6 +212,8 @@ function PptxView({ doc, size }: { doc: Extract<DocData, { kind: "pptx" }>; size
       ))}
       <Text style={styles.note}>Pictures, shapes and animations are not drawn. Use “Other app” to see the slides exactly.</Text>
     </ScrollView>
+    <ResumePill show={r.resumed} bottom={NAV_PAD + 24} onStartOver={r.startOver} />
+    </View>
   );
 }
 
@@ -231,11 +279,11 @@ export function DocViewer({ path, name, onClose, onShare, onOther, onDelete }: P
         ) : !doc ? (
           <Text style={styles.msg}>Opening…</Text>
         ) : doc.kind === "docx" ? (
-          <View style={styles.paper}><DocxView doc={doc} size={size} /></View>
+          <View style={styles.paper}><DocxView doc={doc} size={size} k={path} /></View>
         ) : doc.kind === "xlsx" ? (
-          <View style={styles.paper}><XlsxView doc={doc} size={size} /></View>
+          <View style={styles.paper}><XlsxView doc={doc} size={size} k={path} /></View>
         ) : (
-          <PptxView doc={doc} size={size} />
+          <PptxView doc={doc} size={size} k={path} />
         )}
       </View>
       {msg ? <Text style={styles.toast}>{msg}</Text> : null}

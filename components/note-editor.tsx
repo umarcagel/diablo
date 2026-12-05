@@ -17,6 +17,9 @@ import { loadHist, recordVersion } from "@/lib/note-history";
 import { versionsOf, type Version } from "@/shared/note-history";
 import { attachFile, attachSketch, dropAtt, loadAtts } from "@/lib/note-attachments";
 import { attachmentsOf, kindOf, type NoteAtt } from "@/shared/note-attachments";
+import { ResumePill } from "@/components/resume-pill";
+import { useResume } from "@/lib/position";
+import { NAV_PAD } from "@/constants/nav";
 import { LOOK } from "@/constants/look";
 import { copyText } from "@/lib/clipboard";
 import { notesChanged } from "@/lib/notes-events";
@@ -56,6 +59,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
   const { width: screenW } = useWindowDimensions();
   const [linkQuery, setLinkQuery] = useState("");
   const scroller = useRef<ScrollView>(null);
+  const resume = useResume(note ? `note:${note.id}` : null, (y) => scroller.current?.scrollTo({ y, animated: false }));
   const bodyY = useRef(0);
   const headY = useRef<Record<number, number>>({});
   const [editing, setEditing] = useState(!note);
@@ -344,7 +348,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
         </View>
       </View>
 
-      <ScrollView ref={scroller} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 96 }}>
+      <ScrollView ref={scroller} onScroll={resume.onScroll} scrollEventThrottle={resume.scrollEventThrottle} onContentSizeChange={resume.onContentSizeChange} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 96 }}>
         {editing ? (
           <TextInput value={title} onChangeText={(v) => (setTitle(v), touch())} placeholder="Title" placeholderTextColor={LOOK.faint} style={[styles.title, { fontSize: Math.round(size * 1.7) }]} multiline maxLength={200} />
         ) : (
@@ -419,6 +423,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
           </View>
         ) : null}
       </ScrollView>
+      <ResumePill show={resume.resumed} bottom={NAV_PAD + 24} onStartOver={resume.startOver} />
 
       {overlay === "voice" ? (
         <SheetFrame title="Voice note" onClose={() => setOverlay(null)}>
