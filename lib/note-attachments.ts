@@ -21,7 +21,7 @@ export async function loadAtts(kv: KV): Promise<AttMap> {
 }
 const save = async (kv: KV, m: AttMap) => kv.setItem(KEY, JSON.stringify(m));
 
-async function readWords(kind: AttKind, uri: string): Promise<string> {
+export async function readWords(kind: AttKind, uri: string): Promise<string> {
   try {
     if (kind === "image" || kind === "scan") {
       const r = await callAsync("ocrImage", uri);
@@ -40,7 +40,7 @@ async function readWords(kind: AttKind, uri: string): Promise<string> {
 export class AttachError extends Error {}
 
 /** Copies a file in and records it. The words in it are read afterwards, so the note never waits. */
-export async function attachFile(kv: KV, noteId: string, f: { uri: string; name: string; mime: string; kind: AttKind; ms?: number }): Promise<NoteAtt> {
+export async function attachFile(kv: KV, noteId: string, f: { uri: string; name: string; mime: string; kind: AttKind; ms?: number }, opts?: { words?: boolean }): Promise<NoteAtt> {
   const id = newAttId();
   await FileSystem.makeDirectoryAsync(dir(), { intermediates: true }).catch(() => undefined);
   const to = `${dir()}${id}-${safeName(f.name)}`;
@@ -60,7 +60,7 @@ export async function attachFile(kv: KV, noteId: string, f: { uri: string; name:
   }
   await save(kv, m);
   notesChanged();
-  void readWords(f.kind, to).then(async (text) => {
+  if (opts?.words !== false) void readWords(f.kind, to).then(async (text) => {
     if (!text) return;
     await save(kv, setAttText(await loadAtts(kv), noteId, id, text));
     notesChanged();
@@ -97,3 +97,14 @@ export async function cleanAttachments(kv: KV, liveIds: Set<string>): Promise<vo
 }
 
 export const openAttachment = (a: NoteAtt): boolean => (a.uri ? nativeMedia()?.openUri(a.uri, a.mime || "*/*") ?? false : false);
+
+/** Reads the words in imported pictures and PDFs one at a time, in the background, so searching finds them. */
+export async function readWordsLater(kv: KV, list: { noteId: string; id: string; kind: AttKind; uri: string }[]): Promise<void> {
+  for (const a of list) {
+    if (a.kind !== "image" && a.kind !== "pdf") continue;
+    const text = await readWords(a.kind, a.uri);
+    if (!text) continue;
+    await save(kv, setAttText(await loadAtts(kv), a.noteId, a.id, text));
+  }
+  notesChanged();
+}

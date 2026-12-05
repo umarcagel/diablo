@@ -1,5 +1,7 @@
 /** Turns Evernote exports (.enex), Markdown, HTML and text files into notes. Pure; reading the files happens elsewhere. */
-export type ImportedNote = { title: string; text: string; tags: string[]; created?: string };
+export type ImportedFile = { name: string; mime: string; data: string };
+export type ImportedNote = { title: string; text: string; tags: string[]; created?: string; files?: ImportedFile[] };
+export type EnexAttachments = "none" | "images" | "all";
 
 const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", hellip: "…", mdash: "—", ndash: "–", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“" };
 export function decodeEntities(s: string): string {
@@ -88,11 +90,19 @@ export function importFile(name: string, content: string): ImportedNote[] {
   return [];
 }
 
-/** Reads a big Evernote export piece by piece: attachments (the huge part) are dropped as they pass, finished notes are handed back. */
+const RES_CAP = 54 * 1024 * 1024;
+const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp", "application/pdf": "pdf", "audio/mpeg": "mp3", "audio/amr": "amr", "audio/wav": "wav", "audio/aac": "aac", "audio/mp4": "m4a" };
+
+/** Reads a big Evernote export piece by piece. Attachments are dropped as they pass (mode "none"), or kept as base64 text to be saved as files. */
 export class EnexStream {
   private buf = "";
   private cur = "";
   private inRes = false;
+  private res = "";
+  private overflow = false;
+  private store = new Map<number, ImportedFile>();
+  private next = 0;
+  constructor(private mode: EnexAttachments = "none") {}
   /** Feed the next piece of the file; returns the notes that are now complete. */
   push(chunk: string): ImportedNote[] {
     this.buf += chunk;
@@ -100,9 +110,13 @@ export class EnexStream {
       if (this.inRes) {
         const i = this.buf.indexOf("</resource>");
         if (i < 0) {
-          this.buf = this.buf.slice(-12);
+          const keep = Math.min(12, this.buf.length);
+          this.add(this.buf.slice(0, this.buf.length - keep));
+          this.buf = this.buf.slice(this.buf.length - keep);
           break;
         }
+        this.add(this.buf.slice(0, i));
+        this.finishRes();
         this.buf = this.buf.slice(i + 11);
         this.inRes = false;
         continue;
@@ -117,6 +131,8 @@ export class EnexStream {
       this.cur += this.buf.slice(0, r);
       this.buf = this.buf.slice(r);
       this.inRes = true;
+      this.res = "";
+      this.overflow = false;
     }
     return this.take();
   }
@@ -126,13 +142,45 @@ export class EnexStream {
     this.buf = "";
     return this.take();
   }
+  private add(text: string) {
+    if (this.mode === "none" || this.overflow) return;
+    if (this.res.length + text.length > RES_CAP) {
+      this.overflow = true;
+      this.res = "";
+      return;
+    }
+    this.res += text;
+  }
+  private finishRes() {
+    const r = this.res;
+    this.res = "";
+    if (this.mode === "none" || this.overflow) return;
+    const mime = (/<mime>([\s\S]*?)<\/mime>/i.exec(r)?.[1] ?? "").trim().toLowerCase();
+    if (this.mode === "images" && !mime.startsWith("image/")) return;
+    const data = (/<data[^>]*>([\s\S]*?)<\/data>/i.exec(r)?.[1] ?? "").replace(/\s+/g, "");
+    if (!data) return;
+    const given = decodeEntities(/<file-name>([\s\S]*?)<\/file-name>/i.exec(r)?.[1] ?? "").trim();
+    const name = given || `attachment-${this.next + 1}.${EXT[mime] ?? (mime.split("/")[1] || "bin").replace(/[^a-z0-9]/g, "").slice(0, 5)}`;
+    this.store.set(this.next, { name, mime: mime || "application/octet-stream", data });
+    this.cur += `<!--res:${this.next}-->`;
+    this.next++;
+  }
   private take(): ImportedNote[] {
     const out: ImportedNote[] = [];
     for (;;) {
       const e = this.cur.indexOf("</note>");
       if (e < 0) break;
-      out.push(...parseEnex(this.cur.slice(0, e + 7)));
+      const piece = this.cur.slice(0, e + 7);
       this.cur = this.cur.slice(e + 7);
+      const files: ImportedFile[] = [];
+      for (const m of piece.matchAll(/<!--res:(\d+)-->/g)) {
+        const f = this.store.get(Number(m[1]));
+        if (f) files.push(f);
+        this.store.delete(Number(m[1]));
+      }
+      const notes = parseEnex(piece);
+      if (notes[0] && files.length) notes[0].files = files;
+      out.push(...notes);
     }
     return out;
   }

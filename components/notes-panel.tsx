@@ -44,6 +44,7 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
+  const [importing, setImporting] = useState<string | null>(null);
   const [prefs, setPrefs] = useState<NotesPrefs>(DEFAULT_PREFS);
   const [status, setStatus] = useState("");
   const [syncOn, setSyncOn] = useState(true);
@@ -268,6 +269,11 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
         <MaterialIcons name="note-add" size={26} color="#FFFFFF" />
       </Pressable>
 
+      {importing ? (
+        <View pointerEvents="none" style={styles.importPill}>
+          <Text style={styles.importText}>{importing}</Text>
+        </View>
+      ) : null}
       {sheet && typeof sheet === "object" ? (
         <SheetFrame title="Move to notebook" onClose={() => setSheet(null)}>
           <NotebookList nb={nb} notes={notes} current={notebookIdOf(notes.find((n) => n.id === sheet.move) ?? {}, nb)} onPick={(id) => void updateNote(kv, sheet.move, { notebook: id }).then(() => (setSheet(null), notesChanged(), refresh()))} />
@@ -342,11 +348,13 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
                   accessibilityRole="button"
                   onPress={() => {
                     setSheet(null);
-                    void importNotes().then((r) => {
+                    void importNotes(setImporting).then((r) => {
+                      setImporting(null);
                       if (!r) return;
                       void refresh();
-                      Alert.alert(r.notes ? `Imported ${r.notes} note${r.notes === 1 ? "" : "s"}` : "Nothing imported", r.skipped.length ? `Could not use: ${r.skipped.slice(0, 5).join(", ")}. Diablo can import Evernote (.enex), Markdown, HTML and text files.` : "They are in your notes now.");
-                    }).catch(() => Alert.alert("Import failed", "That file could not be read."));
+                      const extra = `${r.attachments ? ` ${r.attachments} attachment${r.attachments === 1 ? "" : "s"} saved; the words inside pictures are being read in the background.` : ""}${r.duplicates ? ` ${r.duplicates} already in your notes were skipped.` : ""}`;
+                      Alert.alert(r.notes ? `Imported ${r.notes} note${r.notes === 1 ? "" : "s"}` : "Nothing imported", r.skipped.length ? `Could not use: ${r.skipped.slice(0, 5).join(", ")}. Diablo can import Evernote (.enex), Markdown, HTML and text files.${extra}` : `They are in your notes now.${extra}`);
+                    }).catch(() => (setImporting(null), Alert.alert("Import failed", "That file could not be read.")));
                   }}
                   style={styles.sheetRow}
                 >
@@ -394,6 +402,8 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
 }
 
 const styles = StyleSheet.create({
+  importPill: { alignSelf: "center", backgroundColor: LOOK.ink, borderRadius: 999, bottom: 96, paddingHorizontal: 16, paddingVertical: 8, position: "absolute" },
+  importText: { color: LOOK.card, fontSize: 14 },
   panel: { ...SCREEN_PANEL },
   header: { alignItems: "center", flexDirection: "row", gap: 4, minHeight: 48 },
   iconBtn: { alignItems: "center", height: 44, justifyContent: "center", width: 44 },

@@ -623,3 +623,6 @@ Icons redone: components/icon3d.tsx removed; components/art-icons.tsx has flat 4
 
 ## 1.89.1
 Evernote import: no size limit. lib/note-import.ts reads .enex in 3 MB pieces via FileSystem position/length into shared EnexStream (drops <resource> blocks, emits finished notes); other files still capped at 50 MB. Note text still capped 20k chars. Attachments from Evernote are not imported. Not device-tested.
+
+## 1.90.0
+Evernote attachments. EnexStream(mode none|images|all) keeps <resource> base64 (cap ~54M chars each), tags it into the note piece via <!--res:N--> markers, ImportedNote.files. lib/note-import.ts: Alert asks mode (default Notes only), writes each file to cache then attachFile(..., {words:false}), queues readWordsLater (sequential OCR/PDF text), skips duplicates by title|createdAt, onProgress pill in notes-panel (importing state). Attachments stay phone-only (not in Drive sync/backup). Not device-tested.

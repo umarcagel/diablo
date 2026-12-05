@@ -18,6 +18,27 @@ describe("importing notes", () => {
       expect(got[1].title).toBe("Two");
     }
   });
+  it("can keep attachments with their own note, whatever the piece size", () => {
+    const png = "QUJD".repeat(40);
+    const xml = `<en-export><note><title>A</title><content><![CDATA[<en-note>x</en-note>]]></content><resource><data encoding="base64">${png}\n${png}</data><mime>image/png</mime><resource-attributes><file-name>pic.png</file-name></resource-attributes></resource><resource><data encoding="base64">QUJD</data><mime>application/pdf</mime></resource></note><note><title>B</title><content><![CDATA[<en-note>y</en-note>]]></content></note></en-export>`;
+    for (const size of [3, 50, 100000]) {
+      for (const mode of ["images", "all", "none"] as const) {
+        const st = new EnexStream(mode);
+        const got: ReturnType<EnexStream["end"]> = [];
+        for (let i = 0; i < xml.length; i += size) got.push(...st.push(xml.slice(i, i + size)));
+        got.push(...st.end());
+        expect(got.map((n) => n.title)).toEqual(["A", "B"]);
+        const files = got[0].files ?? [];
+        expect(files.length).toBe(mode === "all" ? 2 : mode === "images" ? 1 : 0);
+        if (files[0]) {
+          expect(files[0].name).toBe("pic.png");
+          expect(files[0].data).toBe(png + png);
+        }
+        if (mode === "all") expect(files[1].name).toBe("attachment-2.pdf");
+        expect(got[1].files).toBeUndefined();
+      }
+    }
+  });
   it("reads Evernote exports", () => {
     const n = parseEnex(enexSample);
     expect(n).toHaveLength(2);
