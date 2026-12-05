@@ -635,3 +635,6 @@ Back button: index.tsx backClosers now include sharePayload and infoPage; at cha
 
 ## 1.92.0
 Samsung's chooser hid .enex. FilesPanel gained optional `pick` prop (tap a file returns it instead of opening). Notes › Import now asks "Diablo Files (all types)" (FilesPanel overlay in notes-panel, fileUriFor(path)) or the phone's chooser; importNotes(onProgress, chosen?) accepts pre-chosen files. Files home: "All files, every type" lens (kind any, sorted by name). Folder browsing, search and index already included every extension. Not device-tested.
+
+## 1.92.1
+Note attachments opened via raw file:// (refused on Android 7+). New native FileTools.contentUri (FileProvider authority <pkg>.diablofiles; diablo_file_paths.xml now has files-path + cache-path) exposed as Function "contentUri"; lib/files-api shareableUri() converts; openAttachment uses it. Native code only compiled by CI. useResume gained `again()` (restore when a list remounts) and keeps nudging scrollTo until content is long enough; notes-panel list uses a stable ref callback. Not device-tested.

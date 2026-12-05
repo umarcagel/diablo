@@ -298,6 +298,7 @@ class DiabloAlarmModule : Module() {
     Function("fileProperties") { path: String -> return@Function FileTools.properties(path) }
     AsyncFunction("fileChecksum") { path: String -> return@AsyncFunction FileTools.checksum(path) }
     AsyncFunction("apkIcon") { path: String -> return@AsyncFunction FileTools.apkIcon(ctx(), path) }
+    Function("contentUri") { uri: String -> return@Function FileTools.contentUri(ctx(), uri) }
     Function("absPath") { path: String -> return@Function FileTools.absPath(path) }
     AsyncFunction("installedApps") { return@AsyncFunction FileTools.installedApps(ctx()) }
     AsyncFunction("backupApps") { pkgs: String -> return@AsyncFunction FileTools.backupApps(ctx(), pkgs) }

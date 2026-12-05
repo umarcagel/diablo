@@ -2,7 +2,7 @@
 import * as FileSystem from "expo-file-system/legacy";
 
 import { addAtt, MAX_FILE_BYTES, newAttId, orphanIds, parseMap, removeAtt, safeName, setAttText, type AttKind, type AttMap, type NoteAtt, type Sketch } from "../shared/note-attachments";
-import { callAsync } from "./files-api";
+import { callAsync, shareableUri } from "./files-api";
 import { nativeReader } from "./reader-native";
 import { nativeMedia } from "./media/native";
 import { notesChanged } from "./notes-events";
@@ -96,7 +96,7 @@ export async function cleanAttachments(kv: KV, liveIds: Set<string>): Promise<vo
   await save(kv, next);
 }
 
-export const openAttachment = (a: NoteAtt): boolean => (a.uri ? nativeMedia()?.openUri(a.uri, a.mime || "*/*") ?? false : false);
+export const openAttachment = (a: NoteAtt): boolean => (a.uri ? nativeMedia()?.openUri(shareableUri(a.uri), a.mime || "*/*") ?? false : false);
 
 /** Reads the words in imported pictures and PDFs one at a time, in the background, so searching finds them. */
 export async function readWordsLater(kv: KV, list: { noteId: string; id: string; kind: AttKind; uri: string }[]): Promise<void> {

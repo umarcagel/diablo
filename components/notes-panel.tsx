@@ -62,6 +62,14 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
   };
   const listRef = useRef<FlatList<NoteItem>>(null);
   const listResume = useResume("list:notes", (y) => listRef.current?.scrollToOffset({ offset: y, animated: false }));
+  const again = listResume.again;
+  const setListRef = useCallback(
+    (r: FlatList<NoteItem> | null) => {
+      listRef.current = r;
+      if (r) again();
+    },
+    [again],
+  );
   const [prefs, setPrefs] = useState<NotesPrefs>(DEFAULT_PREFS);
   const [status, setStatus] = useState("");
   const [syncOn, setSyncOn] = useState(true);
@@ -242,7 +250,7 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
         />
       ) : (
       <FlatList
-        ref={listRef}
+        ref={setListRef}
         onScroll={listResume.onScroll}
         scrollEventThrottle={listResume.scrollEventThrottle}
         onContentSizeChange={listResume.onContentSizeChange}

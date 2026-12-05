@@ -270,6 +270,18 @@ export async function apkIconUri(path: string): Promise<string | null> {
   return uri;
 }
 
+/** A content:// address other apps can open, for one of Diablo's own private files. Falls back to the original address. */
+export function shareableUri(uri: string): string {
+  if (!uri.startsWith("file://")) return uri;
+  try {
+    const r = nativeJson("contentUri", uri);
+    const u = r.ok ? String(r.data?.uri ?? "") : "";
+    return u || uri;
+  } catch {
+    return uri;
+  }
+}
+
 /** A file:// address for a file in this app's path form, including files on a memory card. */
 export function fileUriFor(path: string, fallbackRoot = "file:///storage/emulated/0/"): string {
   const r = nativeJson("absPath", path);

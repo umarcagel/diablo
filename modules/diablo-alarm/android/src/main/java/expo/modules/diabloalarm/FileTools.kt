@@ -129,6 +129,17 @@ object FileTools {
     return JSONObject().put("ok", true).put("path", f.path).toString()
   }
 
+  /** A content:// address other apps may read, for one of Diablo's own files (a file:// address would be refused). */
+  fun contentUri(c: Context, uri: String): String {
+    return try {
+      val path = if (uri.startsWith("file://")) java.net.URLDecoder.decode(uri.removePrefix("file://").replace("+", "%2B"), "UTF-8") else uri
+      val u = androidx.core.content.FileProvider.getUriForFile(c, c.packageName + ".diablofiles", File(path))
+      JSONObject().put("ok", true).put("uri", u.toString()).toString()
+    } catch (e: Exception) {
+      JSONObject().put("error", e.message ?: "No address").toString()
+    }
+  }
+
   fun installedApps(c: Context): String {
     val pm = c.packageManager
     val launch = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
