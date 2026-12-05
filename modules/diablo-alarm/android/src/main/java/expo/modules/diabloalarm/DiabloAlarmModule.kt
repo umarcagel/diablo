@@ -319,6 +319,10 @@ class DiabloAlarmModule : Module() {
     Function("guardianStorage") { limit: Int -> return@Function Guardian.storageApps(ctx(), limit) }
     Function("guardianHistory") { days: Int -> return@Function Guardian.history(ctx(), days) }
     Function("guardianStart") { return@Function Guardian.start(ctx()) }
+    Function("scoutTestBrief") {
+      val text = "This is a test of your Diablo briefing. If you can hear me, tomorrow's briefing will sound like this."
+      return@Function if (BriefService.start(ctx(), "test", text)) "{\"ok\":true}" else "{\"error\":\"Android would not start it just now.\"}"
+    }
     Function("scoutConfigure") { json: String -> return@Function Scout.configure(ctx(), json) }
     Function("scoutDigestInputs") { since: Double, limit: Int -> return@Function Scout.digestInputs(ctx(), since.toLong(), limit) }
     Function("scoutSetAi") { json: String -> return@Function Scout.setAi(ctx(), json) }

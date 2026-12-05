@@ -6,7 +6,7 @@ import { Press as Pressable } from "@/components/press";
 
 import { LOOK } from "@/constants/look";
 import { SCREEN_PANEL } from "@/constants/screen";
-import { ingestScoutFindings, openBatterySettings, scoutAvailable, scoutConfigure, scoutRunNow, scoutStatus, type ScoutStatus } from "@/lib/scout";
+import { ingestScoutFindings, openBatterySettings, scoutAvailable, scoutConfigure, scoutRunNow, scoutStatus, scoutTestBrief, type ScoutStatus } from "@/lib/scout";
 import { kv } from "@/lib/storage";
 import { clearDigestKey, syncDigestKey } from "@/lib/scout-digest";
 import { scoutFeedback } from "@/lib/scout";
@@ -158,6 +158,10 @@ export function ScoutPanel({ onClose, settings }: { onClose: () => void; setting
             <Text style={styles.btnText}>{busy ? "Looking…" : "Look now"}</Text>
           </Pressable>
           {note ? <Text style={styles.hint}>{note}</Text> : null}
+          <Pressable accessibilityRole="button" onPress={() => { const r = scoutTestBrief(); setNote(r.ok ? "Playing a test briefing now. If you hear nothing, check your alarm volume, and that Diablo is Unrestricted under Battery in Android settings." : r.error ?? "Could not play the test."); }} style={[styles.btn, { marginTop: 8 }]}>
+            <Text style={styles.btnText}>Hear a test briefing</Text>
+          </Pressable>
+          <Text style={styles.hint}>The briefing speaks on the alarm volume, like the alarm clock. On Samsung phones, set Diablo to Unrestricted in Settings, Apps, Diablo, Battery, and keep it out of Sleeping apps, or the phone may stop it.</Text>
         </ScrollView>
       )}
     </View>

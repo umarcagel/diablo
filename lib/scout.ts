@@ -60,6 +60,13 @@ export function scoutFeedback(cat: string, verdict: "yes" | "no" | "reset"): voi
   if (scoutAvailable()) nativeJson("scoutFeedback", cat, verdict);
 }
 
+/** Plays a short spoken test now, the same way the morning briefing speaks. */
+export function scoutTestBrief(): { ok: boolean; error?: string } {
+  if (!scoutAvailable()) return { ok: false, error: "Not available on this phone." };
+  const r = nativeJson("scoutTestBrief");
+  return r.ok ? { ok: true } : { ok: false, error: r.error };
+}
+
 export function openBatterySettings(): void {
   void Linking.sendIntent("android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS").catch(() => Linking.openSettings());
 }

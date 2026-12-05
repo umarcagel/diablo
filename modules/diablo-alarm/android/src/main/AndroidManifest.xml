@@ -67,6 +67,7 @@
         <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
       </intent-filter>
     </receiver>
+    <service android:name="expo.modules.diabloalarm.BriefService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
     <service
       android:name="expo.modules.diabloalarm.AlarmService"
       android:exported="false"

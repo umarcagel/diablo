@@ -9,6 +9,13 @@ import androidx.core.app.NotificationManagerCompat
 class ScoutActionReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     val action = intent.action ?: return
+    // The spoken ones run as a foreground service so Android lets the speech finish.
+    val spoken = action == Scout.ACTION_BRIEF || action == Scout.ACTION_EVENING || action == Scout.ACTION_LISTEN
+    if (spoken) {
+      Scout.scheduleBrief(context.applicationContext) // tomorrow first, so one bad run never breaks the chain
+      val kind = when (action) { Scout.ACTION_BRIEF -> "brief"; Scout.ACTION_EVENING -> "evening"; else -> "listen" }
+      if (BriefService.start(context.applicationContext, kind, intent.getStringExtra("text") ?: "")) return
+    }
     val pending = goAsync()
     Thread {
       try {

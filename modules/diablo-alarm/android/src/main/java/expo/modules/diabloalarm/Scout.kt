@@ -443,29 +443,45 @@ object Scout {
     return "$hello Here is what needs a look. $top$more"
   }
 
-  fun speakBlocking(c: Context, text: String) {
-    val latch = CountDownLatch(1)
-    var tts: TextToSpeech? = null
-    try {
-      tts = TextToSpeech(c.applicationContext) { st ->
-        val t = tts
-        if (st == TextToSpeech.SUCCESS && t != null) {
-          t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(id: String?) { }
-            override fun onDone(id: String?) { latch.countDown() }
-            @Deprecated("Deprecated in Java")
-            override fun onError(id: String?) { latch.countDown() }
-          })
-          t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "scout")
-        } else {
-          latch.countDown()
+  /** Speaks on the alarm channel (like the alarm clock) and waits until it is done. Tries a second time if the voice engine was not ready. Returns true when it spoke. */
+  fun speakBlocking(c: Context, text: String): Boolean {
+    if (text.isBlank()) return false
+    val maxMs = 20_000L + text.length * 90L
+    repeat(2) { attempt ->
+      val done = CountDownLatch(1)
+      var ok = false
+      var tts: TextToSpeech? = null
+      try {
+        tts = TextToSpeech(c.applicationContext) { st ->
+          val t = tts
+          if (st == TextToSpeech.SUCCESS && t != null) {
+            try {
+              t.language = java.util.Locale.getDefault()
+              t.setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
+              t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(id: String?) { ok = true }
+                override fun onDone(id: String?) { done.countDown() }
+                @Deprecated("Deprecated in Java")
+                override fun onError(id: String?) { done.countDown() }
+              })
+              val params = android.os.Bundle()
+              params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
+              params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, android.media.AudioManager.STREAM_ALARM)
+              if (t.speak(text, TextToSpeech.QUEUE_FLUSH, params, "scout") != TextToSpeech.SUCCESS) done.countDown()
+            } catch (e: Throwable) { done.countDown() }
+          } else {
+            done.countDown()
+          }
         }
+        done.await(maxMs, TimeUnit.MILLISECONDS)
+      } catch (e: Throwable) {
+      } finally {
+        try { tts?.stop(); tts?.shutdown() } catch (e: Throwable) { }
       }
-      latch.await(45, TimeUnit.SECONDS)
-    } catch (e: Throwable) {
-    } finally {
-      try { tts?.stop(); tts?.shutdown() } catch (e: Throwable) { }
+      if (ok) return true
+      if (attempt == 0) try { Thread.sleep(1500) } catch (e: Throwable) { }
     }
+    return false
   }
 
   private fun postBrief(app: Context, nid: Int, title: String, text: String) {
@@ -513,6 +529,7 @@ object Scout {
   // ---------------- tasks from the app, and the evening look-ahead ----------------
   /** The app hands over a small list of open tasks (title, due day, created time) so the background can notice overdue ones. */
   fun setTasks(c: Context, json: String): String {
+    try { if (config(c).optBoolean("enabled")) scheduleBrief(c.applicationContext) } catch (e: Throwable) { } // re-check tomorrow's briefing each time the app opens
     return try {
       val arr = JSONArray(json)
       val keep = JSONArray()

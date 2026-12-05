@@ -641,3 +641,6 @@ Note attachments opened via raw file:// (refused on Android 7+). New native File
 
 ## 1.93.0
 Save note attachments: native media AsyncFunction copyToDownloads(src,name,mime,folder) (MediaStore Downloads/Diablo; Android 10+); lib saveAttachmentToPhone (random/UUID names -> note title); hold menu on attachments (Save to phone / Remove); "Save all attachments to phone" in note ⋮ sheet. Files lens lists remember position (useResume key lens:<title>). Search results still not remembered. Not device-tested.
+
+## 1.94.0
+Proactive briefing reliability. New BriefService (foreground, mediaPlayback; manifest entry) started by ScoutActionReceiver for ACTION_BRIEF/EVENING/LISTEN (falls back to old goAsync thread if Android refuses); it calls Scout.brief/evening/speakBlocking. Receiver re-arms scheduleBrief first. Scout.speakBlocking now uses USAGE_ALARM/STREAM_ALARM, volume 1.0, length-based timeout, one retry, returns Boolean. Scout.setTasks (called at app open) re-arms the briefing when enabled. scoutTestBrief native Function + "Hear a test briefing" button in scout-panel. Real briefing stays silent when there is nothing to report. Native code only compiled by CI; not device-tested.
