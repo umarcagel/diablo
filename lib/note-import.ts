@@ -26,8 +26,10 @@ const askAttachments = (mb: number): Promise<EnexAttachments> =>
   });
 
 /** Pick one or more files (Evernote .enex, Markdown, HTML, text) and add their notes. Returns null if cancelled. */
-export async function importNotes(onProgress?: (text: string) => void): Promise<ImportReport | null> {
-  const res = await DocumentPicker.getDocumentAsync({ type: "*/*", copyToCacheDirectory: true, multiple: true });
+export async function importNotes(onProgress?: (text: string) => void, chosen?: { uri: string; name: string; size?: number }[]): Promise<ImportReport | null> {
+  const res: { canceled: boolean; assets: { uri: string; name: string; size?: number }[] } = chosen
+    ? { canceled: false, assets: chosen }
+    : await DocumentPicker.getDocumentAsync({ type: "*/*", copyToCacheDirectory: true, multiple: true });
   if (res.canceled) return null;
   const report: ImportReport = { notes: 0, files: 0, skipped: [], attachments: 0, duplicates: 0 };
   const later: { noteId: string; id: string; kind: import("../shared/note-attachments").AttKind; uri: string }[] = [];

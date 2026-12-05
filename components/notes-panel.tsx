@@ -8,6 +8,8 @@ import { pruneHistory } from "@/lib/note-history";
 import { exportNotes, type ExportKind } from "@/lib/notes-export";
 import { importNotes } from "@/lib/note-import";
 import { useResume } from "@/lib/position";
+import { FilesPanel } from "@/components/files-panel";
+import { fileUriFor } from "@/lib/files-api";
 import { cleanAttachments, loadAtts } from "@/lib/note-attachments";
 import { searchAttachments, type AttMap } from "@/shared/note-attachments";
 import { NoteEditor } from "@/components/note-editor";
@@ -46,6 +48,18 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
   const [searching, setSearching] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [importing, setImporting] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const runImport = (chosen?: { uri: string; name: string; size?: number }[]) => {
+    void importNotes(setImporting, chosen)
+      .then((r) => {
+        setImporting(null);
+        if (!r) return;
+        void refresh();
+        const extra = `${r.attachments ? ` ${r.attachments} attachment${r.attachments === 1 ? "" : "s"} saved; the words inside pictures are being read in the background.` : ""}${r.duplicates ? ` ${r.duplicates} already in your notes were skipped.` : ""}`;
+        Alert.alert(r.notes ? `Imported ${r.notes} note${r.notes === 1 ? "" : "s"}` : "Nothing imported", r.skipped.length ? `Could not use: ${r.skipped.slice(0, 5).join(", ")}. Diablo can import Evernote (.enex), Markdown, HTML and text files.${extra}` : `They are in your notes now.${extra}`);
+      })
+      .catch(() => (setImporting(null), Alert.alert("Import failed", "That file could not be read.")));
+  };
   const listRef = useRef<FlatList<NoteItem>>(null);
   const listResume = useResume("list:notes", (y) => listRef.current?.scrollToOffset({ offset: y, animated: false }));
   const [prefs, setPrefs] = useState<NotesPrefs>(DEFAULT_PREFS);
@@ -276,6 +290,17 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
         <MaterialIcons name="note-add" size={26} color="#FFFFFF" />
       </Pressable>
 
+      {picking ? (
+        <View style={StyleSheet.absoluteFill}>
+          <FilesPanel
+            onClose={() => setPicking(false)}
+            pick={(i) => {
+              setPicking(false);
+              runImport([{ uri: fileUriFor(i.path), name: i.name, size: i.size }]);
+            }}
+          />
+        </View>
+      ) : null}
       {importing ? (
         <View pointerEvents="none" style={styles.importPill}>
           <Text style={styles.importText}>{importing}</Text>
@@ -355,13 +380,11 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
                   accessibilityRole="button"
                   onPress={() => {
                     setSheet(null);
-                    void importNotes(setImporting).then((r) => {
-                      setImporting(null);
-                      if (!r) return;
-                      void refresh();
-                      const extra = `${r.attachments ? ` ${r.attachments} attachment${r.attachments === 1 ? "" : "s"} saved; the words inside pictures are being read in the background.` : ""}${r.duplicates ? ` ${r.duplicates} already in your notes were skipped.` : ""}`;
-                      Alert.alert(r.notes ? `Imported ${r.notes} note${r.notes === 1 ? "" : "s"}` : "Nothing imported", r.skipped.length ? `Could not use: ${r.skipped.slice(0, 5).join(", ")}. Diablo can import Evernote (.enex), Markdown, HTML and text files.${extra}` : `They are in your notes now.${extra}`);
-                    }).catch(() => (setImporting(null), Alert.alert("Import failed", "That file could not be read.")));
+                    Alert.alert("Import notes", "Diablo's own file browser shows every file, whatever its type. The phone's chooser can hide types it does not know, like Evernote .enex.", [
+                      { text: "Diablo Files (all types)", onPress: () => setPicking(true) },
+                      { text: "Phone's chooser", onPress: () => runImport() },
+                      { text: "Cancel", style: "cancel" },
+                    ]);
                   }}
                   style={styles.sheetRow}
                 >

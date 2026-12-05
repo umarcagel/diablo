@@ -16,6 +16,7 @@ export function HomePage(p: {
   space: Space;
   onCategory: (id: CategoryId) => void;
   onRecent: () => void;
+  onAll: () => void;
   onDownloads: () => void;
   onStorage: () => void;
   onBrowse: () => void;
@@ -62,6 +63,8 @@ export function HomePage(p: {
 
       <View style={styles.group}>
         <Line icon="schedule" label="Recent files" onPress={p.onRecent} />
+        <View style={styles.sep} />
+        <Line icon="select-all" label="All files, every type" onPress={p.onAll} />
         <View style={styles.sep} />
         <Line icon="download" label="Downloads" onPress={p.onDownloads} />
         <View style={styles.sep} />

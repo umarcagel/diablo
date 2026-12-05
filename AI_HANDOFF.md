@@ -632,3 +632,6 @@ Remember scroll position. shared/position.ts (PosMap, setPosition cap 200, MIN_R
 
 ## 1.91.1
 Back button: index.tsx backClosers now include sharePayload and infoPage; at chat root first back shows ToastAndroid "Press back again to exit" (2 s window; skipped while Files/Notes-on-phone panels are open since they own back). Not device-tested.
+
+## 1.92.0
+Samsung's chooser hid .enex. FilesPanel gained optional `pick` prop (tap a file returns it instead of opening). Notes › Import now asks "Diablo Files (all types)" (FilesPanel overlay in notes-panel, fileUriFor(path)) or the phone's chooser; importNotes(onProgress, chosen?) accepts pre-chosen files. Files home: "All files, every type" lens (kind any, sorted by name). Folder browsing, search and index already included every extension. Not device-tested.

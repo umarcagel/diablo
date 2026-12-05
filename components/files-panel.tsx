@@ -69,7 +69,7 @@ const SORTS: { key: SortKey; label: string }[] = [
 const ROOT_URI = "file:///storage/emulated/0/";
 const EMPTY_CLEAN: CleanupInput = { dupCount: 0, dupBytes: 0, oldVideos: { count: 0, bytes: 0 }, oldScreenshots: { count: 0, bytes: 0 }, oldDownloads: { count: 0, bytes: 0 }, apks: { count: 0, bytes: 0 }, junk: { count: 0, bytes: 0 }, emptyFolders: 0 };
 
-export function FilesPanel({ onClose }: { onClose: () => void }) {
+export function FilesPanel({ onClose, pick }: { onClose: () => void; pick?: (item: FileItem) => void }) {
   const { width } = useWindowDimensions();
   const [favs, setFavs] = useState<Favorite[]>([]);
   const [grid, setGrid] = useState(false);
@@ -234,6 +234,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
   const open = (i: FileItem) => {
     if (selected.length) return setSelected(toggleIn(selected, i.path));
     if (i.dir) return load(i.path);
+    if (pick) return pick(i);
     if (isArchive(i.name)) {
       Alert.alert(i.name, "What would you like to do with this archive?", [
         { text: "Unzip here", onPress: () => void unzipHere(i.path) },
@@ -613,6 +614,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
             onBackup={() => setPage("backup")}
             onVault={() => setPage("vault")}
             onRecent={() => openLens({ title: "Recent files", kind: "any", sort: "date", minBytes: 0, sinceDays: 30, from: "home" })}
+            onAll={() => openLens({ title: "All files", kind: "any", sort: "name", minBytes: 0, sinceDays: 0, from: "home" })}
             onDownloads={() => goFolder("Download")}
             onStorage={() => setPage("storage")}
             onBrowse={() => goFolder("")}
