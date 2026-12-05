@@ -10,7 +10,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import * as Speech from "expo-speech";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Platform, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Platform, ScrollView, Share, StyleSheet, Text, TextInput, ToastAndroid, View } from "react-native";
 import { Press as Pressable } from "@/components/press";
 
 import { ChatList } from "@/components/chat-list";
@@ -1010,7 +1010,12 @@ export default function HomeScreen() {
   // latest state from a ref; panels with their own Back handling (Files, Notes on this phone, Browser) register later or
   // report nothing open here, so they keep first say.
   const backClosers = useRef<Array<() => void>>([]);
+  const lastBack = useRef(0);
+  const otherScreenOpen = useRef(false);
+  otherScreenOpen.current = filesOpen || devNotesOpen;
   backClosers.current = [
+    sharePayload ? () => closeShare() : null,
+    infoPage ? () => { setInfoPage(null); setNewReleases([]); } : null,
     attachSheetOpen ? () => setAttachSheetOpen(false) : null,
     pdfMakerOpen ? () => { setPdfMakerOpen(false); setPdfMakerInitial(undefined); } : null,
     inboxOpen ? () => setInboxOpen(false) : null,
@@ -1037,8 +1042,16 @@ export default function HomeScreen() {
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       const top = backClosers.current[0];
-      if (!top) return false;
-      top();
+      if (top) {
+        top();
+        return true;
+      }
+      // On the chat itself: ask for a second press so a slip doesn't drop you out of the app.
+      if (otherScreenOpen.current) return false;
+      const now = Date.now();
+      if (now - lastBack.current < 2000) return false;
+      lastBack.current = now;
+      if (Platform.OS === "android") ToastAndroid.show("Press back again to exit", ToastAndroid.SHORT);
       return true;
     });
     return () => sub.remove();

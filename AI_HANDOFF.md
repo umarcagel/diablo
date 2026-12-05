@@ -629,3 +629,6 @@ Evernote attachments. EnexStream(mode none|images|all) keeps <resource> base64 (
 
 ## 1.91.0
 Remember scroll position. shared/position.ts (PosMap, setPosition cap 200, MIN_RESUME 120), lib/position.ts (kv diablo.pos.v1 + diablo.pos.off.v1, debounced save, useResume(key, scrollTo) hook, savedPosition), components/resume-pill.tsx. Applied: doc-viewer (docx/xlsx per tab/pptx via useResume; PDF stores page number, FlatList initialScrollIndex + getItemLayout), note-editor (note:<id>), files-panel list (dir:<path>), notes-panel list (list:notes). Toggle in text-size-sheet. Chat deliberately not restored (opens at latest). Not device-tested.
+
+## 1.91.1
+Back button: index.tsx backClosers now include sharePayload and infoPage; at chat root first back shows ToastAndroid "Press back again to exit" (2 s window; skipped while Files/Notes-on-phone panels are open since they own back). Not device-tested.
