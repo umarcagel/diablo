@@ -35,6 +35,7 @@ import {
   storageLine,
   transfer,
   trashItem,
+  type RecycleItem,
   undoOp,
   apkIconUri,
 } from "@/lib/files-api";
@@ -50,7 +51,9 @@ import { DocViewer } from "./doc-viewer";
 import { UniversalSearch } from "./universal-search";
 import { docKind } from "@/shared/docs";
 import { FileIcon } from "@/components/art-icons";
-import { useResume } from "@/lib/position";
+import { rememberPosition, savedPosition, useResume } from "@/lib/position";
+import { kv } from "@/lib/storage";
+import { recycleFolder, recycleTitle, recycleWhen } from "@/shared/recycle";
 import { BatchRename, MoreMenu, TextEditor } from "./files-overlays";
 import { AppSizesPage, BackupPage, DetailsSheet, PasswordPrompt, VaultPage, WifiSharePanel } from "./files-extras";
 
@@ -105,14 +108,21 @@ export function FilesPanel({ onClose, pick }: { onClose: () => void; pick?: (ite
   const [found, setFound] = useState<FileItem[] | null>(null);
   const [sort, setSort] = useState<SortKey>("name");
   const [desc, setDesc] = useState(false);
-  const [hidden, setHidden] = useState(false);
+  const [hidden, setHiddenState] = useState(true);
+  useEffect(() => {
+    void kv.getItem("diablo.files.hidden.v1").then((v) => v === "0" && setHiddenState(false)).catch(() => undefined);
+  }, []);
+  const setHidden = (v: boolean) => {
+    setHiddenState(v);
+    void kv.setItem("diablo.files.hidden.v1", v ? "1" : "0").catch(() => undefined);
+  };
   const [selected, setSelected] = useState<string[]>([]);
   const [clip, setClip] = useState<Clip>(null);
   const [note, setNote] = useState("");
   const [prompt, setPrompt] = useState<Prompt>(null);
   const [promptText, setPromptText] = useState("");
   const [space, setSpace] = useState<{ free: number; total: number } | null>(null);
-  const [recycle, setRecycle] = useState<{ name: string; size: number; modified: number }[]>([]);
+  const [recycle, setRecycle] = useState<RecycleItem[]>([]);
   const [ops, setOps] = useState<FileOp[]>([]);
   const [busy, setBusy] = useState(false);
   const listRef = useRef<FlatList<FileItem>>(null);
@@ -432,10 +442,17 @@ export function FilesPanel({ onClose, pick }: { onClose: () => void; pick?: (ite
     const r = categoryFiles(l.kind, l.sort, 0, 200, l.minBytes, l.sinceDays);
     setLens({ ...l, total: r.total });
     setFound(r.items);
+    // Come back to how far you had loaded with "More", so your place can be reached.
+    void savedPosition(`lensn:${l.title}`).then((n) => {
+      if (n > 200) setFound(categoryFiles(l.kind, l.sort, 0, Math.min(n, 3000), l.minBytes, l.sinceDays).items);
+    });
     setSelected([]);
     setQuery("");
     if (!keepPage) setPage("files");
   };
+  useEffect(() => {
+    if (lens && found && found.length > 200) rememberPosition(`lensn:${lens.title}`, found.length);
+  }, [lens, found]);
   const moreLens = () => {
     if (!lens || !found) return;
     const r = categoryFiles(lens.kind, lens.sort, found.length, 200, lens.minBytes, lens.sinceDays);
@@ -683,8 +700,9 @@ export function FilesPanel({ onClose, pick }: { onClose: () => void; pick?: (ite
               <View key={r.name} style={styles.row}>
                 <MaterialIcons name="delete-outline" size={24} color="#77736D" />
                 <View style={styles.rowText}>
-                  <Text numberOfLines={1} style={styles.value}>{r.name}</Text>
-                  <Text style={styles.hint}>{formatBytes(r.size)}</Text>
+                  <Text numberOfLines={2} style={styles.value}>{recycleTitle(r.name)}</Text>
+                  <Text style={styles.hint}>{formatBytes(r.size)}{recycleFolder(r.origin) ? ` · from ${recycleFolder(r.origin)}` : ""}</Text>
+                  <Text style={styles.hint}>{recycleWhen(r.modified, Date.now())}</Text>
                 </View>
                 <Pressable
                   accessibilityRole="button"
@@ -699,7 +717,7 @@ export function FilesPanel({ onClose, pick }: { onClose: () => void; pick?: (ite
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`Delete ${r.name} for good`}
+                  accessibilityLabel={`Delete ${recycleTitle(r.name)} for good`}
                   hitSlop={8}
                   onPress={() =>
                     Alert.alert("Delete for good?", "This file will be gone for good and cannot be restored.", [

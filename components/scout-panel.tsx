@@ -6,7 +6,7 @@ import { Press as Pressable } from "@/components/press";
 
 import { LOOK } from "@/constants/look";
 import { SCREEN_PANEL } from "@/constants/screen";
-import { ingestScoutFindings, openBatterySettings, scoutAvailable, scoutConfigure, scoutRunNow, scoutStatus, scoutTestBrief, type ScoutStatus } from "@/lib/scout";
+import { ingestScoutFindings, openBatterySettings, scoutAvailable, scoutConfigure, scoutRunNow, scoutStatus, scoutTestBrief, scoutVoiceReport, openVoiceSettings, type ScoutStatus } from "@/lib/scout";
 import { kv } from "@/lib/storage";
 import { clearDigestKey, syncDigestKey } from "@/lib/scout-digest";
 import { scoutFeedback } from "@/lib/scout";
@@ -16,6 +16,7 @@ import { hourLabel, SCOUT_CATEGORIES } from "@/shared/scout";
 /** Proactive: Diablo looks through the phone in the background and tells you when something matters. */
 export function ScoutPanel({ onClose, settings }: { onClose: () => void; settings: DiabloSettings }) {
   const [keyNote, setKeyNote] = useState("");
+  const [voice, setVoice] = useState("");
   const [st, setSt] = useState<ScoutStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -158,8 +159,12 @@ export function ScoutPanel({ onClose, settings }: { onClose: () => void; setting
             <Text style={styles.btnText}>{busy ? "Looking…" : "Look now"}</Text>
           </Pressable>
           {note ? <Text style={styles.hint}>{note}</Text> : null}
-          <Pressable accessibilityRole="button" onPress={() => { const r = scoutTestBrief(); setNote(r.ok ? "Playing a test briefing now. If you hear nothing, check your alarm volume, and that Diablo is Unrestricted under Battery in Android settings." : r.error ?? "Could not play the test."); }} style={[styles.btn, { marginTop: 8 }]}>
+          <Pressable accessibilityRole="button" onPress={() => { const r = scoutTestBrief(); setNote(r.ok ? "Playing a test briefing now…" : r.error ?? "Could not play the test."); if (r.ok) { setVoice(""); [6000, 14000, 26000].forEach((ms) => setTimeout(() => setVoice(scoutVoiceReport()), ms)); } }} style={[styles.btn, { marginTop: 8 }]}>
             <Text style={styles.btnText}>Hear a test briefing</Text>
+          </Pressable>
+          {voice ? <Text style={styles.hint}>Voice report: {voice}</Text> : null}
+          <Pressable accessibilityRole="button" onPress={openVoiceSettings} style={[styles.btn, { marginTop: 8 }]}>
+            <Text style={styles.btnText}>Phone's voice settings</Text>
           </Pressable>
           <Text style={styles.hint}>The briefing speaks on the alarm volume, like the alarm clock. On Samsung phones, set Diablo to Unrestricted in Settings, Apps, Diablo, Battery, and keep it out of Sleeping apps, or the phone may stop it.</Text>
         </ScrollView>

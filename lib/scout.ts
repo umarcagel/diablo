@@ -67,6 +67,17 @@ export function scoutTestBrief(): { ok: boolean; error?: string } {
   return r.ok ? { ok: true } : { ok: false, error: r.error };
 }
 
+/** What happened the last time the briefing tried to speak, in plain words. */
+export function scoutVoiceReport(): string {
+  if (!scoutAvailable()) return "";
+  const r = nativeJson("scoutVoiceReport");
+  return r.ok ? String((r.data as { report?: string } | undefined)?.report ?? "") : "";
+}
+
+export function openVoiceSettings(): void {
+  void Linking.sendIntent("com.android.settings.TTS_SETTINGS").catch(() => Linking.openSettings());
+}
+
 export function openBatterySettings(): void {
   void Linking.sendIntent("android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS").catch(() => Linking.openSettings());
 }

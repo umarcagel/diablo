@@ -443,44 +443,84 @@ object Scout {
     return "$hello Here is what needs a look. $top$more"
   }
 
-  /** Speaks on the alarm channel (like the alarm clock) and waits until it is done. Tries a second time if the voice engine was not ready. Returns true when it spoke. */
+  fun voiceReport(c: Context): String = JSONObject().put("ok", true).put("report", prefs(c).getString("voiceReport", "") ?: "").toString()
+
+  private fun sentences(text: String): List<String> {
+    val out = ArrayList<String>()
+    for (raw in text.split(Regex("(?<=[.!?])\\s+"))) {
+      var t = raw.trim()
+      while (t.length > 220) {
+        val cut = t.lastIndexOf(' ', 220).let { if (it < 60) 220 else it }
+        out.add(t.substring(0, cut).trim()); t = t.substring(cut).trim()
+      }
+      if (t.isNotEmpty()) out.add(t)
+    }
+    return out
+  }
+
+  /** One try with one voice engine. Returns what happened: "ok", or the reason it did not work. */
+  private fun trySpeak(c: Context, parts: List<String>, engine: String?, forceEnglish: Boolean): Pair<Boolean, String> {
+    val ready = CountDownLatch(1)
+    val done = CountDownLatch(1)
+    var status = -1
+    var started = false
+    var failed = false
+    var lang = ""
+    var tts: TextToSpeech? = null
+    val last = "scout-${parts.size - 1}"
+    try {
+      val listener = TextToSpeech.OnInitListener { st -> status = st; ready.countDown() }
+      tts = if (engine == null) TextToSpeech(c.applicationContext, listener) else TextToSpeech(c.applicationContext, listener, engine)
+      if (!ready.await(8, TimeUnit.SECONDS) || status != TextToSpeech.SUCCESS) return Pair(false, "the voice engine did not start")
+      val t = tts!!
+      val wanted = if (forceEnglish) java.util.Locale.UK else java.util.Locale.getDefault()
+      var use = wanted
+      if (t.isLanguageAvailable(wanted) < TextToSpeech.LANG_AVAILABLE) {
+        use = listOf(java.util.Locale.UK, java.util.Locale.US, java.util.Locale.ENGLISH).firstOrNull { t.isLanguageAvailable(it) >= TextToSpeech.LANG_AVAILABLE } ?: wanted
+      }
+      lang = use.toLanguageTag()
+      t.language = use
+      t.setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
+      t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+        override fun onStart(id: String?) { started = true }
+        override fun onDone(id: String?) { if (id == last) done.countDown() }
+        @Deprecated("Deprecated in Java")
+        override fun onError(id: String?) { failed = true; done.countDown() }
+      })
+      val params = android.os.Bundle()
+      params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
+      params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, android.media.AudioManager.STREAM_ALARM)
+      parts.forEachIndexed { i, p -> t.speak(p, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, params, "scout-$i") }
+      done.await(20_000L + parts.sumOf { it.length } * 90L, TimeUnit.MILLISECONDS)
+    } catch (e: Throwable) {
+      return Pair(false, e.message ?: "an error")
+    } finally {
+      try { tts?.stop(); tts?.shutdown() } catch (e: Throwable) { }
+    }
+    return if (started && !failed) Pair(true, "ok ($lang)") else Pair(false, if (failed) "the voice engine reported an error ($lang)" else "the voice engine made no speech ($lang)")
+  }
+
+  /** Speaks on the alarm channel (like the alarm clock) and waits until it is done. Tries other voice engines and English if the first try fails, and remembers what happened. */
   fun speakBlocking(c: Context, text: String): Boolean {
     if (text.isBlank()) return false
-    val maxMs = 20_000L + text.length * 90L
-    repeat(2) { attempt ->
-      val done = CountDownLatch(1)
-      var ok = false
-      var tts: TextToSpeech? = null
-      try {
-        tts = TextToSpeech(c.applicationContext) { st ->
-          val t = tts
-          if (st == TextToSpeech.SUCCESS && t != null) {
-            try {
-              t.language = java.util.Locale.getDefault()
-              t.setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
-              t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(id: String?) { ok = true }
-                override fun onDone(id: String?) { done.countDown() }
-                @Deprecated("Deprecated in Java")
-                override fun onError(id: String?) { done.countDown() }
-              })
-              val params = android.os.Bundle()
-              params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
-              params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, android.media.AudioManager.STREAM_ALARM)
-              if (t.speak(text, TextToSpeech.QUEUE_FLUSH, params, "scout") != TextToSpeech.SUCCESS) done.countDown()
-            } catch (e: Throwable) { done.countDown() }
-          } else {
-            done.countDown()
-          }
-        }
-        done.await(maxMs, TimeUnit.MILLISECONDS)
-      } catch (e: Throwable) {
-      } finally {
-        try { tts?.stop(); tts?.shutdown() } catch (e: Throwable) { }
+    val parts = sentences(text)
+    val google = "com.google.android.tts"
+    val googleThere = try { c.packageManager.getPackageInfo(google, 0); true } catch (e: Throwable) { false }
+    val tries = ArrayList<Triple<String?, Boolean, String>>()
+    tries.add(Triple(null, false, "phone's voice"))
+    tries.add(Triple(null, true, "phone's voice in English"))
+    if (googleThere) tries.add(Triple(google, true, "Google voice in English"))
+    val notes = ArrayList<String>()
+    for ((engine, english, label) in tries) {
+      val (ok, why) = trySpeak(c, parts, engine, english)
+      if (ok) {
+        prefs(c).edit().putString("voiceReport", "Spoke fine with the $label. $why").apply()
+        return true
       }
-      if (ok) return true
-      if (attempt == 0) try { Thread.sleep(1500) } catch (e: Throwable) { }
+      notes.add("$label: $why")
+      try { Thread.sleep(800) } catch (e: Throwable) { }
     }
+    prefs(c).edit().putString("voiceReport", "Could not speak. " + notes.joinToString("; ")).apply()
     return false
   }
 

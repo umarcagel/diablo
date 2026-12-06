@@ -142,9 +142,10 @@ export const renameItem = (path: string, name: string): NativeResult => nativeJs
 export const zipItem = (path: string): Promise<NativeResult> => callAsync("zipPath", path);
 export const trashItem = (path: string): NativeResult => nativeJson("trashFile", path);
 export const openItem = (path: string, share: boolean): NativeResult => nativeJson("openFile", path, share);
-export const listRecycle = (): { name: string; size: number; modified: number }[] => {
+export type RecycleItem = { name: string; size: number; modified: number; origin?: string };
+export const listRecycle = (): RecycleItem[] => {
   const r = nativeJson("listRecycle");
-  return r.ok ? ((r.data?.items ?? []) as { name: string; size: number; modified: number }[]) : [];
+  return r.ok ? ((r.data?.items ?? []) as RecycleItem[]) : [];
 };
 export const restoreItem = (name: string): NativeResult => nativeJson("restoreFile", name);
 export const deleteRecycled = (name: string): NativeResult => nativeJson("deleteRecycled", name);

@@ -1455,6 +1455,24 @@ export default function HomeScreen() {
       } catch {
         /* nothing to cancel */
       }
+      // After an update Android can switch "show alarm on lock screen" off again. Ask once per version, with one tap to the right page.
+      void (async () => {
+        try {
+          const n = nativeAlarm();
+          const ver = Constants.expoConfig?.version ?? "";
+          if (!n || n.canUseFullScreen() || !ver) return;
+          if ((await kv.getItem("diablo.lockprompt.v1")) === ver) return;
+          const { loadAlarms } = await import("@/lib/alarm-store");
+          if (!(await loadAlarms(kv)).some((a) => a.enabled)) return;
+          await kv.setItem("diablo.lockprompt.v1", ver);
+          Alert.alert("Switch on lock-screen alarms", "Diablo was updated, and Android turns this off after updates. Tap Open, then switch it on so your alarm can show over the lock screen.", [
+            { text: "Later", style: "cancel" },
+            { text: "Open", onPress: () => n.openFullScreenSettings() },
+          ]);
+        } catch {
+          /* optional */
+        }
+      })();
       void import("@/lib/phone-control").then((m) => {
         m.purgeOldRecycle();
         void import("@/lib/google-backup").then((g) => g.maybeAutoBackup()).catch(() => undefined);

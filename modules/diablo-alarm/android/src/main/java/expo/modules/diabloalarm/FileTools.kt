@@ -129,6 +129,33 @@ object FileTools {
     return JSONObject().put("ok", true).put("path", f.path).toString()
   }
 
+  /** Unpacks a .zip into a private cache folder (for note imports). Skips anything that would land outside that folder. */
+  fun unzipToCache(c: Context, src: String): String {
+    return try {
+      val f = File(java.net.URLDecoder.decode(src.removePrefix("file://").replace("+", "%2B"), "UTF-8"))
+      val out = File(c.cacheDir, "zip-import-" + System.currentTimeMillis())
+      out.mkdirs()
+      val canon = out.canonicalPath
+      var n = 0
+      var bytes = 0L
+      java.util.zip.ZipInputStream(f.inputStream().buffered()).use { z ->
+        while (true) {
+          val e = z.nextEntry ?: break
+          val t = File(out, e.name)
+          if (!t.canonicalPath.startsWith("$canon/")) { z.closeEntry(); continue }
+          if (e.isDirectory) { t.mkdirs(); z.closeEntry(); continue }
+          t.parentFile?.mkdirs()
+          t.outputStream().use { o -> bytes += z.copyTo(o) }
+          n++
+          if (n > 20000 || bytes > 3L * 1024 * 1024 * 1024) break
+        }
+      }
+      JSONObject().put("ok", true).put("dir", "file://" + out.path).put("files", n).toString()
+    } catch (e: Exception) {
+      JSONObject().put("error", "That zip could not be opened. It may be damaged or protected with a password.").toString()
+    }
+  }
+
   /** A content:// address other apps may read, for one of Diablo's own files (a file:// address would be refused). */
   fun contentUri(c: Context, uri: String): String {
     return try {

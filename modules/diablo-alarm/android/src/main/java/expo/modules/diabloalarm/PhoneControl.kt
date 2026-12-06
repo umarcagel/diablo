@@ -809,8 +809,10 @@ object PhoneControl {
   fun listRecycle(): String {
     needAccess()?.let { return it }
     val arr = JSONArray()
-    (recycle.listFiles() ?: emptyArray()).filter { !it.name.startsWith(".") }.sortedByDescending { recycledAt(it) }.take(100).forEach {
-      arr.put(JSONObject().put("name", it.name).put("size", if (it.isDirectory) 0 else it.length()).put("modified", recycledAt(it)))
+    (recycle.listFiles() ?: emptyArray()).filter { !it.name.startsWith(".") }.sortedByDescending { recycledAt(it) }.take(500).forEach {
+      val o = File(File(recycle, ".origins"), it.name + ".txt")
+      val origin = try { if (o.exists()) o.readText().trim() else "" } catch (e: Exception) { "" }
+      arr.put(JSONObject().put("name", it.name).put("size", if (it.isDirectory) 0 else it.length()).put("modified", recycledAt(it)).put("origin", origin))
     }
     return JSONObject().put("items", arr).toString()
   }

@@ -298,6 +298,7 @@ class DiabloAlarmModule : Module() {
     Function("fileProperties") { path: String -> return@Function FileTools.properties(path) }
     AsyncFunction("fileChecksum") { path: String -> return@AsyncFunction FileTools.checksum(path) }
     AsyncFunction("apkIcon") { path: String -> return@AsyncFunction FileTools.apkIcon(ctx(), path) }
+    AsyncFunction("unzipToCache") { uri: String -> return@AsyncFunction FileTools.unzipToCache(ctx(), uri) }
     Function("contentUri") { uri: String -> return@Function FileTools.contentUri(ctx(), uri) }
     Function("absPath") { path: String -> return@Function FileTools.absPath(path) }
     AsyncFunction("installedApps") { return@AsyncFunction FileTools.installedApps(ctx()) }
@@ -319,6 +320,7 @@ class DiabloAlarmModule : Module() {
     Function("guardianStorage") { limit: Int -> return@Function Guardian.storageApps(ctx(), limit) }
     Function("guardianHistory") { days: Int -> return@Function Guardian.history(ctx(), days) }
     Function("guardianStart") { return@Function Guardian.start(ctx()) }
+    Function("scoutVoiceReport") { return@Function Scout.voiceReport(ctx()) }
     Function("scoutTestBrief") {
       val text = "This is a test of your Diablo briefing. If you can hear me, tomorrow's briefing will sound like this."
       return@Function if (BriefService.start(ctx(), "test", text)) "{\"ok\":true}" else "{\"error\":\"Android would not start it just now.\"}"
