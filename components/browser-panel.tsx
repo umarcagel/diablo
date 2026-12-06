@@ -1,6 +1,7 @@
 import { MaterialIcons } from "@expo/vector-icons";
+import { appAlert } from "@/lib/app-alert";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Alert, BackHandler, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { BackHandler, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { browser, type Tab } from "@/lib/browser/controller";
@@ -221,7 +222,7 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
   };
 
   const askDownload = (tab: Tab, e: { url: string; userAgent: string; contentDisposition: string; mimeType: string }) => {
-    Alert.alert("Download this file?", `${hostOf(e.url)}\n\nIt will be saved in your Downloads folder.`, [
+    appAlert("Download this file?", `${hostOf(e.url)}\n\nIt will be saved in your Downloads folder.`, [
       { text: "Cancel", style: "cancel" },
       {
         text: "Download",
@@ -235,7 +236,7 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
   };
 
   const clearData = () =>
-    Alert.alert("Clear browsing data?", "This signs you out of every website and removes cookies, saved site data and the cache. Open tabs stay open.", [
+    appAlert("Clear browsing data?", "This signs you out of every website and removes cookies, saved site data and the cache. Open tabs stay open.", [
       { text: "Cancel", style: "cancel" },
       {
         text: "Clear",

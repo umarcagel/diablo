@@ -227,7 +227,7 @@ export function ProvidersPanel({ settings, onSettingsChange, onKeysChanged, onCl
 }
 
 const styles = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.28)" },
   panel: { ...SCREEN_PANEL },
   header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 8, minHeight: 48 },
   backBtn: { alignItems: "center", height: 44, justifyContent: "center", marginLeft: -8, width: 44 },

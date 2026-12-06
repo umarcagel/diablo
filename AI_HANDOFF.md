@@ -664,3 +664,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 1.99.0 device notes
 - shared/devnotes.ts: sourceOf, SourceId, new topics business/letters, overrides (kv diablo.devnotes.topics.v1), findDuplicates, tidyPlan(list, mode). Panel uses Sheet for tools/move. Local only, not device-tested.
+
+## 2.0.0 pop-ups
+- All Alert.alert calls go through lib/app-alert.ts (appAlert) rendered by components/alert-host.tsx (mounted in app/_layout.tsx). Sheet used by attach, ask-mode, effort, text-size, message actions, SheetFrame (notes), notes-panel sort/more, files MoreMenu/BatchRename/prompts, share-panel. Full-screen pages unchanged. Not device-tested.

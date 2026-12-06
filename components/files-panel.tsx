@@ -1,8 +1,10 @@
 import { ScreenFade } from "@/components/screen-fade";
+import { Sheet } from "@/components/sheet";
+import { appAlert } from "@/lib/app-alert";
 import { MaterialIcons } from "@expo/vector-icons";
 import type { ComponentProps } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, AppState, BackHandler, FlatList, Image, ScrollView, StatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { AppState, BackHandler, FlatList, Image, ScrollView, StatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { Press as Pressable } from "@/components/press";
 import { LOOK } from "@/constants/look";
 
@@ -246,7 +248,7 @@ export function FilesPanel({ onClose, pick }: { onClose: () => void; pick?: (ite
     if (i.dir) return load(i.path);
     if (pick) return pick(i);
     if (isArchive(i.name)) {
-      Alert.alert(i.name, "What would you like to do with this archive?", [
+      appAlert(i.name, "What would you like to do with this archive?", [
         { text: "Unzip here", onPress: () => void unzipHere(i.path) },
         { text: "Other app", onPress: () => void openItem(i.path, false) },
         { text: "Cancel", style: "cancel" },
@@ -289,7 +291,7 @@ export function FilesPanel({ onClose, pick }: { onClose: () => void; pick?: (ite
   };
 
   const zipChoice = (paths: string[]) => {
-    Alert.alert("Zip", "Make a normal zip, or one that needs a password to open?", [
+    appAlert("Zip", "Make a normal zip, or one that needs a password to open?", [
       { text: "Normal zip", onPress: () => void zip(paths) },
       { text: "With a password", onPress: () => setPwAsk({ kind: "zip", paths }) },
       { text: "Cancel", style: "cancel" },
@@ -372,7 +374,7 @@ export function FilesPanel({ onClose, pick }: { onClose: () => void; pick?: (ite
     if (!r.ok) setNote(r.error ?? "It could not be opened.");
   };
   const deleteApks = () =>
-    Alert.alert("Delete?", `${apkSel.length} install file${apkSel.length === 1 ? "" : "s"} will go to the recycle folder, where they stay for 30 days.`, [
+    appAlert("Delete?", `${apkSel.length} install file${apkSel.length === 1 ? "" : "s"} will go to the recycle folder, where they stay for 30 days.`, [
       { text: "Cancel", style: "cancel" },
       {
         text: "Delete",
@@ -474,7 +476,7 @@ export function FilesPanel({ onClose, pick }: { onClose: () => void; pick?: (ite
     });
   };
   const deleteDups = () => {
-    Alert.alert("Delete?", `${dupSel.length} file${dupSel.length === 1 ? "" : "s"} will go to the recycle folder, where they stay for 30 days.`, [
+    appAlert("Delete?", `${dupSel.length} file${dupSel.length === 1 ? "" : "s"} will go to the recycle folder, where they stay for 30 days.`, [
       { text: "Cancel", style: "cancel" },
       {
         text: "Delete",
@@ -533,7 +535,7 @@ export function FilesPanel({ onClose, pick }: { onClose: () => void; pick?: (ite
   // Deleting is the one action that always asks first. Files go to the recycle folder and stay for 30 days.
   const remove = (paths: string[], then?: () => void) => {
     const what = paths.length === 1 ? `“${paths[0].split("/").pop()}”` : `${paths.length} items`;
-    Alert.alert("Delete?", `${what} will go to the recycle folder, where it stays for 30 days.`, [
+    appAlert("Delete?", `${what} will go to the recycle folder, where it stays for 30 days.`, [
       { text: "Cancel", style: "cancel" },
       {
         text: "Delete",
@@ -677,7 +679,7 @@ export function FilesPanel({ onClose, pick }: { onClose: () => void; pick?: (ite
               <Pressable
                 accessibilityRole="button"
                 onPress={() =>
-                  Alert.alert("Empty the recycle folder?", `${recycle.length} item${recycle.length === 1 ? "" : "s"} will be deleted for good. This cannot be undone.`, [
+                  appAlert("Empty the recycle folder?", `${recycle.length} item${recycle.length === 1 ? "" : "s"} will be deleted for good. This cannot be undone.`, [
                     { text: "Cancel", style: "cancel" },
                     {
                       text: "Empty",
@@ -720,7 +722,7 @@ export function FilesPanel({ onClose, pick }: { onClose: () => void; pick?: (ite
                   accessibilityLabel={`Delete ${recycleTitle(r.name)} for good`}
                   hitSlop={8}
                   onPress={() =>
-                    Alert.alert("Delete for good?", "This file will be gone for good and cannot be restored.", [
+                    appAlert("Delete for good?", "This file will be gone for good and cannot be restored.", [
                       { text: "Cancel", style: "cancel" },
                       {
                         text: "Delete",
@@ -1014,9 +1016,8 @@ export function FilesPanel({ onClose, pick }: { onClose: () => void; pick?: (ite
         ) : null}
 
         {prompt ? (
-          <View style={styles.promptWrap}>
-            <View style={styles.promptCard}>
-              <Text style={styles.value}>{prompt.title}</Text>
+          <Sheet visible title={prompt.title} onClose={() => setPrompt(null)}>
+            <View>
               <TextInput autoFocus value={promptText} onChangeText={setPromptText} style={styles.promptInput} selectTextOnFocus />
               <View style={{ flexDirection: "row", gap: 12, justifyContent: "flex-end", marginTop: 12 }}>
                 <Pressable accessibilityRole="button" onPress={() => setPrompt(null)} style={styles.chip}>
@@ -1036,7 +1037,7 @@ export function FilesPanel({ onClose, pick }: { onClose: () => void; pick?: (ite
                 </Pressable>
               </View>
             </View>
-          </View>
+          </Sheet>
         ) : null}
       </View>
     </View>
@@ -1104,7 +1105,7 @@ function BarBtn({ icon, label, onPress }: { icon: IconName; label: string; onPre
 }
 
 const styles = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.28)" },
   panel: { backgroundColor: LOOK.bg, bottom: 0, left: 0, paddingBottom: 8, paddingHorizontal: 16, paddingTop: (StatusBar.currentHeight ?? 24) + 6, position: "absolute", right: 0, top: 0 },
   header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 6, minHeight: 48 },
   backBtn: { alignItems: "center", height: 44, justifyContent: "center", marginLeft: -8, width: 44 },

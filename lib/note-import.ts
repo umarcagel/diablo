@@ -1,7 +1,7 @@
 import * as DocumentPicker from "expo-document-picker";
+import { appAlert } from "./app-alert";
 import * as FileSystem from "expo-file-system/legacy";
 
-import { Alert } from "react-native";
 
 import { kindOf } from "../shared/note-attachments";
 import { EnexStream, importFile, type EnexAttachments, type ImportedNote } from "../shared/note-import";
@@ -16,7 +16,7 @@ export type ImportReport = { notes: number; files: number; skipped: string[]; at
 
 const askAttachments = (mb: number): Promise<EnexAttachments> =>
   new Promise((resolve) => {
-    Alert.alert(
+    appAlert(
       "Bring attachments too?",
       `Pictures and files inside your Evernote export would be copied onto this phone (the file is about ${mb} MB, attachments are most of that). Notes only is the lightest.`,
       [

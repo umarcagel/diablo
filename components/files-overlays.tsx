@@ -3,6 +3,7 @@ import type { ComponentProps } from "react";
 import { useMemo, useState } from "react";
 import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from "react-native";
 
+import { Sheet, SheetGroup, SheetRow } from "@/components/sheet";
 import { NAV_PAD } from "@/constants/nav";
 import { planRename, type RenameOptions } from "@/shared/files";
 
@@ -13,25 +14,22 @@ export type MoreItem = { icon: IconName; label: string; onPress: () => void };
 /** The ⋮ menu of the Files screen. */
 export function MoreMenu({ items, onClose }: { items: MoreItem[]; onClose: () => void }) {
   return (
-    <View style={styles.menuWrap}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPress={onClose} style={StyleSheet.absoluteFill} />
-      <View style={styles.menu}>
+    <Sheet visible onClose={onClose}>
+      <SheetGroup>
         {items.map((m) => (
-          <Pressable
+          <SheetRow
             key={m.label}
-            accessibilityRole="button"
+            icon={m.icon}
+            label={m.label}
+            danger={/^(delete|empty)\b/i.test(m.label)}
             onPress={() => {
               onClose();
               m.onPress();
             }}
-            style={styles.menuRow}
-          >
-            <MaterialIcons name={m.icon} size={22} color="#77736D" />
-            <Text style={styles.menuText}>{m.label}</Text>
-          </Pressable>
+          />
         ))}
-      </View>
-    </View>
+      </SheetGroup>
+    </Sheet>
   );
 }
 
@@ -88,10 +86,8 @@ export function BatchRename({
   const plan = useMemo(() => planRename(items, opts, folderNames), [items, mode, pattern, find, rep, start, pad, folderNames]); // eslint-disable-line react-hooks/exhaustive-deps
   const ready = plan.filter((p) => p.ok).length;
   return (
-    <View style={styles.wrap}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={StyleSheet.absoluteFill} />
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Rename {items.length} files</Text>
+    <Sheet visible title={`Rename ${items.length} files`} onClose={onClose} maxHeight="90%">
+      <View>
         <View style={{ flexDirection: "row", gap: 8, marginVertical: 8 }}>
           <Pressable accessibilityRole="button" onPress={() => setMode("pattern")} style={[styles.chip, mode === "pattern" && styles.chipOn]}>
             <Text style={mode === "pattern" ? styles.chipTextOn : styles.chipText}>New pattern</Text>
@@ -131,7 +127,7 @@ export function BatchRename({
           </Pressable>
         </View>
       </View>
-    </View>
+    </Sheet>
   );
 }
 

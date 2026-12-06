@@ -1,7 +1,8 @@
 import { MaterialIcons } from "@expo/vector-icons";
+import { appAlert } from "@/lib/app-alert";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { useRef, useState } from "react";
-import { Alert, FlatList, Image, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { FlatList, Image, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 
 import { cleanPictureCache, makePdf, openPdf, pickPictures, sharePdf, stopPdf, type MadePdf } from "@/lib/pdf-maker";
 import { addPictures, MAX_PICTURES, movePicture, pdfName, progressText, removePicture, resultText, type Picture } from "@/shared/pdf-maker";
@@ -22,9 +23,9 @@ export function PdfMakerPanel({ onClose, initial }: { onClose: () => void; initi
       if (!fresh.length) return;
       const r = addPictures(listRef.current, fresh);
       setList(r.list);
-      if (r.left) Alert.alert("Limit reached", `${r.left} picture${r.left === 1 ? " was" : "s were"} left out. One PDF holds up to ${MAX_PICTURES}.`);
+      if (r.left) appAlert("Limit reached", `${r.left} picture${r.left === 1 ? " was" : "s were"} left out. One PDF holds up to ${MAX_PICTURES}.`);
     } catch (e) {
-      Alert.alert("Couldn't open the gallery", e instanceof Error ? e.message : "That did not work.");
+      appAlert("Couldn't open the gallery", e instanceof Error ? e.message : "That did not work.");
     }
   };
 
@@ -37,7 +38,7 @@ export function PdfMakerPanel({ onClose, initial }: { onClose: () => void; initi
       setDone(r);
       void cleanPictureCache(list);
     } catch (e) {
-      Alert.alert("The PDF wasn't made", e instanceof Error ? e.message : "That did not work.");
+      appAlert("The PDF wasn't made", e instanceof Error ? e.message : "That did not work.");
     } finally {
       setBusy(false);
     }
@@ -69,10 +70,10 @@ export function PdfMakerPanel({ onClose, initial }: { onClose: () => void; initi
           <View style={styles.doneBox}>
             <Text style={styles.doneText}>{resultText(done)}</Text>
             <View style={styles.row}>
-              <Pressable android_disableSound accessibilityRole="button" onPress={() => !openPdf(done.uri) && Alert.alert("Couldn't open it", "Find it in the Files app under Downloads > Diablo PDFs.")} style={styles.chipOn}>
+              <Pressable android_disableSound accessibilityRole="button" onPress={() => !openPdf(done.uri) && appAlert("Couldn't open it", "Find it in the Files app under Downloads > Diablo PDFs.")} style={styles.chipOn}>
                 <Text style={styles.chipOnText}>Open</Text>
               </Pressable>
-              <Pressable android_disableSound accessibilityRole="button" onPress={() => !sharePdf(done.uri, "PDF from Diablo") && Alert.alert("Couldn't share it", "Find it in the Files app under Downloads > Diablo PDFs.")} style={styles.chip}>
+              <Pressable android_disableSound accessibilityRole="button" onPress={() => !sharePdf(done.uri, "PDF from Diablo") && appAlert("Couldn't share it", "Find it in the Files app under Downloads > Diablo PDFs.")} style={styles.chip}>
                 <Text style={styles.chipText}>Share</Text>
               </Pressable>
               <Pressable android_disableSound accessibilityRole="button" onPress={onClose} style={styles.chip}>
@@ -132,7 +133,7 @@ export function PdfMakerPanel({ onClose, initial }: { onClose: () => void; initi
 }
 
 const styles = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.28)" },
   panel: { ...SCREEN_PANEL },
   header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 8, minHeight: 48 },
   backBtn: { alignItems: "center", height: 44, justifyContent: "center", marginLeft: -8, width: 44 },

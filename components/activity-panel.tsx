@@ -1,8 +1,9 @@
 import { ScreenFade } from "@/components/screen-fade";
+import { appAlert } from "@/lib/app-alert";
 import { MaterialIcons } from "@expo/vector-icons";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { useEffect, useState } from "react";
-import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { Press as Pressable } from "@/components/press";
 
 import { clearActivity, loadActivity, type ActivityEntry } from "@/lib/activity";
@@ -45,7 +46,7 @@ export function ActivityPanel({ onClose }: { onClose: () => void }) {
           <Pressable android_disableSound
             accessibilityRole="button"
             onPress={() =>
-              Alert.alert("Clear the activity log?", "This only removes this list. Your chat, notes and memories are not touched.", [
+              appAlert("Clear the activity log?", "This only removes this list. Your chat, notes and memories are not touched.", [
                 { text: "Keep", style: "cancel" },
                 { text: "Clear log", style: "destructive", onPress: () => void clearActivity(kv).then(() => setItems([])) },
               ])
@@ -61,7 +62,7 @@ export function ActivityPanel({ onClose }: { onClose: () => void }) {
 }
 
 const styles = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.28)" },
   panel: { ...SCREEN_PANEL },
   header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 8, minHeight: 48 },
   backBtn: { alignItems: "center", height: 44, justifyContent: "center", marginLeft: -8, width: 44 },

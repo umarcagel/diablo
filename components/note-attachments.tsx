@@ -1,8 +1,9 @@
 import { MaterialIcons } from "@expo/vector-icons";
+import { appAlert } from "@/lib/app-alert";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { Image } from "expo-image";
 import { useState } from "react";
-import { Alert, Modal, StyleSheet, Text, View } from "react-native";
+import { Modal, StyleSheet, Text, View } from "react-native";
 import { Press as Pressable } from "@/components/press";
 
 import { SketchView } from "@/components/note-sketch";
@@ -37,10 +38,10 @@ export function NoteAttachments({ items, width, noteTitle = "", onRemove, onDraw
   const [big, setBig] = useState<NoteAtt | null>(null);
   if (!items.length) return null;
   const save = (a: NoteAtt) => {
-    void saveAttachmentToPhone(a, noteTitle, items.filter((x) => x.kind !== "sketch").indexOf(a)).then((r) => Alert.alert(r.ok ? "Saved to your phone" : "Could not save", r.ok ? `${r.path}\n\nYou can find it in Files.` : r.error));
+    void saveAttachmentToPhone(a, noteTitle, items.filter((x) => x.kind !== "sketch").indexOf(a)).then((r) => appAlert(r.ok ? "Saved to your phone" : "Could not save", r.ok ? `${r.path}\n\nYou can find it in Files.` : r.error));
   };
   const ask = (a: NoteAtt) =>
-    Alert.alert(a.name, undefined, [
+    appAlert(a.name, undefined, [
       { text: "Cancel", style: "cancel" },
       ...(a.kind === "sketch" ? [] : [{ text: "Save to phone", onPress: () => save(a) }]),
       { text: "Remove", style: "destructive" as const, onPress: () => onRemove(a) },
@@ -65,7 +66,7 @@ export function NoteAttachments({ items, width, noteTitle = "", onRemove, onDraw
           );
         }
         return (
-          <Pressable key={a.id} android_disableSound accessibilityRole="button" onPress={() => openAttachment(a) || Alert.alert("Cannot open", "No app on this phone could open that file.")} onLongPress={() => ask(a)} style={styles.card}>
+          <Pressable key={a.id} android_disableSound accessibilityRole="button" onPress={() => openAttachment(a) || appAlert("Cannot open", "No app on this phone could open that file.")} onLongPress={() => ask(a)} style={styles.card}>
             <MaterialIcons name={a.kind === "pdf" ? "picture-as-pdf" : "insert-drive-file"} size={28} color={LOOK.accent} />
             <View style={{ flex: 1 }}>
               <Text style={styles.name} numberOfLines={1}>{a.name}</Text>

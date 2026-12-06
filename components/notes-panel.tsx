@@ -1,7 +1,8 @@
 import { ScreenFade } from "@/components/screen-fade";
+import { appAlert } from "@/lib/app-alert";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, BackHandler, FlatList, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { BackHandler, FlatList, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { Press as Pressable } from "@/components/press";
 
 import { pruneHistory } from "@/lib/note-history";
@@ -16,6 +17,7 @@ import { NoteEditor } from "@/components/note-editor";
 import { NotebooksScreen } from "@/components/notebooks-screen";
 import { NotesHome } from "@/components/notes-home";
 import { NotebookList, SheetFrame } from "@/components/note-sheet";
+import { Sheet } from "@/components/sheet";
 import { LIFT_HIGH, LOOK } from "@/constants/look";
 import { NAV_PAD } from "@/constants/nav";
 import { SCREEN_PANEL } from "@/constants/screen";
@@ -56,9 +58,9 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
         if (!r) return;
         void refresh();
         const extra = `${r.attachments ? ` ${r.attachments} attachment${r.attachments === 1 ? "" : "s"} saved; the words inside pictures are being read in the background.` : ""}${r.duplicates ? ` ${r.duplicates} already in your notes were skipped.` : ""}`;
-        Alert.alert(r.notes ? `Imported ${r.notes} note${r.notes === 1 ? "" : "s"}` : "Nothing imported", r.skipped.length ? `Could not use: ${r.skipped.slice(0, 5).join(", ")}. Diablo can import Evernote (.enex), Markdown, HTML and text files.${extra}` : `They are in your notes now.${extra}`);
+        appAlert(r.notes ? `Imported ${r.notes} note${r.notes === 1 ? "" : "s"}` : "Nothing imported", r.skipped.length ? `Could not use: ${r.skipped.slice(0, 5).join(", ")}. Diablo can import Evernote (.enex), Markdown, HTML and text files.${extra}` : `They are in your notes now.${extra}`);
       })
-      .catch(() => (setImporting(null), Alert.alert("Import failed", "That file could not be read.")));
+      .catch(() => (setImporting(null), appAlert("Import failed", "That file could not be read.")));
   };
   const listRef = useRef<FlatList<NoteItem>>(null);
   const listResume = useResume("list:notes", (y) => listRef.current?.scrollToOffset({ offset: y, animated: false }));
@@ -136,12 +138,12 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
   const bin = binNotes(notes);
 
   const eraseOne = (n: NoteItem) =>
-    Alert.alert("Delete for good?", `“${noteTitle(n)}” will be gone and cannot be restored.`, [
+    appAlert("Delete for good?", `“${noteTitle(n)}” will be gone and cannot be restored.`, [
       { text: "Cancel", style: "cancel" },
       { text: "Delete", style: "destructive", onPress: () => void eraseNote(kv, n.id, syncOn).then(() => (notesChanged(), syncOn ? syncNow() : refresh())) },
     ]);
   const emptyBin = () =>
-    Alert.alert("Empty the bin?", `${bin.length} note${bin.length === 1 ? "" : "s"} will be deleted for good. This cannot be undone.`, [
+    appAlert("Empty the bin?", `${bin.length} note${bin.length === 1 ? "" : "s"} will be deleted for good. This cannot be undone.`, [
       { text: "Cancel", style: "cancel" },
       { text: "Empty", style: "destructive", onPress: () => void emptyNoteBin(kv, syncOn).then(() => (notesChanged(), syncOn ? syncNow() : refresh())) },
     ]);
@@ -321,13 +323,11 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
       ) : null}
 
       {sheet === "sort" || sheet === "more" ? (
-        <View style={StyleSheet.absoluteFill}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setSheet(null)} style={styles.backdrop} />
-          <View style={styles.sheet}>
+        <Sheet visible title={sheet === "sort" ? "Sort notes" : "More"} onClose={() => setSheet(null)}>
+          <View style={styles.sheetBody}>
             {sheet === "sort" ? (
               <>
-                <Text style={styles.sheetTitle}>Sort notes by</Text>
-                {SORTS.map((s) => (
+                                {SORTS.map((s) => (
                   <Pressable key={s.id} android_disableSound accessibilityRole="radio" accessibilityState={{ selected: prefs.sort === s.id }} onPress={() => setPref({ ...prefs, sort: s.id })} style={styles.sheetRow}>
                     <MaterialIcons name={prefs.sort === s.id ? "radio-button-checked" : "radio-button-unchecked"} size={22} color={prefs.sort === s.id ? LOOK.accent : LOOK.muted} />
                     <Text style={styles.sheetText}>{s.label}</Text>
@@ -367,11 +367,11 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
                     const run = (kind: ExportKind) =>
                       void exportNotes(kind)
                         .then((r) => {
-                          if (!r.ok) return r.reason ? Alert.alert("Not exported", r.reason) : undefined;
-                          Alert.alert("Notes exported", `${r.count} note${r.count === 1 ? "" : "s"} saved as “${r.name}” in the folder you chose.${r.skipped ? ` ${r.skipped} attachment${r.skipped === 1 ? " was" : "s were"} too big or unreadable and left out.` : ""}`);
+                          if (!r.ok) return r.reason ? appAlert("Not exported", r.reason) : undefined;
+                          appAlert("Notes exported", `${r.count} note${r.count === 1 ? "" : "s"} saved as “${r.name}” in the folder you chose.${r.skipped ? ` ${r.skipped} attachment${r.skipped === 1 ? " was" : "s were"} too big or unreadable and left out.` : ""}`);
                         })
-                        .catch(() => Alert.alert("Export failed", "The notes could not be saved there. Try another folder."));
-                    Alert.alert("Export all notes", "Which format?", [
+                        .catch(() => appAlert("Export failed", "The notes could not be saved there. Try another folder."));
+                    appAlert("Export all notes", "Which format?", [
                       { text: "Markdown files (.zip)", onPress: () => run("markdown") },
                       { text: "Evernote (.enex)", onPress: () => run("enex") },
                       { text: "One text file", onPress: () => run("text") },
@@ -388,7 +388,7 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
                   accessibilityRole="button"
                   onPress={() => {
                     setSheet(null);
-                    Alert.alert("Import notes", "Diablo's own file browser shows every file, whatever its type. The phone's chooser can hide types it does not know, like Evernote .enex.", [
+                    appAlert("Import notes", "Diablo's own file browser shows every file, whatever its type. The phone's chooser can hide types it does not know, like Evernote .enex.", [
                       { text: "Diablo Files (all types)", onPress: () => setPicking(true) },
                       { text: "Phone's chooser", onPress: () => runImport() },
                       { text: "Cancel", style: "cancel" },
@@ -433,7 +433,7 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
               </>
             )}
           </View>
-        </View>
+        </Sheet>
       ) : null}
     </View>
   );
@@ -463,8 +463,8 @@ const styles = StyleSheet.create({
   barText: { color: LOOK.ink, fontSize: 12 },
   fab: { ...LIFT_HIGH, alignItems: "center", borderRadius: 999, height: 56, justifyContent: "center", width: 56 },
   fabNew: { backgroundColor: LOOK.accent, position: "absolute", right: 16 },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
-  sheet: { backgroundColor: LOOK.card, borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, left: 0, paddingBottom: NAV_PAD, paddingHorizontal: 20, paddingTop: 20, position: "absolute", right: 0 },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.28)" },
+  sheetBody: { backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 16, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 4 },
   sheetTitle: { color: LOOK.muted, fontSize: 13, letterSpacing: 1, marginBottom: 4, marginTop: 8, textTransform: "uppercase" },
   sheetRow: { alignItems: "center", flexDirection: "row", gap: 12, minHeight: 52 },
   sheetText: { color: LOOK.ink, fontSize: 16 },

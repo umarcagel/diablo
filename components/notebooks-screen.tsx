@@ -1,6 +1,7 @@
 import { MaterialIcons } from "@expo/vector-icons";
+import { appAlert } from "@/lib/app-alert";
 import { useState } from "react";
-import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { Press as Pressable } from "@/components/press";
 
 import { NAV_PAD } from "@/constants/nav";
@@ -105,7 +106,7 @@ export function NotebooksScreen({ notes, nb, onNb, onDeleteNotebook, onOpenNoteb
                     label: "Delete notebook",
                     run: () => {
                       setAct(null);
-                      Alert.alert("Delete notebook?", `The notes in “${target.name}” are not deleted. They move to ${nb.notebooks.find((n) => n.id === nb.defaultId)?.name ?? "your main notebook"}.`, [
+                      appAlert("Delete notebook?", `The notes in “${target.name}” are not deleted. They move to ${nb.notebooks.find((n) => n.id === nb.defaultId)?.name ?? "your main notebook"}.`, [
                         { text: "Cancel", style: "cancel" },
                         { text: "Delete", style: "destructive", onPress: () => (onNb(deleteNotebook(nb, target.id)), onDeleteNotebook(target.id)) },
                       ]);

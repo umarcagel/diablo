@@ -1,4 +1,4 @@
-import { Alert } from "react-native";
+import { appAlert } from "./app-alert";
 import { dayKey, tomorrowKey } from "../shared/reminders";
 import { briefingText } from "../shared/reminders";
 import { completeTask, listTasks, loadNotes, updateTaskState, type KV } from "./storage/store";
@@ -23,7 +23,7 @@ export async function reminderCheckIn(kv: KV, taskId: string, say: (text: string
     say(msg);
     await rescheduleReminders(kv);
   };
-  Alert.alert(task.title, "Have you done this?", [
+  appAlert(task.title, "Have you done this?", [
     {
       text: "Yes, it's done",
       onPress: () => void completeTask(kv, task.id).then(() => finish(`Marked done: “${task.title}”. I'll stop reminding you.`)),

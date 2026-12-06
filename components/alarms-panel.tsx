@@ -1,9 +1,10 @@
 import { ScreenFade } from "@/components/screen-fade";
+import { appAlert } from "@/lib/app-alert";
 import { MaterialIcons } from "@expo/vector-icons";
 import { LOOK } from "@/constants/look";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, AppState, Linking, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { AppState, Linking, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { Press as Pressable } from "@/components/press";
 
 import { cancelAlarms, createAlarm, loadAlarms } from "@/lib/alarm-store";
@@ -172,7 +173,7 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
                 accessibilityLabel="Delete alarm"
                 hitSlop={8}
                 onPress={() =>
-                  Alert.alert("Delete this alarm?", describeAlarm(a), [
+                  appAlert("Delete this alarm?", describeAlarm(a), [
                     { text: "Keep", style: "cancel" },
                     { text: "Delete", style: "destructive", onPress: () => void cancelAlarms(kv, alarmScheduler, a.id).then(refresh) },
                   ])
@@ -296,7 +297,7 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
 }
 
 const styles = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.28)" },
   panel: { ...SCREEN_PANEL },
   header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 8, minHeight: 48 },
   backBtn: { alignItems: "center", height: 44, justifyContent: "center", marginLeft: -8, width: 44 },

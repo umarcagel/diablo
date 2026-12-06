@@ -1,8 +1,9 @@
 import { FileIcon } from "@/components/art-icons";
+import { appAlert } from "@/lib/app-alert";
 import { ScreenFade } from "@/components/screen-fade";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, BackHandler, FlatList, StyleSheet, Text, TextInput, View } from "react-native";
+import { BackHandler, FlatList, StyleSheet, Text, TextInput, View } from "react-native";
 import { Press as Pressable } from "@/components/press";
 
 import { LOOK } from "@/constants/look";
@@ -192,7 +193,7 @@ export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks, filesOnly =
   };
 
   const remove = (path: string, then: () => void) =>
-    Alert.alert("Delete?", `“${path.split("/").pop()}” will go to the recycle folder, where it stays for 30 days.`, [
+    appAlert("Delete?", `“${path.split("/").pop()}” will go to the recycle folder, where it stays for 30 days.`, [
       { text: "Cancel", style: "cancel" },
       {
         text: "Delete",

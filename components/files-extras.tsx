@@ -1,6 +1,8 @@
 import { MaterialIcons } from "@expo/vector-icons";
+import { Sheet } from "@/components/sheet";
+import { appAlert } from "@/lib/app-alert";
 import { useEffect, useState } from "react";
-import { Alert, AppState, FlatList, Image, Modal, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { AppState, FlatList, Image, Modal, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 
 import { appSizes, backupApps, fileChecksum, fileProperties, folderSize, hasUsageAccess, installedApps, openAppDetails, openUsageSettings, vaultAdd, vaultDelete, vaultExtract, vaultList, vaultLock, vaultPeek, vaultSetup, vaultStatus, vaultUnlock, wifiStart, wifiStatus, wifiStop, type AppSize, type FileProps, type InstalledApp, type VaultItem, type WifiStatus } from "@/lib/files-api";
 import { backupSummary, totalAppBytes, visibleApps } from "@/shared/app-backup";
@@ -221,9 +223,8 @@ export function BackupPage({ onOpenFolder }: { onOpenFolder: (folder: string) =>
 export function PasswordPrompt({ title, hint, button, error, onSubmit, onCancel }: { title: string; hint?: string; button: string; error?: string; onSubmit: (pw: string) => void; onCancel: () => void }) {
   const [pw, setPw] = useState("");
   return (
-    <View style={styles.promptWrap}>
-      <View style={styles.promptCard}>
-        <Text style={styles.value}>{title}</Text>
+    <Sheet visible title={title} onClose={onCancel}>
+      <View>
         {hint ? <Text style={[styles.hint, { marginTop: 4 }]}>{hint}</Text> : null}
         <TextInput value={pw} onChangeText={setPw} secureTextEntry autoFocus autoCapitalize="none" autoCorrect={false} placeholder="Password" placeholderTextColor="#A19D96" style={styles.field} onSubmitEditing={() => pw && onSubmit(pw)} />
         {error ? <Text style={[styles.hint, { color: "#A31621" }]}>{error}</Text> : null}
@@ -236,7 +237,7 @@ export function PasswordPrompt({ title, hint, button, error, onSubmit, onCancel 
           </Pressable>
         </View>
       </View>
-    </View>
+    </Sheet>
   );
 }
 
@@ -317,7 +318,7 @@ export function VaultPage({ pending, onPendingDone, onNote, onRefresh }: { pendi
     reload();
   };
   const remove = () => {
-    Alert.alert("Delete from the vault?", `${sel.length} file${sel.length === 1 ? "" : "s"} will be deleted for good. They are not kept in the recycle folder.`, [
+    appAlert("Delete from the vault?", `${sel.length} file${sel.length === 1 ? "" : "s"} will be deleted for good. They are not kept in the recycle folder.`, [
       { text: "Cancel", style: "cancel" },
       {
         text: "Delete",

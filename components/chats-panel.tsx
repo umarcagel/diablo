@@ -1,7 +1,8 @@
 import { ScreenFade } from "@/components/screen-fade";
+import { appAlert } from "@/lib/app-alert";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, BackHandler, FlatList, StyleSheet, Text, TextInput, View } from "react-native";
+import { BackHandler, FlatList, StyleSheet, Text, TextInput, View } from "react-native";
 import { Press as Pressable } from "@/components/press";
 
 import { LOOK } from "@/constants/look";
@@ -55,7 +56,7 @@ export function ChatsPanel({ current, busy, onSwitch, onRead, onClose }: Props) 
 
   const guard = () => {
     if (!busy) return false;
-    Alert.alert("One moment", "Diablo is still answering. Wait until it finishes, then switch chats.");
+    appAlert("One moment", "Diablo is still answering. Wait until it finishes, then switch chats.");
     return true;
   };
 
@@ -71,7 +72,7 @@ export function ChatsPanel({ current, busy, onSwitch, onRead, onClose }: Props) 
       onSwitch([]);
       onClose();
     } catch {
-      Alert.alert("That did not work.", "Your chat was not changed.");
+      appAlert("That did not work.", "Your chat was not changed.");
     } finally {
       setWorking(false);
     }
@@ -85,21 +86,21 @@ export function ChatsPanel({ current, busy, onSwitch, onRead, onClose }: Props) 
       await saveChat(current);
       const messages = await takeChat(id);
       if (!messages) {
-        Alert.alert("That did not work.", "That chat could not be read.");
+        appAlert("That did not work.", "That chat could not be read.");
         await refresh();
         return;
       }
       onSwitch(messages);
       onClose();
     } catch {
-      Alert.alert("That did not work.", "Your chat was not changed.");
+      appAlert("That did not work.", "Your chat was not changed.");
     } finally {
       setWorking(false);
     }
   };
 
   const remove = (c: ChatMeta) =>
-    Alert.alert("Delete?", `“${c.title}” will be removed from this phone.`, [
+    appAlert("Delete?", `“${c.title}” will be removed from this phone.`, [
       { text: "Cancel", style: "cancel" },
       { text: "Delete", style: "destructive", onPress: () => void deleteChat(c.id).then(refresh) },
     ]);

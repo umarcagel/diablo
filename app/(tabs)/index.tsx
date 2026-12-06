@@ -1,4 +1,5 @@
 import { MaterialIcons } from "@expo/vector-icons";
+import { appAlert } from "@/lib/app-alert";
 import {
   RecordingPresets,
   createAudioPlayer,
@@ -10,7 +11,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import * as Speech from "expo-speech";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Platform, ScrollView, Share, StyleSheet, Text, TextInput, ToastAndroid, View } from "react-native";
+import { AppState, BackHandler, Keyboard, KeyboardAvoidingView, Platform, ScrollView, Share, StyleSheet, Text, TextInput, ToastAndroid, View } from "react-native";
 import { Press as Pressable } from "@/components/press";
 
 import { ChatList } from "@/components/chat-list";
@@ -187,7 +188,7 @@ function confirmWithUser(message: string): Promise<boolean> {
   return confirmSafely(message, {
     show: (m) =>
       new Promise((resolve) => {
-        Alert.alert(
+        appAlert(
           "Diablo needs your OK",
           m,
           [
@@ -347,7 +348,7 @@ export default function HomeScreen() {
         else setAttachments((cur) => [...cur, ...added].slice(0, 4));
       }
     } catch (error) {
-      Alert.alert("Couldn't do that", error instanceof Error ? error.message : "That did not work.");
+      appAlert("Couldn't do that", error instanceof Error ? error.message : "That did not work.");
     }
     closeShare();
   };
@@ -591,22 +592,22 @@ export default function HomeScreen() {
   };
 
   const startDocChat = async (path: string, name: string) => {
-    if (!docKind(name)) return Alert.alert("Not a document", "Pick a PDF, Word, Excel or PowerPoint file.");
+    if (!docKind(name)) return appAlert("Not a document", "Pick a PDF, Word, Excel or PowerPoint file.");
     setDocLoading(true);
     try {
       const r = await documentPages(path, name);
-      if (!r.ok || !r.pages?.length || !r.label) return Alert.alert("Couldn't open that document", r.error ?? "It has no text I can read.");
+      if (!r.ok || !r.pages?.length || !r.label) return appAlert("Couldn't open that document", r.error ?? "It has no text I can read.");
       setDocChat({ name, pages: r.pages, label: r.label });
       addMessage("assistant", `I have opened “${name}” (${r.pages.length} ${r.label.toLowerCase()}${r.pages.length === 1 ? "" : "s"}). Ask me anything about it and I will tell you where I found the answer.`, "text");
     } catch {
-      Alert.alert("Couldn't open that document", "Something went wrong while reading it.");
+      appAlert("Couldn't open that document", "Something went wrong while reading it.");
     } finally {
       setDocLoading(false);
     }
   };
 
   const deleteCardFile = (path: string) =>
-    Alert.alert("Delete?", `“${path.split("/").pop()}” will go to the recycle folder, where it stays for 30 days.`, [
+    appAlert("Delete?", `“${path.split("/").pop()}” will go to the recycle folder, where it stays for 30 days.`, [
       { text: "Cancel", style: "cancel" },
       { text: "Delete", style: "destructive", onPress: () => { if (trashItem(path).ok) setCardView(null); } },
     ]);
@@ -688,7 +689,7 @@ export default function HomeScreen() {
     const myTurn = turnId.current;
     const mode = askModeRef.current;
     if (mode === "private" && attachmentsRef.current.length > 0) {
-      Alert.alert("Private question", "A private question is sent without attachments. Remove them or choose another mode.");
+      appAlert("Private question", "A private question is sent without attachments. Remove them or choose another mode.");
       return;
     }
     if (mode !== "auto") {
@@ -1001,7 +1002,7 @@ export default function HomeScreen() {
       if (!a) return;
       setAttachments((cur) => (cur.length >= 4 ? cur : [...cur, a]));
     } catch (error) {
-      Alert.alert("Couldn't attach that", error instanceof PickError ? error.message : "Something went wrong while opening the file.");
+      appAlert("Couldn't attach that", error instanceof PickError ? error.message : "Something went wrong while opening the file.");
     }
   };
 
@@ -1061,16 +1062,16 @@ export default function HomeScreen() {
       const room = 4 - attachments.length;
       const { attachments: added, problems } = await pickDocuments(room);
       if (added.length) setAttachments((cur) => [...cur, ...added].slice(0, 4));
-      if (problems.length) Alert.alert(added.length ? "Some files were left out" : "Couldn't attach that", problems.join("\n\n"));
+      if (problems.length) appAlert(added.length ? "Some files were left out" : "Couldn't attach that", problems.join("\n\n"));
     } catch (error) {
-      Alert.alert("Couldn't attach that", error instanceof PickError ? error.message : "Something went wrong while opening the file.");
+      appAlert("Couldn't attach that", error instanceof PickError ? error.message : "Something went wrong while opening the file.");
     }
   };
   const chooseAttach = (c: AttachChoice) => {
     setAttachSheetOpen(false);
     if (c === "mode") setModeSheetOpen(true);
     else if (c === "pdf-maker") setPdfMakerOpen(true);
-    else if (attachments.length >= 4) Alert.alert("Four files at most", "Remove one first, or send this message and attach more in the next one.");
+    else if (attachments.length >= 4) appAlert("Four files at most", "Remove one first, or send this message and attach more in the next one.");
     else if (c === "gallery") void addAttachment(() => pickImage(false));
     else if (c === "camera") void addAttachment(() => pickImage(true));
     else if (c === "phone") { setPickMode("attach"); setPickOpen(true); }
@@ -1465,7 +1466,7 @@ export default function HomeScreen() {
           const { loadAlarms } = await import("@/lib/alarm-store");
           if (!(await loadAlarms(kv)).some((a) => a.enabled)) return;
           await kv.setItem("diablo.lockprompt.v1", ver);
-          Alert.alert("Switch on lock-screen alarms", "Diablo was updated, and Android turns this off after updates. Tap Open, then switch it on so your alarm can show over the lock screen.", [
+          appAlert("Switch on lock-screen alarms", "Diablo was updated, and Android turns this off after updates. Tap Open, then switch it on so your alarm can show over the lock screen.", [
             { text: "Later", style: "cancel" },
             { text: "Open", onPress: () => n.openFullScreenSettings() },
           ]);
@@ -1606,7 +1607,7 @@ export default function HomeScreen() {
           `Recent voice problems: ${fails.length ? fails.join(" | ") : "none"}`,
         ].join("\n");
       };
-      Alert.alert(
+      appAlert(
         `About Diablo AI ${version}`,
         "A voice-first Android assistant. Your conversation, notes, tasks, memories and alarms stay on this phone. Replies come from the AI providers you add (Gemini, Groq, Mistral, OpenRouter), and Diablo AI switches between them if one is rate limited. Alarms, timers, conversions and simple commands work without internet.\n\nTesting? Tap “Copy tester info” and paste it when you report a problem. It contains no keys, chats or files.",
         [
@@ -1734,7 +1735,7 @@ export default function HomeScreen() {
                   nativeSession.current = null;
                   if (voiceState === "listening") setVoiceState("idle");
                 } else if (!nativeSttAvailable() || settingsRef.current.voiceInput !== "device") {
-                  Alert.alert(
+                  appAlert(
                     "Conversation mode needs Android voice recognition",
                     "Turn on “Use Android voice recognition” in Menu > More settings > Voice settings (and make sure the Google app is installed), then try again.",
                   );
@@ -1780,7 +1781,7 @@ export default function HomeScreen() {
               const k = kindOf({ name, dir: false });
               if (k === "image" || k === "video" || k === "audio") return setCardView({ kind: "media", path, name, items: [{ path, name }] });
               const r = openItem(path, false);
-              if (!r.ok) Alert.alert("Can't open that", r.error ?? "No app on the phone can open it.");
+              if (!r.ok) appAlert("Can't open that", r.error ?? "No app on the phone can open it.");
             }}
             emptyState={
               <View style={{ paddingHorizontal: 2, paddingTop: 36 }}>
@@ -1923,7 +1924,7 @@ export default function HomeScreen() {
                   ? `Listening… ${recordingSeconds}s`
                   : isBusy
                     ? (progress ?? "Working…")
-                    : "Message Diablo AI"
+                    : "Message Diablo"
               }
               placeholderTextColor={LOOK.muted}
               returnKeyType="send"
@@ -2073,7 +2074,7 @@ export default function HomeScreen() {
             onPick={(h) => {
               setPickOpen(false);
               if (pickMode === "doc") return void startDocChat(h.path, h.name);
-              if (attachments.length >= 4) return Alert.alert("Four files at most", "Remove one first.");
+              if (attachments.length >= 4) return appAlert("Four files at most", "Remove one first.");
               void addAttachment(() => attachFromPhone(h.path, h.name, h.size));
             }}
           />

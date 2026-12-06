@@ -1,8 +1,9 @@
 import { MaterialIcons } from "@expo/vector-icons";
+import { appAlert } from "@/lib/app-alert";
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
-import { Alert, BackHandler, useWindowDimensions, Keyboard, KeyboardAvoidingView, Platform, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { BackHandler, useWindowDimensions, Keyboard, KeyboardAvoidingView, Platform, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { Press as Pressable } from "@/components/press";
 
 import { NotebookList, SheetFrame, TextEntry } from "@/components/note-sheet";
@@ -69,7 +70,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
       if (r.ok) ok++;
       else last = r.error;
     }
-    Alert.alert(ok ? `Saved ${ok} file${ok === 1 ? "" : "s"}` : "Could not save", ok ? "They are in Downloads, in the Diablo folder. You can find them in Files." : last);
+    appAlert(ok ? `Saved ${ok} file${ok === 1 ? "" : "s"}` : "Could not save", ok ? "They are in Downloads, in the Diablo folder. You can find them in Files." : last);
   };
   const resume = useResume(note ? `note:${note.id}` : null, (y) => scroller.current?.scrollTo({ y, animated: false }));
   const bodyY = useRef(0);
@@ -237,7 +238,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
       await fn(savedId.current);
       await reloadAtts();
     } catch (e) {
-      Alert.alert("Could not attach", e instanceof Error ? e.message : "Please try again.");
+      appAlert("Could not attach", e instanceof Error ? e.message : "Please try again.");
     }
   };
   const addPhotos = (camera: boolean, scan: boolean) =>
@@ -292,7 +293,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
       await save();
       onOpenNote(hit.id);
     } else {
-      Alert.alert("No note called that", `Make a new note called “${title}”?`, [
+      appAlert("No note called that", `Make a new note called “${title}”?`, [
         { text: "Cancel", style: "cancel" },
         { text: "Make it", onPress: () => void addNote(kv, "", title, { notebook }).then((n) => (notesChanged(), save().then(() => onOpenNote(n.id)))) },
       ]);
@@ -318,7 +319,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
     for (const t of titles) await addTask(kv, t, undefined, { ...(due ? { dueDate: due } : {}), ...(high ? { critical: true } : {}), source: "note" });
     void import("@/lib/reminders").then((m) => m.rescheduleReminders(kv)).catch(() => undefined);
     setPick(null);
-    Alert.alert(titles.length === 1 ? "Task added" : `${titles.length} tasks added`, due ? `Diablo will remind you before ${due}.` : "It is in your task list.");
+    appAlert(titles.length === 1 ? "Task added" : `${titles.length} tasks added`, due ? `Diablo will remind you before ${due}.` : "It is in your task list.");
   };
   const openHistory = async () => {
     setVersions(savedId.current ? versionsOf(await loadHist(kv), savedId.current) : []);
@@ -326,7 +327,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
   };
   const transcribe = async (a: NoteAtt) => {
     const r = await transcribeVoiceNote(a.uri);
-    if (!r.ok) return Alert.alert("Could not write it out", r.error);
+    if (!r.ok) return appAlert("Could not write it out", r.error);
     const next = `${text.trim()}${text.trim() ? "\n\n" : ""}${r.text}`;
     setText(next);
     latest.current.text = next;
@@ -459,7 +460,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
                 { icon: "share", label: "Share", run: () => (setPick(null), void Share.share({ message: fullText })) },
                 { icon: copied ? "check" : "content-copy", label: "Copy text", run: () => void copyText(fullText).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500))) },
                 ...(savedId.current
-                  ? [{ icon: "delete-outline", label: "Delete note", run: () => (setPick(null), Alert.alert("Delete?", "This note will go to the recycle bin, where it stays for 30 days.", [{ text: "Cancel", style: "cancel" }, { text: "Delete", style: "destructive", onPress: () => void binNote(kv, savedId.current!).then(() => (notesChanged(), onDone())) }])) }]
+                  ? [{ icon: "delete-outline", label: "Delete note", run: () => (setPick(null), appAlert("Delete?", "This note will go to the recycle bin, where it stays for 30 days.", [{ text: "Cancel", style: "cancel" }, { text: "Delete", style: "destructive", onPress: () => void binNote(kv, savedId.current!).then(() => (notesChanged(), onDone())) }])) }]
                   : []),
               ].map((r) => (
                 <Pressable key={r.label} android_disableSound accessibilityRole="button" onPress={r.run} style={styles.linkRow}>
@@ -543,7 +544,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
             versions.length > 1 ? (
               <ScrollView style={{ maxHeight: 360 }}>
                 {versions.slice(1).map((v) => (
-                  <Pressable key={v.at} android_disableSound accessibilityRole="button" onPress={() => Alert.alert("Go back to this version?", "Your current text is kept as another version, so you can come back.", [{ text: "Cancel", style: "cancel" }, { text: "Restore", onPress: () => { void recordVersion(kv, savedId.current!, { title, text }); setTitle(v.title); latest.current.title = v.title; applyText(v.text); } }])} style={{ paddingVertical: 8 }}>
+                  <Pressable key={v.at} android_disableSound accessibilityRole="button" onPress={() => appAlert("Go back to this version?", "Your current text is kept as another version, so you can come back.", [{ text: "Cancel", style: "cancel" }, { text: "Restore", onPress: () => { void recordVersion(kv, savedId.current!, { title, text }); setTitle(v.title); latest.current.title = v.title; applyText(v.text); } }])} style={{ paddingVertical: 8 }}>
                     <Text style={styles.menuText}>{new Date(v.at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</Text>
                     <Text style={styles.chipText} numberOfLines={2}>{v.text.replace(/\s+/g, " ").slice(0, 120)}</Text>
                   </Pressable>

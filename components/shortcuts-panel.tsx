@@ -1,8 +1,9 @@
 import { ScreenFade } from "@/components/screen-fade";
+import { appAlert } from "@/lib/app-alert";
 import { MaterialIcons } from "@expo/vector-icons";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { Press as Pressable } from "@/components/press";
 
 import { clearShortcuts, deleteShortcut, learningOn, loadShortcuts, setLearningOn } from "@/lib/learned";
@@ -81,7 +82,7 @@ export function ShortcutsPanel({ onClose }: { onClose: () => void }) {
               android_disableSound
               accessibilityRole="button"
               onPress={() =>
-                Alert.alert("Forget all shortcuts?", "Diablo AI will go back to asking the AI for these. Your chats, notes and alarms are not touched.", [
+                appAlert("Forget all shortcuts?", "Diablo AI will go back to asking the AI for these. Your chats, notes and alarms are not touched.", [
                   { text: "Keep", style: "cancel" },
                   { text: "Forget all", style: "destructive", onPress: () => void clearShortcuts().then(refresh) },
                 ])
@@ -98,7 +99,7 @@ export function ShortcutsPanel({ onClose }: { onClose: () => void }) {
 }
 
 const styles = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.28)" },
   panel: { ...SCREEN_PANEL },
   header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 8, minHeight: 48 },
   backBtn: { alignItems: "center", height: 44, justifyContent: "center", marginLeft: -8, width: 44 },

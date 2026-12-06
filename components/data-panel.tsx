@@ -1,7 +1,8 @@
 import { ScreenFade } from "@/components/screen-fade";
+import { appAlert } from "@/lib/app-alert";
 import { useCallback, useEffect, useState } from "react";
 import { SCREEN_PANEL } from "@/constants/screen";
-import { Alert, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { Press as Pressable } from "@/components/press";
 import { MaterialIcons } from "@expo/vector-icons";
 
@@ -154,7 +155,7 @@ export function DataPanel({ onClose, onConversationChanged }: Props) {
   };
 
   const forget = (item: MemoryItem) => {
-    Alert.alert("Forget this memory?", `“${item.text}”`, [
+    appAlert("Forget this memory?", `“${item.text}”`, [
       { text: "Keep", style: "cancel" },
       {
         text: "Forget",
@@ -167,7 +168,7 @@ export function DataPanel({ onClose, onConversationChanged }: Props) {
   };
 
   const confirmDelete = () => {
-    Alert.alert(
+    appAlert(
       "Delete conversation history?",
       "Every message on this phone will be permanently removed. Notes, tasks and memories are not affected. Export a backup first if you might want it back.",
       [
@@ -350,7 +351,7 @@ export function DataPanel({ onClose, onConversationChanged }: Props) {
 }
 
 const styles = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.28)" },
   panel: { ...SCREEN_PANEL },
 
   header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 8, minHeight: 48 },
