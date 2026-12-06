@@ -329,7 +329,7 @@ export const TOOLS: readonly ToolSpec[] = [
     params: {
       action: { type: "string", description: "topics = how many notes per topic; list = newest notes; search = find by words; read = the whole text of one file.", required: true, maxLength: 10, enum: ["topics", "list", "search", "read"] },
       query: { type: "string", description: "Words to look for (search).", maxLength: 100 },
-      topic: { type: "string", description: "Only this topic.", maxLength: 10, enum: ["any", "money", "shopping", "work", "travel", "study", "ideas", "lists", "chats", "other"] },
+      topic: { type: "string", description: "Only this topic.", maxLength: 10, enum: ["any", "money", "business", "shopping", "work", "letters", "travel", "study", "ideas", "lists", "chats", "other"] },
       path: { type: "string", description: "Path of the file to read, exactly as shown in a result.", maxLength: 300 }
     },
   },

@@ -1,5 +1,5 @@
 /** Notes on this phone: reads the private file index (text, Markdown and Word files from any app). Originals are never changed. */
-import { classify, recentForTasks, tidyPlan, TIDY_ROOT, type Classified, type DeviceNote } from "../shared/devnotes";
+import { applyOverrides, classify, parseOverrides, recentForTasks, tidyPlan, TIDY_ROOT, type Classified, type DeviceNote, type TidyMode, type TopicId } from "../shared/devnotes";
 import { scanNote, simpleHash, type Suggestion } from "../shared/inbox";
 import { isSensitive } from "../shared/screenshots";
 import { hasModule, nativeBool, nativeJson } from "./phone-control";
@@ -72,8 +72,8 @@ export async function importAsNote(kv: KV, n: Pick<Classified, "path" | "title">
 }
 
 /** A tidy copy of every note, in a folder per topic. Instant, never overwrites, originals untouched. */
-export async function makeTidyCopy(list: Classified[]): Promise<{ ok: boolean; text: string }> {
-  const plan = tidyPlan(list);
+export async function makeTidyCopy(list: Classified[], mode: TidyMode = "topic"): Promise<{ ok: boolean; text: string }> {
+  const plan = tidyPlan(list, mode);
   if (!plan.length) return { ok: false, text: "There is nothing to copy." };
   let done = 0;
   let failed = 0;
@@ -82,7 +82,7 @@ export async function makeTidyCopy(list: Classified[]): Promise<{ ok: boolean; t
     done += r.done;
     failed += r.failed + (r.ok ? 0 : g.paths.length);
   }
-  return { ok: done > 0, text: `Copied ${done} note${done === 1 ? "" : "s"} into ${TIDY_ROOT}, one folder per topic.${failed ? ` ${failed} could not be copied.` : ""} Your originals were not touched.` };
+  return { ok: done > 0, text: `Copied ${done} note${done === 1 ? "" : "s"} into ${TIDY_ROOT}, in folders by topic.${failed ? ` ${failed} could not be copied.` : ""} Your originals were not touched.` };
 }
 
 const SINCE_KEY = "diablo.devnotes.since";
@@ -128,3 +128,14 @@ export async function suggestFromText(kv: KV, key: string, title: string, text: 
   await kv.setItem("diablo.inbox.v1", JSON.stringify(mergeSuggestions(before, fresh, now)));
   return { ok: true, found: fresh.filter((s) => !known.has(s.id)).length };
 }
+
+const OVERRIDE_KEY = "diablo.devnotes.topics.v1";
+export async function loadTopicOverrides(kv: KV): Promise<Record<string, TopicId>> {
+  return parseOverrides(await kv.getItem(OVERRIDE_KEY).catch(() => null));
+}
+export async function moveToTopic(kv: KV, path: string, topic: TopicId): Promise<void> {
+  const m = await loadTopicOverrides(kv);
+  m[path] = topic;
+  await kv.setItem(OVERRIDE_KEY, JSON.stringify(m)).catch(() => undefined);
+}
+export const withOverrides = applyOverrides;

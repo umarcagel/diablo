@@ -3,10 +3,11 @@ import { SCREEN_PANEL } from "@/constants/screen";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppState, BackHandler, FlatList, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from "react-native";
 
-import { canReadDeviceNotes, deviceNotesScanOn, importAsNote, loadDeviceNotes, makeTidyCopy, readDeviceNote, refreshIndex, setDeviceNotesScan, suggestFromFile } from "@/lib/devnotes";
+import { Sheet, SheetGroup, SheetRow } from "@/components/sheet";
+import { canReadDeviceNotes, deviceNotesScanOn, importAsNote, loadDeviceNotes, loadTopicOverrides, makeTidyCopy, moveToTopic, readDeviceNote, refreshIndex, setDeviceNotesScan, suggestFromFile } from "@/lib/devnotes";
 import { openAccessSettings, openItem } from "@/lib/files-api";
 import { kv } from "@/lib/storage";
-import { excerptOf, searchDeviceNotes, TOPIC_NAMES, topicCounts, type Classified, type TopicId } from "@/shared/devnotes";
+import { applyOverrides, excerptOf, findDuplicates, searchDeviceNotes, SOURCE_NAMES, sourceCounts, TIDY_MODES, tidyPlan, TOPIC_NAMES, TOPIC_ORDER, topicCounts, type Classified, type SourceId, type TidyMode, type TopicId } from "@/shared/devnotes";
 import { formatBytes } from "@/shared/phone-format";
 
 const day = (ms: number) => (ms ? new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
@@ -14,7 +15,12 @@ const day = (ms: number) => (ms ? new Date(ms).toLocaleDateString(undefined, { d
 export function DeviceNotesPanel({ onClose, onOpenNotes, onOpenInbox }: { onClose: () => void; onOpenNotes?: () => void; onOpenInbox?: () => void }) {
   const { height } = useWindowDimensions();
   const [access, setAccess] = useState(canReadDeviceNotes());
-  const [notes, setNotes] = useState<Classified[]>([]);
+  const [rawNotes, setNotes] = useState<Classified[]>([]);
+  const [overrides, setOverrides] = useState<Record<string, TopicId>>({});
+  const [source, setSource] = useState<SourceId | "all">("all");
+  const [dupOnly, setDupOnly] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
   const [total, setTotal] = useState(0);
   const [read, setRead] = useState(0);
   const [error, setError] = useState("");
@@ -40,6 +46,7 @@ export function DeviceNotesPanel({ onClose, onOpenNotes, onOpenInbox }: { onClos
     if (!access) return;
     load();
     void deviceNotesScanOn(kv).then(setScanOn);
+    void loadTopicOverrides(kv).then(setOverrides);
     // While the phone is still reading files in the background, look again every few seconds.
     const t = setInterval(load, 6000);
     return () => clearInterval(t);
@@ -61,8 +68,15 @@ export function DeviceNotesPanel({ onClose, onOpenNotes, onOpenInbox }: { onClos
     return () => sub.remove();
   }, [open, onClose]);
 
-  const shown = useMemo(() => searchDeviceNotes(notes, query, topic === "all" ? undefined : topic), [notes, query, topic]);
+  const notes = useMemo(() => applyOverrides(rawNotes, overrides), [rawNotes, overrides]);
+  const dupGroups = useMemo(() => findDuplicates(notes), [notes]);
+  const dupPaths = useMemo(() => new Set(dupGroups.flat().map((n) => n.path)), [dupGroups]);
+  const shown = useMemo(() => {
+    const found = searchDeviceNotes(notes, query, topic === "all" ? undefined : topic, source === "all" ? undefined : source);
+    return dupOnly ? found.filter((n) => dupPaths.has(n.path)) : found;
+  }, [notes, query, topic, source, dupOnly, dupPaths]);
   const counts = useMemo(() => topicCounts(notes), [notes]);
+  const sources = useMemo(() => sourceCounts(notes), [notes]);
 
   const show = (n: Classified) => {
     const r = readDeviceNote(n.path);
@@ -71,9 +85,10 @@ export function DeviceNotesPanel({ onClose, onOpenNotes, onOpenInbox }: { onClos
     setNote("");
   };
 
-  const tidy = async () => {
+  const tidy = async (mode: TidyMode) => {
+    setToolsOpen(false);
     setBusy(true);
-    const r = await makeTidyCopy(notes);
+    const r = await makeTidyCopy(notes, mode);
     setBusy(false);
     setNote(r.text);
   };
@@ -104,7 +119,10 @@ export function DeviceNotesPanel({ onClose, onOpenNotes, onOpenInbox }: { onClos
           </View>
         ) : open ? (
           <>
-            <Text style={styles.hint}>{TOPIC_NAMES[open.topic]}{open.why.length ? ` (because of: ${open.why.join(", ")})` : ""} · /{open.path} · {formatBytes(open.size)} · {day(open.modified)}</Text>
+            <Text style={styles.hint}>{SOURCE_NAMES[open.source]} · {TOPIC_NAMES[open.topic]}{open.why.length ? ` (because: ${open.why.join(", ")})` : ""} · /{open.path} · {formatBytes(open.size)} · {day(open.modified)}</Text>
+            <Pressable accessibilityRole="button" onPress={() => setMoveOpen(true)} style={[styles.chip, { alignSelf: "flex-start", marginTop: 8 }]}>
+              <Text style={styles.chipText}>Wrong topic? Move it</Text>
+            </Pressable>
             <ScrollView style={styles.body}>
               <Text selectable style={styles.bodyText}>{body}</Text>
             </ScrollView>
@@ -166,6 +184,23 @@ export function DeviceNotesPanel({ onClose, onOpenNotes, onOpenInbox }: { onClos
                 </Pressable>
               ))}
             </ScrollView>
+            {sources.length > 1 ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.topics} contentContainerStyle={{ gap: 8 }}>
+                <Pressable accessibilityRole="button" onPress={() => setSource("all")} style={[styles.chip, source === "all" && styles.chipOff]}>
+                  <Text style={source === "all" ? styles.chipTextOn : styles.chipText}>Any source</Text>
+                </Pressable>
+                {sources.map((c) => (
+                  <Pressable key={c.source} accessibilityRole="button" onPress={() => setSource(c.source)} style={[styles.chip, source === c.source && styles.chipOff]}>
+                    <Text style={source === c.source ? styles.chipTextOn : styles.chipText}>{c.label} {c.count}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            ) : null}
+            {dupOnly ? (
+              <Pressable accessibilityRole="button" onPress={() => setDupOnly(false)} style={[styles.chip, { alignSelf: "flex-start", marginBottom: 8 }]}>
+                <Text style={styles.chipText}>Showing {dupPaths.size} files with copies · tap to show all</Text>
+              </Pressable>
+            ) : null}
             {error ? <Text style={[styles.hint, { color: "#A31621" }]}>{error}</Text> : null}
             <FlatList
               data={shown}
@@ -180,7 +215,7 @@ export function DeviceNotesPanel({ onClose, onOpenNotes, onOpenInbox }: { onClos
                   <View style={{ flex: 1 }}>
                     <Text numberOfLines={1} style={styles.value}>{n.title}</Text>
                     <Text numberOfLines={2} style={styles.hint}>{n.text ? excerptOf(n.text, 120) : "Not read yet"}</Text>
-                    <Text numberOfLines={1} style={styles.tiny}>{TOPIC_NAMES[n.topic]} · {n.folder || "Phone"} · {day(n.modified)}</Text>
+                    <Text numberOfLines={1} style={styles.tiny}>{SOURCE_NAMES[n.source]} · {TOPIC_NAMES[n.topic]} · {day(n.modified)}</Text>
                   </View>
                 </Pressable>
               )}
@@ -196,12 +231,55 @@ export function DeviceNotesPanel({ onClose, onOpenNotes, onOpenInbox }: { onClos
                 />
                 <Text style={[styles.hint, { flex: 1 }]}>Look for dates and tasks in new files (chats and anything with passwords are skipped). You always say yes first.</Text>
               </View>
-              <Pressable accessibilityRole="button" disabled={busy || !notes.length} onPress={() => void tidy()} style={[styles.secondary, (busy || !notes.length) && { opacity: 0.5 }]}>
-                <Text style={styles.secondaryText}>{busy ? "Copying…" : "Make a tidy copy by topic"}</Text>
+              <Pressable accessibilityRole="button" disabled={busy || !notes.length} onPress={() => setToolsOpen(true)} style={[styles.secondary, (busy || !notes.length) && { opacity: 0.5 }]}>
+                <Text style={styles.secondaryText}>{busy ? "Copying…" : "Tidy and clean up"}</Text>
               </Pressable>
             </View>
           </>
         )}
+        <Sheet visible={toolsOpen} title="Tidy and clean up" onClose={() => setToolsOpen(false)}>
+          <SheetGroup title="Make a tidy copy">
+            {TIDY_MODES.map((m) => {
+              const plan = tidyPlan(notes, m.id);
+              return <SheetRow key={m.id} icon="folder-copy" label={m.label} hint={`${m.hint} · ${plan.length} folders, ${plan.reduce((a, g) => a + g.paths.length, 0)} files`} onPress={() => void tidy(m.id)} />;
+            })}
+          </SheetGroup>
+          <SheetGroup title="Clean up">
+            <SheetRow
+              icon="content-copy"
+              label="Find files received twice"
+              hint={dupGroups.length ? `${dupGroups.length} sets of the same document, ${dupPaths.size} files in all` : "No duplicates found"}
+              disabled={!dupGroups.length}
+              onPress={() => {
+                setToolsOpen(false);
+                setTopic("all");
+                setSource("all");
+                setDupOnly(true);
+              }}
+            />
+          </SheetGroup>
+          <Text style={styles.hint}>Copies go to Documents, Diablo Notes by topic. Your original files are never moved, changed or deleted.</Text>
+        </Sheet>
+
+        <Sheet visible={moveOpen} title="Move to topic" onClose={() => setMoveOpen(false)}>
+          <SheetGroup>
+            {TOPIC_ORDER.map((t) => (
+              <SheetRow
+                key={t}
+                label={TOPIC_NAMES[t]}
+                selected={open?.topic === t}
+                onPress={async () => {
+                  if (!open) return;
+                  await moveToTopic(kv, open.path, t);
+                  setOverrides((o) => ({ ...o, [open.path]: t }));
+                  setOpen({ ...open, topic: t, why: ["you moved it here"] });
+                  setMoveOpen(false);
+                }}
+              />
+            ))}
+          </SheetGroup>
+        </Sheet>
+
         {note ? (
           <Pressable onPress={() => setNote("")} style={styles.note}>
             <Text style={styles.noteText}>{note}</Text>
@@ -213,7 +291,7 @@ export function DeviceNotesPanel({ onClose, onOpenNotes, onOpenInbox }: { onClos
 }
 
 const styles = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.28)" },
   panel: { ...SCREEN_PANEL },
   header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 8, minHeight: 48 },
   backBtn: { alignItems: "center", height: 44, justifyContent: "center", marginLeft: -8, width: 44 },
@@ -234,6 +312,7 @@ const styles = StyleSheet.create({
   topics: { flexGrow: 0, marginVertical: 8 },
   chip: { backgroundColor: "#F9F8F5", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
   chipOn: { backgroundColor: "#A31621" },
+  chipOff: { backgroundColor: "#1F1D1B" },
   chipText: { color: "#1F1D1B", fontSize: 12, fontWeight: "600" },
   chipTextOn: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
   row: { alignItems: "flex-start", flexDirection: "row", gap: 12, paddingHorizontal: 4, paddingVertical: 10 },

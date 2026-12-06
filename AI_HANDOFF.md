@@ -661,3 +661,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 1.98.0 sheets
 - components/sheet.tsx: Sheet / SheetGroup / SheetRow are the standard pop-up. Browser panel uses them; ask button is an icon. Other sheets only restyled (dim 0.28, serif title). Not device-tested.
+
+## 1.99.0 device notes
+- shared/devnotes.ts: sourceOf, SourceId, new topics business/letters, overrides (kv diablo.devnotes.topics.v1), findDuplicates, tidyPlan(list, mode). Panel uses Sheet for tools/move. Local only, not device-tested.

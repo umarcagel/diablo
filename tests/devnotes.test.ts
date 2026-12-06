@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { classify, describeNotes, excerptOf, isNoteName, recentForTasks, searchDeviceNotes, tidyPlan, titleOf, topicCounts, topicOf, type DeviceNote } from "../shared/devnotes";
+import { applyOverrides, findDuplicates, parseOverrides, sourceCounts, sourceOf, classify, describeNotes, excerptOf, isNoteName, recentForTasks, searchDeviceNotes, tidyPlan, titleOf, topicCounts, topicOf, type DeviceNote } from "../shared/devnotes";
 import { scanNote } from "../shared/inbox";
 
 const n = (path: string, text: string, o: Partial<DeviceNote> = {}): DeviceNote => ({ path, name: path.split("/").pop()!, size: text.length, modified: 1000, text, read: true, ...o });
@@ -57,5 +57,38 @@ describe("notes on this phone", () => {
     expect(excerptOf("x".repeat(300), 20).length).toBe(20);
     expect(describeNotes([])).toBe("No notes found.");
     expect(describeNotes(classify([n("a/x.txt", "invoice payment rent")]))).toContain("a/x.txt — Money");
+  });
+});
+
+describe("sources, duplicates and tidy layouts", () => {
+  it("names where a file came from", () => {
+    expect(sourceOf("Android/media/com.whatsapp/WhatsApp/Media/Documents/a.txt")).toBe("whatsapp");
+    expect(sourceOf("Telegram/Telegram Documents/a.txt")).toBe("telegram");
+    expect(sourceOf("Download/a.txt")).toBe("downloads");
+    expect(sourceOf("Documents/a.txt")).toBe("documents");
+    expect(sourceOf("Documents/Notes/a.txt")).toBe("notes");
+    expect(sourceOf("Other/a.txt")).toBe("other");
+  });
+  it("sorts a WhatsApp file by what it says, not by where it came from", () => {
+    const l = classify([n("Android/media/com.whatsapp/Documents/Inventory List.txt", "inverter 5kva stock 3, battery stock 10, supplier price list")]);
+    expect(l[0].source).toBe("whatsapp");
+    expect(l[0].topic).toBe("business");
+    expect(sourceCounts(l)[0].label).toBe("WhatsApp");
+  });
+  it("finds the same document received twice", () => {
+    const text = "Dear sir, I am writing to apply for the position of technician at your company.";
+    const l = classify([n("Download/a.txt", text, { modified: 1 }), n("Documents/b.txt", text, { modified: 2 }), n("Documents/c.txt", "something else entirely different and long enough to count")]);
+    const g = findDuplicates(l);
+    expect(g.length).toBe(1);
+    expect(g[0][0].path).toBe("Documents/b.txt");
+  });
+  it("lays out a tidy copy three ways and keeps hand moves", () => {
+    const l = classify([n("Download/a.txt", "invoice payment rent due", { modified: Date.UTC(2026, 10, 5) }), n("Android/media/com.whatsapp/b.txt", "invoice payment rent due again", { modified: Date.UTC(2026, 11, 5) })]);
+    expect(tidyPlan(l).map((g) => g.label)).toEqual(["Money"]);
+    expect(tidyPlan(l, "topic-source").map((g) => g.label).sort()).toEqual(["Money / Downloads", "Money / WhatsApp"]);
+    expect(tidyPlan(l, "topic-month").map((g) => g.label).sort()).toEqual(["Money / 2026-11", "Money / 2026-12"]);
+    const moved = applyOverrides(l, { "Download/a.txt": "work" });
+    expect(moved[0].topic).toBe("work");
+    expect(parseOverrides('{"x":"work","y":"nope"}')).toEqual({ x: "work" });
   });
 });
