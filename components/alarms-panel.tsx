@@ -1,6 +1,7 @@
 import { ScreenFade } from "@/components/screen-fade";
 import { appAlert } from "@/lib/app-alert";
 import { MaterialIcons } from "@expo/vector-icons";
+import { SheetGroup, SheetRow } from "@/components/sheet";
 import { LOOK } from "@/constants/look";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { useCallback, useEffect, useState } from "react";
@@ -94,202 +95,172 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
     return () => sub.remove();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const chip = (ok: boolean | null) => (ok === null ? "" : ok ? "  ✓ allowed" : "  ✗ not allowed yet");
-
+  
   const testInOneMinute = async () => {
     const r = await createAlarm(kv, alarmScheduler, { minutesFromNow: 1, label: "Test alarm" });
     setNote(r.ok ? "Test alarm set for one minute from now. Close the app or lock the phone and wait." : r.error);
     refresh();
   };
 
+  const Tick = ({ ok }: { ok: boolean | null }) =>
+    ok === null ? <MaterialIcons name="chevron-right" size={22} color={LOOK.faint} /> : ok ? <MaterialIcons name="check-circle" size={22} color={LOOK.good} /> : <View style={styles.fix}><Text style={styles.fixText}>Fix</Text></View>;
+  const sw = (v: boolean, on: (v: boolean) => void) => <Switch value={v} onValueChange={on} trackColor={{ true: LOOK.accent, false: LOOK.line }} />;
+  const next = alarms.length ? describeAlarm(alarms[0]) : "";
+
   return (
     <View style={StyleSheet.absoluteFill}>
       <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close alarms" onPress={onClose} style={styles.backdrop} />
       <View style={styles.panel}>
-      <ScreenFade />
+        <ScreenFade />
         <View style={styles.header}>
           <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close alarms" onPress={onClose} style={styles.backBtn}>
-            <MaterialIcons name="arrow-back" size={26} color="#A31621" />
+            <MaterialIcons name="arrow-back" size={26} color={LOOK.accent} />
           </Pressable>
-          <View style={{ flex: 1 }}>
-            <Text numberOfLines={1} style={styles.title}>Talking alarms</Text>
-          </View>
+          <Text numberOfLines={1} style={styles.title}>Alarms</Text>
         </View>
-        <ScrollView contentContainerStyle={{ paddingBottom: 24 }} style={{ flex: 1 }}>
-          <Text style={styles.hint}>Say or type things like “wake me at 6:30 tomorrow” or “timer for 20 minutes”.</Text>
+        <ScrollView contentContainerStyle={{ paddingBottom: 36 }} style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+          <Text style={styles.sub}>Say or type “wake me at 6:30 tomorrow” or “timer for 20 minutes”. Works without internet.</Text>
 
-          <Text style={styles.label}>New alarm</Text>
-          <Text style={styles.hint}>Works without internet or an AI key.</Text>
-          <View style={styles.pickRow}>
-            <View style={styles.stepper}>
-              <Pressable android_disableSound accessibilityLabel="Hour up" onPress={() => setH12((h) => (h % 12) + 1)} style={styles.stepBtn}><MaterialIcons name="keyboard-arrow-up" size={26} color="#A31621" /></Pressable>
-              <Text style={styles.big}>{h12}</Text>
-              <Pressable android_disableSound accessibilityLabel="Hour down" onPress={() => setH12((h) => (h === 1 ? 12 : h - 1))} style={styles.stepBtn}><MaterialIcons name="keyboard-arrow-down" size={26} color="#A31621" /></Pressable>
-            </View>
-            <Text style={styles.big}>:</Text>
-            <View style={styles.stepper}>
-              <Pressable android_disableSound accessibilityLabel="Minutes up" onPress={() => setMin((m) => (m + 5) % 60)} style={styles.stepBtn}><MaterialIcons name="keyboard-arrow-up" size={26} color="#A31621" /></Pressable>
-              <Text style={styles.big}>{min < 10 ? `0${min}` : min}</Text>
-              <Pressable android_disableSound accessibilityLabel="Minutes down" onPress={() => setMin((m) => (m + 55) % 60)} style={styles.stepBtn}><MaterialIcons name="keyboard-arrow-down" size={26} color="#A31621" /></Pressable>
-            </View>
-            <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={pm ? "PM, tap for AM" : "AM, tap for PM"} onPress={() => setPm((v) => !v)} style={styles.ampm}>
-              <Text style={styles.btnText}>{pm ? "PM" : "AM"}</Text>
-            </Pressable>
-          </View>
-          <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
-            {([["none", "Once"], ["daily", "Every day"], ["weekdays", "Weekdays"]] as const).map(([id, text]) => (
-              <Pressable android_disableSound key={id} accessibilityRole="button" onPress={() => setRep(id)} style={[styles.chipBtn, rep === id && styles.chipOn]}>
-                <Text style={[styles.btnText, rep === id && { color: "#FFFFFF" }]}>{text}</Text>
-              </Pressable>
-            ))}
-          </View>
-          <TextInput
-            accessibilityLabel="Alarm label"
-            onChangeText={setNewLabel}
-            placeholder="Label (optional)"
-            placeholderTextColor="#77736D"
-            style={styles.labelInput}
-            value={newLabel}
-          />
-          <Pressable tick android_disableSound accessibilityRole="button" onPress={() => void addManual()} style={[styles.btn, { backgroundColor: "#A31621", marginTop: 8 }]}>
-            <Text style={[styles.btnText, { color: "#FFFFFF" }]}>Set alarm for {formatTime(hour24, min)}</Text>
-          </Pressable>
-
-          <Text style={styles.label}>Your alarms</Text>
-          {alarms.length === 0 ? (
-            <View style={{ alignItems: "center", gap: 8, paddingVertical: 24 }}>
-              <MaterialIcons name="alarm-add" size={40} color={LOOK.faint} />
-              <Text style={styles.hint}>No alarms yet. Set one above, or just say “wake me at 6”.</Text>
-            </View>
-          ) : null}
-          {alarms.map((a) => (
-            <View key={a.id} style={styles.row}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.value}>{describeAlarm(a)}</Text>
-                {a.label ? <Text style={styles.hint}>{a.label}</Text> : null}
-              </View>
-              <Pressable android_disableSound
-                accessibilityRole="button"
-                accessibilityLabel="Delete alarm"
-                hitSlop={8}
-                onPress={() =>
-                  appAlert("Delete this alarm?", describeAlarm(a), [
-                    { text: "Keep", style: "cancel" },
-                    { text: "Delete", style: "destructive", onPress: () => void cancelAlarms(kv, alarmScheduler, a.id).then(refresh) },
-                  ])
-                }
-              >
-                <MaterialIcons name="delete-outline" size={22} color="#B4233C" />
-              </Pressable>
-            </View>
-          ))}
-
-          <Text style={styles.label}>Wake-up by voice</Text>
-          <Text style={styles.hint}>While the alarm shows on your lock screen, just say “I'm up” or “snooze”. After “I'm up”, I read a short briefing.</Text>
-          <View style={styles.row}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.value}>Morning briefing</Text>
-              <Text style={styles.hint}>Date, your reminder and open tasks. Applies to alarms you set from now on.</Text>
-            </View>
-            <Switch
-              value={briefingOn}
-              onValueChange={(v) => {
-                setBriefingOn(v);
-                void saveBriefingOn(v);
-              }}
-              trackColor={{ true: "#A31621", false: "#E7E4DE" }}
-            />
-          </View>
-
-          <Text style={styles.label}>What the alarm says</Text>
-          <Text style={styles.hint}>Longer pieces are easier to hear when you are asleep. Mixed together, in order, from gentle to firm. Songs and poems are classics in the public domain or written for Diablo AI.</Text>
-          {FLAVORS.map((f) => (
-            <View key={f.id} style={styles.row}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.value}>{f.label}</Text>
-                <Text style={styles.hint}>{f.hint}</Text>
-              </View>
-              <Switch value={flavors.includes(f.id)} onValueChange={(v) => toggleFlavor(f.id, v)} trackColor={{ true: "#A31621", false: "#E7E4DE" }} />
-            </View>
-          ))}
-
-          <Text style={styles.label}>How hard it rings</Text>
-          <Text style={styles.hint}>{INTENSITIES.find((x) => x.id === style.intensity)?.hint} The soft vibration stays the same at every level. Applies to every alarm, including ones already set.</Text>
-          <View style={[styles.row, { gap: 8 }]}>
-            {INTENSITIES.map((x) => (
-              <Pressable android_disableSound key={x.id} accessibilityRole="button" accessibilityState={{ selected: style.intensity === x.id }} onPress={() => changeStyle({ ...style, intensity: x.id })} style={[styles.chipBtn, style.intensity === x.id && styles.chipOn]}>
-                <Text style={[styles.btnText, style.intensity === x.id && { color: "#FFFFFF" }]}>{x.label}</Text>
-              </Pressable>
-            ))}
-          </View>
-
-          <Text style={styles.label}>Melody</Text>
-          <Text style={styles.hint}>“Mix” starts with the ones that fit your level and moves to more urgent ones the longer the alarm rings. Tap the speaker to hear one.</Text>
-          <Pressable android_disableSound accessibilityRole="button" accessibilityState={{ selected: style.melody === 0 }} onPress={() => changeStyle({ ...style, melody: 0 })} style={[styles.row, { paddingVertical: 10 }]}>
-            <MaterialIcons name={style.melody === 0 ? "radio-button-checked" : "radio-button-unchecked"} size={22} color="#A31621" />
-            <Text style={[styles.value, { flex: 1 }]}>Mix (recommended)</Text>
-          </Pressable>
-          {MELODIES.map((m) => (
-            <View key={m.n} style={styles.row}>
-              <Pressable android_disableSound accessibilityRole="button" accessibilityState={{ selected: style.melody === m.n }} onPress={() => changeStyle({ ...style, melody: m.n })} style={{ alignItems: "center", flex: 1, flexDirection: "row", gap: 12 }}>
-                <MaterialIcons name={style.melody === m.n ? "radio-button-checked" : "radio-button-unchecked"} size={22} color="#A31621" />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.value}>{m.name}</Text>
-                  <Text style={styles.hint}>{m.group === "gentle" ? "Gentle" : m.group === "bright" ? "Bright" : "Urgent"}</Text>
+          <SheetGroup title="New alarm">
+            <View style={styles.pad}>
+              <View style={styles.pickRow}>
+                <View style={styles.stepper}>
+                  <Pressable android_disableSound accessibilityLabel="Hour up" onPress={() => setH12((h) => (h % 12) + 1)} style={styles.stepBtn}><MaterialIcons name="keyboard-arrow-up" size={22} color={LOOK.accent} /></Pressable>
+                  <Text style={styles.big}>{h12}</Text>
+                  <Pressable android_disableSound accessibilityLabel="Hour down" onPress={() => setH12((h) => (h === 1 ? 12 : h - 1))} style={styles.stepBtn}><MaterialIcons name="keyboard-arrow-down" size={22} color={LOOK.accent} /></Pressable>
                 </View>
-              </Pressable>
-              <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={`Hear ${m.name}`} hitSlop={8} onPress={() => preview(m.n)} style={styles.close}>
-                <MaterialIcons name="volume-up" size={20} color="#A31621" />
+                <Text style={styles.big}>:</Text>
+                <View style={styles.stepper}>
+                  <Pressable android_disableSound accessibilityLabel="Minutes up" onPress={() => setMin((m) => (m + 5) % 60)} style={styles.stepBtn}><MaterialIcons name="keyboard-arrow-up" size={22} color={LOOK.accent} /></Pressable>
+                  <Text style={styles.big}>{min < 10 ? `0${min}` : min}</Text>
+                  <Pressable android_disableSound accessibilityLabel="Minutes down" onPress={() => setMin((m) => (m + 55) % 60)} style={styles.stepBtn}><MaterialIcons name="keyboard-arrow-down" size={22} color={LOOK.accent} /></Pressable>
+                </View>
+                <View style={styles.ampmWrap}>
+                  {(["AM", "PM"] as const).map((t) => (
+                    <Pressable key={t} android_disableSound accessibilityRole="button" accessibilityState={{ selected: pm === (t === "PM") }} onPress={() => setPm(t === "PM")} style={[styles.ampm, pm === (t === "PM") && styles.chipOn]}>
+                      <Text style={[styles.btnText, pm === (t === "PM") && { color: LOOK.card }]}>{t}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            </View>
+            <View style={[styles.pad, { flexDirection: "row", gap: 8 }]}>
+              {([["none", "Once"], ["daily", "Every day"], ["weekdays", "Weekdays"]] as const).map(([id, text]) => (
+                <Pressable android_disableSound key={id} accessibilityRole="button" onPress={() => setRep(id)} style={[styles.chipBtn, rep === id && styles.chipOn]}>
+                  <Text style={[styles.btnText, rep === id && { color: LOOK.card }]}>{text}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <View style={styles.pad}>
+              <TextInput accessibilityLabel="Alarm label" onChangeText={setNewLabel} placeholder="Label (optional)" placeholderTextColor={LOOK.faint} style={styles.labelInput} value={newLabel} />
+            </View>
+            <View style={styles.pad}>
+              <Pressable tick android_disableSound accessibilityRole="button" onPress={() => void addManual()} style={styles.primary}>
+                <Text style={styles.primaryText}>Set alarm for {formatTime(hour24, min)}</Text>
               </Pressable>
             </View>
-          ))}
+          </SheetGroup>
+          {note ? <Text style={styles.note}>{note}</Text> : null}
 
-          <Text style={styles.label}>Try it</Text>
-          <Pressable android_disableSound accessibilityRole="button" onPress={onTestNow} style={styles.btn}>
-            <Text style={styles.btnText}>Ring a test alarm now</Text>
-          </Pressable>
-          <Pressable android_disableSound accessibilityRole="button" onPress={() => void testInOneMinute()} style={[styles.btn, { marginTop: 8 }]}>
-            <Text style={styles.btnText}>Test in 1 minute (works with app closed)</Text>
-          </Pressable>
-          {note ? <Text style={[styles.hint, { marginTop: 8 }]}>{note}</Text> : null}
+          <SheetGroup title={alarms.length ? `Your alarms${next ? ` · next ${next}` : ""}` : "Your alarms"}>
+            {alarms.length === 0 ? (
+              <SheetRow icon="alarm-add" label="No alarms yet" hint="Set one above, or just say “wake me at 6”." />
+            ) : (
+              alarms.map((a) => (
+                <SheetRow
+                  key={a.id}
+                  icon="alarm"
+                  label={describeAlarm(a)}
+                  hint={a.label || undefined}
+                  right={
+                    <Pressable
+                      android_disableSound
+                      accessibilityRole="button"
+                      accessibilityLabel="Delete alarm"
+                      hitSlop={10}
+                      onPress={() =>
+                        appAlert("Delete this alarm?", describeAlarm(a), [
+                          { text: "Keep", style: "cancel" },
+                          { text: "Delete", style: "destructive", onPress: () => void cancelAlarms(kv, alarmScheduler, a.id).then(refresh) },
+                        ])
+                      }
+                    >
+                      <MaterialIcons name="delete-outline" size={22} color={LOOK.quiet} />
+                    </Pressable>
+                  }
+                />
+              ))
+            )}
+          </SheetGroup>
 
-          <Text style={styles.label}>Make it ring reliably</Text>
-          <Text style={styles.hint}>Do these once. Each button opens the right Android screen for Diablo AI.</Text>
-          <Pressable android_disableSound accessibilityRole="button" onPress={() => (native ? native.openExactAlarmSettings() : void Linking.sendIntent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM").catch(() => Linking.openSettings()))} style={[styles.btn, { marginTop: 8 }]}>
-            <Text style={styles.btnText}>1. Alarms & reminders{chip(status.exact)}</Text>
-          </Pressable>
-          <Pressable android_disableSound accessibilityRole="button" onPress={() => (native ? native.openFullScreenSettings() : void Linking.openSettings())} style={[styles.btn, { marginTop: 8 }]}>
-            <Text style={styles.btnText}>2. Show alarm on lock screen{chip(status.full)}</Text>
-          </Pressable>
-          <Pressable android_disableSound accessibilityRole="button" onPress={() => (native ? native.openBatterySettings() : void Linking.sendIntent("android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS").catch(() => Linking.openSettings()))} style={[styles.btn, { marginTop: 8 }]}>
-            <Text style={styles.btnText}>3. Battery: don't restrict Diablo AI</Text>
-          </Pressable>
-          <Pressable android_disableSound accessibilityRole="button" onPress={() => void Linking.openSettings()} style={[styles.btn, { marginTop: 8 }]}>
-            <Text style={styles.btnText}>4. Notifications: allow</Text>
-          </Pressable>
-          <Text style={styles.label}>Keep Diablo ready</Text>
-          <View style={styles.row}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.value}>Keep Diablo AI awake in the background</Text>
-              <Text style={styles.hint}>Shows one small silent notification and does no work, so it uses almost no battery. It helps phones that put apps to sleep. Your alarms ring without it, and it cannot survive Android's Force stop.</Text>
-            </View>
-            <Switch
-              value={keepReady}
-              onValueChange={(v) => {
+          <SheetGroup title="Make it ring reliably">
+            <SheetRow icon="alarm-on" label="Alarms and reminders" right={<Tick ok={status.exact} />} onPress={() => (native ? native.openExactAlarmSettings() : void Linking.sendIntent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM").catch(() => Linking.openSettings()))} />
+            <SheetRow icon="lock-open" label="Show on the lock screen" right={<Tick ok={status.full} />} onPress={() => (native ? native.openFullScreenSettings() : void Linking.openSettings())} />
+            <SheetRow icon="battery-charging-full" label="Battery: don't restrict" right={<Tick ok={null} />} onPress={() => (native ? native.openBatterySettings() : void Linking.sendIntent("android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS").catch(() => Linking.openSettings()))} />
+            <SheetRow icon="notifications-none" label="Notifications: allow" right={<Tick ok={null} />} onPress={() => void Linking.openSettings()} />
+            <SheetRow
+              icon="hourglass-empty"
+              label="Keep Diablo awake"
+              hint="One small silent notification. Helps phones that put apps to sleep."
+              right={sw(keepReady, (v) => {
                 try {
                   native?.setKeepAlive(v);
                   setKeepReady(v);
                 } catch {
                   setNote("This build can't do that yet.");
                 }
-              }}
-              trackColor={{ true: "#A31621", false: "#E7E4DE" }}
+              })}
             />
-          </View>
-          <Text style={[styles.hint, { marginTop: 6 }]}>
-            On Samsung phones also open Settings, then Battery, then Background usage limits, and add Diablo AI to “Never sleeping apps”. Never use Force stop on Diablo AI: close it by swiping it away from recent apps instead.
-          </Text>
-          {!native ? <Text style={[styles.hint, { marginTop: 8 }]}>This build is using simple notification alarms. The lock-screen alarm needs the newest Diablo AI.</Text> : null}
+          </SheetGroup>
+          <Text style={styles.note}>On Samsung: Settings, Battery, Background usage limits, then add Diablo AI to “Never sleeping apps”. Don't use Force stop; swipe the app away from recent apps instead.</Text>
+          {!native ? <Text style={styles.note}>This build is using simple notification alarms. The lock-screen alarm needs the newest Diablo AI.</Text> : null}
+
+          <SheetGroup title="Wake-up by voice">
+            <SheetRow icon="record-voice-over" label="Morning briefing" hint="After “I'm up” (or “snooze”) on the lock screen, I read the date, your reminder and open tasks." right={sw(briefingOn, (v) => { setBriefingOn(v); void saveBriefingOn(v); })} />
+          </SheetGroup>
+
+          <SheetGroup title="What the alarm says">
+            {FLAVORS.map((f) => (
+              <SheetRow key={f.id} label={f.label} hint={f.hint} right={sw(flavors.includes(f.id), (v) => toggleFlavor(f.id, v))} />
+            ))}
+          </SheetGroup>
+
+          <SheetGroup title="How hard it rings">
+            <View style={[styles.pad, { flexDirection: "row", gap: 8 }]}>
+              {INTENSITIES.map((x) => (
+                <Pressable android_disableSound key={x.id} accessibilityRole="button" accessibilityState={{ selected: style.intensity === x.id }} onPress={() => changeStyle({ ...style, intensity: x.id })} style={[styles.chipBtn, style.intensity === x.id && styles.chipOn]}>
+                  <Text style={[styles.btnText, style.intensity === x.id && { color: LOOK.card }]}>{x.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </SheetGroup>
+          <Text style={styles.note}>{INTENSITIES.find((x) => x.id === style.intensity)?.hint} Applies to every alarm, including ones already set.</Text>
+
+          <SheetGroup title="Melody">
+            <SheetRow label="Mix" hint="Starts gentle and gets more urgent the longer it rings" selected={style.melody === 0} onPress={() => changeStyle({ ...style, melody: 0 })} />
+            {MELODIES.map((m) => (
+              <SheetRow
+                key={m.n}
+                label={m.name}
+                hint={m.group === "gentle" ? "Gentle" : m.group === "bright" ? "Bright" : "Urgent"}
+                selected={style.melody === m.n}
+                onPress={() => changeStyle({ ...style, melody: m.n })}
+                right={
+                  <View style={{ alignItems: "center", flexDirection: "row", gap: 12 }}>
+                    {style.melody === m.n ? <MaterialIcons name="check" size={22} color={LOOK.accent} /> : null}
+                    <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={`Hear ${m.name}`} hitSlop={10} onPress={() => preview(m.n)}>
+                      <MaterialIcons name="volume-up" size={22} color={LOOK.accent} />
+                    </Pressable>
+                  </View>
+                }
+              />
+            ))}
+          </SheetGroup>
+
+          <SheetGroup title="Try it">
+            <SheetRow icon="play-arrow" label="Ring a test alarm now" onPress={onTestNow} />
+            <SheetRow icon="timer" label="Test in 1 minute" hint="Works with the app closed" onPress={() => void testInOneMinute()} />
+          </SheetGroup>
         </ScrollView>
       </View>
     </View>
@@ -299,23 +270,24 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
 const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.28)" },
   panel: { ...SCREEN_PANEL },
-  header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 8, minHeight: 48 },
+  header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 4, minHeight: 48 },
   backBtn: { alignItems: "center", height: 44, justifyContent: "center", marginLeft: -8, width: 44 },
-  eyebrow: { color: "#A31621", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
-  title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 22 },
-  close: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
-  label: { color: "#A31621", fontSize: 13, fontWeight: "700", letterSpacing: 1, marginBottom: 8, marginTop: 18, textTransform: "uppercase" },
-  row: { alignItems: "center", flexDirection: "row", gap: 12, paddingVertical: 8 },
-  value: { color: "#1F1D1B", fontSize: 15 },
-  hint: { color: "#77736D", fontSize: 12, lineHeight: 18 },
-  pickRow: { alignItems: "center", flexDirection: "row", gap: 12, justifyContent: "center", marginTop: 8 },
+  title: { color: LOOK.ink, fontFamily: LOOK.serif, fontSize: 22 },
+  sub: { color: LOOK.muted, fontSize: 13, lineHeight: 19, marginBottom: 12 },
+  note: { color: LOOK.muted, fontSize: 12, lineHeight: 18, marginBottom: 12, paddingHorizontal: 4 },
+  pad: { paddingHorizontal: 14, paddingVertical: 10 },
+  pickRow: { alignItems: "center", flexDirection: "row", gap: 12, justifyContent: "center" },
   stepper: { alignItems: "center" },
-  stepBtn: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 12, height: 36, justifyContent: "center", width: 64 },
-  big: { color: "#1F1D1B", fontSize: 32, fontWeight: "700", minWidth: 44, textAlign: "center" },
-  ampm: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 12, justifyContent: "center", marginLeft: 8, paddingHorizontal: 18, paddingVertical: 14 },
-  chipBtn: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 999, flex: 1, paddingVertical: 10 },
-  chipOn: { backgroundColor: "#A31621" },
-  labelInput: { backgroundColor: "#FFFFFF", borderColor: "#E7E4DE", borderRadius: 12, borderWidth: 1, color: "#1F1D1B", fontSize: 15, marginTop: 8, paddingHorizontal: 12, paddingVertical: 8 },
-  btn: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 16, paddingVertical: 12 },
-  btnText: { color: "#1F1D1B", fontSize: 14, fontWeight: "600" },
+  stepBtn: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 12, height: 32, justifyContent: "center", width: 56 },
+  big: { color: LOOK.ink, fontSize: 30, fontWeight: "700", minWidth: 40, textAlign: "center" },
+  ampmWrap: { gap: 4, marginLeft: 8 },
+  ampm: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 8 },
+  chipBtn: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, flex: 1, paddingVertical: 8 },
+  chipOn: { backgroundColor: LOOK.accent },
+  labelInput: { backgroundColor: LOOK.bg, borderColor: LOOK.line, borderRadius: 12, borderWidth: 1, color: LOOK.ink, fontSize: 15, paddingHorizontal: 12, paddingVertical: 8 },
+  primary: { alignItems: "center", backgroundColor: LOOK.accent, borderRadius: 999, paddingVertical: 12 },
+  primaryText: { color: LOOK.card, fontSize: 15, fontWeight: "600" },
+  btnText: { color: LOOK.ink, fontSize: 14, fontWeight: "600" },
+  fix: { backgroundColor: LOOK.accent, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 },
+  fixText: { color: LOOK.card, fontSize: 12, fontWeight: "700" },
 });

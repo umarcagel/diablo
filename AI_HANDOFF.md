@@ -667,3 +667,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 2.0.0 pop-ups
 - All Alert.alert calls go through lib/app-alert.ts (appAlert) rendered by components/alert-host.tsx (mounted in app/_layout.tsx). Sheet used by attach, ask-mode, effort, text-size, message actions, SheetFrame (notes), notes-panel sort/more, files MoreMenu/BatchRename/prompts, share-panel. Full-screen pages unchanged. Not device-tested.
+
+## 2.1.0 cleaner pages
+- alarms-panel.tsx rewritten with SheetGroup/SheetRow. device-notes-panel: Filters sheet, fab, scan switch moved into tools sheet. Global heading/button restyle in other panels via style strings. Not device-tested.

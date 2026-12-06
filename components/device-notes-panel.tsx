@@ -20,6 +20,7 @@ export function DeviceNotesPanel({ onClose, onOpenNotes, onOpenInbox }: { onClos
   const [source, setSource] = useState<SourceId | "all">("all");
   const [dupOnly, setDupOnly] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const [total, setTotal] = useState(0);
   const [read, setRead] = useState(0);
@@ -164,38 +165,35 @@ export function DeviceNotesPanel({ onClose, onOpenNotes, onOpenInbox }: { onClos
           </>
         ) : (
           <>
-            <Text style={styles.hint}>
-              {total ? `${total} text and Word files found${read < total ? ` · read ${read} so far, the rest are being read quietly in the background` : ""}.` : "Looking for notes…"}
+            <Text numberOfLines={1} style={styles.hint}>
+              {total ? `${total} files${read < total ? ` · reading ${read}/${total}` : ""}` : "Looking for notes…"}
             </Text>
             <View style={styles.search}>
               <MaterialIcons name="search" size={20} color="#77736D" />
-              <TextInput value={query} onChangeText={setQuery} placeholder="Search by what is written inside" placeholderTextColor="#A19D96" style={styles.searchInput} />
-              <Pressable accessibilityRole="button" accessibilityLabel="Look again" onPress={() => { refreshIndex(); load(); }}>
+              <TextInput value={query} onChangeText={setQuery} placeholder="Search inside notes" placeholderTextColor="#A19D96" style={styles.searchInput} />
+              <Pressable accessibilityRole="button" accessibilityLabel="Look again" hitSlop={8} onPress={() => { refreshIndex(); load(); }}>
                 <MaterialIcons name="refresh" size={22} color="#77736D" />
               </Pressable>
-            </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.topics} contentContainerStyle={{ gap: 8 }}>
-              <Pressable accessibilityRole="button" onPress={() => setTopic("all")} style={[styles.chip, topic === "all" && styles.chipOn]}>
-                <Text style={topic === "all" ? styles.chipTextOn : styles.chipText}>All {notes.length}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="Filters" hitSlop={8} onPress={() => setFilterOpen(true)}>
+                <MaterialIcons name="tune" size={22} color={topic !== "all" || source !== "all" ? "#A31621" : "#77736D"} />
               </Pressable>
-              {counts.map((c) => (
-                <Pressable key={c.topic} accessibilityRole="button" onPress={() => setTopic(c.topic)} style={[styles.chip, topic === c.topic && styles.chipOn]}>
-                  <Text style={topic === c.topic ? styles.chipTextOn : styles.chipText}>{c.label} {c.count}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-            {sources.length > 1 ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.topics} contentContainerStyle={{ gap: 8 }}>
-                <Pressable accessibilityRole="button" onPress={() => setSource("all")} style={[styles.chip, source === "all" && styles.chipOff]}>
-                  <Text style={source === "all" ? styles.chipTextOn : styles.chipText}>Any source</Text>
-                </Pressable>
-                {sources.map((c) => (
-                  <Pressable key={c.source} accessibilityRole="button" onPress={() => setSource(c.source)} style={[styles.chip, source === c.source && styles.chipOff]}>
-                    <Text style={source === c.source ? styles.chipTextOn : styles.chipText}>{c.label} {c.count}</Text>
+            </View>
+            {topic !== "all" || source !== "all" ? (
+              <View style={styles.active}>
+                {topic !== "all" ? (
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Remove filter ${TOPIC_NAMES[topic]}`} onPress={() => setTopic("all")} style={[styles.chip, styles.chipOn]}>
+                    <Text style={styles.chipTextOn}>{TOPIC_NAMES[topic]}  ✕</Text>
                   </Pressable>
-                ))}
-              </ScrollView>
-            ) : null}
+                ) : null}
+                {source !== "all" ? (
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Remove filter ${SOURCE_NAMES[source]}`} onPress={() => setSource("all")} style={[styles.chip, styles.chipOff]}>
+                    <Text style={styles.chipTextOn}>{SOURCE_NAMES[source]}  ✕</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : (
+              <View style={{ height: 8 }} />
+            )}
             {dupOnly ? (
               <Pressable accessibilityRole="button" onPress={() => setDupOnly(false)} style={[styles.chip, { alignSelf: "flex-start", marginBottom: 8 }]}>
                 <Text style={styles.chipText}>Showing {dupPaths.size} files with copies · tap to show all</Text>
@@ -206,6 +204,7 @@ export function DeviceNotesPanel({ onClose, onOpenNotes, onOpenInbox }: { onClos
               data={shown}
               keyExtractor={(n) => n.path}
               style={{ flex: 1 }}
+              contentContainerStyle={{ paddingBottom: 90 }}
               initialNumToRender={15}
               windowSize={9}
               ListEmptyComponent={<Text style={[styles.hint, { marginTop: 24, textAlign: "center" }]}>{total && read < total ? "Still reading your files. Check back in a moment." : "No notes found."}</Text>}
@@ -220,23 +219,28 @@ export function DeviceNotesPanel({ onClose, onOpenNotes, onOpenInbox }: { onClos
                 </Pressable>
               )}
             />
-            <View style={styles.footer}>
-              <View style={{ alignItems: "center", flexDirection: "row", gap: 8 }}>
-                <Switch
-                  value={scanOn}
-                  onValueChange={(v) => {
-                    setScanOn(v);
-                    void setDeviceNotesScan(kv, v);
-                  }}
-                />
-                <Text style={[styles.hint, { flex: 1 }]}>Look for dates and tasks in new files (chats and anything with passwords are skipped). You always say yes first.</Text>
-              </View>
-              <Pressable accessibilityRole="button" disabled={busy || !notes.length} onPress={() => setToolsOpen(true)} style={[styles.secondary, (busy || !notes.length) && { opacity: 0.5 }]}>
-                <Text style={styles.secondaryText}>{busy ? "Copying…" : "Tidy and clean up"}</Text>
-              </Pressable>
-            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Tidy and clean up" disabled={busy || !notes.length} onPress={() => setToolsOpen(true)} style={[styles.fab, (busy || !notes.length) && { opacity: 0.5 }]}>
+              <MaterialIcons name={busy ? "hourglass-empty" : "auto-fix-high"} size={24} color="#FFFFFF" />
+            </Pressable>
           </>
         )}
+        <Sheet visible={filterOpen} title="Filters" onClose={() => setFilterOpen(false)} maxHeight="80%">
+          <SheetGroup title="Topic">
+            <SheetRow label="All" hint={`${notes.length} files`} selected={topic === "all"} onPress={() => (setTopic("all"), setFilterOpen(false))} />
+            {counts.map((c) => (
+              <SheetRow key={c.topic} label={c.label} hint={`${c.count} files`} selected={topic === c.topic} onPress={() => (setTopic(c.topic), setFilterOpen(false))} />
+            ))}
+          </SheetGroup>
+          {sources.length > 1 ? (
+            <SheetGroup title="Where it came from">
+              <SheetRow label="Any source" selected={source === "all"} onPress={() => (setSource("all"), setFilterOpen(false))} />
+              {sources.map((c) => (
+                <SheetRow key={c.source} label={c.label} hint={`${c.count} files`} selected={source === c.source} onPress={() => (setSource(c.source), setFilterOpen(false))} />
+              ))}
+            </SheetGroup>
+          ) : null}
+        </Sheet>
+
         <Sheet visible={toolsOpen} title="Tidy and clean up" onClose={() => setToolsOpen(false)}>
           <SheetGroup title="Make a tidy copy">
             {TIDY_MODES.map((m) => {
@@ -256,6 +260,14 @@ export function DeviceNotesPanel({ onClose, onOpenNotes, onOpenInbox }: { onClos
                 setSource("all");
                 setDupOnly(true);
               }}
+            />
+          </SheetGroup>
+          <SheetGroup title="Reminders">
+            <SheetRow
+              icon="event-note"
+              label="Look for dates and tasks"
+              hint="In new files. Chats and anything with passwords are skipped, and you always say yes first."
+              right={<Switch value={scanOn} onValueChange={(v) => { setScanOn(v); void setDeviceNotesScan(kv, v); }} />}
             />
           </SheetGroup>
           <Text style={styles.hint}>Copies go to Documents, Diablo Notes by topic. Your original files are never moved, changed or deleted.</Text>
@@ -295,7 +307,7 @@ const styles = StyleSheet.create({
   panel: { ...SCREEN_PANEL },
   header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 8, minHeight: 48 },
   backBtn: { alignItems: "center", height: 44, justifyContent: "center", marginLeft: -8, width: 44 },
-  eyebrow: { color: "#A31621", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
+  eyebrow: { color: "#77736D", fontSize: 11, fontWeight: "600", letterSpacing: 1 },
   title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 22 },
   close: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
   value: { color: "#1F1D1B", fontSize: 15 },
@@ -307,7 +319,7 @@ const styles = StyleSheet.create({
   primaryText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
   secondary: { alignItems: "center", borderColor: "#E7E4DE", borderRadius: 999, borderWidth: 1, paddingVertical: 12 },
   secondaryText: { color: "#1F1D1B", fontSize: 14, fontWeight: "600" },
-  search: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, flexDirection: "row", gap: 8, marginTop: 8, paddingHorizontal: 12 },
+  search: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, flexDirection: "row", gap: 12, marginTop: 8, paddingHorizontal: 12 },
   searchInput: { color: "#1F1D1B", flex: 1, fontSize: 14, paddingVertical: 8 },
   topics: { flexGrow: 0, marginVertical: 8 },
   chip: { backgroundColor: "#F9F8F5", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
@@ -319,7 +331,8 @@ const styles = StyleSheet.create({
   body: { backgroundColor: "#F9F8F5", borderRadius: 16, flex: 1, marginTop: 8, padding: 14 },
   bodyText: { color: "#1F1D1B", fontSize: 14, lineHeight: 21 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
-  footer: { gap: 8, marginTop: 6 },
+  active: { flexDirection: "row", gap: 8, marginVertical: 8 },
+  fab: { alignItems: "center", backgroundColor: "#A31621", borderRadius: 999, bottom: 16, elevation: 6, height: 52, justifyContent: "center", position: "absolute", right: 4, width: 52 },
   note: { backgroundColor: "#1F1D1B", borderRadius: 16, marginTop: 6, padding: 10 },
   noteText: { color: "#FFFFFF", fontSize: 13 },
 });

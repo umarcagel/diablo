@@ -1109,7 +1109,7 @@ const styles = StyleSheet.create({
   panel: { backgroundColor: LOOK.bg, bottom: 0, left: 0, paddingBottom: 8, paddingHorizontal: 16, paddingTop: (StatusBar.currentHeight ?? 24) + 6, position: "absolute", right: 0, top: 0 },
   header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 6, minHeight: 48 },
   backBtn: { alignItems: "center", height: 44, justifyContent: "center", marginLeft: -8, width: 44 },
-  eyebrow: { color: "#A31621", fontSize: 12, fontWeight: "700", letterSpacing: 2 },
+  eyebrow: { color: "#77736D", fontSize: 11, fontWeight: "600", letterSpacing: 1 },
   title: { color: LOOK.ink, fontFamily: "serif", fontSize: 22 },
   close: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
   value: { color: "#1F1D1B", fontSize: 15 },

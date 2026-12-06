@@ -178,7 +178,7 @@ const styles = StyleSheet.create({
   header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 8, minHeight: 48 },
   backBtn: { alignItems: "center", height: 44, justifyContent: "center", marginLeft: -8, width: 44 },
   title: { color: LOOK.ink, fontFamily: "serif", fontSize: 22 },
-  label: { color: LOOK.accent, fontSize: 13, fontWeight: "700", letterSpacing: 1, textTransform: "uppercase" },
+  label: { color: LOOK.muted, fontSize: 12, fontWeight: "600", letterSpacing: 1, textTransform: "uppercase" },
   card: { backgroundColor: LOOK.chip, borderRadius: 16, gap: 8, padding: 12 },
   row: { alignItems: "center", flexDirection: "row", gap: 12, paddingVertical: 4 },
   line: { borderTopColor: LOOK.line, borderTopWidth: 1, paddingTop: 12 },
@@ -187,7 +187,7 @@ const styles = StyleSheet.create({
   warn: { color: LOOK.danger, fontSize: 13, lineHeight: 18 },
   hours: { color: LOOK.ink, fontSize: 15, minWidth: 56, textAlign: "center" },
   step: { alignItems: "center", backgroundColor: LOOK.bg, borderRadius: 999, height: 36, justifyContent: "center", width: 36 },
-  btn: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 16, paddingVertical: 12 },
+  btn: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, paddingVertical: 10 },
   step2: { backgroundColor: LOOK.bg, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
   btnText: { color: LOOK.ink, fontSize: 14, fontWeight: "600" },
 });
