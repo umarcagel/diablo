@@ -64,10 +64,10 @@ export function TextEntry({ placeholder, button, initial = "", onSubmit }: { pla
 }
 
 const styles = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.28)" },
   sheet: { ...LIFT_HIGH, backgroundColor: LOOK.card, borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, left: 0, paddingBottom: NAV_PAD, paddingHorizontal: 20, paddingTop: 20, position: "absolute", right: 0 },
   grab: { alignSelf: "center", backgroundColor: LOOK.line, borderRadius: 999, height: 4, marginBottom: 12, width: 36 },
-  title: { color: LOOK.muted, fontSize: 13, letterSpacing: 1, marginBottom: 4, textTransform: "uppercase" },
+  title: { color: LOOK.ink, fontFamily: LOOK.serif, fontSize: 20, marginBottom: 8 },
   stack: { color: LOOK.muted, fontSize: 12, fontWeight: "600", marginTop: 8 },
   row: { alignItems: "center", flexDirection: "row", gap: 12, minHeight: 48 },
   text: { color: LOOK.ink, fontSize: 16 },

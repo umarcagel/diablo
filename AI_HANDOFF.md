@@ -658,3 +658,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 1.97.0 icons
 - components/art-icons.tsx redrawn as thin charcoal outlines + one crimson accent. Launcher/splash/favicon PNGs regenerated (outline D, bg #EFEDE8); splash bg set to #EFEDE8. Not device-tested.
+
+## 1.98.0 sheets
+- components/sheet.tsx: Sheet / SheetGroup / SheetRow are the standard pop-up. Browser panel uses them; ask button is an icon. Other sheets only restyled (dim 0.28, serif title). Not device-tested.

@@ -30,9 +30,9 @@ export function AttachSheet({ onChoose, onClose }: { onChoose: (c: AttachChoice)
 }
 
 const styles = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.28)" },
   panel: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, bottom: 0, elevation: 14, gap: 4, left: 0, padding: 20, paddingBottom: 28, position: "absolute", right: 0 },
-  title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 24, marginBottom: 8 },
+  title: { color: "#1F1D1B", fontFamily: "serif", fontSize: 20, marginBottom: 8 },
   row: { alignItems: "center", flexDirection: "row", gap: 12, paddingVertical: 12 },
   iconWrap: { alignItems: "center", backgroundColor: "#F0EEE9", borderRadius: 999, height: 44, justifyContent: "center", width: 44 },
   label: { color: "#1F1D1B", fontSize: 16, fontWeight: "600" },

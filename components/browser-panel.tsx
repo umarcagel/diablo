@@ -10,6 +10,7 @@ import { MAX_STEP_CAP, MIN_STEP_CAP } from "@/shared/browser-act";
 import { formatMoney, formatTable, rankOffers, toCsv } from "@/shared/research";
 import { researchStore } from "@/lib/research/store";
 import { copyText } from "@/lib/clipboard";
+import { Sheet, SheetGroup, SheetRow } from "@/components/sheet";
 import { kv } from "@/lib/storage";
 import { addNote } from "@/lib/storage/store";
 import { createText } from "@/lib/files-api";
@@ -132,6 +133,11 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
     } catch {
       say("The report could not be made.");
     }
+  };
+
+  const pick = (fn: () => void) => {
+    setMenuOpen(false);
+    fn();
   };
 
   const onScroll = (tab: Tab, y: number, dy: number) => {
@@ -402,10 +408,9 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
             browser.hide();
             onAsk("Read the page open in the browser and tell me what matters on it.");
           }}
-          style={styles.askBtn}
+          style={styles.iconBtn}
         >
-          <MaterialIcons name="auto-awesome" size={18} color="#FFFFFF" />
-          <Text style={styles.askText}>Ask Diablo</Text>
+          <MaterialIcons name="auto-awesome" size={22} color={RED} />
         </Pressable>
         <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={`Tabs, ${state.tabs.length} open`} onPress={() => setTabsOpen(true)} style={styles.tabsBtn}>
           <Text style={styles.tabsText}>{state.tabs.length}</Text>
@@ -416,116 +421,81 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
       </View>
       ) : null}
 
-      <Modal visible={tabsOpen} transparent animationType="fade" onRequestClose={() => setTabsOpen(false)}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close tabs" style={styles.sheetBackdrop} onPress={() => setTabsOpen(false)}>
-          <View style={styles.sheet}>
-            <Text style={styles.sheetTitle}>Tabs</Text>
-            {state.tabs.map((t) => (
-              <View key={t.id} style={styles.tabRow}>
-                <Pressable
-                  android_disableSound
-                  accessibilityRole="button"
-                  onPress={() => {
-                    browser.switchTo(t.id);
-                    setTabsOpen(false);
-                  }}
-                  style={{ flex: 1 }}
-                >
-                  <Text numberOfLines={1} style={[styles.tabTitle, t.id === state.activeId && { color: RED }]}>
-                    {t.title || hostOf(t.url)}
-                  </Text>
-                  <Text numberOfLines={1} style={styles.tabUrl}>{hostOf(t.url)}</Text>
-                </Pressable>
-                <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={`Close ${t.title}`} hitSlop={8} onPress={() => browser.close(t.id)} style={styles.iconBtn}>
+      <Sheet visible={tabsOpen} title="Tabs" onClose={() => setTabsOpen(false)}>
+        <SheetGroup>
+          {state.tabs.map((t) => (
+            <SheetRow
+              key={t.id}
+              label={t.title || hostOf(t.url)}
+              hint={hostOf(t.url)}
+              selected={t.id === state.activeId}
+              onPress={() => {
+                browser.switchTo(t.id);
+                setTabsOpen(false);
+              }}
+              right={
+                <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={`Close ${t.title}`} hitSlop={8} onPress={() => browser.close(t.id)}>
                   <MaterialIcons name="close" size={20} color={INK} />
                 </Pressable>
-              </View>
-            ))}
-            <Pressable
-              android_disableSound
-              accessibilityRole="button"
-              disabled={state.tabs.length >= MAX_TABS}
-              onPress={() => {
-                setTabsOpen(false);
-                browser.open(HOME_URL, { newTab: true });
-              }}
-              style={[styles.newTab, state.tabs.length >= MAX_TABS && { opacity: 0.4 }]}
-            >
-              <MaterialIcons name="add" size={20} color={RED} />
-              <Text style={styles.newTabText}>{state.tabs.length >= MAX_TABS ? `Limit of ${MAX_TABS} tabs reached` : "New tab"}</Text>
-            </Pressable>
-          </View>
-        </Pressable>
-      </Modal>
+              }
+            />
+          ))}
+        </SheetGroup>
+        <SheetGroup>
+          <SheetRow
+            icon="add"
+            label={state.tabs.length >= MAX_TABS ? `Limit of ${MAX_TABS} tabs reached` : "New tab"}
+            disabled={state.tabs.length >= MAX_TABS}
+            onPress={() => {
+              setTabsOpen(false);
+              browser.open(HOME_URL, { newTab: true });
+            }}
+          />
+        </SheetGroup>
+      </Sheet>
 
-      <Modal visible={resultsOpen} transparent animationType="fade" onRequestClose={() => setResultsOpen(false)}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close results" style={styles.sheetBackdrop} onPress={() => setResultsOpen(false)}>
-          <View style={[styles.sheet, { maxHeight: "80%" }]}>
-            <Text style={styles.sheetTitle}>Results</Text>
-            {offers.length === 0 ? (
-              <Text style={styles.sheetNote}>Nothing collected yet. Ask Diablo to compare prices, for example "find the cheapest 5kVA inverter in Nigeria".</Text>
-            ) : (
-              <ScrollView>
-                {rankOffers(offers).map((g) => (
-                  <View key={g.currency}>
-                    {g.currency !== "NGN" || rankOffers(offers).length > 1 ? <Text style={styles.tabUrl}>{g.currency === "none" ? "No price found" : g.currency === "unknown" ? "Currency not stated" : `Prices in ${g.currency}`}</Text> : null}
-                    {g.items.map((r, i) => (
-                      <Pressable
-                        key={`${r.offer.url}-${i}`}
-                        android_disableSound
-                        accessibilityRole="button"
-                        onPress={() => {
-                          setResultsOpen(false);
-                          browser.open(r.offer.url, { newTab: false });
-                        }}
-                        style={styles.tabRow}
-                      >
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.tabTitle} numberOfLines={2}>{r.offer.title}</Text>
-                          <Text style={styles.tabUrl} numberOfLines={1}>{r.offer.seller}{r.flags.length ? ` · ${r.flags.join(", ")}` : ""}</Text>
-                        </View>
-                        <Text style={[styles.tabTitle, { marginLeft: 10 }]}>{formatMoney(r.offer.price, r.offer.currency)}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                ))}
-              </ScrollView>
-            )}
-            {offers.length ? (
-              <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
-                <Pressable android_disableSound accessibilityRole="button" onPress={async () => say((await copyText(formatTable(offers, { limit: 30 }))) ? "Table copied" : "Could not copy")} style={[styles.newTab, { flex: 1 }]}>
-                  <Text style={styles.newTabText}>Copy table</Text>
-                </Pressable>
-                <Pressable android_disableSound accessibilityRole="button" onPress={async () => say((await copyText(toCsv(offers))) ? "CSV copied. Paste it into a spreadsheet" : "Could not copy")} style={[styles.newTab, { flex: 1 }]}>
-                  <Text style={styles.newTabText}>Copy as CSV</Text>
-                </Pressable>
-                <Pressable android_disableSound accessibilityRole="button" onPress={() => researchStore.clear()} style={[styles.newTab, { flex: 1 }]}>
-                  <Text style={styles.newTabText}>Clear</Text>
-                </Pressable>
-              </View>
-            ) : null}
-            {offers.length ? (
-              <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
-                {(["pdf", "xlsx"] as const).map((f) => (
-                  <Pressable key={f} android_disableSound accessibilityRole="button" onPress={() => makeReport(f)} style={[styles.newTab, { flex: 1 }]}>
-                    <Text style={styles.newTabText}>{f === "pdf" ? "Make PDF report" : "Make Excel file"}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            ) : null}
-            <Text style={styles.sheetNote}>Prices were read from each page when Diablo visited it and can change. Different currencies are never converted.</Text>
-          </View>
-        </Pressable>
-      </Modal>
+      <Sheet visible={resultsOpen} title="Results" onClose={() => setResultsOpen(false)} maxHeight="80%">
+        {offers.length === 0 ? (
+          <Text style={styles.sheetNote}>Nothing collected yet. Ask Diablo to compare prices, for example "find the cheapest 5kVA inverter in Nigeria".</Text>
+        ) : (
+          rankOffers(offers).map((g) => (
+            <SheetGroup key={g.currency} title={g.currency === "none" ? "No price found" : g.currency === "unknown" ? "Currency not stated" : `Prices in ${g.currency}`}>
+              {g.items.map((r, i) => (
+                <SheetRow
+                  key={`${r.offer.url}-${i}`}
+                  label={r.offer.title}
+                  hint={`${r.offer.seller}${r.flags.length ? ` · ${r.flags.join(", ")}` : ""}`}
+                  right={<Text style={styles.tabTitle}>{formatMoney(r.offer.price, r.offer.currency)}</Text>}
+                  onPress={() => {
+                    setResultsOpen(false);
+                    browser.open(r.offer.url, { newTab: false });
+                  }}
+                />
+              ))}
+            </SheetGroup>
+          ))
+        )}
+        {offers.length ? (
+          <>
+            <SheetGroup>
+              <SheetRow icon="content-copy" label="Copy table" onPress={async () => say((await copyText(formatTable(offers, { limit: 30 }))) ? "Table copied" : "Could not copy")} />
+              <SheetRow icon="table-chart" label="Copy as CSV" hint="Paste it into a spreadsheet" onPress={async () => say((await copyText(toCsv(offers))) ? "CSV copied" : "Could not copy")} />
+              <SheetRow icon="picture-as-pdf" label="Make PDF report" onPress={() => makeReport("pdf")} />
+              <SheetRow icon="grid-on" label="Make Excel file" onPress={() => makeReport("xlsx")} />
+            </SheetGroup>
+            <SheetGroup>
+              <SheetRow icon="delete-outline" label="Clear results" danger onPress={() => researchStore.clear()} />
+            </SheetGroup>
+          </>
+        ) : null}
+        <Text style={styles.sheetNote}>Prices were read from each page when Diablo visited it and can change. Different currencies are never converted.</Text>
+      </Sheet>
 
-      <Modal visible={replyOpen} transparent animationType="fade" onRequestClose={() => setReplyOpen(false)}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close reply" style={styles.sheetBackdrop} onPress={() => { setReplyOpen(false); setDismissedReply(voice.reply); }}>
-          <View style={[styles.sheet, { maxHeight: "60%" }]}>
-            <Text style={styles.sheetTitle}>Diablo</Text>
-            <ScrollView><Text style={styles.cardText} selectable>{voice.reply}</Text></ScrollView>
-          </View>
-        </Pressable>
-      </Modal>
+      <Sheet visible={replyOpen} title="Diablo" onClose={() => { setReplyOpen(false); setDismissedReply(voice.reply); }} maxHeight="60%">
+        <View style={styles.replyCard}>
+          <Text style={styles.cardText} selectable>{voice.reply}</Text>
+        </View>
+      </Sheet>
 
       <Modal visible={readerOpen} animationType="slide" onRequestClose={() => setReaderOpen(false)}>
         <View style={[styles.readerRoot, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
@@ -547,116 +517,68 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
         </View>
       </Modal>
 
-      <Modal visible={list !== null} transparent animationType="fade" onRequestClose={() => setList(null)}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close list" style={styles.sheetBackdrop} onPress={() => setList(null)}>
-          <View style={[styles.sheet, { maxHeight: "75%" }]}>
-            <Text style={styles.sheetTitle}>{list === "marks" ? "Bookmarks" : "History"}</Text>
-            {saved.length === 0 ? <Text style={styles.sheetNote}>{list === "marks" ? "No bookmarks yet. Use More, then Bookmark this page." : "Nothing here yet."}</Text> : (
-              <ScrollView>
-                {saved.map((x) => (
-                  <Pressable key={x.url} android_disableSound accessibilityRole="button" onPress={() => { setList(null); browser.open(x.url, {}); }} style={styles.tabRow}>
-                    <View style={{ flex: 1 }}>
-                      <Text numberOfLines={1} style={styles.tabTitle}>{x.title || hostOf(x.url)}</Text>
-                      <Text numberOfLines={1} style={styles.tabUrl}>{hostOf(x.url)}</Text>
-                    </View>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            )}
-          </View>
-        </Pressable>
-      </Modal>
+      <Sheet visible={list !== null} title={list === "marks" ? "Bookmarks" : "History"} onClose={() => setList(null)} maxHeight="75%">
+        {saved.length === 0 ? (
+          <Text style={styles.sheetNote}>{list === "marks" ? "No bookmarks yet. Use More, then Bookmark this page." : "Nothing here yet."}</Text>
+        ) : (
+          <SheetGroup>
+            {saved.map((x) => (
+              <SheetRow
+                key={x.url}
+                icon={list === "marks" ? "star-outline" : "history"}
+                label={x.title || hostOf(x.url)}
+                hint={hostOf(x.url)}
+                onPress={() => {
+                  setList(null);
+                  browser.open(x.url, {});
+                }}
+              />
+            ))}
+          </SheetGroup>
+        )}
+      </Sheet>
 
-      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close menu" style={styles.sheetBackdrop} onPress={() => setMenuOpen(false)}>
-          <ScrollView style={styles.sheet}>
-            <Pressable android_disableSound accessibilityRole="button" onPress={() => { setMenuOpen(false); void readAloud(); }} style={styles.tabRow}>
-              <MaterialIcons name="volume-up" size={22} color={INK} />
-              <Text style={[styles.tabTitle, { marginLeft: 10 }]}>Read this page aloud</Text>
-            </Pressable>
-            <Pressable android_disableSound accessibilityRole="button" onPress={() => { setMenuOpen(false); void openReader(); }} style={styles.tabRow}>
-              <MaterialIcons name="article" size={22} color={INK} />
-              <Text style={[styles.tabTitle, { marginLeft: 10 }]}>Page text (copy, share, save)</Text>
-            </Pressable>
-            <Pressable android_disableSound accessibilityRole="button" onPress={() => { setMenuOpen(false); setFindOpen(true); }} style={styles.tabRow}>
-              <MaterialIcons name="search" size={22} color={INK} />
-              <Text style={[styles.tabTitle, { marginLeft: 10 }]}>Find in page</Text>
-            </Pressable>
-            <Pressable android_disableSound accessibilityRole="button" onPress={() => { setMenuOpen(false); void addMark(); }} style={styles.tabRow}>
-              <MaterialIcons name="star-outline" size={22} color={INK} />
-              <Text style={[styles.tabTitle, { marginLeft: 10 }]}>Bookmark this page</Text>
-            </Pressable>
-            <Pressable android_disableSound accessibilityRole="button" onPress={() => { setMenuOpen(false); void showList("marks"); }} style={styles.tabRow}>
-              <MaterialIcons name="bookmarks" size={22} color={INK} />
-              <Text style={[styles.tabTitle, { marginLeft: 10 }]}>Bookmarks</Text>
-            </Pressable>
-            <Pressable android_disableSound accessibilityRole="button" onPress={() => { setMenuOpen(false); void showList("history"); }} style={styles.tabRow}>
-              <MaterialIcons name="history" size={22} color={INK} />
-              <Text style={[styles.tabTitle, { marginLeft: 10 }]}>History</Text>
-            </Pressable>
-            <Pressable android_disableSound accessibilityRole="button" onPress={() => { setMenuOpen(false); browser.hide(); onAsk("Read the page open in the browser and summarise it briefly."); }} style={styles.tabRow}>
-              <MaterialIcons name="auto-awesome" size={22} color={INK} />
-              <Text style={[styles.tabTitle, { marginLeft: 10 }]}>Summarise this page (asks Diablo)</Text>
-            </Pressable>
-            <Pressable android_disableSound accessibilityRole="button" onPress={() => { setMenuOpen(false); browser.hide(); onAsk("Read the page open in the browser and translate its main text into English."); }} style={styles.tabRow}>
-              <MaterialIcons name="translate" size={22} color={INK} />
-              <Text style={[styles.tabTitle, { marginLeft: 10 }]}>Translate this page (asks Diablo)</Text>
-            </Pressable>
-            <Pressable
-              android_disableSound
-              accessibilityRole="button"
-              onPress={() => {
-                setMenuOpen(false);
-                setResultsOpen(true);
-              }}
-              style={styles.tabRow}
-            >
-              <MaterialIcons name="list-alt" size={22} color={INK} />
-              <Text style={[styles.tabTitle, { marginLeft: 10 }]}>Results{offers.length ? ` (${offers.length})` : ""}</Text>
-            </Pressable>
-            <Pressable
-              android_disableSound
-              accessibilityRole="button"
-              onPress={() => {
-                setMenuOpen(false);
-                clearData();
-              }}
-              style={styles.tabRow}
-            >
-              <MaterialIcons name="delete-outline" size={22} color={INK} />
-              <Text style={[styles.tabTitle, { marginLeft: 10 }]}>Clear browsing data</Text>
-            </Pressable>
-            <Pressable
-              android_disableSound
-              accessibilityRole="button"
-              onPress={() => {
-                setMenuOpen(false);
-                browser.closeAll();
-              }}
-              style={styles.tabRow}
-            >
-              <MaterialIcons name="tab-unselected" size={22} color={INK} />
-              <Text style={[styles.tabTitle, { marginLeft: 10 }]}>Close all tabs</Text>
-            </Pressable>
-            <View style={styles.capRow}>
-              <MaterialIcons name="speed" size={22} color={INK} />
-              <View style={{ flex: 1, marginLeft: 10 }}>
-                <Text style={styles.tabTitle}>Task limit: {stepCap} steps</Text>
-                <Text style={styles.tabUrl}>Most actions Diablo takes before it stops and asks</Text>
+      <Sheet visible={menuOpen} onClose={() => setMenuOpen(false)}>
+        <SheetGroup title="This page">
+          <SheetRow icon="volume-up" label="Read aloud" hint="The phone's own voice, no AI" onPress={() => pick(() => void readAloud())} />
+          <SheetRow icon="article" label="Page text" hint="Copy, share, save" onPress={() => pick(() => void openReader())} />
+          <SheetRow icon="search" label="Find in page" onPress={() => pick(() => setFindOpen(true))} />
+          <SheetRow icon="star-outline" label="Bookmark" onPress={() => pick(() => void addMark())} />
+        </SheetGroup>
+        <SheetGroup title="Ask Diablo">
+          <SheetRow icon="auto-awesome" label="Summarise" onPress={() => pick(() => { browser.hide(); onAsk("Read the page open in the browser and summarise it briefly."); })} />
+          <SheetRow icon="translate" label="Translate to English" onPress={() => pick(() => { browser.hide(); onAsk("Read the page open in the browser and translate its main text into English."); })} />
+        </SheetGroup>
+        <SheetGroup title="Browse">
+          <SheetRow icon="bookmarks" label="Bookmarks" onPress={() => pick(() => void showList("marks"))} />
+          <SheetRow icon="history" label="History" onPress={() => pick(() => void showList("history"))} />
+          <SheetRow icon="list-alt" label={`Results${offers.length ? ` (${offers.length})` : ""}`} onPress={() => pick(() => setResultsOpen(true))} />
+        </SheetGroup>
+        <SheetGroup title="Task limit">
+          <SheetRow
+            icon="speed"
+            label={`${stepCap} steps`}
+            hint="Most actions Diablo takes before it stops and asks"
+            right={
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Fewer steps" disabled={stepCap <= MIN_STEP_CAP} onPress={() => onStepCap(Math.max(MIN_STEP_CAP, stepCap - 10))} style={[styles.capBtn, stepCap <= MIN_STEP_CAP && { opacity: 0.3 }]}>
+                  <MaterialIcons name="remove" size={20} color={INK} />
+                </Pressable>
+                <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="More steps" disabled={stepCap >= MAX_STEP_CAP} onPress={() => onStepCap(Math.min(MAX_STEP_CAP, stepCap + 10))} style={[styles.capBtn, stepCap >= MAX_STEP_CAP && { opacity: 0.3 }]}>
+                  <MaterialIcons name="add" size={20} color={INK} />
+                </Pressable>
               </View>
-              <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Fewer steps" disabled={stepCap <= MIN_STEP_CAP} onPress={() => onStepCap(Math.max(MIN_STEP_CAP, stepCap - 10))} style={[styles.capBtn, stepCap <= MIN_STEP_CAP && { opacity: 0.3 }]}>
-                <MaterialIcons name="remove" size={20} color={INK} />
-              </Pressable>
-              <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="More steps" disabled={stepCap >= MAX_STEP_CAP} onPress={() => onStepCap(Math.min(MAX_STEP_CAP, stepCap + 10))} style={[styles.capBtn, { marginLeft: 8 }, stepCap >= MAX_STEP_CAP && { opacity: 0.3 }]}>
-                <MaterialIcons name="add" size={20} color={INK} />
-              </Pressable>
-            </View>
-            <Text style={styles.sheetNote}>
-              Diablo asks before paying, sending, posting or deleting, and never types passwords. You can take over at any time: this is a normal browser. Some sites, such as Google sign-in, refuse to work inside any app's browser.
-            </Text>
-          </ScrollView>
-        </Pressable>
-      </Modal>
+            }
+          />
+        </SheetGroup>
+        <SheetGroup title="Tidy up">
+          <SheetRow icon="tab-unselected" label="Close all tabs" onPress={() => pick(() => browser.closeAll())} />
+          <SheetRow icon="delete-outline" label="Clear browsing data" hint="Signs you out of every site" danger onPress={() => pick(clearData)} />
+        </SheetGroup>
+        <Text style={styles.sheetNote}>
+          Diablo asks before paying, sending, posting or deleting, and never types passwords. You can take over at any time. Some sites, such as Google sign-in, refuse to work inside any app's browser.
+        </Text>
+      </Sheet>
     </View>
   );
 }
@@ -670,7 +592,7 @@ const styles = StyleSheet.create({
   addressBox: { backgroundColor: "#F0EEE9", borderRadius: 999, flex: 1, paddingHorizontal: 14 },
   addressInput: { color: INK, fontSize: 15, paddingVertical: 8 },
   progress: { backgroundColor: RED, height: 2 },
-  bottomBar: { alignItems: "center", borderTopColor: "#E7E4DE", borderTopWidth: 1, flexDirection: "row", gap: 4, paddingHorizontal: 8, paddingVertical: 6 },
+  bottomBar: { alignItems: "center", borderTopColor: "#E7E4DE", borderTopWidth: 1, flexDirection: "row", justifyContent: "space-around", paddingHorizontal: 8, paddingVertical: 4 },
   askBtn: { alignItems: "center", backgroundColor: RED, borderRadius: 999, flex: 1, flexDirection: "row", gap: 8, justifyContent: "center", marginHorizontal: 4, paddingVertical: 10 },
   askText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
   tabsBtn: { alignItems: "center", borderColor: INK, borderRadius: 8, borderWidth: 2, height: 26, justifyContent: "center", marginHorizontal: 8, width: 26 },
@@ -700,6 +622,7 @@ const styles = StyleSheet.create({
   sheetBackdrop: { backgroundColor: "rgba(0,0,0,0.35)", flex: 1, justifyContent: "flex-end" },
   sheet: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 18 },
   sheetTitle: { color: INK, fontSize: 18, fontWeight: "700", marginBottom: 8 },
+  replyCard: { backgroundColor: "#FFFFFF", borderColor: "#E7E4DE", borderRadius: 16, borderWidth: 1, padding: 14 },
   sheetNote: { color: "#4A4743", fontSize: 13, lineHeight: 19, marginTop: 10 },
   tabRow: { alignItems: "center", flexDirection: "row", paddingVertical: 10 },
   tabTitle: { color: INK, fontSize: 16, fontWeight: "600" },
