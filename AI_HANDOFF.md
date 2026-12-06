@@ -655,3 +655,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 - shared/browser-read.ts: READER_JS page text extraction, find JS, bookmarks/history lists (kv diablo.web.marks.v1 / diablo.web.history.v1). Per-page scroll memory key `web:<url>` via lib/position.ts.
 - Not done: text-size setting applied to pages, downloads open in Diablo viewer.
 - Not device-tested.
+
+## 1.97.0 icons
+- components/art-icons.tsx redrawn as thin charcoal outlines + one crimson accent. Launcher/splash/favicon PNGs regenerated (outline D, bg #EFEDE8); splash bg set to #EFEDE8. Not device-tested.
