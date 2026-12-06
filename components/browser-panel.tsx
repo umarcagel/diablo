@@ -1,6 +1,6 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Alert, BackHandler, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, BackHandler, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { browser, type Tab } from "@/lib/browser/controller";
@@ -10,6 +10,15 @@ import { MAX_STEP_CAP, MIN_STEP_CAP } from "@/shared/browser-act";
 import { formatMoney, formatTable, rankOffers, toCsv } from "@/shared/research";
 import { researchStore } from "@/lib/research/store";
 import { copyText } from "@/lib/clipboard";
+import { kv } from "@/lib/storage";
+import { addNote } from "@/lib/storage/store";
+import { createText } from "@/lib/files-api";
+import { rememberPosition, savedPosition } from "@/lib/position";
+import { controlReader, readText, readerStatus } from "@/lib/reader";
+import { READER_JS, addSaved, findJs, pageAsNote, pageFileName, parsePageText, parseSaved, worthRemembering, type PageText, type Saved } from "@/shared/browser-read";
+
+const MARKS_KEY = "diablo.web.marks.v1";
+const HISTORY_KEY = "diablo.web.history.v1";
 
 export type BrowserVoice = {
   state: "idle" | "listening" | "processing" | "speaking" | "error";
@@ -54,6 +63,25 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
   const [dismissedReply, setDismissedReply] = useState(voice.reply);
   const [resultsOpen, setResultsOpen] = useState(false);
   const offers = useSyncExternalStore(researchStore.subscribe, researchStore.get);
+  // Bars slide away while reading; scrolling up (or reaching the top) brings them back.
+  const [bars, setBars] = useState(true);
+  const barsLock = useRef(0);
+  const posTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const restored = useRef("");
+  const [replyOpen, setReplyOpen] = useState(false);
+  const [readerOpen, setReaderOpen] = useState(false);
+  const [page, setPage] = useState<PageText | null>(null);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findText, setFindText] = useState("");
+  const [list, setList] = useState<null | "marks" | "history">(null);
+  const [saved, setSaved] = useState<Saved[]>([]);
+  const [reading, setReading] = useState(readerStatus().state);
+  useEffect(() => {
+    if (!state.visible) return;
+    const t = setInterval(() => setReading(readerStatus().state), 1500);
+    return () => clearInterval(t);
+  }, [state.visible]);
+  useEffect(() => () => void (posTimer.current && clearTimeout(posTimer.current)), []);
 
   const active = state.tabs.find((t) => t.id === state.activeId) ?? null;
   useEffect(() => {
@@ -64,6 +92,13 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
   useEffect(() => {
     if (!state.visible) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (readerOpen || list || findOpen || replyOpen) {
+        setReaderOpen(false);
+        setList(null);
+        setFindOpen(false);
+        setReplyOpen(false);
+        return true;
+      }
       const cur = browser.get();
       const tab = cur.tabs.find((t) => t.id === cur.activeId);
       if (tab?.canGoBack) browser.sendCommand(tab.id, "back");
@@ -71,7 +106,7 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
       return true;
     });
     return () => sub.remove();
-  }, [state.visible]);
+  }, [state.visible, readerOpen, list, findOpen, replyOpen]);
 
   // Notices from Diablo (sign-in or human check needed, blocked actions) appear on the page.
   const noticeN = state.notice?.n ?? 0;
@@ -97,6 +132,77 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
     } catch {
       say("The report could not be made.");
     }
+  };
+
+  const onScroll = (tab: Tab, y: number, dy: number) => {
+    if (Date.now() > barsLock.current) {
+      if (dy > 10 && bars) {
+        barsLock.current = Date.now() + 500;
+        setBars(false);
+      } else if ((dy < -10 || y < 5) && !bars) {
+        barsLock.current = Date.now() + 500;
+        setBars(true);
+      }
+    }
+    if (posTimer.current) clearTimeout(posTimer.current);
+    posTimer.current = setTimeout(async () => {
+      const v = await browser.evaluate(tab.id, "window.scrollY", 3000);
+      const n = Number(v);
+      if (Number.isFinite(n)) rememberPosition(`web:${tab.url}`, n);
+    }, 700);
+  };
+
+  const onPageLoaded = async (tab: Tab, url: string) => {
+    if (!worthRemembering(url)) return;
+    const hist = parseSaved(await kv.getItem(HISTORY_KEY).catch(() => null));
+    void kv.setItem(HISTORY_KEY, JSON.stringify(addSaved(hist, { url, title: tab.title, at: Date.now() }, 100))).catch(() => undefined);
+    if (restored.current === `${tab.id}|${url}`) return;
+    restored.current = `${tab.id}|${url}`;
+    const y = await savedPosition(`web:${url}`);
+    if (y > 120) setTimeout(() => void browser.evaluate(tab.id, `window.scrollTo(0,${Math.round(y)});1`, 3000), 700);
+  };
+
+  const readPage = async (): Promise<PageText | null> => {
+    if (!active) return null;
+    const p = parsePageText(await browser.evaluate(active.id, READER_JS, 10000));
+    if (!p) say("There is no readable text on this page.");
+    return p;
+  };
+  const readAloud = async () => {
+    const p = await readPage();
+    if (!p) return;
+    const r = readText(p.text, p.title || hostOf(p.url));
+    say(r.ok ? "Reading aloud. Controls are at the bottom." : r.error);
+    setReading(readerStatus().state);
+  };
+  const openReader = async () => {
+    const p = await readPage();
+    if (!p) return;
+    setPage(p);
+    setReaderOpen(true);
+  };
+  const toNote = async () => {
+    if (!page) return;
+    await addNote(kv, pageAsNote(page), page.title || hostOf(page.url));
+    say("Saved in Notes");
+  };
+  const toFile = () => {
+    if (!page) return;
+    const r = createText("Download", pageFileName(page), pageAsNote(page));
+    say(r.ok ? "Saved in Downloads" : r.error ?? "Could not save the file");
+  };
+  const showList = async (kind: "marks" | "history") => {
+    setSaved(parseSaved(await kv.getItem(kind === "marks" ? MARKS_KEY : HISTORY_KEY).catch(() => null)));
+    setList(kind);
+  };
+  const addMark = async () => {
+    if (!active) return;
+    const l = parseSaved(await kv.getItem(MARKS_KEY).catch(() => null));
+    await kv.setItem(MARKS_KEY, JSON.stringify(addSaved(l, { url: active.url, title: active.title, at: Date.now() }, 200))).catch(() => undefined);
+    say("Bookmarked");
+  };
+  const find = (back: boolean) => {
+    if (active && findText) void browser.evaluate(active.id, findJs(findText, back), 3000);
   };
 
   if (state.tabs.length === 0) return null;
@@ -140,6 +246,7 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
       pointerEvents={shown ? "auto" : "none"}
       style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }, !shown && styles.hidden]}
     >
+      {bars || editing || findOpen ? (
       <View style={styles.topBar}>
         <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close browser" hitSlop={8} onPress={() => browser.hide()} style={styles.iconBtn}>
           <MaterialIcons name="close" size={22} color={INK} />
@@ -176,7 +283,16 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
           <MaterialIcons name={active?.loading ? "close" : "refresh"} size={22} color={INK} />
         </Pressable>
       </View>
-      <View style={[styles.progress, { opacity: active?.loading ? 1 : 0 }]} />
+      ) : null}
+      {findOpen ? (
+        <View style={styles.findRow}>
+          <TextInput autoFocus value={findText} onChangeText={setFindText} onSubmitEditing={() => find(false)} placeholder="Find in page" placeholderTextColor="#85817B" returnKeyType="search" style={styles.findInput} />
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Previous match" onPress={() => find(true)} style={styles.iconBtn}><MaterialIcons name="keyboard-arrow-up" size={24} color={INK} /></Pressable>
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Next match" onPress={() => find(false)} style={styles.iconBtn}><MaterialIcons name="keyboard-arrow-down" size={24} color={INK} /></Pressable>
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close find" onPress={() => setFindOpen(false)} style={styles.iconBtn}><MaterialIcons name="close" size={22} color={INK} /></Pressable>
+        </View>
+      ) : null}
+      {bars ? <View style={[styles.progress, { opacity: active?.loading ? 1 : 0 }]} /> : null}
 
       <View style={{ flex: 1 }}>
         {WebView ? (
@@ -190,9 +306,11 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
                   active={isActive}
                   command={state.command?.tabId === tab.id ? state.command.json : undefined}
                   onLoadStart={(e) => browser.update(tab.id, { loading: true, url: e.nativeEvent.url || tab.url })}
-                  onLoadEnd={(e) =>
-                    browser.update(tab.id, { loading: false, url: e.nativeEvent.url || tab.url, title: e.nativeEvent.title || hostOf(e.nativeEvent.url || tab.url), canGoBack: e.nativeEvent.canGoBack, canGoForward: e.nativeEvent.canGoForward })
-                  }
+                  onLoadEnd={(e) => {
+                    browser.update(tab.id, { loading: false, url: e.nativeEvent.url || tab.url, title: e.nativeEvent.title || hostOf(e.nativeEvent.url || tab.url), canGoBack: e.nativeEvent.canGoBack, canGoForward: e.nativeEvent.canGoForward });
+                    if (isActive) void onPageLoaded({ ...tab, title: e.nativeEvent.title || tab.title }, e.nativeEvent.url || tab.url);
+                  }}
+                  onScroll={(e) => isActive && onScroll(tab, e.nativeEvent.y, e.nativeEvent.dy)}
                   onTitle={(e) => browser.update(tab.id, { title: e.nativeEvent.title || tab.title })}
                   onNewWindow={(e) => {
                     if (!browser.open(e.nativeEvent.url, { newTab: true })) say("That link can't be opened here.");
@@ -213,40 +331,52 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
         )}
         <View pointerEvents="box-none" style={styles.voiceLayer}>
           {voice.error ? (
-            <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Dismiss" onPress={voice.onDismissError} style={styles.card}>
-              <Text style={styles.cardText}>{voice.error}</Text>
+            <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Dismiss" onPress={voice.onDismissError} style={styles.strip}>
+              <Text style={styles.stripText} numberOfLines={1}>{voice.error}</Text>
             </Pressable>
           ) : null}
           {voice.review}
           {voice.state === "listening" ? (
-            <View style={styles.card}>
-              <Text style={[styles.cardText, !voice.live && { color: "#85817B" }]} numberOfLines={4}>{voice.live || `Listening… ${voice.seconds}s`}</Text>
+            <View style={styles.strip}>
+              <Text style={[styles.stripText, !voice.live && { color: "#85817B" }]} numberOfLines={1}>{voice.live || `Listening… ${voice.seconds}s`}</Text>
             </View>
           ) : null}
-          {!voice.review && voice.state !== "listening" && voice.reply && voice.reply !== dismissedReply ? (
-            <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Hide reply" onPress={() => setDismissedReply(voice.reply)} style={styles.card}>
-              <Text style={styles.cardText} numberOfLines={8}>{voice.reply}</Text>
-            </Pressable>
-          ) : null}
           <View style={styles.micRow} pointerEvents="box-none">
-            {state.task ? (
-              <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Stop the task" disabled={state.task.stopped} onPress={() => browser.stopTask()} style={[styles.stopPill, state.task.stopped && { opacity: 0.6 }]}>
-                <MaterialIcons name="stop" size={18} color="#FFFFFF" />
-                <Text style={styles.stopText}>{state.task.stopped ? "Stopping…" : `Stop · ${state.task.used}/${state.task.cap}`}</Text>
+            <View style={{ flexDirection: "row", gap: 8 }} pointerEvents="box-none">
+              {state.task ? (
+                <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Stop the task" disabled={state.task.stopped} onPress={() => browser.stopTask()} style={[styles.stopPill, state.task.stopped && { opacity: 0.6 }]}>
+                  <MaterialIcons name="stop" size={18} color="#FFFFFF" />
+                  <Text style={styles.stopText}>{state.task.stopped ? "Stopping…" : `Stop · ${state.task.used}/${state.task.cap}`}</Text>
+                </Pressable>
+              ) : null}
+              {reading !== "idle" ? (
+                <View style={styles.readPill}>
+                  <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Previous paragraph" hitSlop={6} onPress={() => controlReader("back")}><MaterialIcons name="skip-previous" size={22} color={INK} /></Pressable>
+                  <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={reading === "playing" ? "Pause reading" : "Continue reading"} hitSlop={6} onPress={() => { controlReader(reading === "playing" ? "pause" : "resume"); setReading(readerStatus().state); }}><MaterialIcons name={reading === "playing" ? "pause" : "play-arrow"} size={24} color={INK} /></Pressable>
+                  <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Next paragraph" hitSlop={6} onPress={() => controlReader("forward")}><MaterialIcons name="skip-next" size={22} color={INK} /></Pressable>
+                  <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Slower" hitSlop={6} onPress={() => controlReader("slower")}><MaterialIcons name="remove" size={18} color={INK} /></Pressable>
+                  <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Faster" hitSlop={6} onPress={() => controlReader("faster")}><MaterialIcons name="add" size={18} color={INK} /></Pressable>
+                  <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Stop reading" hitSlop={6} onPress={() => { controlReader("stop"); setReading("idle"); }}><MaterialIcons name="close" size={20} color={RED} /></Pressable>
+                </View>
+              ) : null}
+            </View>
+            <View style={{ flexDirection: "row", gap: 8 }} pointerEvents="box-none">
+              {!voice.review && voice.state !== "listening" && voice.reply && voice.reply !== dismissedReply ? (
+                <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Show Diablo's reply" onPress={() => setReplyOpen(true)} style={styles.mic}>
+                  <MaterialIcons name="chat-bubble-outline" size={20} color={RED} />
+                </Pressable>
+              ) : null}
+              <Pressable
+                android_disableSound
+                accessibilityRole="button"
+                accessibilityLabel={voice.state === "listening" ? "Stop recording" : voice.state === "speaking" ? "Stop Diablo speaking" : "Speak to Diablo"}
+                disabled={voice.busy && voice.state !== "speaking"}
+                onPress={voice.onMic}
+                style={[styles.mic, voice.state === "listening" && { backgroundColor: RED }, voice.state === "speaking" && { backgroundColor: INK }, voice.busy && voice.state !== "speaking" && { opacity: 0.5 }]}
+              >
+                <MaterialIcons name={voice.state === "listening" || voice.state === "speaking" ? "stop" : voice.busy ? "hourglass-empty" : "mic"} size={22} color={voice.state === "idle" || voice.state === "error" || (voice.busy && voice.state !== "speaking") ? INK : "#FFFFFF"} />
               </Pressable>
-            ) : (
-              <View />
-            )}
-            <Pressable
-              android_disableSound
-              accessibilityRole="button"
-              accessibilityLabel={voice.state === "listening" ? "Stop recording" : voice.state === "speaking" ? "Stop Diablo speaking" : "Speak to Diablo"}
-              disabled={voice.busy && voice.state !== "speaking"}
-              onPress={voice.onMic}
-              style={[styles.mic, voice.state === "listening" && { backgroundColor: RED }, voice.state === "speaking" && { backgroundColor: INK }, voice.busy && voice.state !== "speaking" && { opacity: 0.5 }]}
-            >
-              <MaterialIcons name={voice.state === "listening" || voice.state === "speaking" ? "stop" : voice.busy ? "hourglass-empty" : "mic"} size={24} color={voice.state === "idle" || voice.state === "error" || (voice.busy && voice.state !== "speaking") ? INK : "#FFFFFF"} />
-            </Pressable>
+            </View>
           </View>
         </View>
         {note ? (
@@ -256,6 +386,7 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
         ) : null}
       </View>
 
+      {bars ? (
       <View style={styles.bottomBar}>
         <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Back" disabled={!active?.canGoBack} onPress={() => active && browser.sendCommand(active.id, "back")} style={[styles.iconBtn, !active?.canGoBack && { opacity: 0.3 }]}>
           <MaterialIcons name="arrow-back" size={24} color={INK} />
@@ -283,6 +414,7 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
           <MaterialIcons name="more-vert" size={24} color={INK} />
         </Pressable>
       </View>
+      ) : null}
 
       <Modal visible={tabsOpen} transparent animationType="fade" onRequestClose={() => setTabsOpen(false)}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close tabs" style={styles.sheetBackdrop} onPress={() => setTabsOpen(false)}>
@@ -386,9 +518,90 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
         </Pressable>
       </Modal>
 
+      <Modal visible={replyOpen} transparent animationType="fade" onRequestClose={() => setReplyOpen(false)}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close reply" style={styles.sheetBackdrop} onPress={() => { setReplyOpen(false); setDismissedReply(voice.reply); }}>
+          <View style={[styles.sheet, { maxHeight: "60%" }]}>
+            <Text style={styles.sheetTitle}>Diablo</Text>
+            <ScrollView><Text style={styles.cardText} selectable>{voice.reply}</Text></ScrollView>
+          </View>
+        </Pressable>
+      </Modal>
+
+      <Modal visible={readerOpen} animationType="slide" onRequestClose={() => setReaderOpen(false)}>
+        <View style={[styles.readerRoot, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+          <View style={styles.topBar}>
+            <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close text view" hitSlop={8} onPress={() => setReaderOpen(false)} style={styles.iconBtn}><MaterialIcons name="arrow-back" size={24} color={INK} /></Pressable>
+            <Text style={[styles.tabTitle, { flex: 1 }]} numberOfLines={1}>{page?.title || "Page text"}</Text>
+          </View>
+          <ScrollView contentContainerStyle={{ padding: 16 }}>
+            <Text selectable style={styles.readerText}>{page?.text}</Text>
+          </ScrollView>
+          <View style={styles.readerBar}>
+            <Pressable android_disableSound accessibilityRole="button" onPress={() => page && readText(page.text, page.title || hostOf(page.url)) && (setReading("playing"), setReaderOpen(false))} style={styles.readerBtn}><MaterialIcons name="volume-up" size={20} color={RED} /><Text style={styles.newTabText}>Listen</Text></Pressable>
+            <Pressable android_disableSound accessibilityRole="button" onPress={async () => page && say((await copyText(page.text)) ? "Copied" : "Could not copy")} style={styles.readerBtn}><MaterialIcons name="content-copy" size={20} color={RED} /><Text style={styles.newTabText}>Copy</Text></Pressable>
+            <Pressable android_disableSound accessibilityRole="button" onPress={() => page && void Share.share({ title: page.title, message: pageAsNote(page) })} style={styles.readerBtn}><MaterialIcons name="share" size={20} color={RED} /><Text style={styles.newTabText}>Share</Text></Pressable>
+            <Pressable android_disableSound accessibilityRole="button" onPress={() => void toNote()} style={styles.readerBtn}><MaterialIcons name="sticky-note-2" size={20} color={RED} /><Text style={styles.newTabText}>Note</Text></Pressable>
+            <Pressable android_disableSound accessibilityRole="button" onPress={toFile} style={styles.readerBtn}><MaterialIcons name="save-alt" size={20} color={RED} /><Text style={styles.newTabText}>File</Text></Pressable>
+          </View>
+          {note ? <View style={[styles.toast, { top: insets.top + 60 }]}><Text style={styles.toastText}>{note}</Text></View> : null}
+        </View>
+      </Modal>
+
+      <Modal visible={list !== null} transparent animationType="fade" onRequestClose={() => setList(null)}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close list" style={styles.sheetBackdrop} onPress={() => setList(null)}>
+          <View style={[styles.sheet, { maxHeight: "75%" }]}>
+            <Text style={styles.sheetTitle}>{list === "marks" ? "Bookmarks" : "History"}</Text>
+            {saved.length === 0 ? <Text style={styles.sheetNote}>{list === "marks" ? "No bookmarks yet. Use More, then Bookmark this page." : "Nothing here yet."}</Text> : (
+              <ScrollView>
+                {saved.map((x) => (
+                  <Pressable key={x.url} android_disableSound accessibilityRole="button" onPress={() => { setList(null); browser.open(x.url, {}); }} style={styles.tabRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text numberOfLines={1} style={styles.tabTitle}>{x.title || hostOf(x.url)}</Text>
+                      <Text numberOfLines={1} style={styles.tabUrl}>{hostOf(x.url)}</Text>
+                    </View>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            )}
+          </View>
+        </Pressable>
+      </Modal>
+
       <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close menu" style={styles.sheetBackdrop} onPress={() => setMenuOpen(false)}>
-          <View style={styles.sheet}>
+          <ScrollView style={styles.sheet}>
+            <Pressable android_disableSound accessibilityRole="button" onPress={() => { setMenuOpen(false); void readAloud(); }} style={styles.tabRow}>
+              <MaterialIcons name="volume-up" size={22} color={INK} />
+              <Text style={[styles.tabTitle, { marginLeft: 10 }]}>Read this page aloud</Text>
+            </Pressable>
+            <Pressable android_disableSound accessibilityRole="button" onPress={() => { setMenuOpen(false); void openReader(); }} style={styles.tabRow}>
+              <MaterialIcons name="article" size={22} color={INK} />
+              <Text style={[styles.tabTitle, { marginLeft: 10 }]}>Page text (copy, share, save)</Text>
+            </Pressable>
+            <Pressable android_disableSound accessibilityRole="button" onPress={() => { setMenuOpen(false); setFindOpen(true); }} style={styles.tabRow}>
+              <MaterialIcons name="search" size={22} color={INK} />
+              <Text style={[styles.tabTitle, { marginLeft: 10 }]}>Find in page</Text>
+            </Pressable>
+            <Pressable android_disableSound accessibilityRole="button" onPress={() => { setMenuOpen(false); void addMark(); }} style={styles.tabRow}>
+              <MaterialIcons name="star-outline" size={22} color={INK} />
+              <Text style={[styles.tabTitle, { marginLeft: 10 }]}>Bookmark this page</Text>
+            </Pressable>
+            <Pressable android_disableSound accessibilityRole="button" onPress={() => { setMenuOpen(false); void showList("marks"); }} style={styles.tabRow}>
+              <MaterialIcons name="bookmarks" size={22} color={INK} />
+              <Text style={[styles.tabTitle, { marginLeft: 10 }]}>Bookmarks</Text>
+            </Pressable>
+            <Pressable android_disableSound accessibilityRole="button" onPress={() => { setMenuOpen(false); void showList("history"); }} style={styles.tabRow}>
+              <MaterialIcons name="history" size={22} color={INK} />
+              <Text style={[styles.tabTitle, { marginLeft: 10 }]}>History</Text>
+            </Pressable>
+            <Pressable android_disableSound accessibilityRole="button" onPress={() => { setMenuOpen(false); browser.hide(); onAsk("Read the page open in the browser and summarise it briefly."); }} style={styles.tabRow}>
+              <MaterialIcons name="auto-awesome" size={22} color={INK} />
+              <Text style={[styles.tabTitle, { marginLeft: 10 }]}>Summarise this page (asks Diablo)</Text>
+            </Pressable>
+            <Pressable android_disableSound accessibilityRole="button" onPress={() => { setMenuOpen(false); browser.hide(); onAsk("Read the page open in the browser and translate its main text into English."); }} style={styles.tabRow}>
+              <MaterialIcons name="translate" size={22} color={INK} />
+              <Text style={[styles.tabTitle, { marginLeft: 10 }]}>Translate this page (asks Diablo)</Text>
+            </Pressable>
             <Pressable
               android_disableSound
               accessibilityRole="button"
@@ -441,7 +654,7 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
             <Text style={styles.sheetNote}>
               Diablo asks before paying, sending, posting or deleting, and never types passwords. You can take over at any time: this is a normal browser. Some sites, such as Google sign-in, refuse to work inside any app's browser.
             </Text>
-          </View>
+          </ScrollView>
         </Pressable>
       </Modal>
     </View>
@@ -467,10 +680,19 @@ const styles = StyleSheet.create({
   toast: { alignSelf: "center", backgroundColor: "#1F1D1B", borderRadius: 12, top: 12, paddingHorizontal: 14, paddingVertical: 8, position: "absolute" },
   toastText: { color: "#FFFFFF", fontSize: 13 },
   voiceLayer: { bottom: 10, gap: 8, left: 10, position: "absolute", right: 10 },
+  strip: { alignSelf: "flex-start", backgroundColor: "#FFFFFF", borderColor: "#E7E4DE", borderRadius: 999, borderWidth: 1, elevation: 4, maxWidth: "100%", paddingHorizontal: 14, paddingVertical: 6 },
+  stripText: { color: INK, fontSize: 13 },
+  readPill: { alignItems: "center", backgroundColor: "#FFFFFF", borderColor: "#E7E4DE", borderRadius: 999, borderWidth: 1, elevation: 6, flexDirection: "row", gap: 12, height: 44, paddingHorizontal: 14 },
+  findRow: { alignItems: "center", flexDirection: "row", paddingHorizontal: 8 },
+  findInput: { backgroundColor: "#F0EEE9", borderRadius: 999, color: INK, flex: 1, fontSize: 15, paddingHorizontal: 14, paddingVertical: 8 },
+  readerRoot: { backgroundColor: "#FFFFFF", flex: 1 },
+  readerText: { color: INK, fontSize: 17, lineHeight: 28 },
+  readerBar: { borderTopColor: "#E7E4DE", borderTopWidth: 1, flexDirection: "row", justifyContent: "space-around", paddingVertical: 8 },
+  readerBtn: { alignItems: "center", gap: 2, paddingHorizontal: 8 },
   card: { backgroundColor: "#FFFFFF", borderColor: "#E7E4DE", borderRadius: 16, borderWidth: 1, elevation: 4, paddingHorizontal: 14, paddingVertical: 10 },
   cardText: { color: INK, fontSize: 15, lineHeight: 21 },
   micRow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
-  mic: { alignItems: "center", backgroundColor: "#FFFFFF", borderColor: "#E7E4DE", borderRadius: 999, borderWidth: 1, elevation: 6, height: 52, justifyContent: "center", width: 52 },
+  mic: { alignItems: "center", backgroundColor: "#FFFFFF", borderColor: "#E7E4DE", borderRadius: 999, borderWidth: 1, elevation: 6, height: 44, justifyContent: "center", width: 44 },
   stopPill: { alignItems: "center", backgroundColor: RED, borderRadius: 999, elevation: 6, flexDirection: "row", gap: 4, paddingHorizontal: 14, paddingVertical: 10 },
   stopText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
   capRow: { alignItems: "center", flexDirection: "row", paddingVertical: 10 },

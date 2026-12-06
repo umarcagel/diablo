@@ -43,7 +43,7 @@ class DiabloBrowserModule : Module() {
     }
 
     View(DiabloWebView::class) {
-      Events("onLoadStart", "onLoadEnd", "onTitle", "onNewWindow", "onDownload", "onResult", "onBlocked")
+      Events("onLoadStart", "onLoadEnd", "onTitle", "onNewWindow", "onDownload", "onResult", "onBlocked", "onScroll")
 
       // The address to show. Changing it loads that page.
       Prop("url") { view: DiabloWebView, url: String? ->

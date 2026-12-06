@@ -647,3 +647,11 @@ Proactive briefing reliability. New BriefService (foreground, mediaPlayback; man
 
 ## 1.95.0
 Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`lensn:<title>` in lib/position kv) and reload that many on reopen. (2) shared/recycle.ts + files-panel recycle rows show original name/origin folder (native listRecycle now returns origin; up to 500). (3) lock-screen prompt once per app version at startup when alarms exist and canUseFullScreen is false (kv diablo.lockprompt.v1). (4) shared/zip-import.ts planZip + lib/note-import.ts importZip; native FileTools.unzipToCache (async, to cacheDir, zip-slip safe); Inkpad "Standard Files" zip supported, Inkpad Archive reported as unsupported; layout is a guess until a real sample is seen. (5) hidden files default on (kv diablo.files.hidden.v1). (6) Scout.speakBlocking rewritten: sentence queue, language availability check with UK/US fallback, tries phone voice, phone voice English, Google TTS; prefs voiceReport shown in scout-panel with "Phone's voice settings" button. Build 2 (browser overhaul) is next. Not device-tested.
+
+
+## 1.96.0 browser overhaul
+- DiabloWebView.kt emits `onScroll {y, dy}`; browser-panel.tsx hides top/bottom bars on scroll (500 ms lock avoids resize feedback).
+- AI voice layer is now a thin strip, mic button, reply chat button (opens a sheet), and read-aloud mini player (reuses lib/reader.ts native reader).
+- shared/browser-read.ts: READER_JS page text extraction, find JS, bookmarks/history lists (kv diablo.web.marks.v1 / diablo.web.history.v1). Per-page scroll memory key `web:<url>` via lib/position.ts.
+- Not done: text-size setting applied to pages, downloads open in Diablo viewer.
+- Not device-tested.

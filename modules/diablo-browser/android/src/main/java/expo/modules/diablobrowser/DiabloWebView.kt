@@ -34,6 +34,7 @@ class DiabloWebView(context: Context, appContext: AppContext) : ExpoView(context
   private val onDownload by EventDispatcher()
   private val onResult by EventDispatcher()
   private val onBlocked by EventDispatcher()
+  private val onScroll by EventDispatcher()
 
   private var lastUrl: String? = null
   private var lastCommand: String? = null
@@ -109,6 +110,10 @@ class DiabloWebView(context: Context, appContext: AppContext) : ExpoView(context
         resultMsg.sendToTarget()
         return true
       }
+    }
+
+    webView.setOnScrollChangeListener { _, _, y, _, oldY ->
+      if (y != oldY) onScroll(mapOf("y" to y, "dy" to (y - oldY)))
     }
 
     webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, length ->

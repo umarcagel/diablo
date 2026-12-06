@@ -15,6 +15,7 @@ export type DiabloWebViewProps = ViewProps & {
   onDownload?: (e: NativeEvent<{ url: string; userAgent: string; contentDisposition: string; mimeType: string; length: number }>) => void;
   onResult?: (e: NativeEvent<{ id: string; value: string }>) => void;
   onBlocked?: (e: NativeEvent<{ url: string }>) => void;
+  onScroll?: (e: NativeEvent<{ y: number; dy: number }>) => void;
 };
 
 let cached: ComponentType<DiabloWebViewProps> | null | undefined;
