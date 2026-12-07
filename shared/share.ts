@@ -1,9 +1,11 @@
+import { videoIdOf } from "./saved-videos";
+
 /** What was shared to Diablo and what can be done with it. Pure logic; shared content is data, never instructions. */
 export type SharedFile = { path: string; name: string; mime: string; size: number };
 export type SharePayload = { text: string; subject: string; files: SharedFile[] };
 
 export type ShareKind = "link" | "text" | "images" | "pdf" | "mixed" | "other";
-export type ShareAction = "note" | "task" | "read" | "ask" | "pdf-maker" | "attach";
+export type ShareAction = "note" | "task" | "read" | "ask" | "pdf-maker" | "attach" | "video";
 
 export function parseShare(raw: string): SharePayload | null {
   try {
@@ -48,6 +50,7 @@ export function actionsFor(kind: ShareKind, p: SharePayload): { action: ShareAct
   switch (kind) {
     case "link":
       return [
+        ...(videoIdOf(linkIn(p.text)) ? [{ action: "video" as const, label: "Save video" }] : []),
         { action: "read", label: "Read it aloud" },
         { action: "ask", label: "Ask Diablo about it" },
         { action: "note", label: "Save as a note" },

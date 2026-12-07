@@ -61,6 +61,7 @@ import { kindOf as attKindOf } from "@/shared/note-attachments";
 import { attachmentFromShared, cleanSharedFiles, onShareReceived, takeShare } from "@/lib/share-intake";
 import { isImage, isPdf, linkIn, noteFromShare, taskTitleFromShare, type ShareAction, type SharePayload } from "@/shared/share";
 import { setPdfMakerOpener } from "@/lib/pdf-maker-events";
+import { SavedVideosPanel } from "@/components/saved-videos-panel";
 import { DeviceNotesPanel } from "@/components/device-notes-panel";
 import { FilesPanel } from "@/components/files-panel";
 import { NotesPanel } from "@/components/notes-panel";
@@ -118,7 +119,7 @@ import { dress, greeting, parseStyleCommand, personaPromptLines, styleConfirmati
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type VoiceState = "idle" | "listening" | "processing" | "speaking" | "error";
-type MenuItem = "chats" | "search" | "scout" | "effort" | "textsize" | "inbox" | "notes" | "files" | "devnotes" | "whatsnew" | "guide" | "workspace" | "model" | "skills" | "browser" | "google" | "voice" | "alarms" | "activity" | "data" | "about";
+type MenuItem = "chats" | "search" | "scout" | "effort" | "textsize" | "inbox" | "notes" | "files" | "devnotes" | "videos" | "whatsnew" | "guide" | "workspace" | "model" | "skills" | "browser" | "google" | "voice" | "alarms" | "activity" | "data" | "about";
 
 const COMPOSER_MAX = 180;
 const MAX_RECORD_SECONDS = 60;
@@ -140,7 +141,7 @@ const stateCopy: Record<VoiceState, { label: string; detail: string }> = {
 
 const TILE_MENU: MenuItem[] = ["files", "search", "notes", "inbox"];
 const MENU_GROUPS: { title: string; ids: MenuItem[] }[] = [
-  { title: "Phone", ids: ["chats", "workspace", "browser", "alarms", "devnotes", "scout", "google"] },
+  { title: "Phone", ids: ["chats", "workspace", "browser", "alarms", "devnotes", "videos", "scout", "google"] },
   { title: "Settings", ids: ["model", "skills", "voice", "effort", "textsize", "data"] },
   { title: "Help", ids: ["activity", "whatsnew", "about"] },
 ];
@@ -159,6 +160,7 @@ const menuItems: {
   { id: "browser", label: "Browser", icon: "public" },
   { id: "alarms", label: "Alarms", icon: "alarm" },
   { id: "devnotes", label: "Phone notes", icon: "description" },
+  { id: "videos", label: "Saved videos", icon: "ondemand-video" },
   { id: "scout", label: "Proactive", icon: "notifications-active" },
   { id: "google", label: "Google & backups", icon: "cloud" },
   { id: "model", label: "AI providers", icon: "tune" },
@@ -271,6 +273,7 @@ export default function HomeScreen() {
   const [notesOpen, setNotesOpen] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
   const [devNotesOpen, setDevNotesOpen] = useState(false);
+  const [videosOpen, setVideosOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [pdfMakerOpen, setPdfMakerOpen] = useState(false);
   const [pdfMakerInitial, setPdfMakerInitial] = useState<{ uri: string; name: string }[] | undefined>(undefined);
@@ -321,6 +324,14 @@ export default function HomeScreen() {
         await addTask(kv, title, undefined, { source: "shared" });
         void import("@/lib/reminders").then((m) => m.rescheduleReminders(kv));
         say(`Added a task: “${title}”. I'll remind you every day until you tell me it's done.`);
+      } else if (action === "video") {
+        const lib = await import("@/lib/saved-videos");
+        const r = await lib.addFromLink(linkIn(p.text) ?? p.text);
+        if (!r.ok) say(r.error);
+        else {
+          say(`${r.fresh ? "Saved" : "Already saved"}: “${r.video.title}”. Getting the captions now. You'll find it under Saved videos in the menu.`);
+          void lib.fetchCaptions(r.video.id).then((t) => say(t.ok ? `Captions saved for “${r.video.title}”. Open Saved videos to ask about it.` : `${t.error} Open Saved videos and tap “Get text” if you want Gemini to write it.`));
+        }
       } else if (action === "ask") {
         setDraft(p.text.trim().slice(0, 4000));
       } else if (action === "read") {
@@ -1010,7 +1021,7 @@ export default function HomeScreen() {
   const backClosers = useRef<Array<() => void>>([]);
   const lastBack = useRef(0);
   const otherScreenOpen = useRef(false);
-  otherScreenOpen.current = filesOpen || devNotesOpen;
+  otherScreenOpen.current = filesOpen || devNotesOpen || videosOpen;
   backClosers.current = [
     sharePayload ? () => closeShare() : null,
     infoPage ? () => { setInfoPage(null); setNewReleases([]); } : null,
@@ -1382,7 +1393,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!conversation) return;
-    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || googleOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || chatsOpen || pickOpen || cardView || scoutOpen || searchOpen || notesOpen || filesOpen || devNotesOpen || inboxOpen || pdfMakerOpen || infoPage) return;
+    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || googleOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || chatsOpen || pickOpen || cardView || scoutOpen || searchOpen || notesOpen || filesOpen || devNotesOpen || videosOpen || inboxOpen || pdfMakerOpen || infoPage) return;
     // Give the speaker a moment to release the audio so the recogniser can start cleanly.
     const t = setTimeout(() => {
       if (conversationRef.current) {
@@ -1392,7 +1403,7 @@ export default function HomeScreen() {
     }, missedTurns.current > 0 ? 1500 : 900);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, googleOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, chatsOpen, pickOpen, cardView, scoutOpen, searchOpen, notesOpen, filesOpen, devNotesOpen, inboxOpen, pdfMakerOpen, infoPage]);
+  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, googleOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, chatsOpen, pickOpen, cardView, scoutOpen, searchOpen, notesOpen, filesOpen, devNotesOpen, videosOpen, inboxOpen, pdfMakerOpen, infoPage]);
 
   useEffect(() => {
     if (!pending || countdown === null) return;
@@ -1581,6 +1592,8 @@ export default function HomeScreen() {
       setFilesOpen(true);
     } else if (item === "devnotes") {
       setDevNotesOpen(true);
+    } else if (item === "videos") {
+      setVideosOpen(true);
     } else if (item === "inbox") {
       setInboxOpen(true);
     } else if (item === "whatsnew") {
@@ -2094,6 +2107,7 @@ export default function HomeScreen() {
         {scoutOpen ? <ScoutPanel settings={settings} onClose={() => setScoutOpen(false)} /> : null}
         {notesOpen ? <NotesPanel onClose={() => setNotesOpen(false)} onOpenPhoneNotes={() => { setNotesOpen(false); setDevNotesOpen(true); }} onOpenInbox={() => { setNotesOpen(false); setInboxOpen(true); }} /> : null}
         {filesOpen ? <FilesPanel onClose={() => setFilesOpen(false)} /> : null}
+        {videosOpen ? <SavedVideosPanel onClose={() => setVideosOpen(false)} onAsk={(text) => { setVideosOpen(false); void runTurn(text, "text"); }} /> : null}
         {devNotesOpen ? <DeviceNotesPanel onClose={() => setDevNotesOpen(false)} onOpenNotes={() => { setDevNotesOpen(false); setNotesOpen(true); }} onOpenInbox={() => { setDevNotesOpen(false); setInboxOpen(true); }} /> : null}
         {inboxOpen ? <InboxPanel onClose={() => setInboxOpen(false)} /> : null}
         {pdfMakerOpen ? <PdfMakerPanel initial={pdfMakerInitial} onClose={() => { setPdfMakerOpen(false); setPdfMakerInitial(undefined); }} /> : null}
