@@ -6,6 +6,8 @@ import { ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-nati
 import { Press as Pressable } from "@/components/press";
 import { MaterialIcons } from "@expo/vector-icons";
 
+import { clearShortcuts, learningOn, loadShortcuts, setLearningOn } from "@/lib/learned";
+import { Switch } from "react-native";
 import { readBackupFile, saveBackupFile } from "@/lib/backup-file";
 import { chatFolder, chooseChatFolder, lastSaved, saveEverything, stopSaving } from "@/lib/chat-folder";
 import { relevance } from "@/shared/search";
@@ -36,6 +38,12 @@ type Props = {
 export function DataPanel({ onClose, onConversationChanged }: Props) {
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [memQuery, setMemQuery] = useState("");
+  const [learn, setLearn] = useState(true);
+  const [learnedN, setLearnedN] = useState(0);
+  useEffect(() => {
+    void learningOn().then(setLearn);
+    void loadShortcuts().then((l) => setLearnedN(l.filter((x) => x.active).length));
+  }, []);
   const [importText, setImportText] = useState("");
   const [pending, setPending] = useState<{ backup: BackupFile; summary: ImportSummary } | null>(null);
   const [status, setStatus] = useState("");
@@ -213,6 +221,17 @@ export function DataPanel({ onClose, onConversationChanged }: Props) {
           <Text style={styles.body}>
             Your conversation, notes, tasks and memories are stored on this phone and kept between launches.
           </Text>
+
+          <Text style={styles.section}>Quick learning</Text>
+          <View style={{ alignItems: "center", flexDirection: "row", gap: 12 }}>
+            <Text style={[styles.body, { flex: 1 }]}>When you repeat a simple request (an alarm, a task, a note), Diablo learns it and handles it on the phone, instantly and free.{learnedN ? ` Learned so far: ${learnedN}.` : ""}</Text>
+            <Switch value={learn} onValueChange={(v) => { setLearn(v); void setLearningOn(v); }} />
+          </View>
+          {learnedN ? (
+            <Pressable android_disableSound accessibilityRole="button" onPress={() => void clearShortcuts().then(() => setLearnedN(0))} style={[styles.secondary, { marginTop: 8 }]}>
+              <Text style={styles.secondaryText}>Forget what it learned</Text>
+            </Pressable>
+          ) : null}
 
           <Text style={styles.section}>Backup</Text>
           <Pressable android_disableSound accessibilityRole="button" onPress={() => void saveToFile()} style={styles.primary}>

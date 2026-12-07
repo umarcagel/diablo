@@ -105,7 +105,6 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
   const Tick = ({ ok }: { ok: boolean | null }) =>
     ok === null ? <MaterialIcons name="chevron-right" size={22} color={LOOK.faint} /> : ok ? <MaterialIcons name="check-circle" size={22} color={LOOK.good} /> : <View style={styles.fix}><Text style={styles.fixText}>Fix</Text></View>;
   const sw = (v: boolean, on: (v: boolean) => void) => <Switch value={v} onValueChange={on} trackColor={{ true: LOOK.accent, false: LOOK.line }} />;
-  const next = alarms.length ? describeAlarm(alarms[0]) : "";
 
   return (
     <View style={StyleSheet.absoluteFill}>
@@ -119,21 +118,21 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
           <Text numberOfLines={1} style={styles.title}>Alarms</Text>
         </View>
         <ScrollView contentContainerStyle={{ paddingBottom: 36 }} style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
-          <Text style={styles.sub}>Say or type “wake me at 6:30 tomorrow” or “timer for 20 minutes”. Works without internet.</Text>
+          <Text style={styles.sub}>Try “wake me at 6:30 tomorrow”. Works without internet.</Text>
 
           <SheetGroup title="New alarm">
             <View style={styles.pad}>
               <View style={styles.pickRow}>
                 <View style={styles.stepper}>
-                  <Pressable android_disableSound accessibilityLabel="Hour up" onPress={() => setH12((h) => (h % 12) + 1)} style={styles.stepBtn}><MaterialIcons name="keyboard-arrow-up" size={22} color={LOOK.accent} /></Pressable>
+                  <Pressable android_disableSound accessibilityLabel="Hour down" hitSlop={6} onPress={() => setH12((h) => (h === 1 ? 12 : h - 1))} style={styles.stepBtn}><MaterialIcons name="chevron-left" size={22} color={LOOK.accent} /></Pressable>
                   <Text style={styles.big}>{h12}</Text>
-                  <Pressable android_disableSound accessibilityLabel="Hour down" onPress={() => setH12((h) => (h === 1 ? 12 : h - 1))} style={styles.stepBtn}><MaterialIcons name="keyboard-arrow-down" size={22} color={LOOK.accent} /></Pressable>
+                  <Pressable android_disableSound accessibilityLabel="Hour up" hitSlop={6} onPress={() => setH12((h) => (h % 12) + 1)} style={styles.stepBtn}><MaterialIcons name="chevron-right" size={22} color={LOOK.accent} /></Pressable>
                 </View>
                 <Text style={styles.big}>:</Text>
                 <View style={styles.stepper}>
-                  <Pressable android_disableSound accessibilityLabel="Minutes up" onPress={() => setMin((m) => (m + 5) % 60)} style={styles.stepBtn}><MaterialIcons name="keyboard-arrow-up" size={22} color={LOOK.accent} /></Pressable>
+                  <Pressable android_disableSound accessibilityLabel="Minutes down" hitSlop={6} onPress={() => setMin((m) => (m + 55) % 60)} style={styles.stepBtn}><MaterialIcons name="chevron-left" size={22} color={LOOK.accent} /></Pressable>
                   <Text style={styles.big}>{min < 10 ? `0${min}` : min}</Text>
-                  <Pressable android_disableSound accessibilityLabel="Minutes down" onPress={() => setMin((m) => (m + 55) % 60)} style={styles.stepBtn}><MaterialIcons name="keyboard-arrow-down" size={22} color={LOOK.accent} /></Pressable>
+                  <Pressable android_disableSound accessibilityLabel="Minutes up" hitSlop={6} onPress={() => setMin((m) => (m + 5) % 60)} style={styles.stepBtn}><MaterialIcons name="chevron-right" size={22} color={LOOK.accent} /></Pressable>
                 </View>
                 <View style={styles.ampmWrap}>
                   {(["AM", "PM"] as const).map((t) => (
@@ -143,26 +142,24 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
                   ))}
                 </View>
               </View>
-            </View>
-            <View style={[styles.pad, { flexDirection: "row", gap: 8 }]}>
-              {([["none", "Once"], ["daily", "Every day"], ["weekdays", "Weekdays"]] as const).map(([id, text]) => (
-                <Pressable android_disableSound key={id} accessibilityRole="button" onPress={() => setRep(id)} style={[styles.chipBtn, rep === id && styles.chipOn]}>
-                  <Text style={[styles.btnText, rep === id && { color: LOOK.card }]}>{text}</Text>
+              <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
+                {([["none", "Once"], ["daily", "Daily"], ["weekdays", "Weekdays"]] as const).map(([id, text]) => (
+                  <Pressable android_disableSound key={id} accessibilityRole="button" onPress={() => setRep(id)} style={[styles.chipBtn, rep === id && styles.chipOn]}>
+                    <Text numberOfLines={1} style={[styles.btnText, rep === id && { color: LOOK.card }]}>{text}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              <View style={{ alignItems: "center", flexDirection: "row", gap: 8, marginTop: 10 }}>
+                <TextInput accessibilityLabel="Alarm label" onChangeText={setNewLabel} placeholder="Label (optional)" placeholderTextColor={LOOK.faint} style={[styles.labelInput, { flex: 1 }]} value={newLabel} />
+                <Pressable tick android_disableSound accessibilityRole="button" onPress={() => void addManual()} style={styles.primary}>
+                  <Text numberOfLines={1} style={styles.primaryText}>Set {formatTime(hour24, min)}</Text>
                 </Pressable>
-              ))}
-            </View>
-            <View style={styles.pad}>
-              <TextInput accessibilityLabel="Alarm label" onChangeText={setNewLabel} placeholder="Label (optional)" placeholderTextColor={LOOK.faint} style={styles.labelInput} value={newLabel} />
-            </View>
-            <View style={styles.pad}>
-              <Pressable tick android_disableSound accessibilityRole="button" onPress={() => void addManual()} style={styles.primary}>
-                <Text style={styles.primaryText}>Set alarm for {formatTime(hour24, min)}</Text>
-              </Pressable>
+              </View>
             </View>
           </SheetGroup>
           {note ? <Text style={styles.note}>{note}</Text> : null}
 
-          <SheetGroup title={alarms.length ? `Your alarms${next ? ` · next ${next}` : ""}` : "Your alarms"}>
+          <SheetGroup title="Your alarms">
             {alarms.length === 0 ? (
               <SheetRow icon="alarm-add" label="No alarms yet" hint="Set one above, or just say “wake me at 6”." />
             ) : (
@@ -273,21 +270,21 @@ const styles = StyleSheet.create({
   header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 4, minHeight: 48 },
   backBtn: { alignItems: "center", height: 44, justifyContent: "center", marginLeft: -8, width: 44 },
   title: { color: LOOK.ink, fontFamily: LOOK.serif, fontSize: 22 },
-  sub: { color: LOOK.muted, fontSize: 13, lineHeight: 19, marginBottom: 12 },
+  sub: { color: LOOK.muted, fontSize: 13, marginBottom: 8 },
   note: { color: LOOK.muted, fontSize: 12, lineHeight: 18, marginBottom: 12, paddingHorizontal: 4 },
   pad: { paddingHorizontal: 14, paddingVertical: 10 },
-  pickRow: { alignItems: "center", flexDirection: "row", gap: 12, justifyContent: "center" },
-  stepper: { alignItems: "center" },
-  stepBtn: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 12, height: 32, justifyContent: "center", width: 56 },
-  big: { color: LOOK.ink, fontSize: 30, fontWeight: "700", minWidth: 40, textAlign: "center" },
-  ampmWrap: { gap: 4, marginLeft: 8 },
-  ampm: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 8 },
-  chipBtn: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, flex: 1, paddingVertical: 8 },
+  pickRow: { alignItems: "center", flexDirection: "row", gap: 8, justifyContent: "space-between" },
+  stepper: { alignItems: "center", flexDirection: "row", gap: 2 },
+  stepBtn: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, height: 30, justifyContent: "center", width: 30 },
+  big: { color: LOOK.ink, fontSize: 22, fontWeight: "700", minWidth: 30, textAlign: "center" },
+  ampmWrap: { flexDirection: "row", gap: 4 },
+  ampm: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
+  chipBtn: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, flex: 1, paddingVertical: 6 },
   chipOn: { backgroundColor: LOOK.accent },
-  labelInput: { backgroundColor: LOOK.bg, borderColor: LOOK.line, borderRadius: 12, borderWidth: 1, color: LOOK.ink, fontSize: 15, paddingHorizontal: 12, paddingVertical: 8 },
-  primary: { alignItems: "center", backgroundColor: LOOK.accent, borderRadius: 999, paddingVertical: 12 },
-  primaryText: { color: LOOK.card, fontSize: 15, fontWeight: "600" },
-  btnText: { color: LOOK.ink, fontSize: 14, fontWeight: "600" },
+  labelInput: { backgroundColor: LOOK.bg, borderColor: LOOK.line, borderRadius: 999, borderWidth: 1, color: LOOK.ink, fontSize: 14, paddingHorizontal: 12, paddingVertical: 6 },
+  primary: { alignItems: "center", backgroundColor: LOOK.accent, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8 },
+  primaryText: { color: LOOK.card, fontSize: 14, fontWeight: "600" },
+  btnText: { color: LOOK.ink, fontSize: 13, fontWeight: "600" },
   fix: { backgroundColor: LOOK.accent, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 },
   fixText: { color: LOOK.card, fontSize: 12, fontWeight: "700" },
 });

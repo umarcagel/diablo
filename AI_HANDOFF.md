@@ -670,3 +670,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 2.1.0 cleaner pages
 - alarms-panel.tsx rewritten with SheetGroup/SheetRow. device-notes-panel: Filters sheet, fab, scan switch moved into tools sheet. Global heading/button restyle in other panels via style strings. Not device-tested.
+
+## 2.1.1
+- New alarm card compacted. components/shortcuts-panel.tsx removed; learning switch + clear in data-panel.tsx ("Quick learning"). Not device-tested.

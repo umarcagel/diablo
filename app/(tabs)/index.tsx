@@ -24,7 +24,6 @@ import { runOffline, runPhone, OFFLINE_HINT } from "@/lib/offline-agent";
 import { recordLearning, tryShortcut } from "@/lib/learned";
 import { cacheAnswer, cachedAnswer, enqueueQuestion, isOnline, pendingCount, restorePending, takePending } from "@/lib/pending";
 import { refreshRates } from "@/lib/currency";
-import { ShortcutsPanel } from "@/components/shortcuts-panel";
 import { ScoutPanel } from "@/components/scout-panel";
 import { UniversalSearch } from "@/components/universal-search";
 import { ingestScoutFindings, syncScoutTasks } from "@/lib/scout";
@@ -119,7 +118,7 @@ import { dress, greeting, parseStyleCommand, personaPromptLines, styleConfirmati
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type VoiceState = "idle" | "listening" | "processing" | "speaking" | "error";
-type MenuItem = "chats" | "search" | "scout" | "effort" | "textsize" | "inbox" | "notes" | "files" | "devnotes" | "whatsnew" | "guide" | "workspace" | "model" | "skills" | "browser" | "google" | "voice" | "alarms" | "activity" | "shortcuts" | "data" | "about";
+type MenuItem = "chats" | "search" | "scout" | "effort" | "textsize" | "inbox" | "notes" | "files" | "devnotes" | "whatsnew" | "guide" | "workspace" | "model" | "skills" | "browser" | "google" | "voice" | "alarms" | "activity" | "data" | "about";
 
 const COMPOSER_MAX = 180;
 const MAX_RECORD_SECONDS = 60;
@@ -142,7 +141,7 @@ const stateCopy: Record<VoiceState, { label: string; detail: string }> = {
 const TILE_MENU: MenuItem[] = ["files", "search", "notes", "inbox"];
 const MENU_GROUPS: { title: string; ids: MenuItem[] }[] = [
   { title: "Phone", ids: ["chats", "workspace", "browser", "alarms", "devnotes", "scout", "google"] },
-  { title: "Settings", ids: ["model", "skills", "voice", "effort", "textsize", "shortcuts", "data"] },
+  { title: "Settings", ids: ["model", "skills", "voice", "effort", "textsize", "data"] },
   { title: "Help", ids: ["activity", "whatsnew", "about"] },
 ];
 
@@ -167,7 +166,6 @@ const menuItems: {
   { id: "voice", label: "Voice settings", icon: "mic" },
   { id: "effort", label: "Effort", icon: "speed" },
   { id: "textsize", label: "Text size", icon: "text-fields" },
-  { id: "shortcuts", label: "Learned shortcuts", icon: "bolt" },
   { id: "data", label: "Data & backup", icon: "storage" },
   { id: "activity", label: "Activity log", icon: "history" },
   { id: "whatsnew", label: "What's new", icon: "auto-awesome" },
@@ -270,7 +268,6 @@ export default function HomeScreen() {
   const [actionMsg, setActionMsg] = useState<StoredMessage | null>(null);
   const [infoPage, setInfoPage] = useState<null | "whatsnew" | "guide">(null);
   const [newReleases, setNewReleases] = useState<Release[]>([]);
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
   const [devNotesOpen, setDevNotesOpen] = useState(false);
@@ -1021,7 +1018,6 @@ export default function HomeScreen() {
     pdfMakerOpen ? () => { setPdfMakerOpen(false); setPdfMakerInitial(undefined); } : null,
     inboxOpen ? () => setInboxOpen(false) : null,
     notesOpen ? () => setNotesOpen(false) : null,
-    shortcutsOpen ? () => setShortcutsOpen(false) : null,
     activityOpen ? () => setActivityOpen(false) : null,
     chatsOpen ? () => setChatsOpen(false) : null,
     modeSheetOpen ? () => setModeSheetOpen(false) : null,
@@ -1386,7 +1382,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!conversation) return;
-    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || googleOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || chatsOpen || pickOpen || cardView || shortcutsOpen || scoutOpen || searchOpen || notesOpen || filesOpen || devNotesOpen || inboxOpen || pdfMakerOpen || infoPage) return;
+    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || googleOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || chatsOpen || pickOpen || cardView || scoutOpen || searchOpen || notesOpen || filesOpen || devNotesOpen || inboxOpen || pdfMakerOpen || infoPage) return;
     // Give the speaker a moment to release the audio so the recogniser can start cleanly.
     const t = setTimeout(() => {
       if (conversationRef.current) {
@@ -1396,7 +1392,7 @@ export default function HomeScreen() {
     }, missedTurns.current > 0 ? 1500 : 900);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, googleOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, chatsOpen, pickOpen, cardView, shortcutsOpen, scoutOpen, searchOpen, notesOpen, filesOpen, devNotesOpen, inboxOpen, pdfMakerOpen, infoPage]);
+  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, googleOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, chatsOpen, pickOpen, cardView, scoutOpen, searchOpen, notesOpen, filesOpen, devNotesOpen, inboxOpen, pdfMakerOpen, infoPage]);
 
   useEffect(() => {
     if (!pending || countdown === null) return;
@@ -1579,8 +1575,6 @@ export default function HomeScreen() {
       setChatsOpen(true);
     } else if (item === "activity") {
       setActivityOpen(true);
-    } else if (item === "shortcuts") {
-      setShortcutsOpen(true);
     } else if (item === "notes") {
       setNotesOpen(true);
     } else if (item === "files") {
@@ -2096,7 +2090,6 @@ export default function HomeScreen() {
         ) : null}
         {infoPage === "whatsnew" ? <InfoPanel eyebrow="UPDATED" title="What's new" sections={releaseSections(newReleases.length ? newReleases : RELEASES.slice(0, 4))} onClose={() => { setInfoPage(null); setNewReleases([]); }} /> : null}
         {infoPage === "guide" ? <InfoPanel eyebrow="FOR TESTERS" title="Tester guide" sections={[...TESTER_GUIDE]} onClose={() => setInfoPage(null)} /> : null}
-        {shortcutsOpen ? <ShortcutsPanel onClose={() => setShortcutsOpen(false)} /> : null}
         {searchOpen ? <UniversalSearch onClose={() => setSearchOpen(false)} onOpenNotes={() => { setSearchOpen(false); setNotesOpen(true); }} onOpenTasks={() => { setSearchOpen(false); setInboxOpen(true); }} /> : null}
         {scoutOpen ? <ScoutPanel settings={settings} onClose={() => setScoutOpen(false)} /> : null}
         {notesOpen ? <NotesPanel onClose={() => setNotesOpen(false)} onOpenPhoneNotes={() => { setNotesOpen(false); setDevNotesOpen(true); }} onOpenInbox={() => { setNotesOpen(false); setInboxOpen(true); }} /> : null}
