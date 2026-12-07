@@ -673,3 +673,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 2.1.1
 - New alarm card compacted. components/shortcuts-panel.tsx removed; learning switch + clear in data-panel.tsx ("Quick learning"). Not device-tested.
+
+## 2.1.2
+- sheet.tsx: dim is non-interactive; separate full-screen Pressable closes; PanResponder pull-down; X button. DetailsSheet converted. Alarm picker narrowed. Not device-tested.

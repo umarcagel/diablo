@@ -107,11 +107,8 @@ export function DetailsSheet({ path, onClose }: { path: string; onClose: () => v
     setWorking(false);
   };
   return (
-    <Modal transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
-      <View style={styles.sheetDim}>
-        <View style={[styles.promptCard, { maxHeight: Math.round(winH * 0.86) }]}>
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 4 }}>
-        <Text numberOfLines={2} style={styles.value}>{p?.name ?? "Details"}</Text>
+    <Sheet visible title={p?.name ?? "Details"} onClose={onClose} maxHeight="86%">
+      <View>
         {!p ? <Text style={styles.hint}>{r.error ?? "No details."}</Text> : null}
         {rows.map(([k, v]) => (
           <View key={k} style={{ marginTop: 8 }}>
@@ -138,13 +135,8 @@ export function DetailsSheet({ path, onClose }: { path: string; onClose: () => v
             ) : null}
           </View>
         ) : null}
-          </ScrollView>
-          <Pressable accessibilityRole="button" onPress={onClose} style={[styles.primary, { marginTop: 12 }]}>
-            <Text style={styles.primaryText}>Close</Text>
-          </Pressable>
-        </View>
       </View>
-    </Modal>
+    </Sheet>
   );
 }
 

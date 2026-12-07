@@ -124,15 +124,15 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
             <View style={styles.pad}>
               <View style={styles.pickRow}>
                 <View style={styles.stepper}>
-                  <Pressable android_disableSound accessibilityLabel="Hour down" hitSlop={6} onPress={() => setH12((h) => (h === 1 ? 12 : h - 1))} style={styles.stepBtn}><MaterialIcons name="chevron-left" size={22} color={LOOK.accent} /></Pressable>
+                  <Pressable android_disableSound accessibilityLabel="Hour down" hitSlop={6} onPress={() => setH12((h) => (h === 1 ? 12 : h - 1))} style={styles.stepBtn}><MaterialIcons name="chevron-left" size={20} color={LOOK.accent} /></Pressable>
                   <Text style={styles.big}>{h12}</Text>
-                  <Pressable android_disableSound accessibilityLabel="Hour up" hitSlop={6} onPress={() => setH12((h) => (h % 12) + 1)} style={styles.stepBtn}><MaterialIcons name="chevron-right" size={22} color={LOOK.accent} /></Pressable>
+                  <Pressable android_disableSound accessibilityLabel="Hour up" hitSlop={6} onPress={() => setH12((h) => (h % 12) + 1)} style={styles.stepBtn}><MaterialIcons name="chevron-right" size={20} color={LOOK.accent} /></Pressable>
                 </View>
                 <Text style={styles.big}>:</Text>
                 <View style={styles.stepper}>
-                  <Pressable android_disableSound accessibilityLabel="Minutes down" hitSlop={6} onPress={() => setMin((m) => (m + 55) % 60)} style={styles.stepBtn}><MaterialIcons name="chevron-left" size={22} color={LOOK.accent} /></Pressable>
+                  <Pressable android_disableSound accessibilityLabel="Minutes down" hitSlop={6} onPress={() => setMin((m) => (m + 55) % 60)} style={styles.stepBtn}><MaterialIcons name="chevron-left" size={20} color={LOOK.accent} /></Pressable>
                   <Text style={styles.big}>{min < 10 ? `0${min}` : min}</Text>
-                  <Pressable android_disableSound accessibilityLabel="Minutes up" hitSlop={6} onPress={() => setMin((m) => (m + 5) % 60)} style={styles.stepBtn}><MaterialIcons name="chevron-right" size={22} color={LOOK.accent} /></Pressable>
+                  <Pressable android_disableSound accessibilityLabel="Minutes up" hitSlop={6} onPress={() => setMin((m) => (m + 5) % 60)} style={styles.stepBtn}><MaterialIcons name="chevron-right" size={20} color={LOOK.accent} /></Pressable>
                 </View>
                 <View style={styles.ampmWrap}>
                   {(["AM", "PM"] as const).map((t) => (
@@ -273,12 +273,12 @@ const styles = StyleSheet.create({
   sub: { color: LOOK.muted, fontSize: 13, marginBottom: 8 },
   note: { color: LOOK.muted, fontSize: 12, lineHeight: 18, marginBottom: 12, paddingHorizontal: 4 },
   pad: { paddingHorizontal: 14, paddingVertical: 10 },
-  pickRow: { alignItems: "center", flexDirection: "row", gap: 8, justifyContent: "space-between" },
-  stepper: { alignItems: "center", flexDirection: "row", gap: 2 },
-  stepBtn: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, height: 30, justifyContent: "center", width: 30 },
-  big: { color: LOOK.ink, fontSize: 22, fontWeight: "700", minWidth: 30, textAlign: "center" },
+  pickRow: { alignItems: "center", flexDirection: "row", gap: 4, justifyContent: "space-between" },
+  stepper: { alignItems: "center", flexDirection: "row", gap: 0 },
+  stepBtn: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, height: 26, justifyContent: "center", width: 26 },
+  big: { color: LOOK.ink, fontSize: 22, fontWeight: "700", minWidth: 28, textAlign: "center" },
   ampmWrap: { flexDirection: "row", gap: 4 },
-  ampm: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
+  ampm: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 6 },
   chipBtn: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, flex: 1, paddingVertical: 6 },
   chipOn: { backgroundColor: LOOK.accent },
   labelInput: { backgroundColor: LOOK.bg, borderColor: LOOK.line, borderRadius: 999, borderWidth: 1, color: LOOK.ink, fontSize: 14, paddingHorizontal: 12, paddingVertical: 6 },
