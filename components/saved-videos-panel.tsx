@@ -2,6 +2,7 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BackHandler, FlatList, Image, Linking, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 
+import { SavedTabs } from "@/components/saved-tabs";
 import { Sheet, SheetGroup, SheetRow } from "@/components/sheet";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { appAlert } from "@/lib/app-alert";
@@ -14,7 +15,7 @@ import { askAboutAll, askAboutOne, searchVideos, statusOf, thumbOf, videoIdOf, t
 
 const slug = (s: string) => s.replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").slice(0, 50) || "video";
 
-export function SavedVideosPanel({ onClose, onAsk }: { onClose: () => void; onAsk: (text: string) => void }) {
+export function SavedVideosPanel({ onClose, onAsk, onSwitch }: { onClose: () => void; onAsk: (text: string) => void; onSwitch?: () => void }) {
   const { height } = useWindowDimensions();
   const [list, setList] = useState<SavedVideo[]>([]);
   const [query, setQuery] = useState("");
@@ -109,6 +110,7 @@ export function SavedVideosPanel({ onClose, onAsk }: { onClose: () => void; onAs
           <Text numberOfLines={1} style={styles.title}>Saved videos</Text>
         </View>
 
+        {onSwitch ? <SavedTabs current="videos" onSwitch={onSwitch} /> : null}
         <View style={styles.search}>
           <MaterialIcons name="link" size={20} color="#77736D" />
           <TextInput value={link} onChangeText={setLink} placeholder="Paste a YouTube link" placeholderTextColor="#A19D96" autoCapitalize="none" autoCorrect={false} onSubmitEditing={() => void save()} style={styles.input} />

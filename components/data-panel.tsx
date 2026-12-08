@@ -27,6 +27,8 @@ import {
 
 type Props = {
   onClose: () => void;
+  onOpenProactive?: () => void;
+  onOpenGoogle?: () => void;
   /** Called after anything that changes the stored conversation (import, undo, delete). */
   onConversationChanged: () => void;
 };
@@ -35,7 +37,7 @@ type Props = {
  * Settings flow for Diablo's data: backup, restore, inspect/delete memories,
  * and the only place where conversation history can be deleted.
  */
-export function DataPanel({ onClose, onConversationChanged }: Props) {
+export function DataPanel({ onClose, onConversationChanged, onOpenProactive, onOpenGoogle }: Props) {
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [memQuery, setMemQuery] = useState("");
   const [learn, setLearn] = useState(true);
@@ -221,6 +223,25 @@ export function DataPanel({ onClose, onConversationChanged }: Props) {
           <Text style={styles.body}>
             Your conversation, notes, tasks and memories are stored on this phone and kept between launches.
           </Text>
+
+          {onOpenProactive || onOpenGoogle ? (
+            <View style={{ gap: 8, marginTop: 16 }}>
+              {onOpenProactive ? (
+                <Pressable accessibilityRole="button" onPress={onOpenProactive} style={{ alignItems: "center", backgroundColor: "#F9F8F5", borderColor: "#E7E4DE", borderRadius: 16, borderWidth: 1, flexDirection: "row", gap: 12, padding: 14 }}>
+                  <MaterialIcons name="notifications-active" size={22} color="#1F1D1B" />
+                  <Text style={{ color: "#1F1D1B", flex: 1, fontSize: 15 }}>Proactive</Text>
+                  <MaterialIcons name="chevron-right" size={22} color="#A19D96" />
+                </Pressable>
+              ) : null}
+              {onOpenGoogle ? (
+                <Pressable accessibilityRole="button" onPress={onOpenGoogle} style={{ alignItems: "center", backgroundColor: "#F9F8F5", borderColor: "#E7E4DE", borderRadius: 16, borderWidth: 1, flexDirection: "row", gap: 12, padding: 14 }}>
+                  <MaterialIcons name="cloud" size={22} color="#1F1D1B" />
+                  <Text style={{ color: "#1F1D1B", flex: 1, fontSize: 15 }}>Google & backups</Text>
+                  <MaterialIcons name="chevron-right" size={22} color="#A19D96" />
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
 
           <Text style={styles.section}>Quick learning</Text>
           <View style={{ alignItems: "center", flexDirection: "row", gap: 12 }}>

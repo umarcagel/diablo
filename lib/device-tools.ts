@@ -57,6 +57,7 @@ export type DeviceToolOutcome = { content: string; trace: TraceEntry };
 
 const short = (s: string, n = 60) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
+
 export async function executeDeviceTool(
   call: ToolCall,
   ctx: DeviceToolContext,
@@ -466,6 +467,20 @@ export async function executeDeviceTool(
         let out;
         try {
           out = await runReportTool(call.name, a, ctx.confirm);
+        } catch (e) {
+          return fail(e instanceof Error ? e.message : "That did not work.", "That did not work");
+        }
+        return out.ok ? ok(out.result ?? {}, out.summary) : fail(out.error ?? out.summary, out.summary);
+      }
+      case "messages_search":
+      case "payments_summary":
+      case "calls_recent":
+      case "contact_find":
+      case "text_now": {
+        const { runPeopleTool } = await import("./device-tools-people"); // loaded on demand: it needs React Native
+        let out;
+        try {
+          out = await runPeopleTool(call.name, a, ctx.confirm);
         } catch (e) {
           return fail(e instanceof Error ? e.message : "That did not work.", "That did not work");
         }

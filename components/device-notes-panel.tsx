@@ -3,6 +3,7 @@ import { SCREEN_PANEL } from "@/constants/screen";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppState, BackHandler, FlatList, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from "react-native";
 
+import { SavedTabs } from "@/components/saved-tabs";
 import { Sheet, SheetGroup, SheetRow } from "@/components/sheet";
 import { canReadDeviceNotes, deviceNotesScanOn, importAsNote, loadDeviceNotes, loadTopicOverrides, makeTidyCopy, moveToTopic, readDeviceNote, refreshIndex, setDeviceNotesScan, suggestFromFile } from "@/lib/devnotes";
 import { openAccessSettings, openItem } from "@/lib/files-api";
@@ -12,7 +13,7 @@ import { formatBytes } from "@/shared/phone-format";
 
 const day = (ms: number) => (ms ? new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
 
-export function DeviceNotesPanel({ onClose, onOpenNotes, onOpenInbox }: { onClose: () => void; onOpenNotes?: () => void; onOpenInbox?: () => void }) {
+export function DeviceNotesPanel({ onClose, onOpenNotes, onOpenInbox, onSwitch }: { onClose: () => void; onOpenNotes?: () => void; onOpenInbox?: () => void; onSwitch?: () => void }) {
   const { height } = useWindowDimensions();
   const [access, setAccess] = useState(canReadDeviceNotes());
   const [rawNotes, setNotes] = useState<Classified[]>([]);
@@ -106,6 +107,7 @@ export function DeviceNotesPanel({ onClose, onOpenNotes, onOpenInbox }: { onClos
             <Text numberOfLines={1} style={styles.title}>{open ? open.title : "Notes on this phone"}</Text>
           </View>
         </View>
+        {onSwitch && !open ? <SavedTabs current="notes" onSwitch={onSwitch} /> : null}
 
         {!access ? (
           <View style={styles.card}>

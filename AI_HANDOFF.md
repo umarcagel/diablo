@@ -679,3 +679,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 2.2.0 saved videos
 - shared/saved-videos.ts (pure, tested), lib/saved-videos.ts (kv diablo.videos.v1, oEmbed metadata, caption scraping from watch page, Gemini fallback behind appAlert confirm), components/saved-videos-panel.tsx, ShareAction "video" in shared/share.ts + index.tsx chooseShare, menu entry "videos". Not in backup yet. Not device-tested; caption scraping is unofficial.
+
+## 2.3.0 people
+- modules/diablo-people (Kotlin: contacts, content://sms, call log, sendSms), lib/people.ts (permissions via PermissionsAndroid, exports to Download), shared/people.ts (pure, tested), components/people-panel.tsx, lib/device-tools-people.ts + tools messages_search/payments_summary/calls_recent/contact_find/text_now and skill "people" (defaultOff). Menu: saved/people/display; Proactive+Google moved into Data panel. READ_SMS may need "Allow restricted settings" on Android 13+ for sideloaded apps. Not device-tested; Kotlin untested until CI.
