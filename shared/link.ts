@@ -1,0 +1,98 @@
+/** Private sharing between the user's own phones: pairing codes, folders, received items, sizes. Pure logic, unit tested. */
+export type Peer = { pid: string; name: string; host: string; port: number };
+export type LinkConfig = { name: string; on: boolean; roots: string[]; peers: Peer[] };
+export type Nearby = { host: string; port: number; name: string; pairing: boolean };
+
+const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+
+export const normalizeCode = (s: string): string => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
+export const isValidCode = (s: string): boolean => {
+  const c = normalizeCode(s);
+  return c.length === 8 && [...c].every((ch) => ALPHABET.includes(ch));
+};
+export const formatCode = (s: string): string => {
+  const c = normalizeCode(s);
+  return c.length > 4 ? `${c.slice(0, 4)}-${c.slice(4, 8)}` : c;
+};
+
+export function parseConfig(raw: string): LinkConfig {
+  try {
+    const o = JSON.parse(raw);
+    const peers: Peer[] = Array.isArray(o.peers)
+      ? o.peers.filter((p: Peer) => p && typeof p.pid === "string").map((p: Peer) => ({ pid: p.pid, name: String(p.name || "Phone"), host: String(p.host ?? ""), port: Number(p.port) || 0 }))
+      : [];
+    return { name: String(o.name || "My phone"), on: !!o.on, roots: Array.isArray(o.roots) ? o.roots.filter((r: unknown) => typeof r === "string") : [], peers };
+  } catch {
+    return { name: "My phone", on: false, roots: [], peers: [] };
+  }
+}
+export function parseNearby(raw: string): Nearby[] {
+  try {
+    const a = JSON.parse(raw);
+    return Array.isArray(a) ? a.filter((n) => n && typeof n.host === "string").map((n) => ({ host: n.host, port: Number(n.port) || 8765, name: String(n.name || "Phone"), pairing: !!n.pairing })) : [];
+  } catch {
+    return [];
+  }
+}
+
+export const SHARE_CHOICES = [
+  { id: "downloads", label: "Downloads", path: "/storage/emulated/0/Download" },
+  { id: "documents", label: "Documents", path: "/storage/emulated/0/Documents" },
+  { id: "pictures", label: "Pictures", path: "/storage/emulated/0/Pictures" },
+  { id: "camera", label: "Camera photos and videos", path: "/storage/emulated/0/DCIM" },
+  { id: "movies", label: "Movies", path: "/storage/emulated/0/Movies" },
+  { id: "music", label: "Music", path: "/storage/emulated/0/Music" },
+] as const;
+export const isShared = (roots: string[], id: string): boolean => roots.includes(SHARE_CHOICES.find((c) => c.id === id)?.path ?? "\0");
+export function toggleShared(roots: string[], id: string, on: boolean): string[] {
+  const path = SHARE_CHOICES.find((c) => c.id === id)?.path;
+  if (!path) return roots;
+  const rest = roots.filter((r) => r !== path);
+  return on ? [...rest, path] : rest;
+}
+
+export type ReceivedKind = "note" | "task" | "link" | "text" | "clip" | "file" | "ring";
+export type Received = { id: string; ts: number; kind: ReceivedKind; title: string; text: string; path: string; size: number; from: string; done?: boolean };
+export const RECEIVED_KEY = "diablo.link.received.v1";
+export const MAX_RECEIVED = 200;
+const KINDS: ReceivedKind[] = ["note", "task", "link", "text", "clip", "file", "ring"];
+
+export function parseReceived(raw: string | null): Received[] {
+  try {
+    const a = JSON.parse(raw ?? "[]");
+    return Array.isArray(a) ? a.filter((r) => r && KINDS.includes(r.kind) && typeof r.id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+/** New items from the phone's inbox (kinds "paired" are not for the list), newest first, capped. */
+export function mergeReceived(list: Received[], inbox: unknown): Received[] {
+  const add: Received[] = [];
+  if (Array.isArray(inbox)) {
+    for (const x of inbox as Array<Record<string, unknown>>) {
+      if (!x || !KINDS.includes(x.kind as ReceivedKind)) continue;
+      const ts = Number(x.ts) || Date.now();
+      add.push({ id: `${ts}-${add.length}-${list.length}`, ts, kind: x.kind as ReceivedKind, title: String(x.title ?? "").slice(0, 200), text: String(x.text ?? ""), path: String(x.path ?? ""), size: Number(x.size) || 0, from: String(x.from ?? ""), done: false });
+    }
+  }
+  return [...add.reverse(), ...list].slice(0, MAX_RECEIVED);
+}
+
+export function humanSize(n: number): string {
+  if (n < 1024) return `${n} B`;
+  const u = ["KB", "MB", "GB", "TB"];
+  let v = n / 1024;
+  let i = 0;
+  while (v >= 1024 && i < u.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v >= 100 ? Math.round(v) : v.toFixed(1)} ${u[i]}`;
+}
+export const percent = (done: number, total: number): number => (total > 0 ? Math.max(0, Math.min(100, Math.floor((done * 100) / total))) : 0);
+
+export function titleOf(text: string, fallback = "Note"): string {
+  const first = text.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+  return (first || fallback).slice(0, 80);
+}
+export const fileNameOf = (path: string): string => path.split("/").filter(Boolean).pop() ?? path;

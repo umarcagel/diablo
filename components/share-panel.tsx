@@ -4,9 +4,9 @@ import { Sheet, SheetGroup, SheetRow } from "@/components/sheet";
 import { LOOK } from "@/constants/look";
 import { actionsFor, classify, linkIn, shareTitle, type ShareAction, type SharePayload } from "@/shared/share";
 
-export function SharePanel({ payload, onChoose, onClose }: { payload: SharePayload; onChoose: (a: ShareAction) => void; onClose: () => void }) {
+export function SharePanel({ payload, onChoose, onClose, canSendToPhone }: { payload: SharePayload; onChoose: (a: ShareAction) => void; onClose: () => void; canSendToPhone?: boolean }) {
   const kind = classify(payload);
-  const actions = actionsFor(kind, payload);
+  const actions = actionsFor(kind, payload, { phone: canSendToPhone });
   const preview = (linkIn(payload.text) ?? payload.text).trim().slice(0, 240);
   return (
     <Sheet visible title={shareTitle(kind, payload)} onClose={onClose}>

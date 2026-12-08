@@ -1,0 +1,407 @@
+import { MaterialIcons } from "@expo/vector-icons";
+import * as DocumentPicker from "expo-document-picker";
+import { BackHandler, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { Sheet, SheetGroup, SheetRow } from "@/components/sheet";
+import { SCREEN_PANEL } from "@/constants/screen";
+import { appAlert } from "@/lib/app-alert";
+import { copyText } from "@/lib/clipboard";
+import { DOWNLOAD_DIR, ask, browse, fetchFile, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, ringPhone, saveReceived, sendFile, sendItem, setReceiving, startPairing, stopPairing, type Entry } from "@/lib/link";
+import { addNote, addTask, kv } from "@/lib/storage";
+import { SHARE_CHOICES, fileNameOf, formatCode, humanSize, isShared, isValidCode, percent, titleOf, toggleShared, type LinkConfig, type Nearby, type Peer, type Received } from "@/shared/link";
+import type { SharePayload } from "@/shared/share";
+
+const ICON: Record<string, "description" | "check-circle-outline" | "link" | "notes" | "content-paste" | "insert-drive-file" | "notifications-active"> = { note: "description", task: "check-circle-outline", link: "link", text: "notes", clip: "content-paste", file: "insert-drive-file", ring: "notifications-active" };
+const LABEL: Record<string, string> = { note: "Note", task: "Task", link: "Link", text: "Text", clip: "Text", file: "File", ring: "Looked for this phone" };
+
+export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => void; pending?: SharePayload | null; onPendingDone?: () => void }) {
+  const [cfg, setCfg] = useState<LinkConfig>(getConfig());
+  const [on, setOn] = useState(receiving().on);
+  const [received, setReceived] = useState<Received[]>([]);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState("");
+  const [bar, setBar] = useState({ name: "", total: 0, done: 0, active: false });
+
+  const [peerSheet, setPeerSheet] = useState<Peer | null>(null);
+  const [addSheet, setAddSheet] = useState(false);
+  const [codeSheet, setCodeSheet] = useState<string | null>(null);
+  const [findSheet, setFindSheet] = useState(false);
+  const [nearby, setNearby] = useState<Nearby[] | null>(null);
+  const [pickNear, setPickNear] = useState<Nearby | null>(null);
+  const [codeIn, setCodeIn] = useState("");
+  const [textSheet, setTextSheet] = useState<Peer | null>(null);
+  const [text, setText] = useState("");
+  const [folders, setFolders] = useState(false);
+  const [rename, setRename] = useState<Peer | null>(null);
+  const [nameIn, setNameIn] = useState("");
+  const [myName, setMyName] = useState(false);
+  const [view, setView] = useState<{ peer: Peer; path: string; entries: Entry[]; stack: string[] } | null>(null);
+  const [item, setItem] = useState<Received | null>(null);
+  const [sendTo, setSendTo] = useState(false);
+  const alive = useRef(true);
+
+  const refresh = useCallback(async () => {
+    setCfg(getConfig());
+    const r = await pullInbox();
+    if (!alive.current) return;
+    setReceived(r.list);
+    if (r.paired.length) {
+      setCodeSheet(null);
+      setNote(`${r.paired[0]} is now paired.`);
+    }
+  }, []);
+  useEffect(() => {
+    alive.current = true;
+    void refresh();
+    const t = setInterval(() => {
+      void refresh();
+      setBar(progress());
+    }, 1500);
+    return () => {
+      alive.current = false;
+      clearInterval(t);
+    };
+  }, [refresh]);
+  useEffect(() => {
+    if (pending) setSendTo(true);
+  }, [pending]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (view) {
+        if (view.stack.length) void openBrowse(view.peer, view.stack[view.stack.length - 1], view.stack.slice(0, -1));
+        else setView(null);
+      } else onClose();
+      return true;
+    });
+    return () => sub.remove();
+  });
+
+  const supported = hasLink();
+  const toggleOn = (v: boolean) => {
+    setOn(v);
+    setReceiving(v);
+    setNote(v ? "Ready. Your other phone can now send to this one while this notification stays on." : "Turned off.");
+  };
+
+  const guard = async (label: string, fn: () => Promise<{ ok: boolean; error?: string }>, okText: string) => {
+    setBusy(label);
+    const r = await fn();
+    setBusy("");
+    setBar(progress());
+    setNote(r.ok ? okText : r.error ?? "That did not work.");
+    return r.ok;
+  };
+
+  const pickFiles = async (peer: Peer) => {
+    setPeerSheet(null);
+    const res = await DocumentPicker.getDocumentAsync({ type: "*/*", copyToCacheDirectory: false, multiple: true });
+    if (res.canceled || !res.assets?.length) return;
+    let sent = 0;
+    for (const a of res.assets) {
+      setBusy(`Sending ${a.name}…`);
+      const r = await sendFile(peer, { uri: a.uri, name: a.name, size: a.size ?? 0 });
+      if (!r.ok) {
+        setBusy("");
+        return setNote(r.error ?? `Could not send ${a.name}.`);
+      }
+      sent++;
+    }
+    setBusy("");
+    setNote(`Sent ${sent} file${sent === 1 ? "" : "s"} to ${peer.name}. They are in Downloads › Diablo Link there.`);
+  };
+
+  const sendPending = async (peer: Peer) => {
+    if (!pending) return;
+    setSendTo(false);
+    const files = pending.files;
+    const t = pending.text.trim();
+    if (t) {
+      const isLink = /^https?:\/\/\S+$/i.test(t);
+      if (!(await guard("Sending…", () => sendItem(peer, isLink ? "link" : "text", titleOf(t, "Shared text"), t), "Sent."))) return;
+    }
+    for (const f of files) {
+      setBusy(`Sending ${f.name}…`);
+      const r = await ask(peer, { op: "put", name: f.name, size: f.size }, f.path);
+      if (!r.ok) {
+        setBusy("");
+        setNote(r.error ?? `Could not send ${f.name}.`);
+        return;
+      }
+    }
+    setBusy("");
+    setNote(`Sent to ${peer.name}.`);
+    onPendingDone?.();
+  };
+
+  const startShowCode = () => {
+    setAddSheet(false);
+    const code = startPairing();
+    if (!code) return setNote("This version cannot pair phones.");
+    setCodeSheet(code);
+  };
+  const closeCode = () => {
+    stopPairing();
+    setCodeSheet(null);
+    void refresh();
+  };
+  const startFind = async () => {
+    setAddSheet(false);
+    setFindSheet(true);
+    setNearby(null);
+    setPickNear(null);
+    setCodeIn("");
+    setNearby((await findNearby()).filter((n) => n.pairing));
+  };
+  const join = async () => {
+    if (!pickNear) return;
+    setBusy("Pairing…");
+    const r = await joinPhone(pickNear, codeIn, cfg.name);
+    setBusy("");
+    if (r.ok) {
+      setFindSheet(false);
+      setNote(`Paired with ${pickNear.name}.`);
+      void refresh();
+    } else setNote(r.error ?? "Pairing failed.");
+  };
+
+  const openBrowse = async (peer: Peer, path: string, stack: string[]) => {
+    setPeerSheet(null);
+    setBusy("Looking in the other phone…");
+    const r = await browse(peer, path);
+    setBusy("");
+    if (!r.ok) return setNote(r.error ?? "Could not open that.");
+    setView({ peer, path: r.path, entries: r.entries, stack });
+  };
+  const download = async (peer: Peer, e: Entry) => {
+    setBusy(`Getting ${e.n}…`);
+    const r = await fetchFile(peer, e);
+    setBusy("");
+    setBar(progress());
+    setNote(r.ok ? `Saved ${e.n} in Downloads › Diablo Link.` : (r.error as string) ?? "Could not get that file.");
+  };
+
+  const saveAsNote = async (r: Received) => {
+    await addNote(kv, r.text || r.title, r.title || titleOf(r.text));
+    markDone(r, "Saved as a note.");
+  };
+  const saveAsTask = async (r: Received) => {
+    await addTask(kv, (r.title || titleOf(r.text, "Task")).slice(0, 160), undefined, { source: "user" });
+    void import("@/lib/reminders").then((m) => m.rescheduleReminders(kv));
+    markDone(r, "Added as a task.");
+  };
+  const markDone = (r: Received, msg: string) => {
+    const next = received.map((x) => (x.id === r.id ? { ...x, done: true } : x));
+    setReceived(next);
+    void saveReceived(next);
+    setItem(null);
+    setNote(msg);
+  };
+  const dropItem = (r: Received) => {
+    const next = received.filter((x) => x.id !== r.id);
+    setReceived(next);
+    void saveReceived(next);
+    setItem(null);
+  };
+  const unpair = (p: Peer) =>
+    appAlert(`Unpair ${p.name}?`, "Both phones keep their own data. You can pair again later.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Unpair", style: "destructive", onPress: () => { nativeLink()?.removePeer(p.pid); setPeerSheet(null); void refresh(); } },
+    ]);
+
+  const pct = percent(bar.done, bar.total);
+
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.backdrop} />
+      <View style={styles.panel}>
+        <View style={styles.header}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={view ? () => (view.stack.length ? void openBrowse(view.peer, view.stack[view.stack.length - 1], view.stack.slice(0, -1)) : setView(null)) : onClose} style={styles.backBtn}>
+            <MaterialIcons name="arrow-back" size={26} color="#A31621" />
+          </Pressable>
+          <Text numberOfLines={1} style={styles.title}>{view ? view.path ? fileNameOf(view.path) : view.peer.name : "My other phone"}</Text>
+        </View>
+
+        {!supported ? <Text style={styles.empty}>This version cannot share between phones yet. Install the newest build.</Text> : null}
+
+        {busy || (bar.active && bar.total > 0) ? (
+          <View style={styles.progress}>
+            <Text numberOfLines={1} style={styles.hint}>{busy || bar.name}{bar.active && bar.total ? ` · ${humanSize(bar.done)} of ${humanSize(bar.total)}` : ""}</Text>
+            {bar.active && bar.total ? (
+              <View style={styles.track}>
+                <View style={[styles.fill, { width: `${pct}%` }]} />
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+        {note ? <Text style={styles.hint}>{note}</Text> : null}
+
+        {view ? (
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
+            {view.entries.length === 0 ? <Text style={styles.empty}>{view.path ? "This folder is empty." : "No folders are shared on that phone. Open Share folders there and switch some on."}</Text> : null}
+            {view.entries.map((e) => (
+              <Pressable key={e.p} accessibilityRole="button" onPress={() => (e.d ? void openBrowse(view.peer, e.p, [...view.stack, view.path]) : void download(view.peer, e))} style={styles.row}>
+                <MaterialIcons name={e.d ? "folder" : "insert-drive-file"} size={24} color={e.d ? "#A31621" : "#77736D"} />
+                <View style={{ flex: 1 }}>
+                  <Text numberOfLines={1} style={styles.value}>{e.n}</Text>
+                  {!e.d ? <Text style={styles.tiny}>{humanSize(e.s)} · tap to get</Text> : null}
+                </View>
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : (
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
+            <SheetGroup title="This phone">
+              <SheetRow icon="smartphone" label={cfg.name} hint="Tap to rename" onPress={() => { setNameIn(cfg.name); setMyName(true); }} />
+              <SheetRow icon="wifi-tethering" label="Ready to receive" hint="Lets your paired phone send to this one. Shows a small notification." right={<Switch value={on} onValueChange={toggleOn} disabled={!supported} />} />
+              <SheetRow icon="folder-shared" label="Share folders" hint={cfg.roots.length ? `${cfg.roots.length} folder${cfg.roots.length === 1 ? "" : "s"} can be looked in` : "None: your other phone cannot look in this one"} onPress={() => setFolders(true)} />
+            </SheetGroup>
+
+            <SheetGroup title="Your phones">
+              {cfg.peers.map((p) => (
+                <SheetRow key={p.pid} icon="smartphone" label={p.name} hint="Tap to send, ring or look in its files" onPress={() => setPeerSheet(p)} />
+              ))}
+              <SheetRow icon="add" label="Add a phone" hint="Both phones need Diablo, on the same Wi-Fi" onPress={() => setAddSheet(true)} />
+            </SheetGroup>
+
+            {received.length ? (
+              <SheetGroup title="Received">
+                {received.slice(0, 30).map((r) => (
+                  <SheetRow key={r.id} icon={ICON[r.kind]} label={r.title || LABEL[r.kind]} hint={`${LABEL[r.kind]}${r.from ? ` from ${r.from}` : ""}${r.done ? " · done" : ""}`} onPress={() => setItem(r)} />
+                ))}
+              </SheetGroup>
+            ) : null}
+            <Text style={styles.hint}>Only phones you paired can connect, everything is encrypted, and nothing goes through the internet.</Text>
+          </ScrollView>
+        )}
+      </View>
+
+      <Sheet visible={!!peerSheet} title={peerSheet?.name ?? ""} onClose={() => setPeerSheet(null)}>
+        {peerSheet ? (
+          <>
+            <SheetGroup>
+              <SheetRow icon="upload-file" label="Send files" hint="Any size, any type" onPress={() => void pickFiles(peerSheet)} />
+              <SheetRow icon="edit" label="Send a note, link or text" onPress={() => { setTextSheet(peerSheet); setText(""); setPeerSheet(null); }} />
+              <SheetRow icon="folder-open" label="Look in its files" hint="Only folders shared on that phone" onPress={() => void openBrowse(peerSheet, "", [])} />
+              <SheetRow icon="notifications-active" label="Find that phone" hint="Rings it loudly, even on silent" onPress={() => { const p = peerSheet; setPeerSheet(null); void guard("Ringing…", () => ringPhone(p), `${p.name} is ringing. It stops by itself after a minute.`); }} />
+            </SheetGroup>
+            <SheetGroup>
+              <SheetRow icon="edit" label="Rename" onPress={() => { setNameIn(peerSheet.name); setRename(peerSheet); setPeerSheet(null); }} />
+              <SheetRow icon="link-off" label="Unpair" danger onPress={() => unpair(peerSheet)} />
+            </SheetGroup>
+          </>
+        ) : null}
+      </Sheet>
+
+      <Sheet visible={sendTo} title="Send to which phone?" onClose={() => { setSendTo(false); onPendingDone?.(); }}>
+        <SheetGroup>
+          {cfg.peers.map((p) => (
+            <SheetRow key={p.pid} icon="smartphone" label={p.name} onPress={() => void sendPending(p)} />
+          ))}
+          {cfg.peers.length === 0 ? <SheetRow icon="add" label="Add a phone first" onPress={() => { setSendTo(false); setAddSheet(true); }} /> : null}
+        </SheetGroup>
+      </Sheet>
+
+      <Sheet visible={addSheet} title="Add a phone" onClose={() => setAddSheet(false)}>
+        <Text style={styles.hint}>Open Diablo on both phones, on the same Wi-Fi (or one phone's hotspot). On the first phone choose “Show a code”. On the other choose “Enter a code”.</Text>
+        <SheetGroup>
+          <SheetRow icon="pin" label="Show a code" hint="This phone shows a code for two minutes" onPress={startShowCode} />
+          <SheetRow icon="keyboard" label="Enter a code" hint="Find the phone that is showing one" onPress={() => void startFind()} />
+        </SheetGroup>
+      </Sheet>
+
+      <Sheet visible={codeSheet !== null} title="Your code" onClose={closeCode}>
+        <Text style={styles.code}>{formatCode(codeSheet ?? "")}</Text>
+        <Text style={styles.hint}>On your other phone, open Diablo, go to My other phone → Add a phone → Enter a code, pick this phone and type this code. It works for two minutes, for one phone.</Text>
+      </Sheet>
+
+      <Sheet visible={findSheet} title="Enter a code" onClose={() => setFindSheet(false)} maxHeight="88%">
+        {nearby === null ? <Text style={styles.hint}>Looking for a phone that is showing a code…</Text> : null}
+        {nearby && nearby.length === 0 ? <Text style={styles.hint}>No phone found. On the other phone choose “Show a code”, then try again. Both must be on the same Wi-Fi.</Text> : null}
+        {nearby && nearby.length > 0 ? (
+          <SheetGroup title="Phones showing a code">
+            {nearby.map((n) => (
+              <SheetRow key={n.host} icon="smartphone" label={n.name} selected={pickNear?.host === n.host} onPress={() => setPickNear(n)} />
+            ))}
+          </SheetGroup>
+        ) : null}
+        {pickNear ? (
+          <>
+            <TextInput value={codeIn} onChangeText={(t) => setCodeIn(formatCode(t))} placeholder="Code, like K7M2-9QPX" placeholderTextColor="#A19D96" autoCapitalize="characters" autoCorrect={false} style={styles.codeInput} />
+            <Pressable accessibilityRole="button" disabled={!isValidCode(codeIn)} onPress={() => void join()} style={[styles.primary, !isValidCode(codeIn) && { opacity: 0.4 }]}>
+              <Text style={styles.primaryText}>Pair</Text>
+            </Pressable>
+          </>
+        ) : null}
+        <Pressable accessibilityRole="button" onPress={() => void startFind()} style={styles.secondary}>
+          <Text style={styles.secondaryText}>Search again</Text>
+        </Pressable>
+      </Sheet>
+
+      <Sheet visible={!!textSheet} title={`Send to ${textSheet?.name ?? ""}`} onClose={() => setTextSheet(null)} maxHeight="80%">
+        <TextInput value={text} onChangeText={setText} multiline placeholder="Write or paste a note, link or text" placeholderTextColor="#A19D96" style={[styles.codeInput, { minHeight: 110, textAlignVertical: "top", letterSpacing: 0 }]} />
+        <SheetGroup>
+          <SheetRow icon="description" label="Send as a note" disabled={!text.trim()} onPress={() => { const p = textSheet; if (!p) return; setTextSheet(null); void guard("Sending…", () => sendItem(p, "note", titleOf(text), text), "Sent as a note."); }} />
+          <SheetRow icon="check-circle-outline" label="Send as a task" disabled={!text.trim()} onPress={() => { const p = textSheet; if (!p) return; setTextSheet(null); void guard("Sending…", () => sendItem(p, "task", titleOf(text, "Task"), text), "Sent as a task."); }} />
+          <SheetRow icon="send" label="Send as plain text" disabled={!text.trim()} onPress={() => { const p = textSheet; if (!p) return; setTextSheet(null); void guard("Sending…", () => sendItem(p, /^https?:\/\/\S+$/i.test(text.trim()) ? "link" : "text", titleOf(text), text), "Sent."); }} />
+        </SheetGroup>
+      </Sheet>
+
+      <Sheet visible={folders} title="Share folders" onClose={() => setFolders(false)}>
+        <Text style={styles.hint}>Your paired phone can look in and copy files from the folders you switch on. Everything else stays private. Switch all off to share nothing.</Text>
+        <SheetGroup>
+          {SHARE_CHOICES.map((c) => (
+            <SheetRow key={c.id} icon="folder" label={c.label} right={<Switch value={isShared(cfg.roots, c.id)} onValueChange={(v) => { const next = toggleShared(cfg.roots, c.id, v); nativeLink()?.setRoots(JSON.stringify(next)); setCfg({ ...cfg, roots: next }); }} />} />
+          ))}
+        </SheetGroup>
+      </Sheet>
+
+      <Sheet visible={!!rename || myName} title={myName ? "Name of this phone" : "Rename"} onClose={() => { setRename(null); setMyName(false); }}>
+        <TextInput value={nameIn} onChangeText={setNameIn} placeholder="Name" placeholderTextColor="#A19D96" style={styles.codeInput} />
+        <Pressable accessibilityRole="button" disabled={!nameIn.trim()} onPress={() => { if (myName) nativeLink()?.setName(nameIn); else if (rename) nativeLink()?.setPeerName(rename.pid, nameIn); setRename(null); setMyName(false); void refresh(); }} style={[styles.primary, !nameIn.trim() && { opacity: 0.4 }]}>
+          <Text style={styles.primaryText}>Save</Text>
+        </Pressable>
+      </Sheet>
+
+      <Sheet visible={!!item} title={item ? item.title || LABEL[item.kind] : ""} onClose={() => setItem(null)} maxHeight="80%">
+        {item ? (
+          <>
+            {item.text ? <Text style={styles.preview} numberOfLines={10}>{item.text}</Text> : null}
+            {item.kind === "file" ? <Text style={styles.hint}>{humanSize(item.size)} · saved at {item.path.replace("/storage/emulated/0/", "")}</Text> : null}
+            <SheetGroup>
+              {item.kind === "note" || item.kind === "text" || item.kind === "clip" || item.kind === "link" ? <SheetRow icon="description" label="Save as a note" onPress={() => void saveAsNote(item)} /> : null}
+              {item.kind === "task" || item.kind === "text" ? <SheetRow icon="check-circle-outline" label="Add as a task" onPress={() => void saveAsTask(item)} /> : null}
+              {item.kind === "link" ? <SheetRow icon="open-in-new" label="Open the link" onPress={() => void Linking.openURL(item.text.trim())} /> : null}
+              {item.text ? <SheetRow icon="content-copy" label="Copy" onPress={() => void copyText(item.text).then(() => { setItem(null); setNote("Copied."); })} /> : null}
+              <SheetRow icon="delete-outline" label="Remove from this list" danger onPress={() => dropItem(item)} />
+            </SheetGroup>
+          </>
+        ) : null}
+      </Sheet>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.28)" },
+  panel: { ...SCREEN_PANEL },
+  header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 8, minHeight: 48 },
+  backBtn: { alignItems: "center", height: 44, justifyContent: "center", marginLeft: -8, width: 44 },
+  title: { color: "#1F1D1B", flex: 1, fontFamily: "serif", fontSize: 22 },
+  hint: { color: "#77736D", fontSize: 12, lineHeight: 18, marginBottom: 8, paddingHorizontal: 4, paddingVertical: 4 },
+  tiny: { color: "#A19D96", fontSize: 12, marginTop: 2 },
+  value: { color: "#1F1D1B", fontSize: 15 },
+  empty: { color: "#77736D", fontSize: 14, lineHeight: 20, paddingHorizontal: 8, paddingTop: 24, textAlign: "center" },
+  row: { alignItems: "center", flexDirection: "row", gap: 12, paddingHorizontal: 4, paddingVertical: 12 },
+  progress: { marginBottom: 8, paddingHorizontal: 4 },
+  track: { backgroundColor: "#E7E4DE", borderRadius: 999, height: 6, overflow: "hidden" },
+  fill: { backgroundColor: "#A31621", height: 6 },
+  code: { color: "#A31621", fontFamily: "serif", fontSize: 40, letterSpacing: 4, paddingVertical: 24, textAlign: "center" },
+  codeInput: { backgroundColor: "#F9F8F5", borderColor: "#E7E4DE", borderRadius: 16, borderWidth: 1, color: "#1F1D1B", fontSize: 18, letterSpacing: 2, marginBottom: 12, padding: 14 },
+  primary: { alignItems: "center", backgroundColor: "#A31621", borderRadius: 999, marginBottom: 8, paddingVertical: 14 },
+  primaryText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
+  secondary: { alignItems: "center", borderColor: "#E7E4DE", borderRadius: 999, borderWidth: 1, paddingVertical: 14 },
+  secondaryText: { color: "#1F1D1B", fontSize: 14, fontWeight: "600" },
+  preview: { backgroundColor: "#F9F8F5", borderColor: "#E7E4DE", borderRadius: 16, borderWidth: 1, color: "#1F1D1B", fontSize: 14, lineHeight: 20, marginBottom: 12, padding: 12 },
+});

@@ -29,6 +29,7 @@ type Props = {
   onClose: () => void;
   onOpenProactive?: () => void;
   onOpenGoogle?: () => void;
+  onOpenPhone?: () => void;
   /** Called after anything that changes the stored conversation (import, undo, delete). */
   onConversationChanged: () => void;
 };
@@ -37,7 +38,7 @@ type Props = {
  * Settings flow for Diablo's data: backup, restore, inspect/delete memories,
  * and the only place where conversation history can be deleted.
  */
-export function DataPanel({ onClose, onConversationChanged, onOpenProactive, onOpenGoogle }: Props) {
+export function DataPanel({ onClose, onConversationChanged, onOpenProactive, onOpenGoogle, onOpenPhone }: Props) {
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [memQuery, setMemQuery] = useState("");
   const [learn, setLearn] = useState(true);
@@ -224,8 +225,15 @@ export function DataPanel({ onClose, onConversationChanged, onOpenProactive, onO
             Your conversation, notes, tasks and memories are stored on this phone and kept between launches.
           </Text>
 
-          {onOpenProactive || onOpenGoogle ? (
+          {onOpenProactive || onOpenGoogle || onOpenPhone ? (
             <View style={{ gap: 8, marginTop: 16 }}>
+              {onOpenPhone ? (
+                <Pressable accessibilityRole="button" onPress={onOpenPhone} style={{ alignItems: "center", backgroundColor: "#F9F8F5", borderColor: "#E7E4DE", borderRadius: 16, borderWidth: 1, flexDirection: "row", gap: 12, padding: 14 }}>
+                  <MaterialIcons name="devices" size={22} color="#1F1D1B" />
+                  <Text style={{ color: "#1F1D1B", flex: 1, fontSize: 15 }}>My other phone</Text>
+                  <MaterialIcons name="chevron-right" size={22} color="#A31621" />
+                </Pressable>
+              ) : null}
               {onOpenProactive ? (
                 <Pressable accessibilityRole="button" onPress={onOpenProactive} style={{ alignItems: "center", backgroundColor: "#F9F8F5", borderColor: "#E7E4DE", borderRadius: 16, borderWidth: 1, flexDirection: "row", gap: 12, padding: 14 }}>
                   <MaterialIcons name="notifications-active" size={22} color="#1F1D1B" />

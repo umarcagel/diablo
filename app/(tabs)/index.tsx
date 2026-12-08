@@ -61,6 +61,8 @@ import { kindOf as attKindOf } from "@/shared/note-attachments";
 import { attachmentFromShared, cleanSharedFiles, onShareReceived, takeShare } from "@/lib/share-intake";
 import { isImage, isPdf, linkIn, noteFromShare, taskTitleFromShare, type ShareAction, type SharePayload } from "@/shared/share";
 import { setPdfMakerOpener } from "@/lib/pdf-maker-events";
+import { LinkPanel } from "@/components/link-panel";
+import { hasLink } from "@/lib/link";
 import { PeoplePanel } from "@/components/people-panel";
 import { Sheet, SheetGroup, SheetRow } from "@/components/sheet";
 import { SavedVideosPanel } from "@/components/saved-videos-panel";
@@ -274,6 +276,8 @@ export default function HomeScreen() {
   const [devNotesOpen, setDevNotesOpen] = useState(false);
   const [videosOpen, setVideosOpen] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkPending, setLinkPending] = useState<SharePayload | null>(null);
   const [displayOpen, setDisplayOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [pdfMakerOpen, setPdfMakerOpen] = useState(false);
@@ -325,6 +329,11 @@ export default function HomeScreen() {
         await addTask(kv, title, undefined, { source: "shared" });
         void import("@/lib/reminders").then((m) => m.rescheduleReminders(kv));
         say(`Added a task: “${title}”. I'll remind you every day until you tell me it's done.`);
+      } else if (action === "phone") {
+        setLinkPending(p);
+        setLinkOpen(true);
+        setSharePayload(null);
+        return;
       } else if (action === "video") {
         const lib = await import("@/lib/saved-videos");
         const r = await lib.addFromLink(linkIn(p.text) ?? p.text);
@@ -1022,7 +1031,7 @@ export default function HomeScreen() {
   const backClosers = useRef<Array<() => void>>([]);
   const lastBack = useRef(0);
   const otherScreenOpen = useRef(false);
-  otherScreenOpen.current = filesOpen || devNotesOpen || videosOpen || peopleOpen || displayOpen;
+  otherScreenOpen.current = filesOpen || devNotesOpen || videosOpen || peopleOpen || linkOpen || displayOpen;
   backClosers.current = [
     sharePayload ? () => closeShare() : null,
     infoPage ? () => { setInfoPage(null); setNewReleases([]); } : null,
@@ -1394,7 +1403,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!conversation) return;
-    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || googleOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || chatsOpen || pickOpen || cardView || scoutOpen || searchOpen || notesOpen || filesOpen || devNotesOpen || videosOpen || peopleOpen || displayOpen || inboxOpen || pdfMakerOpen || infoPage) return;
+    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || googleOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || chatsOpen || pickOpen || cardView || scoutOpen || searchOpen || notesOpen || filesOpen || devNotesOpen || videosOpen || peopleOpen || linkOpen || displayOpen || inboxOpen || pdfMakerOpen || infoPage) return;
     // Give the speaker a moment to release the audio so the recogniser can start cleanly.
     const t = setTimeout(() => {
       if (conversationRef.current) {
@@ -1404,7 +1413,7 @@ export default function HomeScreen() {
     }, missedTurns.current > 0 ? 1500 : 900);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, googleOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, chatsOpen, pickOpen, cardView, scoutOpen, searchOpen, notesOpen, filesOpen, devNotesOpen, videosOpen, peopleOpen, displayOpen, inboxOpen, pdfMakerOpen, infoPage]);
+  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, googleOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, chatsOpen, pickOpen, cardView, scoutOpen, searchOpen, notesOpen, filesOpen, devNotesOpen, videosOpen, peopleOpen, linkOpen, displayOpen, inboxOpen, pdfMakerOpen, infoPage]);
 
   useEffect(() => {
     if (!pending || countdown === null) return;
@@ -2114,6 +2123,7 @@ export default function HomeScreen() {
         {scoutOpen ? <ScoutPanel settings={settings} onClose={() => setScoutOpen(false)} /> : null}
         {notesOpen ? <NotesPanel onClose={() => setNotesOpen(false)} onOpenPhoneNotes={() => { setNotesOpen(false); setDevNotesOpen(true); }} onOpenInbox={() => { setNotesOpen(false); setInboxOpen(true); }} /> : null}
         {filesOpen ? <FilesPanel onClose={() => setFilesOpen(false)} /> : null}
+        {linkOpen ? <LinkPanel pending={linkPending} onPendingDone={() => { if (linkPending) void cleanSharedFiles(linkPending.files); setLinkPending(null); }} onClose={() => { if (linkPending) void cleanSharedFiles(linkPending.files); setLinkPending(null); setLinkOpen(false); }} /> : null}
         {peopleOpen ? <PeoplePanel settings={settings} onSettingsChange={updateSettings} onClose={() => setPeopleOpen(false)} onAsk={(text) => { setPeopleOpen(false); void runTurn(text, "text"); }} /> : null}
         <Sheet visible={displayOpen} title="Display" onClose={() => setDisplayOpen(false)}>
           <SheetGroup>
@@ -2126,7 +2136,7 @@ export default function HomeScreen() {
         {inboxOpen ? <InboxPanel onClose={() => setInboxOpen(false)} /> : null}
         {pdfMakerOpen ? <PdfMakerPanel initial={pdfMakerInitial} onClose={() => { setPdfMakerOpen(false); setPdfMakerInitial(undefined); }} /> : null}
         {attachSheetOpen ? <AttachSheet onChoose={chooseAttach} onClose={() => setAttachSheetOpen(false)} /> : null}
-        {sharePayload ? <SharePanel payload={sharePayload} onChoose={(a) => void chooseShare(a)} onClose={() => closeShare()} /> : null}
+        {sharePayload ? <SharePanel payload={sharePayload} canSendToPhone={hasLink()} onChoose={(a) => void chooseShare(a)} onClose={() => closeShare()} /> : null}
 
         {alarmsOpen ? (
           <AlarmsPanel
@@ -2161,6 +2171,7 @@ export default function HomeScreen() {
           <DataPanel
             onOpenProactive={() => { setDataPanelOpen(false); setScoutOpen(true); }}
             onOpenGoogle={() => { setDataPanelOpen(false); setGoogleOpen(true); }}
+            onOpenPhone={() => { setDataPanelOpen(false); setLinkOpen(true); }}
             onClose={() => setDataPanelOpen(false)}
             onConversationChanged={() => void reloadConversation()}
           />

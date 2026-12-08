@@ -686,3 +686,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 2.3.1
 - READ_SMS/READ_CALL_LOG/SEND_SMS removed (Play Protect blocked install). lib/people.ts MESSAGES_AVAILABLE=false hides Messages/Calls tabs and message backup; people skill now only contact_find. Code kept for a later Play/sideload split.
 - Chat tools messages_search/payments_summary/calls_recent/text_now removed from shared/agent-tools.ts (see git history of 2.3.0 to restore with the permissions).
+
+## 2.4.0 my other phone
+- modules/diablo-link (Kotlin): own framed AES-256-GCM protocol over raw TCP (port 8765) + UDP discovery (8766); pairing code (8 chars, SecureRandom, 2 min) -> per-peer 32-byte secret; ops hello/pair/item/put/get/list/ring; LinkService foreground (specialUse); config in filesDir/link-config.json (peers+secrets, roots); inbox jsonl. shared/link.ts (+tests), lib/link.ts, components/link-panel.tsx, share action "phone". Entry: Data panel > My other phone. Not device-tested; Kotlin first compiled by CI. Left out: voice messages, photo remote, continue-reading, contacts sync.

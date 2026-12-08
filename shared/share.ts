@@ -5,7 +5,7 @@ export type SharedFile = { path: string; name: string; mime: string; size: numbe
 export type SharePayload = { text: string; subject: string; files: SharedFile[] };
 
 export type ShareKind = "link" | "text" | "images" | "pdf" | "mixed" | "other";
-export type ShareAction = "note" | "task" | "read" | "ask" | "pdf-maker" | "attach" | "video";
+export type ShareAction = "note" | "task" | "read" | "ask" | "pdf-maker" | "attach" | "video" | "phone";
 
 export function parseShare(raw: string): SharePayload | null {
   try {
@@ -46,7 +46,12 @@ export function classify(p: SharePayload): ShareKind {
   return linkIn(p.text) ? "link" : "text";
 }
 
-export function actionsFor(kind: ShareKind, p: SharePayload): { action: ShareAction; label: string }[] {
+export function actionsFor(kind: ShareKind, p: SharePayload, opts: { phone?: boolean } = {}): { action: ShareAction; label: string }[] {
+  const base = baseActions(kind, p);
+  return opts.phone ? [...base, { action: "phone", label: "Send to my other phone" }] : base;
+}
+
+function baseActions(kind: ShareKind, p: SharePayload): { action: ShareAction; label: string }[] {
   switch (kind) {
     case "link":
       return [
