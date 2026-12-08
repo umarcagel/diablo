@@ -6,7 +6,7 @@ import { Sheet, SheetGroup, SheetRow } from "@/components/sheet";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { copyText } from "@/lib/clipboard";
 import type { DiabloSettings } from "@/lib/settings";
-import { BLOCKED_HELP, allowed, ask, exportContacts, exportMessages, findBackups, hasPeopleModule, loadCalls, loadContacts, loadMessages, openAppSettings, openBackup, type Kind } from "@/lib/people";
+import { MESSAGES_AVAILABLE, BLOCKED_HELP, allowed, ask, exportContacts, exportMessages, findBackups, hasPeopleModule, loadCalls, loadContacts, loadMessages, openAppSettings, openBackup, type Kind } from "@/lib/people";
 import { addNote, addTask, kv } from "@/lib/storage";
 import { callKind, dayLabel, labelFor, makeLookup, messagesOfThread, redactCodes, searchCalls, searchContacts, searchMessages, threadsOf, type Call, type Contact, type Sms } from "@/shared/people";
 
@@ -142,7 +142,7 @@ export function PeoplePanel({ settings, onSettingsChange, onClose, onAsk }: { se
         ) : (
           <>
             <View style={styles.tabs}>
-              {(["contacts", "messages", "calls"] as Tab[]).map((t) => (
+              {((MESSAGES_AVAILABLE ? ["contacts", "messages", "calls"] : ["contacts"]) as Tab[]).map((t) => (
                 <Pressable key={t} accessibilityRole="button" onPress={() => { setTab(t); setQuery(""); setBlocked(false); }} style={[styles.chip, tab === t && styles.chipOn]}>
                   <Text style={tab === t ? styles.chipTextOn : styles.chipText}>{TITLE[t]}</Text>
                 </Pressable>
@@ -256,11 +256,11 @@ export function PeoplePanel({ settings, onSettingsChange, onClose, onAsk }: { se
       <Sheet visible={menu} title="People" onClose={() => setMenu(false)}>
         <SheetGroup title="Backup">
           <SheetRow icon="contacts" label="Save contacts" hint="One .vcf file any phone can import" onPress={() => void run(exportContacts)} />
-          <SheetRow icon="save-alt" label="Save messages" hint="Backup, readable text and spreadsheet" onPress={() => void run(exportMessages)} />
-          <SheetRow icon="folder-open" label="Open a message backup" hint="A file saved by Diablo, such as from your old phone" onPress={() => void showBackups()} />
+          {MESSAGES_AVAILABLE ? <SheetRow icon="save-alt" label="Save messages" hint="Backup, readable text and spreadsheet" onPress={() => void run(exportMessages)} /> : null}
+          {MESSAGES_AVAILABLE ? <SheetRow icon="folder-open" label="Open a message backup" hint="A file saved by Diablo, such as from your old phone" onPress={() => void showBackups()} /> : null}
         </SheetGroup>
         <SheetGroup>
-          <SheetRow icon="auto-awesome" label="Use in chat" hint="Ask Diablo about messages, calls and contacts. Codes are hidden." right={<Switch value={chatOn} onValueChange={toggleChat} />} />
+          <SheetRow icon="auto-awesome" label="Use in chat" hint="Ask Diablo who someone is or their number" right={<Switch value={chatOn} onValueChange={toggleChat} />} />
         </SheetGroup>
       </Sheet>
 

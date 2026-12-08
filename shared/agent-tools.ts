@@ -1050,51 +1050,11 @@ export const TOOLS: readonly ToolSpec[] = [
     },
   },
   {
-    name: "messages_search",
-    description: "Search the user's text messages (SMS) on this phone, newest first. Use for what someone texted, bank or delivery alerts, appointments in texts. One-time codes are hidden from you; if asked for a code, tell the user to look at it in the People page.",
-    where: "device",
-    confirm: "none",
-    params: {
-      query: { type: "string", description: "Words to look for (all must appear). Empty to list the latest.", maxLength: 200 },
-      from: { type: "string", description: "Only messages from this contact name or number.", maxLength: 80 },
-      days: { type: "integer", description: "Only the last N days.", min: 1, max: 3650 },
-      limit: { type: "integer", description: "How many to return (default 10).", min: 1, max: 25 },
-    },
-  },
-  {
-    name: "payments_summary",
-    description: "Add up bank credit and debit alerts found in the user's text messages over the last N days. A guess from message wording, not accounting: say so.",
-    where: "device",
-    confirm: "none",
-    params: { days: { type: "integer", description: "How many days back (default 7).", min: 1, max: 365 } },
-  },
-  {
-    name: "calls_recent",
-    description: "List recent phone calls (incoming, outgoing, missed) from the call history.",
-    where: "device",
-    confirm: "none",
-    params: {
-      who: { type: "string", description: "Only calls with this contact name or number.", maxLength: 80 },
-      missed_only: { type: "boolean", description: "Only missed calls." },
-      limit: { type: "integer", description: "How many to return (default 10).", min: 1, max: 25 },
-    },
-  },
-  {
     name: "contact_find",
     description: "Look up a contact's phone numbers and emails by name or part of a number, or find who a number belongs to.",
     where: "device",
     confirm: "none",
     params: { query: { type: "string", description: "A name, part of a name or a number.", required: true, maxLength: 80 } },
-  },
-  {
-    name: "text_now",
-    description: "Send a text message directly from the phone to one contact or number. The user always approves the exact message first. Use phone_text instead when they only want to write a draft.",
-    where: "device",
-    confirm: "ask",
-    params: {
-      to: { type: "string", description: "A contact name or a phone number.", required: true, maxLength: 80 },
-      message: { type: "string", description: "The message text.", required: true, maxLength: 600 },
-    },
   },
   {
     name: "video_watch",

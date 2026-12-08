@@ -682,3 +682,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 2.3.0 people
 - modules/diablo-people (Kotlin: contacts, content://sms, call log, sendSms), lib/people.ts (permissions via PermissionsAndroid, exports to Download), shared/people.ts (pure, tested), components/people-panel.tsx, lib/device-tools-people.ts + tools messages_search/payments_summary/calls_recent/contact_find/text_now and skill "people" (defaultOff). Menu: saved/people/display; Proactive+Google moved into Data panel. READ_SMS may need "Allow restricted settings" on Android 13+ for sideloaded apps. Not device-tested; Kotlin untested until CI.
+
+## 2.3.1
+- READ_SMS/READ_CALL_LOG/SEND_SMS removed (Play Protect blocked install). lib/people.ts MESSAGES_AVAILABLE=false hides Messages/Calls tabs and message backup; people skill now only contact_find. Code kept for a later Play/sideload split.
+- Chat tools messages_search/payments_summary/calls_recent/text_now removed from shared/agent-tools.ts (see git history of 2.3.0 to restore with the permissions).

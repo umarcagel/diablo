@@ -62,7 +62,7 @@ const publicRuntime = {
 const config: ExpoConfig = {
   name: env.appName,
   slug: env.appSlug,
-  version: "2.3.0",
+  version: "2.3.1",
   extra: publicRuntime,
   orientation: "portrait",
   icon: "./assets/images/icon.png",
@@ -84,7 +84,7 @@ const config: ExpoConfig = {
     },
     predictiveBackGestureEnabled: false,
     package: env.androidPackage,
-    versionCode: 2300,
+    versionCode: 2310,
     permissions: [
       "POST_NOTIFICATIONS",
       "RECORD_AUDIO",
@@ -95,9 +95,6 @@ const config: ExpoConfig = {
       "WAKE_LOCK",
       "RECEIVE_BOOT_COMPLETED",
       "READ_CONTACTS",
-      "READ_SMS",
-      "READ_CALL_LOG",
-      "SEND_SMS",
       "MANAGE_EXTERNAL_STORAGE",
       "WRITE_SETTINGS",
       "ACCESS_NOTIFICATION_POLICY",

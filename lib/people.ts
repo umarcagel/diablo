@@ -18,6 +18,9 @@ export function nativePeople(): Native | null {
   }
 }
 
+/** Messages and call history need permissions that Google Play Protect blocks on sideloaded apps, so they are off in this build. */
+export const MESSAGES_AVAILABLE = false;
+
 export type Kind = "contacts" | "sms" | "calls";
 const PERM = { contacts: "android.permission.READ_CONTACTS", sms: "android.permission.READ_SMS", calls: "android.permission.READ_CALL_LOG" } as const;
 const WHY: Record<Kind, string> = {
