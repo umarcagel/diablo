@@ -74,6 +74,11 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
   };
   const resume = useResume(note ? `note:${note.id}` : null, (y) => scroller.current?.scrollTo({ y, animated: false }));
   const bodyY = useRef(0);
+  // While typing, Android can scroll the page to the bottom by itself. Remember a safe spot and undo any sudden jump that is not the person scrolling.
+  const safeY = useRef(0);
+  const dragging = useRef(false);
+  const typedAt = useRef(0);
+  const dragTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const headY = useRef<Record<number, number>>({});
   const [editing, setEditing] = useState(!note);
   const [sel, setSel] = useState({ start: 0, end: 0 });
@@ -146,6 +151,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
     touch();
   };
   const onChange = (t: string) => {
+    typedAt.current = Date.now();
     const special = onTyping(text, t);
     const final = special?.text ?? t;
     setText(final);
@@ -361,7 +367,22 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
         </View>
       </View>
 
-      <ScrollView ref={scroller} onScroll={resume.onScroll} scrollEventThrottle={resume.scrollEventThrottle} onContentSizeChange={resume.onContentSizeChange} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 96 }}>
+      <ScrollView
+        ref={scroller}
+        onScroll={(e) => {
+          const y = e.nativeEvent.contentOffset.y;
+          if (editing && !dragging.current && Date.now() - typedAt.current < 900 && Math.abs(y - safeY.current) > 160) {
+            scroller.current?.scrollTo({ y: safeY.current, animated: false });
+            return;
+          }
+          safeY.current = y;
+          resume.onScroll(e);
+        }}
+        onScrollBeginDrag={() => { dragging.current = true; if (dragTimer.current) clearTimeout(dragTimer.current); }}
+        onScrollEndDrag={() => { if (dragTimer.current) clearTimeout(dragTimer.current); dragTimer.current = setTimeout(() => { dragging.current = false; }, 500); }}
+        onMomentumScrollEnd={() => { dragging.current = false; }}
+        scrollEventThrottle={16}
+        onContentSizeChange={(w, h) => { if (!editing) resume.onContentSizeChange(w, h); }} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 96 }}>
         {editing ? (
           <TextInput value={title} onChangeText={(v) => (setTitle(v), touch())} placeholder="Title" placeholderTextColor={LOOK.faint} style={[styles.title, { fontSize: Math.round(size * 1.7) }]} multiline maxLength={200} />
         ) : (
