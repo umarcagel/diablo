@@ -692,3 +692,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 2.4.1
 - note-editor: guard against Android scrolling the page to the bottom while typing (restore safe scroll y when a jump >160px happens within 900ms of typing and the user is not dragging); resume nudges disabled while editing. Unverified on device; if still jumping, next step is giving the body TextInput an explicit measured height or its own scroll area.
+
+## 2.4.2 back navigation
+- index.tsx: returnTo ref + goTo(hideParent, showChild, restoreParent) / finishChild(hideChild); use these for any screen opened from another screen (user rule: back goes one step, never closes the whole menu). Reset returnTo in selectMenuItem.

@@ -278,6 +278,19 @@ export default function HomeScreen() {
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkPending, setLinkPending] = useState<SharePayload | null>(null);
+  // Back always goes one step: a screen opened from another screen brings that screen back when it closes.
+  const returnTo = useRef<(() => void) | null>(null);
+  const goTo = (hideParent: () => void, showChild: () => void, restoreParent: () => void) => {
+    returnTo.current = restoreParent;
+    hideParent();
+    showChild();
+  };
+  const finishChild = (hideChild: () => void) => {
+    hideChild();
+    const back = returnTo.current;
+    returnTo.current = null;
+    back?.();
+  };
   const [displayOpen, setDisplayOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [pdfMakerOpen, setPdfMakerOpen] = useState(false);
@@ -1037,8 +1050,8 @@ export default function HomeScreen() {
     infoPage ? () => { setInfoPage(null); setNewReleases([]); } : null,
     attachSheetOpen ? () => setAttachSheetOpen(false) : null,
     pdfMakerOpen ? () => { setPdfMakerOpen(false); setPdfMakerInitial(undefined); } : null,
-    inboxOpen ? () => setInboxOpen(false) : null,
-    notesOpen ? () => setNotesOpen(false) : null,
+    inboxOpen ? () => finishChild(() => setInboxOpen(false)) : null,
+    notesOpen ? () => finishChild(() => setNotesOpen(false)) : null,
     activityOpen ? () => setActivityOpen(false) : null,
     chatsOpen ? () => setChatsOpen(false) : null,
     modeSheetOpen ? () => setModeSheetOpen(false) : null,
@@ -1046,12 +1059,12 @@ export default function HomeScreen() {
     cardView ? () => setCardView(null) : null,
     actionMsg ? () => setActionMsg(null) : null,
     alarmsOpen ? () => setAlarmsOpen(false) : null,
-    googleOpen ? () => setGoogleOpen(false) : null,
+    googleOpen ? () => finishChild(() => setGoogleOpen(false)) : null,
     skillsOpen ? () => setSkillsOpen(false) : null,
     providersOpen ? () => setProvidersOpen(false) : null,
-    effortOpen ? () => setEffortOpen(false) : null,
-    sizeOpen ? () => setSizeOpen(false) : null,
-    scoutOpen ? () => setScoutOpen(false) : null,
+    effortOpen ? () => finishChild(() => setEffortOpen(false)) : null,
+    sizeOpen ? () => finishChild(() => setSizeOpen(false)) : null,
+    scoutOpen ? () => finishChild(() => setScoutOpen(false)) : null,
     searchOpen ? () => setSearchOpen(false) : null,
     voicePanelOpen ? () => setVoicePanelOpen(false) : null,
     dataPanelOpen ? () => setDataPanelOpen(false) : null,
@@ -1569,6 +1582,7 @@ export default function HomeScreen() {
   );
 
   const selectMenuItem = (item: MenuItem) => {
+    returnTo.current = null;
     setSelectedMenu(item);
     setMenuOpen(false);
     if (item === "model") {
@@ -2036,8 +2050,8 @@ export default function HomeScreen() {
           </View>
         ) : null}
 
-        {sizeOpen ? <TextSizeSheet onClose={() => setSizeOpen(false)} /> : null}
-        {effortOpen ? <EffortSheet value={settings.effort} onPick={(id) => updateSettings({ ...settings, effort: id })} onClose={() => setEffortOpen(false)} /> : null}
+        {sizeOpen ? <TextSizeSheet onClose={() => finishChild(() => setSizeOpen(false))} /> : null}
+        {effortOpen ? <EffortSheet value={settings.effort} onPick={(id) => updateSettings({ ...settings, effort: id })} onClose={() => finishChild(() => setEffortOpen(false))} /> : null}
 
         {providersOpen ? (
           <ProvidersPanel
@@ -2056,7 +2070,7 @@ export default function HomeScreen() {
           />
         ) : null}
 
-        {googleOpen ? <GooglePanel onClose={() => setGoogleOpen(false)} /> : null}
+        {googleOpen ? <GooglePanel onClose={() => finishChild(() => setGoogleOpen(false))} /> : null}
         <BrowserPanel
           onAsk={(text) => void runTurn(text, "text")}
           stepCap={settings.browserStepCap}
@@ -2119,21 +2133,21 @@ export default function HomeScreen() {
         ) : null}
         {infoPage === "whatsnew" ? <InfoPanel eyebrow="UPDATED" title="What's new" sections={releaseSections(newReleases.length ? newReleases : RELEASES.slice(0, 4))} onClose={() => { setInfoPage(null); setNewReleases([]); }} /> : null}
         {infoPage === "guide" ? <InfoPanel eyebrow="FOR TESTERS" title="Tester guide" sections={[...TESTER_GUIDE]} onClose={() => setInfoPage(null)} /> : null}
-        {searchOpen ? <UniversalSearch onClose={() => setSearchOpen(false)} onOpenNotes={() => { setSearchOpen(false); setNotesOpen(true); }} onOpenTasks={() => { setSearchOpen(false); setInboxOpen(true); }} /> : null}
-        {scoutOpen ? <ScoutPanel settings={settings} onClose={() => setScoutOpen(false)} /> : null}
-        {notesOpen ? <NotesPanel onClose={() => setNotesOpen(false)} onOpenPhoneNotes={() => { setNotesOpen(false); setDevNotesOpen(true); }} onOpenInbox={() => { setNotesOpen(false); setInboxOpen(true); }} /> : null}
+        {searchOpen ? <UniversalSearch onClose={() => setSearchOpen(false)} onOpenNotes={() => goTo(() => setSearchOpen(false), () => setNotesOpen(true), () => setSearchOpen(true))} onOpenTasks={() => goTo(() => setSearchOpen(false), () => setInboxOpen(true), () => setSearchOpen(true))} /> : null}
+        {scoutOpen ? <ScoutPanel settings={settings} onClose={() => finishChild(() => setScoutOpen(false))} /> : null}
+        {notesOpen ? <NotesPanel onClose={() => finishChild(() => setNotesOpen(false))} onOpenPhoneNotes={() => goTo(() => setNotesOpen(false), () => setDevNotesOpen(true), () => setNotesOpen(true))} onOpenInbox={() => goTo(() => setNotesOpen(false), () => setInboxOpen(true), () => setNotesOpen(true))} /> : null}
         {filesOpen ? <FilesPanel onClose={() => setFilesOpen(false)} /> : null}
-        {linkOpen ? <LinkPanel pending={linkPending} onPendingDone={() => { if (linkPending) void cleanSharedFiles(linkPending.files); setLinkPending(null); }} onClose={() => { if (linkPending) void cleanSharedFiles(linkPending.files); setLinkPending(null); setLinkOpen(false); }} /> : null}
+        {linkOpen ? <LinkPanel pending={linkPending} onPendingDone={() => { if (linkPending) void cleanSharedFiles(linkPending.files); setLinkPending(null); }} onClose={() => { if (linkPending) void cleanSharedFiles(linkPending.files); setLinkPending(null); finishChild(() => setLinkOpen(false)); }} /> : null}
         {peopleOpen ? <PeoplePanel settings={settings} onSettingsChange={updateSettings} onClose={() => setPeopleOpen(false)} onAsk={(text) => { setPeopleOpen(false); void runTurn(text, "text"); }} /> : null}
         <Sheet visible={displayOpen} title="Display" onClose={() => setDisplayOpen(false)}>
           <SheetGroup>
-            <SheetRow icon="text-fields" label="Text size" onPress={() => { setDisplayOpen(false); setSizeOpen(true); }} />
-            <SheetRow icon="speed" label="Effort" hint="How hard Diablo thinks before answering" onPress={() => { setDisplayOpen(false); setEffortOpen(true); }} />
+            <SheetRow icon="text-fields" label="Text size" onPress={() => goTo(() => setDisplayOpen(false), () => setSizeOpen(true), () => setDisplayOpen(true))} />
+            <SheetRow icon="speed" label="Effort" hint="How hard Diablo thinks before answering" onPress={() => goTo(() => setDisplayOpen(false), () => setEffortOpen(true), () => setDisplayOpen(true))} />
           </SheetGroup>
         </Sheet>
-        {videosOpen ? <SavedVideosPanel onSwitch={() => { setVideosOpen(false); setDevNotesOpen(true); }} onClose={() => setVideosOpen(false)} onAsk={(text) => { setVideosOpen(false); void runTurn(text, "text"); }} /> : null}
-        {devNotesOpen ? <DeviceNotesPanel onSwitch={() => { setDevNotesOpen(false); setVideosOpen(true); }} onClose={() => setDevNotesOpen(false)} onOpenNotes={() => { setDevNotesOpen(false); setNotesOpen(true); }} onOpenInbox={() => { setDevNotesOpen(false); setInboxOpen(true); }} /> : null}
-        {inboxOpen ? <InboxPanel onClose={() => setInboxOpen(false)} /> : null}
+        {videosOpen ? <SavedVideosPanel onSwitch={() => { returnTo.current = null; setVideosOpen(false); setDevNotesOpen(true); }} onClose={() => setVideosOpen(false)} onAsk={(text) => { setVideosOpen(false); void runTurn(text, "text"); }} /> : null}
+        {devNotesOpen ? <DeviceNotesPanel onSwitch={() => { returnTo.current = null; setDevNotesOpen(false); setVideosOpen(true); }} onClose={() => finishChild(() => setDevNotesOpen(false))} onOpenNotes={() => goTo(() => setDevNotesOpen(false), () => setNotesOpen(true), () => setDevNotesOpen(true))} onOpenInbox={() => goTo(() => setDevNotesOpen(false), () => setInboxOpen(true), () => setDevNotesOpen(true))} /> : null}
+        {inboxOpen ? <InboxPanel onClose={() => finishChild(() => setInboxOpen(false))} /> : null}
         {pdfMakerOpen ? <PdfMakerPanel initial={pdfMakerInitial} onClose={() => { setPdfMakerOpen(false); setPdfMakerInitial(undefined); }} /> : null}
         {attachSheetOpen ? <AttachSheet onChoose={chooseAttach} onClose={() => setAttachSheetOpen(false)} /> : null}
         {sharePayload ? <SharePanel payload={sharePayload} canSendToPhone={hasLink()} onChoose={(a) => void chooseShare(a)} onClose={() => closeShare()} /> : null}
@@ -2169,9 +2183,9 @@ export default function HomeScreen() {
 
         {dataPanelOpen ? (
           <DataPanel
-            onOpenProactive={() => { setDataPanelOpen(false); setScoutOpen(true); }}
-            onOpenGoogle={() => { setDataPanelOpen(false); setGoogleOpen(true); }}
-            onOpenPhone={() => { setDataPanelOpen(false); setLinkOpen(true); }}
+            onOpenProactive={() => goTo(() => setDataPanelOpen(false), () => setScoutOpen(true), () => setDataPanelOpen(true))}
+            onOpenGoogle={() => goTo(() => setDataPanelOpen(false), () => setGoogleOpen(true), () => setDataPanelOpen(true))}
+            onOpenPhone={() => goTo(() => setDataPanelOpen(false), () => setLinkOpen(true), () => setDataPanelOpen(true))}
             onClose={() => setDataPanelOpen(false)}
             onConversationChanged={() => void reloadConversation()}
           />
