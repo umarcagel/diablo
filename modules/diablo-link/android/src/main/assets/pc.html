@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Diablo</title>
+<style>
+:root{--bg:#0b0d10;--card:#14181d;--line:#232a32;--text:#e8edf2;--dim:#8d99a6;--acc:#e0533a;--ok:#4caf7d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,Segoe UI,Roboto,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line)}
+header b{font-size:18px}header span{color:var(--dim);font-size:14px}
+nav{display:flex;gap:4px;padding:8px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+nav button{background:none;border:0;color:var(--dim);padding:8px 14px;border-radius:8px;font:inherit;cursor:pointer}
+nav button.on{background:var(--card);color:var(--text)}
+main{max-width:860px;margin:0 auto;padding:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+h2{font-size:15px;margin:0 0 10px;color:var(--dim);font-weight:600}
+button.p,a.p{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:9px 16px;font:inherit;cursor:pointer;text-decoration:none;display:inline-block}
+button.p:disabled{opacity:.5}
+input,textarea{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit}
+textarea{min-height:120px;resize:vertical}
+.row{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--line)}.row:last-child{border:0}
+.row .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:default}.row .n.d{cursor:pointer}
+.dim{color:var(--dim);font-size:14px}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:28px;text-align:center;color:var(--dim)}.drop.hot{border-color:var(--acc);color:var(--text)}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--acc);width:0}
+.msg{color:var(--ok);margin-top:8px;min-height:20px}.msg.e{color:var(--acc)}
+.note{padding:10px 0;border-bottom:1px solid var(--line);white-space:pre-wrap;word-break:break-word}.note:last-child{border:0}
+.hide{display:none}
+#pair{max-width:420px;margin:12vh auto;text-align:center}#pair input{font-size:28px;letter-spacing:8px;text-align:center;margin:14px 0}
+</style></head><body>
+<div id="pair" class="hide card"><h2>Connect this computer</h2>
+<p>On your phone open Diablo → Data → My other phone → Add a PC, then type the 6 numbers shown.</p>
+<input id="pin" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="off">
+<button class="p" id="pairBtn">Connect</button><div class="msg e" id="pairMsg"></div></div>
+<div id="app" class="hide">
+<header><b>Diablo</b><span id="who"></span></header>
+<nav id="tabs"></nav>
+<main>
+<section id="t-files"><div class="card"><h2 id="crumb">Shared folders</h2><div id="list"></div></div></section>
+<section id="t-send" class="hide">
+<div class="card"><h2>Send files to the phone</h2><div class="drop" id="drop">Drop files here or <label style="color:var(--acc);cursor:pointer">choose<input id="pick" type="file" multiple hidden></label></div>
+<div class="bar"><i id="barI"></i></div><div class="msg" id="upMsg"></div></div>
+<div class="card"><h2>Send text to the phone</h2><textarea id="txt" placeholder="Type or paste here"></textarea>
+<p><button class="p" data-k="note">Save as note</button> <button class="p" data-k="task">Add as task</button> <button class="p" data-k="text">Just send</button></p><div class="msg" id="txtMsg"></div></div>
+</section>
+<section id="t-notes" class="hide"><div class="card"><h2>Notes</h2><div id="notes"></div></div></section>
+<section id="t-tasks" class="hide"><div class="card"><h2>Tasks</h2><div id="tasks"></div></div></section>
+<section id="t-from" class="hide"><div class="card"><h2>From the phone</h2><div id="out"></div></div></section>
+<section id="t-ring" class="hide"><div class="card"><h2>Find the phone</h2><p class="dim">Rings the phone loudly for a minute, even on silent.</p><button class="p" id="ring">Ring my phone</button> <button class="p" id="stopring" style="background:var(--line)">Stop ringing</button><div class="msg" id="ringMsg"></div></div></section>
+</main></div>
+<script>
+const $=s=>document.querySelector(s);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
+async function api(path,opt){opt=opt||{};opt.headers=Object.assign({"X-Diablo":"1"},opt.headers||{});const r=await fetch(path,opt);let j={};try{j=await r.json()}catch(e){}if(r.status===401){showPair();throw new Error("auth")}if(!r.ok||j.ok===false)throw new Error(j.error||"Something went wrong");return j}
+function size(n){if(n<1024)return n+" B";if(n<1048576)return (n/1024).toFixed(0)+" KB";if(n<1073741824)return (n/1048576).toFixed(1)+" MB";return (n/1073741824).toFixed(2)+" GB"}
+function showPair(){$("#app").classList.add("hide");$("#pair").classList.remove("hide")}
+$("#pairBtn").onclick=async()=>{try{await api("/api/pair",{method:"POST",body:JSON.stringify({pin:$("#pin").value.trim(),name:"PC"})});start()}catch(e){if(e.message!=="auth")$("#pairMsg").textContent=e.message}};
+$("#pin").onkeydown=e=>{if(e.key==="Enter")$("#pairBtn").click()};
+const TABS=[["files","Files"],["send","Send"],["notes","Notes"],["tasks","Tasks"],["from","From phone"],["ring","Ring"]];
+function tab(id){for(const [k] of TABS){$("#t-"+k).classList.toggle("hide",k!==id)}[...$("#tabs").children].forEach((b,i)=>b.classList.toggle("on",TABS[i][0]===id));
+if(id==="files")list("");if(id==="notes")notes();if(id==="tasks")tasks();if(id==="from")outbox()}
+async function start(){try{const s=await api("/api/status");$("#pair").classList.add("hide");$("#app").classList.remove("hide");$("#who").textContent=s.phone;
+$("#tabs").replaceChildren();for(const [k,l] of TABS){const b=el("button","",l);b.onclick=()=>tab(k);$("#tabs").appendChild(b)}tab("files")}catch(e){}}
+async function list(p){try{const j=await api("/api/list?path="+encodeURIComponent(p));const box=$("#list");box.replaceChildren();
+$("#crumb").textContent=j.path?j.path.replace("/storage/emulated/0","Phone"):"Shared folders";
+if(j.path){const r=el("div","row");const n=el("div","n d","⬑ Back");n.onclick=()=>list(j.parent);r.appendChild(n);box.appendChild(r)}
+if(!j.entries.length)box.appendChild(el("p","dim","Nothing here."));
+for(const e of j.entries){const r=el("div","row");const n=el("div","n"+(e.d?" d":""),(e.d?"📁 ":"")+e.n);r.appendChild(n);
+if(e.d){n.onclick=()=>list(e.p)}else{r.appendChild(el("span","dim",size(e.s)));const a=el("a","p","Download");a.href="/api/get?path="+encodeURIComponent(e.p);r.appendChild(a)}box.appendChild(r)}}catch(e){if(e.message!=="auth")$("#list").textContent=e.message}}
+function upload(files){const q=[...files];const m=$("#upMsg");m.className="msg";let done=0;
+const next=()=>{const f=q.shift();if(!f){m.textContent="Sent "+done+" file"+(done===1?"":"s")+" to the phone's Downloads/Diablo Link.";$("#barI").style.width="0";return}
+m.textContent="Sending "+f.name+"…";const x=new XMLHttpRequest();x.open("POST","/api/put?name="+encodeURIComponent(f.name));x.setRequestHeader("X-Diablo","1");
+x.upload.onprogress=e=>{if(e.lengthComputable)$("#barI").style.width=(e.loaded/e.total*100)+"%"};
+x.onload=()=>{if(x.status===401){showPair();return}if(x.status===200){done++;next()}else{m.className="msg e";m.textContent="Could not send "+f.name+"."}};
+x.onerror=()=>{m.className="msg e";m.textContent="Connection lost while sending "+f.name+"."};x.send(f)};next()}
+$("#pick").onchange=e=>{upload(e.target.files);e.target.value=""};
+const dr=$("#drop");dr.ondragover=e=>{e.preventDefault();dr.classList.add("hot")};dr.ondragleave=()=>dr.classList.remove("hot");dr.ondrop=e=>{e.preventDefault();dr.classList.remove("hot");upload(e.dataTransfer.files)};
+document.querySelectorAll("[data-k]").forEach(b=>b.onclick=async()=>{const t=$("#txt").value.trim();const m=$("#txtMsg");if(!t)return;m.className="msg";
+try{const title=t.split("\n")[0].slice(0,60);await api("/api/item",{method:"POST",body:JSON.stringify({kind:/^https?:\/\/\S+$/i.test(t)&&b.dataset.k==="text"?"link":b.dataset.k,title,text:t})});$("#txt").value="";m.textContent=b.dataset.k==="note"?"Saved on the phone as a note.":b.dataset.k==="task"?"Added to the phone's tasks.":"Sent."}catch(e){m.className="msg e";m.textContent=e.message}});
+function when(t){try{return new Date(t).toLocaleString()}catch(e){return""}}
+async function notes(){try{const j=await api("/api/notes");const b=$("#notes");b.replaceChildren();if(!j.items.length)b.appendChild(el("p","dim","No notes yet."));
+for(const n of j.items){const d=el("div","note");const h=el("b","",n.title||"");d.appendChild(h);if(n.title)d.appendChild(el("br"));d.appendChild(document.createTextNode(n.text||""));d.appendChild(el("div","dim",when(n.at)));b.appendChild(d)}}catch(e){}}
+async function tasks(){try{const j=await api("/api/tasks");const b=$("#tasks");b.replaceChildren();if(!j.items.length)b.appendChild(el("p","dim","No open tasks."));
+for(const n of j.items){const d=el("div","note",(n.done?"✓ ":"○ ")+n.title);if(n.due)d.appendChild(el("div","dim","Due "+n.due));b.appendChild(d)}}catch(e){}}
+async function outbox(){try{const j=await api("/api/outbox");const b=$("#out");b.replaceChildren();if(!j.items.length)b.appendChild(el("p","dim","Nothing sent from the phone yet. On the phone, share something to your PC."));
+for(const n of j.items){const r=el("div","row");r.appendChild(el("div","n",n.title||n.kind));r.appendChild(el("span","dim",when(n.ts)));
+if(n.kind==="file"){const a=el("a","p","Download");a.href="/api/outfile?id="+encodeURIComponent(n.id);r.appendChild(a)}else{const c=el("button","p","Copy");c.onclick=()=>navigator.clipboard&&navigator.clipboard.writeText(n.text||n.title||"");r.appendChild(c)}b.appendChild(r)}}catch(e){}}
+$("#ring").onclick=async()=>{try{await api("/api/ring",{method:"POST"});$("#ringMsg").className="msg";$("#ringMsg").textContent="Ringing."}catch(e){$("#ringMsg").className="msg e";$("#ringMsg").textContent=e.message}};
+$("#stopring").onclick=async()=>{try{await api("/api/stopring",{method:"POST"});$("#ringMsg").textContent="Stopped."}catch(e){}};
+start();
+</script></body></html>

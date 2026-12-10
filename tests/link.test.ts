@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileNameOf, formatCode, humanSize, isShared, isValidCode, mergeReceived, normalizeCode, parseConfig, parseNearby, parseReceived, percent, titleOf, toggleShared } from "../shared/link";
+import { fileNameOf, formatCode, humanSize, isShared, isValidCode, mergeReceived, normalizeCode, parseConfig, parseNearby, parseReceived, percent, titleOf, toggleShared, buildSnapshot, formatPin, SHARE_CHOICES } from "../shared/link";
 
 describe("pairing codes", () => {
   it("formats, normalises and validates", () => {
@@ -49,5 +49,28 @@ describe("small helpers", () => {
     expect(percent(5, 0)).toBe(0);
     expect(titleOf("\n  Hello world\nmore")).toBe("Hello world");
     expect(fileNameOf("/a/b/c.txt")).toBe("c.txt");
+  });
+});
+
+describe("PC page and always-connected", () => {
+  it("snapshot hides deleted notes, pins first, only open tasks", () => {
+    const snap = JSON.parse(
+      buildSnapshot(
+        [{ text: "a", createdAt: 1 }, { text: "gone", createdAt: 2, deletedAt: 5 }, { title: "pin", text: "p", createdAt: 0, pinned: true }],
+        [{ title: "t1", done: false, createdAt: 1 }, { title: "t2", done: true, createdAt: 2 }, { title: "t3", done: false, dropped: true, createdAt: 3 }],
+        99,
+      ),
+    );
+    expect(snap.notes.length).toBe(2);
+    expect(snap.notes[0].title).toBe("pin");
+    expect(snap.tasks.map((t: { title: string }) => t.title)).toEqual(["t1"]);
+  });
+  it("formats the PIN and offers Everything", () => {
+    expect(formatPin("123456")).toBe("123 456");
+    expect(SHARE_CHOICES.some((c) => c.id === "all" && c.path === "/storage/emulated/0")).toBe(true);
+  });
+  it("parses PCs", () => {
+    expect(parseConfig('{"pcs":[{"id":"x","name":"Desk","seen":3}]}').pcs[0].name).toBe("Desk");
+    expect(parseConfig("bad").pcs).toEqual([]);
   });
 });

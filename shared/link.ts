@@ -1,6 +1,7 @@
 /** Private sharing between the user's own phones: pairing codes, folders, received items, sizes. Pure logic, unit tested. */
 export type Peer = { pid: string; name: string; host: string; port: number };
-export type LinkConfig = { name: string; on: boolean; roots: string[]; peers: Peer[] };
+export type Pc = { id: string; name: string; seen: number };
+export type LinkConfig = { name: string; on: boolean; roots: string[]; peers: Peer[]; pcs: Pc[] };
 export type Nearby = { host: string; port: number; name: string; pairing: boolean };
 
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -21,9 +22,12 @@ export function parseConfig(raw: string): LinkConfig {
     const peers: Peer[] = Array.isArray(o.peers)
       ? o.peers.filter((p: Peer) => p && typeof p.pid === "string").map((p: Peer) => ({ pid: p.pid, name: String(p.name || "Phone"), host: String(p.host ?? ""), port: Number(p.port) || 0 }))
       : [];
-    return { name: String(o.name || "My phone"), on: !!o.on, roots: Array.isArray(o.roots) ? o.roots.filter((r: unknown) => typeof r === "string") : [], peers };
+    const pcs: Pc[] = Array.isArray(o.pcs)
+      ? o.pcs.filter((p: Pc) => p && typeof p.id === "string").map((p: Pc) => ({ id: p.id, name: String(p.name || "PC"), seen: Number(p.seen) || 0 }))
+      : [];
+    return { name: String(o.name || "My phone"), on: !!o.on, roots: Array.isArray(o.roots) ? o.roots.filter((r: unknown) => typeof r === "string") : [], peers, pcs };
   } catch {
-    return { name: "My phone", on: false, roots: [], peers: [] };
+    return { name: "My phone", on: false, roots: [], peers: [], pcs: [] };
   }
 }
 export function parseNearby(raw: string): Nearby[] {
@@ -42,6 +46,7 @@ export const SHARE_CHOICES = [
   { id: "camera", label: "Camera photos and videos", path: "/storage/emulated/0/DCIM" },
   { id: "movies", label: "Movies", path: "/storage/emulated/0/Movies" },
   { id: "music", label: "Music", path: "/storage/emulated/0/Music" },
+  { id: "all", label: "Everything on this phone", path: "/storage/emulated/0" },
 ] as const;
 export const isShared = (roots: string[], id: string): boolean => roots.includes(SHARE_CHOICES.find((c) => c.id === id)?.path ?? "\0");
 export function toggleShared(roots: string[], id: string, on: boolean): string[] {
@@ -96,3 +101,26 @@ export function titleOf(text: string, fallback = "Note"): string {
   return (first || fallback).slice(0, 80);
 }
 export const fileNameOf = (path: string): string => path.split("/").filter(Boolean).pop() ?? path;
+
+/** "123456" -> "123 456". */
+export const formatPin = (p: string): string => (p.length === 6 ? `${p.slice(0, 3)} ${p.slice(3)}` : p);
+
+type Stamp = string | number;
+const ms = (x: Stamp | undefined): number => (typeof x === "number" ? x : x ? Date.parse(x) || 0 : 0);
+type SnapNote = { title?: string; text: string; createdAt: Stamp; updatedAt?: Stamp; pinned?: boolean; deletedAt?: Stamp; erased?: boolean };
+type SnapTask = { title: string; done: boolean; due?: string; dueDate?: string; dropped?: boolean; createdAt: Stamp };
+/** What the PC page shows of the notes and tasks: no deleted items, newest first, capped so the file stays small. */
+export function buildSnapshot(notes: SnapNote[], tasks: SnapTask[], now = Date.now()): string {
+  const at = (x: SnapNote) => ms(x.updatedAt) || ms(x.createdAt);
+  const n = notes
+    .filter((x) => !x.deletedAt && !x.erased && (x.text || x.title))
+    .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || at(b) - at(a))
+    .slice(0, 300)
+    .map((x) => ({ title: (x.title ?? "").slice(0, 200), text: x.text.slice(0, 20000), at: at(x) }));
+  const t = tasks
+    .filter((x) => !x.dropped && !x.done)
+    .sort((a, b) => ms(b.createdAt) - ms(a.createdAt))
+    .slice(0, 300)
+    .map((x) => ({ title: x.title.slice(0, 300), done: false, due: x.dueDate ?? x.due ?? "" }));
+  return JSON.stringify({ at: now, notes: n, tasks: t });
+}

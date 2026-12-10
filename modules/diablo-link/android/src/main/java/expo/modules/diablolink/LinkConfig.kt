@@ -22,6 +22,21 @@ object LinkConfig {
     if (!data.has("name")) data.put("name", Build.MODEL ?: "My phone")
     if (!data.has("peers")) data.put("peers", JSONArray())
     if (!data.has("roots")) data.put("roots", JSONArray())
+    if (!data.has("pcs")) data.put("pcs", JSONArray())
+    // Paired phones see the usual shared folders by default (set once; the person can change it).
+    if (!data.optBoolean("rootsInit", false)) {
+      if (roots().isEmpty()) setRootsLocked(DEFAULT_ROOTS)
+      data.put("rootsInit", true)
+      // Phones that were already paired stay connected from now on.
+      if (data.getJSONArray("peers").length() > 0) data.put("on", true)
+      save()
+    }
+  }
+
+  val DEFAULT_ROOTS = listOf("/storage/emulated/0/Download", "/storage/emulated/0/Documents", "/storage/emulated/0/Pictures", "/storage/emulated/0/DCIM", "/storage/emulated/0/Movies", "/storage/emulated/0/Music")
+  private fun setRootsLocked(list: List<String>) {
+    val a = JSONArray(); list.forEach { a.put(it) }
+    data.put("roots", a)
   }
 
   @Synchronized private fun save() {
@@ -58,13 +73,46 @@ object LinkConfig {
     } else {
       a.put(JSONObject().put("pid", pid).put("name", name).put("secret", android.util.Base64.encodeToString(secret, android.util.Base64.NO_WRAP)))
     }
+    data.put("on", true)
     save()
   }
   @Synchronized fun removePeer(pid: String) {
     val a = data.getJSONArray("peers")
     val n = JSONArray()
     for (i in 0 until a.length()) if (a.getJSONObject(i).getString("pid") != pid) n.put(a.getJSONObject(i))
-    data.put("peers", n); save()
+    data.put("peers", n)
+    updateOn()
+    save()
+  }
+
+  /** Listening is on while at least one phone or PC is paired, and off when the last one is removed. */
+  private fun updateOn() {
+    data.put("on", data.getJSONArray("peers").length() > 0 || data.getJSONArray("pcs").length() > 0)
+  }
+
+  // ---- PCs: a browser that paired once with a PIN and is recognised by a secret kept in a cookie ----
+  @Synchronized fun addPc(name: String, tokenHash: String): String {
+    val id = randomHex(4)
+    data.getJSONArray("pcs").put(JSONObject().put("id", id).put("name", name.take(40).ifBlank { "PC" }).put("hash", tokenHash).put("created", System.currentTimeMillis()).put("seen", System.currentTimeMillis()))
+    data.put("on", true)
+    save()
+    return id
+  }
+  @Synchronized fun pcForHash(hash: String): String? {
+    val a = data.getJSONArray("pcs")
+    for (i in 0 until a.length()) {
+      val o = a.getJSONObject(i)
+      if (o.getString("hash") == hash) { o.put("seen", System.currentTimeMillis()); return o.getString("name") }
+    }
+    return null
+  }
+  @Synchronized fun removePc(id: String) {
+    val a = data.getJSONArray("pcs")
+    val n = JSONArray()
+    for (i in 0 until a.length()) if (a.getJSONObject(i).getString("id") != id) n.put(a.getJSONObject(i))
+    data.put("pcs", n)
+    updateOn()
+    save()
   }
   @Synchronized fun setPeerName(pid: String, name: String) { peerObj(pid)?.put("name", name.take(40)); save() }
   @Synchronized fun setHost(pid: String, host: String, port: Int) { peerObj(pid)?.let { it.put("host", host); it.put("port", port) }; save() }
@@ -79,6 +127,13 @@ object LinkConfig {
       peers.put(JSONObject().put("pid", p.getString("pid")).put("name", p.optString("name")).put("host", p.optString("host")).put("port", p.optInt("port", 0)))
     }
     o.put("peers", peers)
+    val pcs = JSONArray()
+    val pa = data.getJSONArray("pcs")
+    for (i in 0 until pa.length()) {
+      val p = pa.getJSONObject(i)
+      pcs.put(JSONObject().put("id", p.getString("id")).put("name", p.optString("name")).put("seen", p.optLong("seen")))
+    }
+    o.put("pcs", pcs)
     return o.toString()
   }
 

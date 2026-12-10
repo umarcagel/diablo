@@ -114,7 +114,7 @@ object LinkServer {
   private fun fail(w: FrameWriter, why: String) = reply(w, JSONObject().put("ok", false).put("error", why))
   private fun drain(r: FrameReader) { while (r.read().isNotEmpty()) { } }
 
-  private fun allowed(path: String): File? {
+  fun allowed(path: String): File? {
     return try {
       val f = File(path).canonicalFile
       for (root in LinkConfig.roots()) {
@@ -125,16 +125,16 @@ object LinkServer {
     } catch (e: Exception) { null }
   }
 
-  private fun inboxDir(): File {
+  fun inboxDir(): File {
     val d = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Diablo Link")
     d.mkdirs()
     return d
   }
-  private fun safeName(n: String): String {
+  fun safeName(n: String): String {
     val s = n.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001f]"), "_").trim().trimStart('.').take(120)
     return s.ifBlank { "file" }
   }
-  private fun uniqueFile(dir: File, name: String): File {
+  fun uniqueFile(dir: File, name: String): File {
     var f = File(dir, name)
     if (!f.exists()) return f
     val dot = name.lastIndexOf('.')

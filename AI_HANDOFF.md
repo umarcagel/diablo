@@ -695,3 +695,10 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 2.4.2 back navigation
 - index.tsx: returnTo ref + goTo(hideParent, showChild, restoreParent) / finishChild(hideChild); use these for any screen opened from another screen (user rule: back goes one step, never closes the whole menu). Reset returnTo in selectMenuItem.
+
+## 2.5.0 always connected + PC page
+- modules/diablo-link: LinkConfig now defaults roots to the six standard folders (once, `rootsInit`), `on` is true while any phone or PC is paired (addPeer/addPc set it, removing the last clears it). `pcs` = browsers paired with a 6-digit PIN; cookie `dl` holds a random token, only its SHA-256 is stored.
+- PcServer.kt: raw HTTP server on 8780 (Host must be an IP/localhost, POST needs `X-Diablo: 1`), serves assets/pc.html and /api/{pair,status,list,get,put,item,ring,stopring,outbox,outfile,notes,tasks}. Notes/tasks come from a JS-written `pc-snapshot.json` (buildSnapshot in shared/link.ts). Items typed on the PC with `auto:true` are imported straight into notes/tasks by `pullInbox` (lib/link.ts).
+- PcOutbox.kt: phone -> PC items (`sendToPc`), files are read from their content uri on demand.
+- BootReceiver + RECEIVE_BOOT_COMPLETED restart the service; notification channel renamed `diablo-link-quiet` (IMPORTANCE_MIN). index.tsx has the keep-alive/inbox/snapshot effect. Not device-tested; Kotlin compiled only by CI.
+- Plain HTTP on the LAN is a known trade-off; HTTPS is not built.

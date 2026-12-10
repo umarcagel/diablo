@@ -2,7 +2,7 @@
 import { Platform } from "react-native";
 
 import { kv } from "./storage";
-import { mergeReceived, parseConfig, parseNearby, parseReceived, RECEIVED_KEY, type LinkConfig, type Nearby, type Peer, type Received } from "../shared/link";
+import { buildSnapshot, mergeReceived, parseConfig, parseNearby, parseReceived, RECEIVED_KEY, type LinkConfig, type Nearby, type Peer, type Received } from "../shared/link";
 
 type Native = {
   config(): string;
@@ -24,6 +24,12 @@ type Native = {
   progress(): string;
   takeInbox(): string;
   stopRing(): void;
+  pcPairStart(): string;
+  pcPairStop(): void;
+  removePc(id: string): void;
+  outboxAdd(kind: string, title: string, text: string, uri: string, size: number): void;
+  setSnapshot(json: string): void;
+  ensure(): boolean;
 };
 
 export function nativeLink(): Native | null {
@@ -37,7 +43,7 @@ export const hasLink = (): boolean => Platform.OS === "android" && !!nativeLink(
 
 export const getConfig = (): LinkConfig => {
   const n = nativeLink();
-  return n ? parseConfig(n.config()) : { name: "My phone", on: false, roots: [], peers: [] };
+  return n ? parseConfig(n.config()) : { name: "My phone", on: false, roots: [], peers: [], pcs: [] };
 };
 
 export type Reply = { ok: boolean; error?: string; [k: string]: unknown };
@@ -147,10 +153,57 @@ export async function pullInbox(): Promise<{ list: Received[]; paired: string[] 
   } catch {
     raw = [];
   }
-  const items = Array.isArray(raw) ? (raw as Array<{ kind?: string; title?: string }>) : [];
+  const all = Array.isArray(raw) ? (raw as Array<{ kind?: string; title?: string; text?: string; auto?: boolean; due?: string }>) : [];
+  // Notes and tasks typed on the PC go straight into Diablo.
+  const auto = all.filter((i) => i.auto && (i.kind === "note" || i.kind === "task"));
+  if (auto.length) {
+    const { addNote, addTask } = await import("./storage");
+    for (const a of auto) {
+      const text = String(a.text ?? "") || String(a.title ?? "");
+      if (a.kind === "note") await addNote(kv, text, String(a.title ?? "") || undefined);
+      else await addTask(kv, (String(a.title ?? "") || text).slice(0, 160), undefined, { source: "user" });
+    }
+    try {
+      if (auto.some((a) => a.kind === "task")) void import("./reminders").then((m) => m.rescheduleReminders(kv));
+      const { notesChanged } = await import("./notes-events");
+      notesChanged();
+    } catch {}
+    void syncPcSnapshot();
+  }
+  const items = all.filter((i) => !i.auto);
   const paired = items.filter((i) => i.kind === "paired").map((i) => String(i.title ?? "Phone"));
   if (!items.length) return { list, paired: [] };
   const next = mergeReceived(list, items);
   await saveReceived(next);
   return { list: next, paired };
+}
+
+/** Brings the connection back whenever the app opens, if a phone or PC is paired. */
+export const ensureLink = (): void => {
+  try {
+    nativeLink()?.ensure();
+  } catch {}
+};
+
+export function startPcPairing(): { pin: string; port: number } | null {
+  try {
+    const r = JSON.parse(nativeLink()?.pcPairStart() ?? "");
+    return { pin: String(r.pin), port: Number(r.port) || 8780 };
+  } catch {
+    return null;
+  }
+}
+export const stopPcPairing = (): void => nativeLink()?.pcPairStop();
+
+/** Puts a note, link or file where the PC page can pick it up. */
+export const sendToPc = (kind: "note" | "link" | "text" | "file", title: string, text: string, uri = "", size = 0): void => nativeLink()?.outboxAdd(kind, title, text, uri, size);
+
+/** Keeps the PC page's Notes and Tasks view up to date. */
+export async function syncPcSnapshot(): Promise<void> {
+  const n = nativeLink();
+  if (!n || getConfig().pcs.length === 0) return;
+  try {
+    const { loadNotes, loadTasks } = await import("./storage");
+    n.setSnapshot(buildSnapshot(await loadNotes(kv), await loadTasks(kv)));
+  } catch {}
 }

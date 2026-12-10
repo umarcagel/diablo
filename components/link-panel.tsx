@@ -7,9 +7,9 @@ import { Sheet, SheetGroup, SheetRow } from "@/components/sheet";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { appAlert } from "@/lib/app-alert";
 import { copyText } from "@/lib/clipboard";
-import { DOWNLOAD_DIR, ask, browse, fetchFile, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, ringPhone, saveReceived, sendFile, sendItem, setReceiving, startPairing, stopPairing, type Entry } from "@/lib/link";
+import { DOWNLOAD_DIR, ask, browse, fetchFile, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, ringPhone, saveReceived, sendFile, sendItem, sendToPc, startPairing, startPcPairing, stopPairing, stopPcPairing, type Entry } from "@/lib/link";
 import { addNote, addTask, kv } from "@/lib/storage";
-import { SHARE_CHOICES, fileNameOf, formatCode, humanSize, isShared, isValidCode, percent, titleOf, toggleShared, type LinkConfig, type Nearby, type Peer, type Received } from "@/shared/link";
+import { SHARE_CHOICES, fileNameOf, formatCode, formatPin, humanSize, isShared, isValidCode, percent, titleOf, toggleShared, type LinkConfig, type Nearby, type Pc, type Peer, type Received } from "@/shared/link";
 import type { SharePayload } from "@/shared/share";
 
 const ICON: Record<string, "description" | "check-circle-outline" | "link" | "notes" | "content-paste" | "insert-drive-file" | "notifications-active"> = { note: "description", task: "check-circle-outline", link: "link", text: "notes", clip: "content-paste", file: "insert-drive-file", ring: "notifications-active" };
@@ -17,7 +17,6 @@ const LABEL: Record<string, string> = { note: "Note", task: "Task", link: "Link"
 
 export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => void; pending?: SharePayload | null; onPendingDone?: () => void }) {
   const [cfg, setCfg] = useState<LinkConfig>(getConfig());
-  const [on, setOn] = useState(receiving().on);
   const [received, setReceived] = useState<Received[]>([]);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState("");
@@ -39,6 +38,9 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
   const [view, setView] = useState<{ peer: Peer; path: string; entries: Entry[]; stack: string[] } | null>(null);
   const [item, setItem] = useState<Received | null>(null);
   const [sendTo, setSendTo] = useState(false);
+  const [pcSheet, setPcSheet] = useState<Pc | null>(null);
+  const [pcText, setPcText] = useState<Pc | null>(null);
+  const [pcAdd, setPcAdd] = useState<{ pin: string; url: string } | null>(null);
   const alive = useRef(true);
 
   const refresh = useCallback(async () => {
@@ -79,11 +81,43 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
   });
 
   const supported = hasLink();
-  const toggleOn = (v: boolean) => {
-    setOn(v);
-    setReceiving(v);
-    setNote(v ? "Ready. Your other phone can now send to this one while this notification stays on." : "Turned off.");
+  const openBattery = () => {
+    void Linking.sendIntent("android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS").catch(() => Linking.openSettings());
   };
+  const startPcAdd = () => {
+    setAddSheet(false);
+    const r = startPcPairing();
+    if (!r) return setNote("This version cannot connect a PC.");
+    const ip = nativeLink()?.localIp() ?? "";
+    if (!ip) setNote("Connect to Wi-Fi first (or switch on your hotspot and join it from the PC).");
+    setPcAdd({ pin: r.pin, url: `http://${ip || "phone-address"}:${r.port}` });
+  };
+  const closePcAdd = () => {
+    stopPcPairing();
+    setPcAdd(null);
+    void refresh();
+  };
+  const pickFilesForPc = async () => {
+    setPcSheet(null);
+    const res = await DocumentPicker.getDocumentAsync({ type: "*/*", copyToCacheDirectory: false, multiple: true });
+    if (res.canceled || !res.assets?.length) return;
+    for (const a of res.assets) sendToPc("file", a.name, "", a.uri, a.size ?? 0);
+    setNote(`${res.assets.length} file${res.assets.length === 1 ? "" : "s"} ready on your PC page, under From phone.`);
+  };
+  const sendPendingToPc = () => {
+    if (!pending) return;
+    setSendTo(false);
+    const t = pending.text.trim();
+    if (t) sendToPc(/^https?:\/\/\S+$/i.test(t) ? "link" : "text", titleOf(t, "Shared text"), t);
+    for (const f of pending.files) sendToPc("file", f.name, "", f.path, f.size);
+    setNote("Ready on your PC page, under From phone.");
+    onPendingDone?.();
+  };
+  const removePc = (pc: Pc) =>
+    appAlert(`Disconnect ${pc.name}?`, "That computer will need the code again to reconnect.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Disconnect", style: "destructive", onPress: () => { nativeLink()?.removePc(pc.id); setPcSheet(null); void refresh(); } },
+    ]);
 
   const guard = async (label: string, fn: () => Promise<{ ok: boolean; error?: string }>, okText: string) => {
     setBusy(label);
@@ -254,7 +288,8 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
             <SheetGroup title="This phone">
               <SheetRow icon="smartphone" label={cfg.name} hint="Tap to rename" onPress={() => { setNameIn(cfg.name); setMyName(true); }} />
-              <SheetRow icon="wifi-tethering" label="Ready to receive" hint="Lets your paired phone send to this one. Shows a small notification." right={<Switch value={on} onValueChange={toggleOn} disabled={!supported} />} />
+              <SheetRow icon="wifi-tethering" label={cfg.peers.length + cfg.pcs.length ? "Always connected" : "Not connected yet"} hint={cfg.peers.length + cfg.pcs.length ? "Stays connected on its own, even after a restart. A small silent notification keeps it alive." : "Add a phone or a PC below"} />
+              {cfg.peers.length + cfg.pcs.length ? <SheetRow icon="battery-charging-full" label="Battery: Unrestricted" hint="Choose Diablo, then Unrestricted, so Android never pauses the connection" onPress={openBattery} /> : null}
               <SheetRow icon="folder-shared" label="Share folders" hint={cfg.roots.length ? `${cfg.roots.length} folder${cfg.roots.length === 1 ? "" : "s"} can be looked in` : "None: your other phone cannot look in this one"} onPress={() => setFolders(true)} />
             </SheetGroup>
 
@@ -263,6 +298,13 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
                 <SheetRow key={p.pid} icon="smartphone" label={p.name} hint="Tap to send, ring or look in its files" onPress={() => setPeerSheet(p)} />
               ))}
               <SheetRow icon="add" label="Add a phone" hint="Both phones need Diablo, on the same Wi-Fi" onPress={() => setAddSheet(true)} />
+            </SheetGroup>
+
+            <SheetGroup title="Your PCs">
+              {cfg.pcs.map((c) => (
+                <SheetRow key={c.id} icon="computer" label={c.name} hint="Tap to send things or disconnect" onPress={() => setPcSheet(c)} />
+              ))}
+              <SheetRow icon="add" label="Add a PC" hint="Pair once, then just open the address in a browser" onPress={startPcAdd} />
             </SheetGroup>
 
             {received.length ? (
@@ -299,7 +341,10 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
           {cfg.peers.map((p) => (
             <SheetRow key={p.pid} icon="smartphone" label={p.name} onPress={() => void sendPending(p)} />
           ))}
-          {cfg.peers.length === 0 ? <SheetRow icon="add" label="Add a phone first" onPress={() => { setSendTo(false); setAddSheet(true); }} /> : null}
+          {cfg.pcs.map((c) => (
+            <SheetRow key={c.id} icon="computer" label={c.name} hint="Shows on its web page" onPress={sendPendingToPc} />
+          ))}
+          {cfg.peers.length === 0 && cfg.pcs.length === 0 ? <SheetRow icon="add" label="Add a phone first" onPress={() => { setSendTo(false); setAddSheet(true); }} /> : null}
         </SheetGroup>
       </Sheet>
 
@@ -346,6 +391,33 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
           <SheetRow icon="check-circle-outline" label="Send as a task" disabled={!text.trim()} onPress={() => { const p = textSheet; if (!p) return; setTextSheet(null); void guard("Sending…", () => sendItem(p, "task", titleOf(text, "Task"), text), "Sent as a task."); }} />
           <SheetRow icon="send" label="Send as plain text" disabled={!text.trim()} onPress={() => { const p = textSheet; if (!p) return; setTextSheet(null); void guard("Sending…", () => sendItem(p, /^https?:\/\/\S+$/i.test(text.trim()) ? "link" : "text", titleOf(text), text), "Sent."); }} />
         </SheetGroup>
+      </Sheet>
+
+      <Sheet visible={!!pcSheet} title={pcSheet?.name ?? ""} onClose={() => setPcSheet(null)}>
+        {pcSheet ? (
+          <>
+            <SheetGroup>
+              <SheetRow icon="upload-file" label="Send files to the PC" hint="They appear on its page under From phone" onPress={() => void pickFilesForPc()} />
+              <SheetRow icon="edit" label="Send a note or link" onPress={() => { setPcText(pcSheet); setText(""); setPcSheet(null); }} />
+              <SheetRow icon="link-off" label="Disconnect" danger onPress={() => removePc(pcSheet)} />
+            </SheetGroup>
+          </>
+        ) : null}
+      </Sheet>
+
+      <Sheet visible={!!pcText} title="Send to the PC" onClose={() => setPcText(null)} maxHeight="80%">
+        <TextInput value={text} onChangeText={setText} multiline placeholder="Type or paste here" placeholderTextColor="#A19D96" style={[styles.codeInput, { minHeight: 110, textAlignVertical: "top", letterSpacing: 0 }]} />
+        <SheetGroup>
+          <SheetRow icon="send" label="Send" disabled={!text.trim()} onPress={() => { const t = text.trim(); setPcText(null); sendToPc(/^https?:\/\/\S+$/i.test(t) ? "link" : "text", titleOf(t), t); setNote("Ready on your PC page, under From phone."); }} />
+        </SheetGroup>
+      </Sheet>
+
+      <Sheet visible={!!pcAdd} title="Add a PC" onClose={closePcAdd}>
+        <Text style={styles.hint}>On the PC, join the same Wi-Fi (or this phone's hotspot) and open this address in any browser:</Text>
+        <Text selectable style={styles.addr}>{pcAdd?.url ?? ""}</Text>
+        <Text style={styles.hint}>Then type this code. It works for three minutes.</Text>
+        <Text style={styles.code}>{formatPin(pcAdd?.pin ?? "")}</Text>
+        <Text style={styles.hint}>After that the PC just opens the same address, no code. Tip: bookmark it. If the address ever changes, set the router to always give this phone the same address.</Text>
       </Sheet>
 
       <Sheet visible={folders} title="Share folders" onClose={() => setFolders(false)}>
@@ -398,6 +470,7 @@ const styles = StyleSheet.create({
   track: { backgroundColor: "#E7E4DE", borderRadius: 999, height: 6, overflow: "hidden" },
   fill: { backgroundColor: "#A31621", height: 6 },
   code: { color: "#A31621", fontFamily: "serif", fontSize: 40, letterSpacing: 4, paddingVertical: 24, textAlign: "center" },
+  addr: { color: "#A31621", fontSize: 20, paddingVertical: 12, textAlign: "center" },
   codeInput: { backgroundColor: "#F9F8F5", borderColor: "#E7E4DE", borderRadius: 16, borderWidth: 1, color: "#1F1D1B", fontSize: 18, letterSpacing: 2, marginBottom: 12, padding: 14 },
   primary: { alignItems: "center", backgroundColor: "#A31621", borderRadius: 999, marginBottom: 8, paddingVertical: 14 },
   primaryText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },

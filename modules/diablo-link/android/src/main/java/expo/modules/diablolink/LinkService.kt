@@ -17,7 +17,7 @@ class LinkService : Service() {
     const val ACTION_START = "expo.modules.diablolink.START"
     const val ACTION_STOP = "expo.modules.diablolink.STOP"
     const val ACTION_STOP_RING = "expo.modules.diablolink.STOP_RING"
-    const val CHANNEL = "diablo-link"
+    const val CHANNEL = "diablo-link-quiet"
     const val NOTIFICATION_ID = 7201
 
     fun build(ctx: Context): Notification {
@@ -25,11 +25,11 @@ class LinkService : Service() {
       val open = if (launch != null) PendingIntent.getActivity(ctx, 0, launch, PendingIntent.FLAG_IMMUTABLE) else null
       val b = NotificationCompat.Builder(ctx, CHANNEL)
         .setSmallIcon(ctx.applicationInfo.icon)
-        .setContentTitle(if (Ringer.ringing) "Your other phone is looking for this phone" else "Diablo is ready to receive")
-        .setContentText(if (Ringer.ringing) "Ringing now" else "Your paired phone can send files and notes")
+        .setContentTitle(if (Ringer.ringing) "Your other phone is looking for this phone" else "Diablo is connected")
+        .setContentText(if (Ringer.ringing) "Ringing now" else "Your phones and PC can share with this phone")
         .setOngoing(true)
         .setOnlyAlertOnce(true)
-        .setPriority(NotificationCompat.PRIORITY_LOW)
+        .setPriority(NotificationCompat.PRIORITY_MIN)
         .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
       if (open != null) b.setContentIntent(open)
       if (Ringer.ringing) b.addAction(0, "Stop ringing", pending(ctx, ACTION_STOP_RING, 1))
@@ -51,7 +51,7 @@ class LinkService : Service() {
     super.onCreate()
     LinkConfig.init(this)
     if (Build.VERSION.SDK_INT >= 26) {
-      (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(NotificationChannel(CHANNEL, "Diablo sharing between phones", NotificationManager.IMPORTANCE_LOW))
+      (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(NotificationChannel(CHANNEL, "Diablo connection", NotificationManager.IMPORTANCE_MIN))
     }
   }
 
@@ -66,6 +66,7 @@ class LinkService : Service() {
         LinkConfig.setOn(false)
         Ringer.stop(this)
         LinkServer.stop()
+        PcServer.stop()
         stopSelf()
         return START_NOT_STICKY
       }
@@ -74,6 +75,7 @@ class LinkService : Service() {
         // A restart by Android has no intent: only come back if the user left it on.
         if (intent == null && !LinkConfig.on()) { stopSelf(); return START_NOT_STICKY }
         LinkServer.start(this)
+        PcServer.start(this)
       }
     }
     return START_STICKY
@@ -81,6 +83,7 @@ class LinkService : Service() {
 
   override fun onDestroy() {
     LinkServer.stop()
+    PcServer.stop()
     super.onDestroy()
   }
 }

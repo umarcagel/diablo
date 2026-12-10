@@ -62,7 +62,8 @@ import { attachmentFromShared, cleanSharedFiles, onShareReceived, takeShare } fr
 import { isImage, isPdf, linkIn, noteFromShare, taskTitleFromShare, type ShareAction, type SharePayload } from "@/shared/share";
 import { setPdfMakerOpener } from "@/lib/pdf-maker-events";
 import { LinkPanel } from "@/components/link-panel";
-import { hasLink } from "@/lib/link";
+import { ensureLink, hasLink, pullInbox as pullLinkInbox, syncPcSnapshot } from "@/lib/link";
+import { onNotesChanged } from "@/lib/notes-events";
 import { PeoplePanel } from "@/components/people-panel";
 import { Sheet, SheetGroup, SheetRow } from "@/components/sheet";
 import { SavedVideosPanel } from "@/components/saved-videos-panel";
@@ -278,6 +279,19 @@ export default function HomeScreen() {
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkPending, setLinkPending] = useState<SharePayload | null>(null);
+  // Stay connected to the paired phones and PC: restart listening when the app opens, take in what the PC sent, keep the PC's notes view fresh.
+  useEffect(() => {
+    if (!hasLink()) return;
+    const tick = () => {
+      ensureLink();
+      void pullLinkInbox().then(() => syncPcSnapshot());
+    };
+    tick();
+    const off = onNotesChanged(() => void syncPcSnapshot());
+    const sub = AppState.addEventListener("change", (st) => { if (st === "active") tick(); });
+    const timer = setInterval(() => { if (AppState.currentState === "active") void pullLinkInbox(); }, 5000);
+    return () => { off(); sub.remove(); clearInterval(timer); };
+  }, []);
   // Back always goes one step: a screen opened from another screen brings that screen back when it closes.
   const returnTo = useRef<(() => void) | null>(null);
   const goTo = (hideParent: () => void, showChild: () => void, restoreParent: () => void) => {

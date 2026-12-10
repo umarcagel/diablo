@@ -105,6 +105,37 @@ class DiabloLinkModule : Module() {
       ""
     }
 
+    /** A PIN for the user's PC. Returns {pin, port}. */
+    Function("pcPairStart") { ->
+      ctx(); service(LinkService.ACTION_START)
+      val p = PcServer.newPin()
+      JSONObject().put("pin", p).put("port", if (PcServer.port > 0) PcServer.port else PcServer.PORT).toString()
+    }
+    Function("pcPairStop") { -> PcServer.pin = null }
+    Function("pcStatus") { ->
+      JSONObject().put("port", PcServer.port).put("pairing", PcServer.pairingActive()).put("pairingUntil", PcServer.pinUntil).toString()
+    }
+    Function("removePc") { id: String ->
+      ctx(); LinkConfig.removePc(id)
+      if (!LinkConfig.on()) service(LinkService.ACTION_STOP)
+    }
+    /** Puts a note, link or file where the PC page can pick it up. */
+    Function("outboxAdd") { kind: String, title: String, text: String, uri: String, size: Long ->
+      val c = ctx()
+      PcOutbox.add(c, JSONObject().put("kind", kind.take(12)).put("title", title.take(200)).put("text", text.take(200000)).put("uri", uri).put("size", size))
+    }
+    Function("outboxClear") { -> PcOutbox.clear(ctx()) }
+    Function("setSnapshot") { json: String ->
+      val c = ctx()
+      try { java.io.File(c.filesDir, "pc-snapshot.json").writeText(json) } catch (e: Exception) {}
+    }
+    /** Turns the connection back on after the app starts, if anything is paired. */
+    Function("ensure") { ->
+      ctx()
+      if (LinkConfig.on()) service(LinkService.ACTION_START)
+      LinkConfig.on()
+    }
+
     Function("progress") { -> Xfer.json() }
     Function("takeInbox") { -> Inbox.take(ctx()) }
     Function("stopRing") { -> Ringer.stop(ctx()) }

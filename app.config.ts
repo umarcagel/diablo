@@ -84,7 +84,7 @@ const config: ExpoConfig = {
     },
     predictiveBackGestureEnabled: false,
     package: env.androidPackage,
-    versionCode: 2420,
+    versionCode: 2500,
     permissions: [
       "POST_NOTIFICATIONS",
       "RECORD_AUDIO",
