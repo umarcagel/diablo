@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileNameOf, formatCode, humanSize, isShared, isValidCode, mergeReceived, normalizeCode, parseConfig, parseNearby, parseReceived, percent, titleOf, toggleShared, buildSnapshot, formatPin, SHARE_CHOICES, parseScan, phoneQrText, destFolder, folderUri, transferId } from "../shared/link";
+import { fileNameOf, formatCode, humanSize, isShared, isValidCode, mergeReceived, normalizeCode, parseConfig, parseNearby, parseReceived, percent, titleOf, toggleShared, buildSnapshot, formatPin, SHARE_CHOICES, parseScan, phoneQrText, destFolder, folderUri, transferId, parseQueue, queueLine } from "../shared/link";
 
 describe("pairing codes", () => {
   it("formats, normalises and validates", () => {
@@ -113,5 +113,16 @@ describe("resuming", () => {
     expect(a).not.toBe(transferId("p1", "", "a.zip", 101, 5));
     expect(a).not.toBe(transferId("p2", "", "a.zip", 100, 5));
     expect(transferId("p1", "", "a.zip", 100, 0)).toBe("");
+  });
+});
+
+describe("send list", () => {
+  it("reads the native list and describes each line", () => {
+    const q = parseQueue(JSON.stringify([{ id: "a", pid: "p", kind: "file", title: "x.zip", size: 5, state: "waiting", error: "", tries: 2, created: 1000 }, { id: "b", kind: "item", title: "n", state: "failed", error: "Gone" }]));
+    expect(q.length).toBe(2);
+    expect(queueLine(q[0], "Tecno", 1000 + 2 * 86400000)).toBe("Waiting for Tecno · keeps trying for 28 more days");
+    expect(queueLine({ ...q[0], state: "sending" }, "Tecno")).toBe("Sending to Tecno…");
+    expect(queueLine(q[1], "Tecno")).toBe("Gone");
+    expect(parseQueue("bad")).toEqual([]);
   });
 });

@@ -33,6 +33,24 @@ class DiabloLinkModule : Module() {
         cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(c)?.toString() ?: ""
       } catch (e: Exception) { "" }
     }
+    /** Adds a file to the send list (it is sent in the background, even days later). */
+    AsyncFunction("queueFile") { pid: String, uri: String, name: String, size: Long, rel: String, mt: Long, tid: String ->
+      val c = ctx()
+      if (LinkConfig.secretFor(pid) == null) return@AsyncFunction fail("This phone is no longer paired.")
+      val r = LinkQueue.addFile(c, pid, uri, name, size, rel, mt, tid)
+      if (r.optBoolean("ok")) { LinkConfig.setOn(true); service(LinkService.ACTION_START); LinkQueue.start(c) }
+      r.toString()
+    }
+    Function("queueItem") { pid: String, kind: String, title: String, text: String ->
+      val c = ctx()
+      if (LinkConfig.secretFor(pid) == null) return@Function fail("This phone is no longer paired.")
+      val r = LinkQueue.addItem(c, pid, kind, title, text)
+      LinkConfig.setOn(true); service(LinkService.ACTION_START); LinkQueue.start(c)
+      r.toString()
+    }
+    Function("queueList") { -> LinkQueue.list(ctx()).toString() }
+    Function("queueRemove") { id: String -> LinkQueue.remove(ctx(), id) }
+    Function("queueRetry") { id: String -> LinkQueue.retry(ctx(), id) }
     Function("setSort") { on: Boolean -> ctx(); LinkConfig.setSort(on) }
     Function("setName") { name: String -> ctx(); LinkConfig.setName(name) }
     Function("setRoots") { json: String ->
@@ -40,7 +58,7 @@ class DiabloLinkModule : Module() {
       val a = JSONArray(json)
       LinkConfig.setRoots((0 until a.length()).map { a.getString(it) })
     }
-    Function("removePeer") { pid: String -> ctx(); LinkConfig.removePeer(pid) }
+    Function("removePeer") { pid: String -> val c = ctx(); LinkQueue.dropPeer(c, pid); LinkConfig.removePeer(pid) }
     Function("setPeerName") { pid: String, name: String -> ctx(); LinkConfig.setPeerName(pid, name) }
     /** A fresh pairing code like K7M29QPX, from the phone's secure random generator. */
     Function("randomCode") { ->
@@ -146,8 +164,8 @@ class DiabloLinkModule : Module() {
     }
     /** Turns the connection back on after the app starts, if anything is paired. */
     Function("ensure") { ->
-      ctx()
-      if (LinkConfig.on()) service(LinkService.ACTION_START)
+      val c = ctx()
+      if (LinkConfig.on()) { service(LinkService.ACTION_START); LinkQueue.start(c) }
       LinkConfig.on()
     }
 

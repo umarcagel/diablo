@@ -9,13 +9,13 @@ import { QrScanner } from "@/components/qr-scanner";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { appAlert } from "@/lib/app-alert";
 import { copyText } from "@/lib/clipboard";
-import { DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, openFolder, ringPhone, saveReceived, sendFile, sendItem, sendToPc, setSort, startPairing, startPcPairing, stopPairing, stopPcPairing, clipboardNow, type Entry } from "@/lib/link";
+import { DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, openFolder, ringPhone, saveReceived, sendFile, sendItem, sendToPc, setSort, startPairing, startPcPairing, stopPairing, stopPcPairing, clipboardNow, listQueue, removeQueued, retryQueued, type Entry } from "@/lib/link";
 import { addNote, addTask, kv } from "@/lib/storage";
 import { contactsVcf, fileSizeOf, removeFile } from "@/lib/link-extras";
 import { VoiceRecorder } from "@/components/note-voice";
 import { createAudioPlayer } from "expo-audio";
 import { openItem as openWithApp } from "@/lib/files-api";
-import { SHARE_CHOICES, destFolder, fileNameOf, formatCode, formatPin, humanSize, isShared, isValidCode, parentOf, parseScan, percent, phoneQrText, titleOf, toggleShared, type LinkConfig, type Nearby, type Pc, type Peer, type Received } from "@/shared/link";
+import { SHARE_CHOICES, destFolder, fileNameOf, formatCode, formatPin, humanSize, isShared, isValidCode, parentOf, parseScan, queueLine, type QueueEntry, percent, phoneQrText, titleOf, toggleShared, type LinkConfig, type Nearby, type Pc, type Peer, type Received } from "@/shared/link";
 import type { SharePayload } from "@/shared/share";
 
 const ICON: Record<string, "description" | "check-circle-outline" | "link" | "notes" | "content-paste" | "insert-drive-file" | "notifications-active"> = { note: "description", task: "check-circle-outline", link: "link", text: "notes", clip: "content-paste", file: "insert-drive-file", ring: "notifications-active" };
@@ -47,6 +47,8 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
   const [pcSheet, setPcSheet] = useState<Pc | null>(null);
   const [pcText, setPcText] = useState<Pc | null>(null);
   const [whereSheet, setWhereSheet] = useState(false);
+  const [queue, setQueue] = useState<QueueEntry[]>(listQueue());
+  const [queueItem, setQueueItem] = useState<QueueEntry | null>(null);
   const [voiceTo, setVoiceTo] = useState<Peer | null>(null);
   const [playing, setPlaying] = useState("");
   const player = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
@@ -80,7 +82,7 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
     const r = await sendFile(peer, { uri, name, size: await fileSizeOf(uri) });
     setBusy("");
     setBar(progress());
-    setNote(r.ok ? `Voice message sent to ${peer.name}.` : r.error ?? "Could not send it.");
+    setNote(r.ok ? `Voice message added to the send list for ${peer.name}.` : r.error ?? "Could not send it.");
     void removeFile(uri);
   };
   const sendContacts = async (peer: Peer) => {
@@ -95,14 +97,14 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
     const r = await sendFile(peer, { uri: c.uri, name: c.name, size: c.size });
     setBusy("");
     setBar(progress());
-    setNote(r.ok ? `Sent ${c.note} to ${peer.name}. There, open Received and choose Add to contacts.` : r.error ?? "Could not send them.");
+    setNote(r.ok ? `Your contacts (${c.note}) are on the send list for ${peer.name}. There, open Received and choose Add to contacts.` : r.error ?? "Could not send them.");
     void removeFile(c.uri);
   };
   const sendClipboard = (peer: Peer | null, pc: Pc | null) => {
     const t = clipboardNow().trim();
     if (!t) return setNote("Nothing is copied yet. Copy something first, then tap this.");
     const isLink = /^https?:\/\/\S+$/i.test(t);
-    if (peer) return void guard("Sending…", () => sendItem(peer, isLink ? "link" : "text", titleOf(t, "Copied text"), t), "Sent what you copied.");
+    if (peer) return void guard("Sending…", () => sendItem(peer, isLink ? "link" : "text", titleOf(t, "Copied text"), t), "Added to the send list.");
     if (pc) {
       sendToPc(isLink ? "link" : "text", titleOf(t, "Copied text"), t);
       setNote("Ready on your PC page, under From phone.");
@@ -128,6 +130,7 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
     const t = setInterval(() => {
       void refresh();
       setBar(progress());
+      setQueue(listQueue());
     }, 1500);
     return () => {
       alive.current = false;
@@ -227,16 +230,16 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
     if (res.canceled || !res.assets?.length) return;
     let sent = 0;
     for (const a of res.assets) {
-      setBusy(`Sending ${a.name}…`);
+      setBusy(`Preparing ${a.name}…`);
       const r = await sendFile(peer, { uri: a.uri, name: a.name, size: a.size ?? 0, mt: a.lastModified });
       if (!r.ok) {
         setBusy("");
-        return setNote(r.error ?? `Could not send ${a.name}.`);
+        return setNote(r.error ?? `Could not add ${a.name}.`);
       }
       sent++;
     }
     setBusy("");
-    setNote(`Sent ${sent} file${sent === 1 ? "" : "s"} to ${peer.name}. They are in Downloads › Diablo Link there.`);
+    setNote(`${sent} file${sent === 1 ? "" : "s"} added to the send list. They go to ${peer.name} as soon as it can be reached, even days later.`);
   };
 
   const sendPending = async (peer: Peer) => {
@@ -246,10 +249,10 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
     const t = pending.text.trim();
     if (t) {
       const isLink = /^https?:\/\/\S+$/i.test(t);
-      if (!(await guard("Sending…", () => sendItem(peer, isLink ? "link" : "text", titleOf(t, "Shared text"), t), "Sent."))) return;
+      if (!(await guard("Sending…", () => sendItem(peer, isLink ? "link" : "text", titleOf(t, "Shared text"), t), "Added to the send list."))) return;
     }
     for (const f of files) {
-      setBusy(`Sending ${f.name}… (${files.indexOf(f) + 1} of ${files.length})`);
+      setBusy(`Preparing ${f.name}… (${files.indexOf(f) + 1} of ${files.length})`);
       const r = await sendFile(peer, { uri: f.path, name: f.name, size: f.size, rel: f.rel, mt: f.mt });
       if (!r.ok) {
         setBusy("");
@@ -258,7 +261,7 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
       }
     }
     setBusy("");
-    setNote(files.length > 1 ? `Sent ${files.length} files to ${peer.name}.` : `Sent to ${peer.name}.`);
+    setNote(`${files.length > 1 ? `${files.length} files are` : "That is"} on the send list. It goes to ${peer.name} as soon as that phone can be reached, even days later.`);
     onPendingDone?.();
   };
 
@@ -397,11 +400,25 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
             <SheetGroup title="This phone">
               <SheetRow icon="smartphone" label={cfg.name} hint="Tap to rename" onPress={() => { setNameIn(cfg.name); setMyName(true); }} />
-              <SheetRow icon="wifi-tethering" label={cfg.peers.length + cfg.pcs.length ? "Always connected" : "Not connected yet"} hint={cfg.peers.length + cfg.pcs.length ? "Stays connected on its own, even after a restart. A small silent notification keeps it alive." : "Add a phone or a PC below"} />
+              {cfg.peers.length + cfg.pcs.length && !cfg.on ? (
+                <SheetRow icon="wifi-off" label="Connection is off" hint="You turned it off. Tap to switch it back on." onPress={() => { nativeLink()?.start(); setCfg({ ...cfg, on: true }); }} />
+              ) : (
+                <SheetRow icon="wifi-tethering" label={cfg.peers.length + cfg.pcs.length ? "Always connected" : "Not connected yet"} hint={cfg.peers.length + cfg.pcs.length ? "Stays connected on its own, even after a restart. A small silent notification keeps it alive." : "Add a phone or a PC below"} />
+              )}
               {cfg.peers.length + cfg.pcs.length ? <SheetRow icon="battery-charging-full" label="Battery: Unrestricted" hint="Choose Diablo, then Unrestricted, so Android never pauses the connection" onPress={openBattery} /> : null}
               <SheetRow icon="folder-special" label="Where received files go" hint={cfg.sort ? "Pictures, Movies and Music get their own Diablo Link folders; the rest go to Downloads" : "Everything goes to Downloads › Diablo Link"} onPress={() => setWhereSheet(true)} />
               <SheetRow icon="folder-shared" label="Share folders" hint={cfg.roots.length ? `${cfg.roots.length} folder${cfg.roots.length === 1 ? "" : "s"} can be looked in` : "None: your other phone cannot look in this one"} onPress={() => setFolders(true)} />
             </SheetGroup>
+
+            {queue.length ? (
+              <SheetGroup title="Waiting to send">
+                {queue.map((q) => {
+                  const who = cfg.peers.find((p) => p.pid === q.pid)?.name ?? "the other phone";
+                  const live = q.state === "sending" && bar.active && bar.total > 0 ? ` ${percent(bar.done, bar.total)}%` : "";
+                  return <SheetRow key={q.id} icon={q.state === "failed" ? "error-outline" : q.state === "sending" ? "sync" : "schedule"} label={q.title || "Item"} hint={queueLine(q, who) + live} onPress={() => setQueueItem(q)} />;
+                })}
+              </SheetGroup>
+            ) : null}
 
             <SheetGroup title="Your phones">
               {cfg.peers.map((p) => (
@@ -506,9 +523,9 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
       <Sheet visible={!!textSheet} title={`Send to ${textSheet?.name ?? ""}`} onClose={() => setTextSheet(null)} maxHeight="80%">
         <TextInput value={text} onChangeText={setText} multiline placeholder="Write or paste a note, link or text" placeholderTextColor="#A19D96" style={[styles.codeInput, { minHeight: 110, textAlignVertical: "top", letterSpacing: 0 }]} />
         <SheetGroup>
-          <SheetRow icon="description" label="Send as a note" disabled={!text.trim()} onPress={() => { const p = textSheet; if (!p) return; setTextSheet(null); void guard("Sending…", () => sendItem(p, "note", titleOf(text), text), "Sent as a note."); }} />
-          <SheetRow icon="check-circle-outline" label="Send as a task" disabled={!text.trim()} onPress={() => { const p = textSheet; if (!p) return; setTextSheet(null); void guard("Sending…", () => sendItem(p, "task", titleOf(text, "Task"), text), "Sent as a task."); }} />
-          <SheetRow icon="send" label="Send as plain text" disabled={!text.trim()} onPress={() => { const p = textSheet; if (!p) return; setTextSheet(null); void guard("Sending…", () => sendItem(p, /^https?:\/\/\S+$/i.test(text.trim()) ? "link" : "text", titleOf(text), text), "Sent."); }} />
+          <SheetRow icon="description" label="Send as a note" disabled={!text.trim()} onPress={() => { const p = textSheet; if (!p) return; setTextSheet(null); void guard("Sending…", () => sendItem(p, "note", titleOf(text), text), "Added to the send list as a note."); }} />
+          <SheetRow icon="check-circle-outline" label="Send as a task" disabled={!text.trim()} onPress={() => { const p = textSheet; if (!p) return; setTextSheet(null); void guard("Sending…", () => sendItem(p, "task", titleOf(text, "Task"), text), "Added to the send list as a task."); }} />
+          <SheetRow icon="send" label="Send as plain text" disabled={!text.trim()} onPress={() => { const p = textSheet; if (!p) return; setTextSheet(null); void guard("Sending…", () => sendItem(p, /^https?:\/\/\S+$/i.test(text.trim()) ? "link" : "text", titleOf(text), text), "Added to the send list."); }} />
         </SheetGroup>
       </Sheet>
 
@@ -541,6 +558,15 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
         <Text style={styles.hint}>No camera? Type this code on the page instead. It works for three minutes.</Text>
         <Text style={styles.code}>{formatPin(pcAdd?.pin ?? "")}</Text>
         <Text style={styles.hint}>After that the PC just opens the same address, no code. Tip: bookmark it. If the address ever changes, set the router to always give this phone the same address.</Text>
+      </Sheet>
+
+      <Sheet visible={!!queueItem} title={queueItem?.title ?? ""} onClose={() => setQueueItem(null)}>
+        {queueItem ? (
+          <SheetGroup>
+            <SheetRow icon="refresh" label="Try again now" onPress={() => { retryQueued(queueItem.id); setQueueItem(null); setQueue(listQueue()); }} />
+            <SheetRow icon="close" label="Remove from the list" danger onPress={() => { removeQueued(queueItem.id); setQueueItem(null); setQueue(listQueue()); }} />
+          </SheetGroup>
+        ) : null}
       </Sheet>
 
       <Sheet visible={whereSheet} title="Where received files go" onClose={() => setWhereSheet(false)}>

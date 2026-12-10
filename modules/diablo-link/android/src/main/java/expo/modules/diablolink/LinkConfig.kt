@@ -66,6 +66,8 @@ object LinkConfig {
     return null
   }
   @Synchronized fun secretFor(pid: String): ByteArray? = peerObj(pid)?.let { android.util.Base64.decode(it.getString("secret"), android.util.Base64.NO_WRAP) }
+  @Synchronized fun hostOf(pid: String): String = peerObj(pid)?.optString("host", "") ?: ""
+  @Synchronized fun portOf(pid: String): Int = peerObj(pid)?.optInt("port", LinkServer.TCP_PORT) ?: LinkServer.TCP_PORT
   @Synchronized fun peerName(pid: String): String = peerObj(pid)?.optString("name", "") ?: ""
 
   @Synchronized fun addPeer(pid: String, secret: ByteArray, name: String) {

@@ -1,0 +1,205 @@
+package expo.modules.diablolink
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+
+/**
+ * Everything the user sends to a paired phone waits here until it has gone. The list lives on disk, so it survives Diablo being closed and the
+ * phone restarting, and entries are kept for 30 days. A background worker (started with the connection service) keeps trying whenever the
+ * other phone can be reached, carrying a half-sent file on from where it stopped.
+ */
+object LinkQueue {
+  private const val KEEP_MS = 30L * 24 * 3600 * 1000
+  private val wake = Object()
+  @Volatile private var nudged = false
+  @Volatile private var running = false
+  private var app: Context? = null
+  private val peerNext = HashMap<String, Long>()
+
+  private fun file(ctx: Context) = File(ctx.filesDir, "link-queue.json")
+  fun outbox(ctx: Context) = File(ctx.filesDir, "link-outbox").also { it.mkdirs() }
+
+  @Synchronized private fun load(ctx: Context): JSONArray = try { JSONArray(file(ctx).readText()) } catch (e: Exception) { JSONArray() }
+  @Synchronized private fun save(ctx: Context, a: JSONArray) { try { file(ctx).writeText(a.toString()) } catch (e: Exception) {} }
+
+  @Synchronized private fun update(ctx: Context, id: String, change: (JSONObject) -> Unit) {
+    val a = load(ctx)
+    for (i in 0 until a.length()) if (a.getJSONObject(i).optString("id") == id) { change(a.getJSONObject(i)); save(ctx, a); return }
+  }
+
+  @Synchronized fun add(ctx: Context, e: JSONObject) {
+    val a = load(ctx)
+    e.put("id", LinkConfig.randomHex(6)).put("created", System.currentTimeMillis()).put("state", "waiting").put("tries", 0).put("error", "")
+    a.put(e)
+    save(ctx, a)
+    synchronized(peerNext) { peerNext.remove(e.optString("pid")) }
+    nudge()
+  }
+
+  @Synchronized fun remove(ctx: Context, id: String) {
+    val a = load(ctx)
+    val n = JSONArray()
+    for (i in 0 until a.length()) {
+      val o = a.getJSONObject(i)
+      if (o.optString("id") == id) { if (o.optBoolean("owned")) try { File(o.optString("uri")).delete() } catch (x: Exception) {} } else n.put(o)
+    }
+    save(ctx, n)
+  }
+
+  @Synchronized fun dropPeer(ctx: Context, pid: String) {
+    val a = load(ctx)
+    for (i in 0 until a.length()) { val o = a.getJSONObject(i); if (o.optString("pid") == pid) remove(ctx, o.optString("id")) }
+  }
+
+  /** Try again now: one entry, or all of them when id is empty. */
+  fun retry(ctx: Context, id: String) {
+    val a = load(ctx)
+    for (i in 0 until a.length()) {
+      val o = a.getJSONObject(i)
+      if (id.isBlank() || o.optString("id") == id) update(ctx, o.optString("id")) { it.put("state", "waiting").put("error", "") }
+    }
+    synchronized(peerNext) { peerNext.clear() }
+    nudge()
+  }
+
+  /** The list for the screen (no file locations). */
+  fun list(ctx: Context): JSONArray {
+    val a = load(ctx)
+    val out = JSONArray()
+    for (i in 0 until a.length()) {
+      val o = a.getJSONObject(i)
+      out.put(JSONObject().put("id", o.optString("id")).put("pid", o.optString("pid")).put("kind", o.optString("kind")).put("title", o.optString("title")).put("size", o.optLong("size"))
+        .put("state", o.optString("state")).put("error", o.optString("error")).put("tries", o.optInt("tries")).put("created", o.optLong("created")))
+    }
+    return out
+  }
+
+  /** Puts a file in the queue. A file that might not be there later (picked through Android's picker, or kept in the cache) is copied first. */
+  fun addFile(ctx: Context, pid: String, uri: String, name: String, size: Long, rel: String, mt: Long, tid: String): JSONObject {
+    val e = JSONObject().put("pid", pid).put("kind", "file").put("title", if (rel.isBlank()) name else "$rel/$name").put("name", name).put("rel", rel).put("mt", mt).put("tid", tid)
+    if (uri.startsWith("content:") || uri.contains("/cache/")) {
+      val copy = File(outbox(ctx), LinkConfig.randomHex(8))
+      try {
+        val ins = LinkClient.openBody(ctx, uri) ?: return JSONObject().put("ok", false).put("error", "Could not read that file.")
+        var n = 0L
+        ins.use { i -> FileOutputStream(copy).use { o -> val buf = ByteArray(65536); while (true) { val r = i.read(buf); if (r < 0) break; o.write(buf, 0, r); n += r } } }
+        e.put("uri", copy.absolutePath).put("owned", true).put("size", n)
+        // The copy is a new file: the change time of the original no longer matches, so keep the id only if the sizes agree.
+        if (size > 0 && n != size) e.put("tid", "")
+      } catch (x: Exception) {
+        copy.delete()
+        return JSONObject().put("ok", false).put("error", "Not enough space to keep that file ready to send.")
+      }
+    } else {
+      val path = if (uri.startsWith("file://")) (android.net.Uri.parse(uri).path ?: uri) else uri
+      e.put("uri", path).put("size", if (File(path).isFile) File(path).length() else size)
+    }
+    add(ctx, e)
+    return JSONObject().put("ok", true).put("id", e.optString("id"))
+  }
+
+  fun addItem(ctx: Context, pid: String, kind: String, title: String, text: String): JSONObject {
+    add(ctx, JSONObject().put("pid", pid).put("kind", "item").put("ikind", kind.take(12)).put("title", title.take(200)).put("text", text.take(200000)))
+    return JSONObject().put("ok", true)
+  }
+
+  fun start(ctx: Context) {
+    app = ctx.applicationContext
+    if (running) return
+    running = true
+    Thread({ loop() }, "link-queue").also { it.isDaemon = true }.start()
+  }
+  fun stop() { running = false; nudge() }
+  fun nudge() { synchronized(wake) { nudged = true; wake.notifyAll() } }
+
+  private fun loop() {
+    while (running) {
+      try { process() } catch (e: Exception) {}
+      synchronized(wake) {
+        if (!nudged) try { wake.wait(15000) } catch (e: InterruptedException) {}
+        nudged = false
+      }
+    }
+  }
+
+  private fun process() {
+    val c = app ?: return
+    val now = System.currentTimeMillis()
+    val a = load(c)
+    val blocked = HashSet<String>()
+    for (i in 0 until a.length()) {
+      val e = a.getJSONObject(i)
+      val id = e.optString("id")
+      val pid = e.optString("pid")
+      if (now - e.optLong("created") > KEEP_MS || LinkConfig.secretFor(pid) == null) { remove(c, id); continue }
+      if (e.optString("state") == "failed" || pid in blocked) continue
+      val until = synchronized(peerNext) { peerNext[pid] ?: 0L }
+      if (now < until) { blocked.add(pid); continue }
+      update(c, id) { it.put("state", "sending") }
+      val r = try { attempt(c, e) } catch (x: Exception) { JSONObject().put("ok", false).put("error", x.message ?: "Could not send.").put("unreachable", true) }
+      if (r.optBoolean("ok")) {
+        remove(c, id)
+        if (now - e.optLong("created") > 60000) Arrivals.sentLater(c, LinkConfig.peerName(pid), e.optString("title"))
+      } else if (r.optBoolean("unreachable")) {
+        val tries = e.optInt("tries") + 1
+        update(c, id) { it.put("state", "waiting").put("tries", tries).put("error", "") }
+        synchronized(peerNext) { peerNext[pid] = System.currentTimeMillis() + minOf(300000L, 20000L shl minOf(tries, 4)) }
+        blocked.add(pid)
+      } else {
+        update(c, id) { it.put("state", "failed").put("error", r.optString("error", "Could not send.")) }
+      }
+    }
+  }
+
+  private fun call(c: Context, pid: String, header: JSONObject, body: String): JSONObject {
+    val secret = LinkConfig.secretFor(pid) ?: return JSONObject().put("ok", false).put("error", "This phone is no longer paired.")
+    var r = LinkClient.exchange(c, secret, pid, LinkConfig.hostOf(pid), LinkConfig.portOf(pid), header, body, "")
+    if (!r.optBoolean("ok") && r.optBoolean("unreachable")) {
+      // Its address may have changed: look for it on the network again.
+      val list = LinkClient.discover()
+      for (i in 0 until list.length()) {
+        val d = list.getJSONObject(i)
+        val hello = LinkClient.exchange(c, secret, pid, d.getString("host"), d.getInt("port"), JSONObject().put("op", "hello"), "", "")
+        if (hello.optBoolean("ok")) {
+          LinkConfig.setHost(pid, d.getString("host"), d.getInt("port"))
+          r = LinkClient.exchange(c, secret, pid, d.getString("host"), d.getInt("port"), header, body, "")
+          break
+        }
+      }
+    }
+    return r
+  }
+
+  private fun attempt(c: Context, e: JSONObject): JSONObject {
+    val pid = e.optString("pid")
+    if (e.optString("kind") == "item") {
+      return call(c, pid, JSONObject().put("op", "item").put("kind", e.optString("ikind", "text")).put("title", e.optString("title")).put("text", e.optString("text")), "")
+    }
+    val uri = e.optString("uri")
+    val name = e.optString("name", "file")
+    val rel = e.optString("rel")
+    var size = e.optLong("size")
+    var tid = e.optString("tid")
+    if (uri.startsWith("/")) {
+      val f = File(uri)
+      if (!f.isFile) return JSONObject().put("ok", false).put("error", "The file is no longer on this phone.")
+      // A file that changed since it was queued must start over, or the other phone could stitch two versions together.
+      if (f.length() != size || (!e.optBoolean("owned") && e.optLong("mt") > 0 && f.lastModified() != e.optLong("mt"))) { size = f.length(); tid = "" }
+    }
+    var from = 0L
+    if (tid.isNotBlank()) {
+      val h = call(c, pid, JSONObject().put("op", "have").put("tid", tid).put("name", name).put("rel", rel), "")
+      if (!h.optBoolean("ok") && h.optBoolean("unreachable")) return h
+      from = if (h.optBoolean("ok")) h.optLong("have") else 0L
+      if (from >= size) from = 0L
+    }
+    val header = JSONObject().put("op", "put").put("name", name).put("size", size)
+    if (rel.isNotBlank()) header.put("rel", rel)
+    if (tid.isNotBlank()) header.put("tid", tid).put("from", from)
+    Xfer.begin(if (rel.isBlank()) name else "$rel/$name", size)
+    try { return call(c, pid, header, uri) } finally { Xfer.finish() }
+  }
+}

@@ -167,6 +167,7 @@ object LinkServer {
 
   private fun handle(ctx: Context, sock: Socket) {
     var isPair = false
+    Locks.acquire(ctx)
     try {
       sock.soTimeout = 30000
       val ins = BufferedInputStream(sock.getInputStream(), 65536)
@@ -286,6 +287,7 @@ object LinkServer {
     } catch (e: Exception) {
     } finally {
       try { sock.close() } catch (e: Exception) {}
+      Locks.release()
     }
   }
 }

@@ -164,6 +164,7 @@ object PcServer {
   }
 
   private fun handle(ctx: Context, s: Socket) {
+    Locks.acquire(ctx)
     try {
       s.soTimeout = 60000
       val ins = BufferedInputStream(s.getInputStream(), 65536)
@@ -344,6 +345,7 @@ object PcServer {
     } catch (e: Exception) {
     } finally {
       try { s.close() } catch (e: Exception) {}
+      Locks.release()
     }
   }
 }

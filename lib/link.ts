@@ -5,7 +5,7 @@ import { browse as browseLocal } from "./files-api";
 import type { SharedFile } from "../shared/share";
 
 import { kv } from "./storage";
-import { buildSnapshot, destFolder, folderUri, transferId, mergeReceived, parseConfig, parseNearby, parseReceived, RECEIVED_KEY, type LinkConfig, type Nearby, type Peer, type Received } from "../shared/link";
+import { buildSnapshot, destFolder, folderUri, parseQueue, transferId, type QueueEntry, mergeReceived, parseConfig, parseNearby, parseReceived, RECEIVED_KEY, type LinkConfig, type Nearby, type Peer, type Received } from "../shared/link";
 
 type Native = {
   config(): string;
@@ -36,6 +36,11 @@ type Native = {
   pcApprove(token: string): string;
   setSort(on: boolean): void;
   clipboardText(): string;
+  queueFile(pid: string, uri: string, name: string, size: number, rel: string, mt: number, tid: string): Promise<string>;
+  queueItem(pid: string, kind: string, title: string, text: string): string;
+  queueList(): string;
+  queueRemove(id: string): void;
+  queueRetry(id: string): void;
 };
 
 export function nativeLink(): Native | null {
@@ -116,22 +121,15 @@ export async function ask(peer: Peer, header: Record<string, unknown>, bodyUri =
 
 export type SendFile = { uri: string; name: string; size: number; rel?: string; mt?: number };
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-/** Sends one file. If the connection drops it tries again, and (when the file's change time is known) carries on from where the other phone stopped. */
+/**
+ * Puts a file on the send list. It is sent in the background by the phone, as soon as the other phone can be reached, even days later,
+ * and carries on from where it stopped if the connection drops (when the file's change time is known).
+ */
 export async function sendFile(peer: Peer, f: SendFile): Promise<Reply> {
+  const n = nativeLink();
+  if (!n) return { ok: false, error: "This version cannot share between phones." };
   const tid = transferId(peer.pid, f.rel ?? "", f.name, f.size, f.mt ?? 0);
-  let last: Reply = { ok: false, error: "Could not send." };
-  for (let attempt = 0; attempt < 4; attempt++) {
-    let from = 0;
-    if (tid) {
-      const h = await ask(peer, { op: "have", tid, name: f.name, rel: f.rel ?? "" });
-      from = h.ok ? Number(h.have) || 0 : 0;
-      if (from >= f.size) from = 0;
-    }
-    last = await ask(peer, { op: "put", name: f.name, size: f.size, ...(f.rel ? { rel: f.rel } : {}), ...(tid ? { tid, from } : {}) }, f.uri);
-    if (last.ok || !last.unreachable) return last;
-    await pause(1500);
-  }
-  return last;
+  return asReply(await n.queueFile(peer.pid, f.uri, f.name, f.size, f.rel ?? "", f.mt ?? 0, tid));
 }
 /** Fetches one shared file, trying again (and carrying on from the part already saved) if the connection drops. */
 export async function getFile(peer: Peer, path: string, saveTo: string): Promise<Reply> {
@@ -143,7 +141,16 @@ export async function getFile(peer: Peer, path: string, saveTo: string): Promise
   }
   return last;
 }
-export const sendItem = (peer: Peer, kind: "note" | "task" | "link" | "text", title: string, text: string): Promise<Reply> => ask(peer, { op: "item", kind, title, text });
+/** Puts a note, task, link or text on the send list. */
+export const sendItem = async (peer: Peer, kind: "note" | "task" | "link" | "text", title: string, text: string): Promise<Reply> => {
+  const n = nativeLink();
+  if (!n) return { ok: false, error: "This version cannot share between phones." };
+  return asReply(n.queueItem(peer.pid, kind, title, text));
+};
+
+export const listQueue = (): QueueEntry[] => parseQueue(nativeLink()?.queueList() ?? "[]");
+export const removeQueued = (id: string): void => nativeLink()?.queueRemove(id);
+export const retryQueued = (id = ""): void => nativeLink()?.queueRetry(id);
 export const ringPhone = (peer: Peer): Promise<Reply> => ask(peer, { op: "ring" });
 export const hello = (peer: Peer): Promise<Reply> => ask(peer, { op: "hello" });
 

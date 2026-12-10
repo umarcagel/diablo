@@ -31,6 +31,7 @@ object LinkClient {
   /** One request and its answer. A file can be read from `bodyUri` and sent, and the answer's file can be saved to `saveTo`. */
   fun exchange(ctx: Context, secret: ByteArray, pidHex: String, host: String, port: Int, header: JSONObject, bodyUri: String, saveTo: String): JSONObject {
     val sock = Socket()
+    Locks.acquire(ctx)
     try {
       sock.connect(InetSocketAddress(host, port), 4000)
       sock.soTimeout = 30000
@@ -96,6 +97,7 @@ object LinkClient {
       return JSONObject().put("ok", false).put("error", e.message ?: "The connection failed.").put("unreachable", true)
     } finally {
       try { sock.close() } catch (e: Exception) {}
+      Locks.release()
     }
   }
 

@@ -38,6 +38,23 @@ object Arrivals {
     return intent?.let { PendingIntent.getActivity(ctx, 1, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
   }
 
+  /** A send that had to wait (the other phone was away) has now gone. */
+  @Synchronized fun sentLater(ctx: Context, to: String, what: String) {
+    try {
+      val app = ctx.applicationContext
+      val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CHANNEL, "Things sent to this phone", NotificationManager.IMPORTANCE_LOW))
+      val b = NotificationCompat.Builder(app, CHANNEL)
+        .setSmallIcon(app.applicationInfo.icon)
+        .setContentTitle("Sent to ${to.ifBlank { "your other phone" }}")
+        .setContentText(what.take(80))
+        .setAutoCancel(true)
+        .setPriority(NotificationCompat.PRIORITY_LOW)
+      openIntent(app, null)?.let { b.setContentIntent(it) }
+      nm.notify(ID + 1, b.build())
+    } catch (e: Exception) {}
+  }
+
   @Synchronized fun notify(ctx: Context, from: String, what: String, folder: File?) {
     try {
       val app = ctx.applicationContext

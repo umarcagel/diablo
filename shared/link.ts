@@ -166,3 +166,34 @@ export function transferId(pid: string, rel: string, name: string, size: number,
   };
   return h(2166136261) + h(7919);
 }
+
+export type QueueEntry = { id: string; pid: string; kind: "file" | "item"; title: string; size: number; state: "waiting" | "sending" | "failed"; error: string; tries: number; created: number };
+export function parseQueue(raw: string): QueueEntry[] {
+  try {
+    const a = JSON.parse(raw);
+    if (!Array.isArray(a)) return [];
+    return a
+      .filter((x) => x && typeof x.id === "string")
+      .map((x) => ({
+        id: String(x.id),
+        pid: String(x.pid ?? ""),
+        kind: x.kind === "item" ? ("item" as const) : ("file" as const),
+        title: String(x.title ?? "").slice(0, 200),
+        size: Number(x.size) || 0,
+        state: x.state === "sending" || x.state === "failed" ? (x.state as "sending" | "failed") : ("waiting" as const),
+        error: String(x.error ?? ""),
+        tries: Number(x.tries) || 0,
+        created: Number(x.created) || 0,
+      }));
+  } catch {
+    return [];
+  }
+}
+const QUEUE_KEEP_DAYS = 30;
+/** One line under a waiting item: what is happening and how long it will keep trying. */
+export function queueLine(e: QueueEntry, phone: string, now = Date.now()): string {
+  if (e.state === "sending") return `Sending to ${phone}…`;
+  if (e.state === "failed") return e.error || "Could not be sent";
+  const left = Math.max(0, QUEUE_KEEP_DAYS - Math.floor((now - e.created) / 86400000));
+  return `Waiting for ${phone} · keeps trying for ${left} more day${left === 1 ? "" : "s"}`;
+}

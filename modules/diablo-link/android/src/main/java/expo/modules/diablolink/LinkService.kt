@@ -67,6 +67,7 @@ class LinkService : Service() {
         Ringer.stop(this)
         LinkServer.stop()
         PcServer.stop()
+        LinkQueue.stop()
         stopSelf()
         return START_NOT_STICKY
       }
@@ -76,6 +77,7 @@ class LinkService : Service() {
         if (intent == null && !LinkConfig.on()) { stopSelf(); return START_NOT_STICKY }
         LinkServer.start(this)
         PcServer.start(this)
+        LinkQueue.start(this)
       }
     }
     return START_STICKY
