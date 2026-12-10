@@ -229,11 +229,11 @@ object LinkServer {
           // With a transfer id the half-received file is kept, so a dropped connection carries on from where it stopped.
           val part = if (tid != null) partFile(dir, tid) else File(dir, dest.name + ".part")
           val declared = h.optLong("size", 0)
-          val from = h.optLong("from", 0)
-          val append = tid != null && from > 0 && part.exists() && part.length() == from
+          val resumeAt = h.optLong("from", 0)
+          val append = tid != null && resumeAt > 0 && part.exists() && part.length() == resumeAt
           Xfer.begin(dest.name, declared)
-          var written = if (append) from else 0L
-          if (append) Xfer.add(from.toInt().coerceAtLeast(0))
+          var written = if (append) resumeAt else 0L
+          if (append) Xfer.add(resumeAt.toInt().coerceAtLeast(0))
           try {
             FileOutputStream(part, append).use { fo -> r.stream(fo) { n -> written += n; Xfer.add(n) } }
           } finally { Xfer.finish() }
