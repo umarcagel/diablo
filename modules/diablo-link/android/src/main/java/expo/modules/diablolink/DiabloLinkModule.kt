@@ -25,6 +25,7 @@ class DiabloLinkModule : Module() {
     Name("DiabloLink")
 
     Function("config") { -> ctx(); LinkConfig.publicJson() }
+    Function("setSort") { on: Boolean -> ctx(); LinkConfig.setSort(on) }
     Function("setName") { name: String -> ctx(); LinkConfig.setName(name) }
     Function("setRoots") { json: String ->
       ctx()

@@ -1,7 +1,7 @@
 /** Private sharing between the user's own phones: pairing codes, folders, received items, sizes. Pure logic, unit tested. */
 export type Peer = { pid: string; name: string; host: string; port: number };
 export type Pc = { id: string; name: string; seen: number };
-export type LinkConfig = { name: string; on: boolean; roots: string[]; peers: Peer[]; pcs: Pc[] };
+export type LinkConfig = { name: string; on: boolean; roots: string[]; peers: Peer[]; pcs: Pc[]; sort: boolean };
 export type Nearby = { host: string; port: number; name: string; pairing: boolean };
 
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -25,9 +25,9 @@ export function parseConfig(raw: string): LinkConfig {
     const pcs: Pc[] = Array.isArray(o.pcs)
       ? o.pcs.filter((p: Pc) => p && typeof p.id === "string").map((p: Pc) => ({ id: p.id, name: String(p.name || "PC"), seen: Number(p.seen) || 0 }))
       : [];
-    return { name: String(o.name || "My phone"), on: !!o.on, roots: Array.isArray(o.roots) ? o.roots.filter((r: unknown) => typeof r === "string") : [], peers, pcs };
+    return { name: String(o.name || "My phone"), on: !!o.on, roots: Array.isArray(o.roots) ? o.roots.filter((r: unknown) => typeof r === "string") : [], peers, pcs, sort: o.sort !== false };
   } catch {
-    return { name: "My phone", on: false, roots: [], peers: [], pcs: [] };
+    return { name: "My phone", on: false, roots: [], peers: [], pcs: [], sort: true };
   }
 }
 export function parseNearby(raw: string): Nearby[] {
@@ -141,3 +141,16 @@ export function parseScan(text: string): Scan | null {
   return { kind: "phone", host: q.h, port, code: normalizeCode(q.c) };
 }
 export const phoneQrText = (host: string, port: number, code: string): string => `diablo://phone?h=${host}&p=${port}&c=${normalizeCode(code)}`;
+
+const IMAGES = ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "dng"];
+const VIDEOS = ["mp4", "mkv", "mov", "avi", "webm", "3gp", "m4v"];
+const AUDIO = ["mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "amr"];
+/** The folder a received file goes to. Same rule as the phone side (Arrivals.kt). */
+export function destFolder(name: string, sorted: boolean): string {
+  const ext = name.includes(".") ? name.slice(name.lastIndexOf(".") + 1).toLowerCase() : "";
+  const base = !sorted ? "Download" : IMAGES.includes(ext) ? "Pictures" : VIDEOS.includes(ext) ? "Movies" : AUDIO.includes(ext) ? "Music" : "Download";
+  return `/storage/emulated/0/${base}/Diablo Link`;
+}
+/** A link that opens a folder in the phone's file manager. */
+export const folderUri = (path: string): string => `content://com.android.externalstorage.documents/document/primary%3A${encodeURIComponent(path.replace(/^\/storage\/emulated\/0\//, "").replace(/\/+$/, ""))}`;
+export const parentOf = (path: string): string => path.slice(0, Math.max(path.lastIndexOf("/"), 0));

@@ -1,8 +1,8 @@
 /** Private sharing between the user's own phones (modules/diablo-link). Everything is end-to-end sealed and stays on the local network. */
-import { Platform } from "react-native";
+import { Linking, Platform } from "react-native";
 
 import { kv } from "./storage";
-import { buildSnapshot, mergeReceived, parseConfig, parseNearby, parseReceived, RECEIVED_KEY, type LinkConfig, type Nearby, type Peer, type Received } from "../shared/link";
+import { buildSnapshot, destFolder, folderUri, mergeReceived, parseConfig, parseNearby, parseReceived, RECEIVED_KEY, type LinkConfig, type Nearby, type Peer, type Received } from "../shared/link";
 
 type Native = {
   config(): string;
@@ -31,6 +31,7 @@ type Native = {
   setSnapshot(json: string): void;
   ensure(): boolean;
   pcApprove(token: string): string;
+  setSort(on: boolean): void;
 };
 
 export function nativeLink(): Native | null {
@@ -44,7 +45,7 @@ export const hasLink = (): boolean => Platform.OS === "android" && !!nativeLink(
 
 export const getConfig = (): LinkConfig => {
   const n = nativeLink();
-  return n ? parseConfig(n.config()) : { name: "My phone", on: false, roots: [], peers: [], pcs: [] };
+  return n ? parseConfig(n.config()) : { name: "My phone", on: false, roots: [], peers: [], pcs: [], sort: true };
 };
 
 export type Reply = { ok: boolean; error?: string; [k: string]: unknown };
@@ -151,7 +152,19 @@ export async function fetchFolder(peer: Peer, e: Entry, onFile?: (name: string, 
   return { ok: !err, files, error: err ?? undefined };
 }
 export async function fetchFile(peer: Peer, e: Entry): Promise<Reply> {
-  return ask(peer, { op: "get", path: e.p }, "", `${DOWNLOAD_DIR}/${e.n.replace(/[\\/:*?"<>|]/g, "_")}`);
+  return ask(peer, { op: "get", path: e.p }, "", `${destFolder(e.n, getConfig().sort)}/${e.n.replace(/[\\/:*?"<>|]/g, "_")}`);
+}
+
+export const setSort = (on: boolean): void => nativeLink()?.setSort(on);
+
+/** Opens a folder in the phone's file manager (falls back to saying so when none can). */
+export async function openFolder(path: string): Promise<boolean> {
+  try {
+    await Linking.openURL(folderUri(path));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function progress(): { name: string; total: number; done: number; active: boolean } {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileNameOf, formatCode, humanSize, isShared, isValidCode, mergeReceived, normalizeCode, parseConfig, parseNearby, parseReceived, percent, titleOf, toggleShared, buildSnapshot, formatPin, SHARE_CHOICES, parseScan, phoneQrText } from "../shared/link";
+import { fileNameOf, formatCode, humanSize, isShared, isValidCode, mergeReceived, normalizeCode, parseConfig, parseNearby, parseReceived, percent, titleOf, toggleShared, buildSnapshot, formatPin, SHARE_CHOICES, parseScan, phoneQrText, destFolder, folderUri } from "../shared/link";
 
 describe("pairing codes", () => {
   it("formats, normalises and validates", () => {
@@ -84,5 +84,23 @@ describe("QR scans", () => {
     expect(parseScan(phoneQrText("192.168.1.5", 8765, "k7m2-9qpx"))).toEqual({ kind: "phone", host: "192.168.1.5", port: 8765, code: "K7M29QPX" });
     expect(parseScan("diablo://phone?h=evil.com&p=1&c=K7M29QPX")).toBeNull();
     expect(parseScan("https://example.com")).toBeNull();
+  });
+});
+
+describe("where files go", () => {
+  it("sorts by type, or keeps one folder", () => {
+    expect(destFolder("a.JPG", true)).toBe("/storage/emulated/0/Pictures/Diablo Link");
+    expect(destFolder("a.mp4", true)).toBe("/storage/emulated/0/Movies/Diablo Link");
+    expect(destFolder("a.mp3", true)).toBe("/storage/emulated/0/Music/Diablo Link");
+    expect(destFolder("a.pdf", true)).toBe("/storage/emulated/0/Download/Diablo Link");
+    expect(destFolder("a.jpg", false)).toBe("/storage/emulated/0/Download/Diablo Link");
+    expect(destFolder("noext", true)).toBe("/storage/emulated/0/Download/Diablo Link");
+  });
+  it("builds a file-manager link", () => {
+    expect(folderUri("/storage/emulated/0/Download/Diablo Link")).toBe("content://com.android.externalstorage.documents/document/primary%3ADownload%2FDiablo%20Link");
+  });
+  it("defaults to sorted", () => {
+    expect(parseConfig("{}").sort).toBe(true);
+    expect(parseConfig('{"sort":false}').sort).toBe(false);
   });
 });

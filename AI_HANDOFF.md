@@ -710,3 +710,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 - shared/qr.ts is a tiny QR maker (byte mode, level M, versions 1–6), verified against OpenCV's decoder. A plain-JS copy for the PC page is modules/diablo-link/android/src/main/assets/qr.js (regenerate with typescript transpileModule and strip `export `; served at /qr.js).
 - PC flow: the PC page calls /api/qr-new (token), draws `diablo://pc?t=<token>`, polls /api/qr-wait. Diablo scans it (components/qr-scanner.tsx, expo-camera) and calls native `pcApprove(token)`, which adds the PC and hands the cookie to the waiting page. Phone flow: `diablo://phone?h=ip&p=port&c=CODE`, scanner calls joinPhone. `parseScan` in shared/link.ts validates both.
 - expo-camera added (plugin, recordAudioAndroid false). Sheets are native Modals, so they are hidden while the scanner is open (`&& !scanning`).
+
+## 2.6.1 where received files go
+- Arrivals.kt: media scan after every received file, arrival notification (channel diablo-arrivals) that opens the folder via a DocumentsContract VIEW intent when a file manager resolves it, else Diablo. LinkConfig `sort` (default true) picks Pictures/Movies/Music/Download "Diablo Link" by extension; the same rule is `destFolder` in shared/link.ts (keep both in step). Folder copies (fetchFolder) still go under Downloads › Diablo Link › <folder name>.

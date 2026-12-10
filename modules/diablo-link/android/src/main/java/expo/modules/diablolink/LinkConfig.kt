@@ -45,6 +45,9 @@ object LinkConfig {
 
   @Synchronized fun name(): String = data.optString("name", "My phone")
   @Synchronized fun setName(n: String) { data.put("name", n.trim().take(40).ifBlank { "My phone" }); save() }
+  /** Received pictures, videos and music go to their own Diablo Link folders (on by default). */
+  @Synchronized fun sort(): Boolean = data.optBoolean("sort", true)
+  @Synchronized fun setSort(v: Boolean) { data.put("sort", v); save() }
   @Synchronized fun on(): Boolean = data.optBoolean("on", false)
   @Synchronized fun setOn(v: Boolean) { data.put("on", v); save() }
 
@@ -134,6 +137,7 @@ object LinkConfig {
       pcs.put(JSONObject().put("id", p.getString("id")).put("name", p.optString("name")).put("seen", p.optLong("seen")))
     }
     o.put("pcs", pcs)
+    o.put("sort", sort())
     return o.toString()
   }
 

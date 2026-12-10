@@ -283,8 +283,9 @@ object PcServer {
           } finally { Xfer.finish() }
         }
         req.method == "POST" && path == "/api/put" -> {
-          val dir = LinkServer.inboxDir()
-          val dest = LinkServer.uniqueFile(dir, LinkServer.safeName(req.query["name"] ?: "file"))
+          val clean = LinkServer.safeName(req.query["name"] ?: "file")
+          val dir = LinkServer.inboxDir(clean)
+          val dest = LinkServer.uniqueFile(dir, clean)
           val part = File(dir, dest.name + ".part")
           val declared = req.length
           Xfer.begin(dest.name, declared)
@@ -300,6 +301,8 @@ object PcServer {
             }
           } finally { Xfer.finish() }
           if (written != declared || !part.renameTo(dest)) { part.delete(); err(out, 400, "The file did not arrive completely."); return }
+          Arrivals.scan(ctx, dest)
+          Arrivals.notify(ctx, pc, dest.name, dir)
           Inbox.add(JSONObject().put("kind", "file").put("title", dest.name).put("path", dest.absolutePath).put("size", written).put("from", pc))
           json(out, JSONObject().put("ok", true).put("name", dest.name))
         }

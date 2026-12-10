@@ -59,6 +59,7 @@ object LinkClient {
         } finally { Xfer.finish() }
         if (dest.exists()) dest.delete()
         if (!part.renameTo(dest)) { part.delete(); return JSONObject().put("ok", false).put("error", "Could not save the file.") }
+        Arrivals.scan(ctx, dest)
         resp.put("path", dest.absolutePath)
       } else {
         while (r.read().isNotEmpty()) { }

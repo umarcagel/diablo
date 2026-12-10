@@ -9,9 +9,9 @@ import { QrScanner } from "@/components/qr-scanner";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { appAlert } from "@/lib/app-alert";
 import { copyText } from "@/lib/clipboard";
-import { DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, ringPhone, saveReceived, sendFile, sendItem, sendToPc, startPairing, startPcPairing, stopPairing, stopPcPairing, type Entry } from "@/lib/link";
+import { DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, openFolder, ringPhone, saveReceived, sendFile, sendItem, sendToPc, setSort, startPairing, startPcPairing, stopPairing, stopPcPairing, type Entry } from "@/lib/link";
 import { addNote, addTask, kv } from "@/lib/storage";
-import { SHARE_CHOICES, fileNameOf, formatCode, formatPin, humanSize, isShared, isValidCode, parseScan, percent, phoneQrText, titleOf, toggleShared, type LinkConfig, type Nearby, type Pc, type Peer, type Received } from "@/shared/link";
+import { SHARE_CHOICES, destFolder, fileNameOf, formatCode, formatPin, humanSize, isShared, isValidCode, parentOf, parseScan, percent, phoneQrText, titleOf, toggleShared, type LinkConfig, type Nearby, type Pc, type Peer, type Received } from "@/shared/link";
 import type { SharePayload } from "@/shared/share";
 
 const ICON: Record<string, "description" | "check-circle-outline" | "link" | "notes" | "content-paste" | "insert-drive-file" | "notifications-active"> = { note: "description", task: "check-circle-outline", link: "link", text: "notes", clip: "content-paste", file: "insert-drive-file", ring: "notifications-active" };
@@ -42,6 +42,7 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
   const [sendTo, setSendTo] = useState(false);
   const [pcSheet, setPcSheet] = useState<Pc | null>(null);
   const [pcText, setPcText] = useState<Pc | null>(null);
+  const [whereSheet, setWhereSheet] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [pcAdd, setPcAdd] = useState<{ pin: string; url: string } | null>(null);
   const alive = useRef(true);
@@ -333,6 +334,7 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
               <SheetRow icon="smartphone" label={cfg.name} hint="Tap to rename" onPress={() => { setNameIn(cfg.name); setMyName(true); }} />
               <SheetRow icon="wifi-tethering" label={cfg.peers.length + cfg.pcs.length ? "Always connected" : "Not connected yet"} hint={cfg.peers.length + cfg.pcs.length ? "Stays connected on its own, even after a restart. A small silent notification keeps it alive." : "Add a phone or a PC below"} />
               {cfg.peers.length + cfg.pcs.length ? <SheetRow icon="battery-charging-full" label="Battery: Unrestricted" hint="Choose Diablo, then Unrestricted, so Android never pauses the connection" onPress={openBattery} /> : null}
+              <SheetRow icon="folder-special" label="Where received files go" hint={cfg.sort ? "Pictures, Movies and Music get their own Diablo Link folders; the rest go to Downloads" : "Everything goes to Downloads › Diablo Link"} onPress={() => setWhereSheet(true)} />
               <SheetRow icon="folder-shared" label="Share folders" hint={cfg.roots.length ? `${cfg.roots.length} folder${cfg.roots.length === 1 ? "" : "s"} can be looked in` : "None: your other phone cannot look in this one"} onPress={() => setFolders(true)} />
             </SheetGroup>
 
@@ -468,6 +470,13 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
         <Text style={styles.hint}>After that the PC just opens the same address, no code. Tip: bookmark it. If the address ever changes, set the router to always give this phone the same address.</Text>
       </Sheet>
 
+      <Sheet visible={whereSheet} title="Where received files go" onClose={() => setWhereSheet(false)}>
+        <SheetGroup>
+          <SheetRow icon="auto-awesome-motion" label="Sorted folders" hint="Pictures › Diablo Link, Movies › Diablo Link, Music › Diablo Link, and Downloads › Diablo Link for the rest. They show up in Gallery and your music player." selected={cfg.sort} onPress={() => { setSort(true); setCfg({ ...cfg, sort: true }); setWhereSheet(false); }} />
+          <SheetRow icon="folder" label="Everything in one folder" hint="Downloads › Diablo Link" selected={!cfg.sort} onPress={() => { setSort(false); setCfg({ ...cfg, sort: false }); setWhereSheet(false); }} />
+        </SheetGroup>
+      </Sheet>
+
       <Sheet visible={folders} title="Share folders" onClose={() => setFolders(false)}>
         <Text style={styles.hint}>Your paired phone can look in and copy files from the folders you switch on. Everything else stays private. Switch all off to share nothing.</Text>
         <SheetGroup>
@@ -492,6 +501,7 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
             <SheetGroup>
               {item.kind === "note" || item.kind === "text" || item.kind === "clip" || item.kind === "link" ? <SheetRow icon="description" label="Save as a note" onPress={() => void saveAsNote(item)} /> : null}
               {item.kind === "task" || item.kind === "text" ? <SheetRow icon="check-circle-outline" label="Add as a task" onPress={() => void saveAsTask(item)} /> : null}
+              {item.kind === "file" && item.path ? <SheetRow icon="folder-open" label="Open its folder" hint={parentOf(item.path).replace("/storage/emulated/0/", "")} onPress={() => void openFolder(parentOf(item.path)).then((ok) => { setItem(null); if (!ok) setNote(`Open your file manager and look in ${parentOf(item.path).replace("/storage/emulated/0/", "")}.`); })} /> : null}
               {item.kind === "link" ? <SheetRow icon="open-in-new" label="Open the link" onPress={() => void Linking.openURL(item.text.trim())} /> : null}
               {item.text ? <SheetRow icon="content-copy" label="Copy" onPress={() => void copyText(item.text).then(() => { setItem(null); setNote("Copied."); })} /> : null}
               <SheetRow icon="delete-outline" label="Remove from this list" danger onPress={() => dropItem(item)} />

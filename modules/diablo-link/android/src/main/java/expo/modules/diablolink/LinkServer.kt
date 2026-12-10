@@ -125,8 +125,15 @@ object LinkServer {
     } catch (e: Exception) { null }
   }
 
-  fun inboxDir(): File {
-    val d = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Diablo Link")
+  fun inboxDir(name: String = ""): File {
+    val ext = name.substringAfterLast('.', "").lowercase()
+    val base = if (!LinkConfig.sort()) Environment.DIRECTORY_DOWNLOADS else when {
+      ext in Arrivals.IMAGES -> Environment.DIRECTORY_PICTURES
+      ext in Arrivals.VIDEOS -> Environment.DIRECTORY_MOVIES
+      ext in Arrivals.AUDIO -> Environment.DIRECTORY_MUSIC
+      else -> Environment.DIRECTORY_DOWNLOADS
+    }
+    val d = File(Environment.getExternalStoragePublicDirectory(base), "Diablo Link")
     d.mkdirs()
     return d
   }
@@ -185,6 +192,7 @@ object LinkServer {
         }
         "item" -> {
           drain(r)
+          Arrivals.notify(ctx, from, h.optString("title").take(60).ifBlank { "A " + h.optString("kind", "text") }, null)
           Inbox.add(JSONObject().put("kind", h.optString("kind", "text").take(12)).put("title", h.optString("title").take(200)).put("text", h.optString("text").take(200000)).put("from", from))
           reply(w, JSONObject().put("ok", true))
         }
@@ -195,8 +203,9 @@ object LinkServer {
           reply(w, JSONObject().put("ok", true))
         }
         "put" -> {
-          val dir = inboxDir()
-          val dest = uniqueFile(dir, safeName(h.optString("name", "file")))
+          val clean = safeName(h.optString("name", "file"))
+          val dir = inboxDir(clean)
+          val dest = uniqueFile(dir, clean)
           val part = File(dir, dest.name + ".part")
           val declared = h.optLong("size", 0)
           Xfer.begin(dest.name, declared)
@@ -206,6 +215,8 @@ object LinkServer {
           } finally { Xfer.finish() }
           if (declared > 0 && written != declared) { part.delete(); fail(w, "The file did not arrive completely."); return }
           if (!part.renameTo(dest)) { part.delete(); fail(w, "Could not save the file."); return }
+          Arrivals.scan(ctx, dest)
+          Arrivals.notify(ctx, from, dest.name, dir)
           Inbox.add(JSONObject().put("kind", "file").put("title", dest.name).put("path", dest.absolutePath).put("size", written).put("from", from))
           reply(w, JSONObject().put("ok", true).put("path", dest.absolutePath))
         }
