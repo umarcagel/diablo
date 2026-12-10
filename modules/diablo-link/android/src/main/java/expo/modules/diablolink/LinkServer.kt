@@ -141,6 +141,19 @@ object LinkServer {
     val s = n.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001f]"), "_").trim().trimStart('.').take(120)
     return s.ifBlank { "file" }
   }
+  /** Where a received file goes (and its clean name). A file that belongs to a sent folder keeps its folders. */
+  fun targetDir(h: JSONObject): Pair<File, String> {
+    val clean = safeName(h.optString("name", "file"))
+    val rel = h.optString("rel").split("/").filter { it.isNotBlank() && it != "." && it != ".." }.map { safeName(it) }.take(10)
+    val dir = if (rel.isEmpty()) inboxDir(clean) else File(inboxDir("x.bin"), rel.joinToString("/")).also { it.mkdirs() }
+    return Pair(dir, clean)
+  }
+  fun tidOf(h: JSONObject): String? = h.optString("tid").takeIf { Regex("^[0-9a-f]{8,32}$").matches(it) }
+  fun partFile(dir: File, tid: String): File {
+    val f = File(dir, ".dl-$tid.part")
+    if (f.exists() && System.currentTimeMillis() - f.lastModified() > 3L * 24 * 3600 * 1000) f.delete()
+    return f
+  }
   fun uniqueFile(dir: File, name: String): File {
     var f = File(dir, name)
     if (!f.exists()) return f
@@ -202,20 +215,29 @@ object LinkServer {
           Ringer.start(ctx)
           reply(w, JSONObject().put("ok", true))
         }
+        "have" -> {
+          drain(r)
+          val (dir, _) = targetDir(h)
+          val tid = tidOf(h)
+          val p = if (tid == null) null else partFile(dir, tid)
+          reply(w, JSONObject().put("ok", true).put("have", if (p != null && p.exists()) p.length() else 0L))
+        }
         "put" -> {
-          val clean = safeName(h.optString("name", "file"))
-          // A file that belongs to a sent folder keeps its folders, under Downloads › Diablo Link.
-          val rel = h.optString("rel").split("/").filter { it.isNotBlank() && it != "." && it != ".." }.map { safeName(it) }.take(10)
-          val dir = if (rel.isEmpty()) inboxDir(clean) else File(inboxDir("x.bin"), rel.joinToString("/")).also { it.mkdirs() }
+          val (dir, clean) = targetDir(h)
           val dest = uniqueFile(dir, clean)
-          val part = File(dir, dest.name + ".part")
+          val tid = tidOf(h)
+          // With a transfer id the half-received file is kept, so a dropped connection carries on from where it stopped.
+          val part = if (tid != null) partFile(dir, tid) else File(dir, dest.name + ".part")
           val declared = h.optLong("size", 0)
+          val from = h.optLong("from", 0)
+          val append = tid != null && from > 0 && part.exists() && part.length() == from
           Xfer.begin(dest.name, declared)
-          var written = 0L
+          var written = if (append) from else 0L
+          if (append) Xfer.add(from.toInt().coerceAtLeast(0))
           try {
-            FileOutputStream(part).use { fo -> r.stream(fo) { n -> written += n; Xfer.add(n) } }
+            FileOutputStream(part, append).use { fo -> r.stream(fo) { n -> written += n; Xfer.add(n) } }
           } finally { Xfer.finish() }
-          if (declared > 0 && written != declared) { part.delete(); fail(w, "The file did not arrive completely."); return }
+          if (declared > 0 && written != declared) { if (tid == null) part.delete(); fail(w, "The file did not arrive completely."); return }
           if (!part.renameTo(dest)) { part.delete(); fail(w, "Could not save the file."); return }
           Arrivals.scan(ctx, dest)
           Arrivals.notify(ctx, from, dest.name, dir)
@@ -244,10 +266,16 @@ object LinkServer {
           drain(r)
           val f = allowed(h.optString("path"))
           if (f == null || !f.isFile) { fail(w, "That file is not shared."); return }
-          w.write(JSONObject().put("ok", true).put("size", f.length()).put("name", f.name).toString().toByteArray())
+          val want = h.optLong("from", 0)
+          val from = if (want > 0 && want < f.length() && h.optLong("xs") == f.length() && h.optLong("xm") == f.lastModified()) want else 0L
+          w.write(JSONObject().put("ok", true).put("size", f.length()).put("mt", f.lastModified()).put("from", from).put("name", f.name).toString().toByteArray())
           Xfer.begin(f.name, f.length())
           try {
-            FileInputStream(f).use { fi -> w.stream(fi) { n -> Xfer.add(n) } }
+            FileInputStream(f).use { fi ->
+              var left = from
+              while (left > 0) { val s = fi.skip(left); if (s <= 0) break; left -= s }
+              w.stream(fi) { n -> Xfer.add(n) }
+            }
           } finally { Xfer.finish() }
           w.end()
         }

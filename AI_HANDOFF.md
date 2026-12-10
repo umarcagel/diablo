@@ -716,3 +716,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 2.7.0 send from Files
 - FilesPanel `onSend(files: SharedFile[])` (index.tsx opens LinkPanel with `linkPending`, `linkKeep` ref stops cleanSharedFiles deleting the user's real files). `expandForSend` (lib/link.ts) flattens folders; SharedFile.rel carries the sub-folder; LinkServer `put` honours header `rel` (Download › Diablo Link › rel). Send buttons: Files bar, ApksPage, FileViewer, DocViewer. Not done: Details sheet, search results, multi-file Share to other apps.
+
+## 2.8.0 more for My other phone
+- Resume: header `tid` (transferId in shared/link.ts, needs the file change time) + `have` op + `from`; the receiver keeps `.dl-<tid>.part` in the destination folder (deleted after 3 days when touched). Downloads (`get`) keep `<dest>.part` plus `.part.info` (size:mtime) and ask for the rest (`from/xs/xm`). `sendFile`/`getFile` in lib/link.ts retry up to 4 times.
+- Voice message (VoiceRecorder from note-voice -> sendFile, Played from Received with expo-audio), contacts (lib/link-extras.ts contactsVcf -> .vcf, receiver opens it with the system via openItem), clipboard (native clipboardText), continueOnOtherPhone (browser menu, saved videos), Send in DetailsSheet and UniversalSearch.

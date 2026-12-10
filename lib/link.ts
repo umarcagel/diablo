@@ -5,7 +5,7 @@ import { browse as browseLocal } from "./files-api";
 import type { SharedFile } from "../shared/share";
 
 import { kv } from "./storage";
-import { buildSnapshot, destFolder, folderUri, mergeReceived, parseConfig, parseNearby, parseReceived, RECEIVED_KEY, type LinkConfig, type Nearby, type Peer, type Received } from "../shared/link";
+import { buildSnapshot, destFolder, folderUri, transferId, mergeReceived, parseConfig, parseNearby, parseReceived, RECEIVED_KEY, type LinkConfig, type Nearby, type Peer, type Received } from "../shared/link";
 
 type Native = {
   config(): string;
@@ -35,6 +35,7 @@ type Native = {
   ensure(): boolean;
   pcApprove(token: string): string;
   setSort(on: boolean): void;
+  clipboardText(): string;
 };
 
 export function nativeLink(): Native | null {
@@ -113,9 +114,34 @@ export async function ask(peer: Peer, header: Record<string, unknown>, bodyUri =
   return r;
 }
 
-export type SendFile = { uri: string; name: string; size: number };
+export type SendFile = { uri: string; name: string; size: number; rel?: string; mt?: number };
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Sends one file. If the connection drops it tries again, and (when the file's change time is known) carries on from where the other phone stopped. */
 export async function sendFile(peer: Peer, f: SendFile): Promise<Reply> {
-  return ask(peer, { op: "put", name: f.name, size: f.size }, f.uri);
+  const tid = transferId(peer.pid, f.rel ?? "", f.name, f.size, f.mt ?? 0);
+  let last: Reply = { ok: false, error: "Could not send." };
+  for (let attempt = 0; attempt < 4; attempt++) {
+    let from = 0;
+    if (tid) {
+      const h = await ask(peer, { op: "have", tid, name: f.name, rel: f.rel ?? "" });
+      from = h.ok ? Number(h.have) || 0 : 0;
+      if (from >= f.size) from = 0;
+    }
+    last = await ask(peer, { op: "put", name: f.name, size: f.size, ...(f.rel ? { rel: f.rel } : {}), ...(tid ? { tid, from } : {}) }, f.uri);
+    if (last.ok || !last.unreachable) return last;
+    await pause(1500);
+  }
+  return last;
+}
+/** Fetches one shared file, trying again (and carrying on from the part already saved) if the connection drops. */
+export async function getFile(peer: Peer, path: string, saveTo: string): Promise<Reply> {
+  let last: Reply = { ok: false, error: "Could not get the file." };
+  for (let attempt = 0; attempt < 4; attempt++) {
+    last = await ask(peer, { op: "get", path }, "", saveTo);
+    if (last.ok || !last.unreachable) return last;
+    await pause(1500);
+  }
+  return last;
 }
 export const sendItem = (peer: Peer, kind: "note" | "task" | "link" | "text", title: string, text: string): Promise<Reply> => ask(peer, { op: "item", kind, title, text });
 export const ringPhone = (peer: Peer): Promise<Reply> => ask(peer, { op: "ring" });
@@ -144,7 +170,7 @@ export async function fetchFolder(peer: Peer, e: Entry, onFile?: (name: string, 
         if (err) return err;
       } else {
         onFile?.(k.n, files);
-        const res = await ask(peer, { op: "get", path: k.p }, "", `${DOWNLOAD_DIR}/${rel}/${cleanName(k.n)}`);
+        const res = await getFile(peer, k.p, `${DOWNLOAD_DIR}/${rel}/${cleanName(k.n)}`);
         if (!res.ok) return res.error ?? `Could not get ${k.n}.`;
         files++;
       }
@@ -155,8 +181,17 @@ export async function fetchFolder(peer: Peer, e: Entry, onFile?: (name: string, 
   return { ok: !err, files, error: err ?? undefined };
 }
 export async function fetchFile(peer: Peer, e: Entry): Promise<Reply> {
-  return ask(peer, { op: "get", path: e.p }, "", `${destFolder(e.n, getConfig().sort)}/${e.n.replace(/[\\/:*?"<>|]/g, "_")}`);
+  return getFile(peer, e.p, `${destFolder(e.n, getConfig().sort)}/${e.n.replace(/[\\/:*?"<>|]/g, "_")}`);
 }
+
+/** What is copied on the phone right now (only works while Diablo is in front). */
+export const clipboardNow = (): string => {
+  try {
+    return nativeLink()?.clipboardText() ?? "";
+  } catch {
+    return "";
+  }
+};
 
 export const setSort = (on: boolean): void => nativeLink()?.setSort(on);
 
@@ -270,7 +305,7 @@ export async function syncPcSnapshot(): Promise<void> {
 
 const MAX_SEND_FILES = 5000;
 /** Turns what was selected in Files (files and folders) into a flat list of files, each remembering the folder it came from. */
-export function expandForSend(items: Array<{ path: string; name: string; dir: boolean; size: number }>): { files: SharedFile[]; truncated: boolean } {
+export function expandForSend(items: Array<{ path: string; name: string; dir: boolean; size: number; modified?: number }>): { files: SharedFile[]; truncated: boolean } {
   const files: SharedFile[] = [];
   let truncated = false;
   const walk = (dir: string, rel: string, depth: number) => {
@@ -283,12 +318,12 @@ export function expandForSend(items: Array<{ path: string; name: string; dir: bo
         return;
       }
       if (k.dir) walk(k.path, `${rel}/${k.name}`, depth + 1);
-      else files.push({ path: k.path, name: k.name, mime: "", size: k.size, rel });
+      else files.push({ path: k.path, name: k.name, mime: "", size: k.size, rel, mt: k.modified });
     }
   };
   for (const it of items) {
     if (it.dir) walk(it.path, it.name, 0);
-    else if (files.length < MAX_SEND_FILES) files.push({ path: it.path, name: it.name, mime: "", size: it.size });
+    else if (files.length < MAX_SEND_FILES) files.push({ path: it.path, name: it.name, mime: "", size: it.size, mt: it.modified });
     else truncated = true;
   }
   return { files, truncated };

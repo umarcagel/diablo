@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileNameOf, formatCode, humanSize, isShared, isValidCode, mergeReceived, normalizeCode, parseConfig, parseNearby, parseReceived, percent, titleOf, toggleShared, buildSnapshot, formatPin, SHARE_CHOICES, parseScan, phoneQrText, destFolder, folderUri } from "../shared/link";
+import { fileNameOf, formatCode, humanSize, isShared, isValidCode, mergeReceived, normalizeCode, parseConfig, parseNearby, parseReceived, percent, titleOf, toggleShared, buildSnapshot, formatPin, SHARE_CHOICES, parseScan, phoneQrText, destFolder, folderUri, transferId } from "../shared/link";
 
 describe("pairing codes", () => {
   it("formats, normalises and validates", () => {
@@ -102,5 +102,16 @@ describe("where files go", () => {
   it("defaults to sorted", () => {
     expect(parseConfig("{}").sort).toBe(true);
     expect(parseConfig('{"sort":false}').sort).toBe(false);
+  });
+});
+
+describe("resuming", () => {
+  it("makes a stable id only when the change time is known", () => {
+    const a = transferId("p1", "", "a.zip", 100, 5);
+    expect(a).toMatch(/^[0-9a-f]{16}$/);
+    expect(a).toBe(transferId("p1", "", "a.zip", 100, 5));
+    expect(a).not.toBe(transferId("p1", "", "a.zip", 101, 5));
+    expect(a).not.toBe(transferId("p2", "", "a.zip", 100, 5));
+    expect(transferId("p1", "", "a.zip", 100, 0)).toBe("");
   });
 });

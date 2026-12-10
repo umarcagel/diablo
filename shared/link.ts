@@ -154,3 +154,15 @@ export function destFolder(name: string, sorted: boolean): string {
 /** A link that opens a folder in the phone's file manager. */
 export const folderUri = (path: string): string => `content://com.android.externalstorage.documents/document/primary%3A${encodeURIComponent(path.replace(/^\/storage\/emulated\/0\//, "").replace(/\/+$/, ""))}`;
 export const parentOf = (path: string): string => path.slice(0, Math.max(path.lastIndexOf("/"), 0));
+
+/** A short stable id for "this exact file going to this exact phone", so a cut-off send can carry on. Needs the file's change time; without it a send always starts over. */
+export function transferId(pid: string, rel: string, name: string, size: number, mt: number): string {
+  if (!mt) return "";
+  const text = `${pid}|${rel}|${name}|${size}|${mt}`;
+  const h = (seed: number): string => {
+    let x = seed >>> 0;
+    for (let i = 0; i < text.length; i++) x = Math.imul(x ^ text.charCodeAt(i), 16777619) >>> 0;
+    return x.toString(16).padStart(8, "0");
+  };
+  return h(2166136261) + h(7919);
+}

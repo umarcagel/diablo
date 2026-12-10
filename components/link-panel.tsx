@@ -9,8 +9,12 @@ import { QrScanner } from "@/components/qr-scanner";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { appAlert } from "@/lib/app-alert";
 import { copyText } from "@/lib/clipboard";
-import { DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, openFolder, ringPhone, saveReceived, sendFile, sendItem, sendToPc, setSort, startPairing, startPcPairing, stopPairing, stopPcPairing, type Entry } from "@/lib/link";
+import { DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, openFolder, ringPhone, saveReceived, sendFile, sendItem, sendToPc, setSort, startPairing, startPcPairing, stopPairing, stopPcPairing, clipboardNow, type Entry } from "@/lib/link";
 import { addNote, addTask, kv } from "@/lib/storage";
+import { contactsVcf, fileSizeOf, removeFile } from "@/lib/link-extras";
+import { VoiceRecorder } from "@/components/note-voice";
+import { createAudioPlayer } from "expo-audio";
+import { openItem as openWithApp } from "@/lib/files-api";
 import { SHARE_CHOICES, destFolder, fileNameOf, formatCode, formatPin, humanSize, isShared, isValidCode, parentOf, parseScan, percent, phoneQrText, titleOf, toggleShared, type LinkConfig, type Nearby, type Pc, type Peer, type Received } from "@/shared/link";
 import type { SharePayload } from "@/shared/share";
 
@@ -43,6 +47,67 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
   const [pcSheet, setPcSheet] = useState<Pc | null>(null);
   const [pcText, setPcText] = useState<Pc | null>(null);
   const [whereSheet, setWhereSheet] = useState(false);
+  const [voiceTo, setVoiceTo] = useState<Peer | null>(null);
+  const [playing, setPlaying] = useState("");
+  const player = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
+  const stopPlayer = () => {
+    try {
+      player.current?.remove();
+    } catch {}
+    player.current = null;
+    setPlaying("");
+  };
+  useEffect(() => stopPlayer, []);
+  const playFile = (path: string) => {
+    if (playing === path) return stopPlayer();
+    stopPlayer();
+    try {
+      const p = createAudioPlayer({ uri: `file://${path}` });
+      player.current = p;
+      p.addListener("playbackStatusUpdate", (s: { didJustFinish?: boolean }) => {
+        if (s.didJustFinish) stopPlayer();
+      });
+      p.play();
+      setPlaying(path);
+    } catch {
+      setNote("Could not play that.");
+    }
+  };
+  const sendVoice = async (peer: Peer, uri: string) => {
+    setVoiceTo(null);
+    const name = `Voice message ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }).replace(/[:\s]/g, "-")}.m4a`;
+    setBusy("Sending your voice message…");
+    const r = await sendFile(peer, { uri, name, size: await fileSizeOf(uri) });
+    setBusy("");
+    setBar(progress());
+    setNote(r.ok ? `Voice message sent to ${peer.name}.` : r.error ?? "Could not send it.");
+    void removeFile(uri);
+  };
+  const sendContacts = async (peer: Peer) => {
+    setPeerSheet(null);
+    setBusy("Reading your contacts…");
+    const c = await contactsVcf();
+    if (!c.ok) {
+      setBusy("");
+      return setNote(c.error);
+    }
+    setBusy("Sending your contacts…");
+    const r = await sendFile(peer, { uri: c.uri, name: c.name, size: c.size });
+    setBusy("");
+    setBar(progress());
+    setNote(r.ok ? `Sent ${c.note} to ${peer.name}. There, open Received and choose Add to contacts.` : r.error ?? "Could not send them.");
+    void removeFile(c.uri);
+  };
+  const sendClipboard = (peer: Peer | null, pc: Pc | null) => {
+    const t = clipboardNow().trim();
+    if (!t) return setNote("Nothing is copied yet. Copy something first, then tap this.");
+    const isLink = /^https?:\/\/\S+$/i.test(t);
+    if (peer) return void guard("Sending…", () => sendItem(peer, isLink ? "link" : "text", titleOf(t, "Copied text"), t), "Sent what you copied.");
+    if (pc) {
+      sendToPc(isLink ? "link" : "text", titleOf(t, "Copied text"), t);
+      setNote("Ready on your PC page, under From phone.");
+    }
+  };
   const [scanning, setScanning] = useState(false);
   const [pcAdd, setPcAdd] = useState<{ pin: string; url: string } | null>(null);
   const alive = useRef(true);
@@ -163,7 +228,7 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
     let sent = 0;
     for (const a of res.assets) {
       setBusy(`Sending ${a.name}…`);
-      const r = await sendFile(peer, { uri: a.uri, name: a.name, size: a.size ?? 0 });
+      const r = await sendFile(peer, { uri: a.uri, name: a.name, size: a.size ?? 0, mt: a.lastModified });
       if (!r.ok) {
         setBusy("");
         return setNote(r.error ?? `Could not send ${a.name}.`);
@@ -185,7 +250,7 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
     }
     for (const f of files) {
       setBusy(`Sending ${f.name}… (${files.indexOf(f) + 1} of ${files.length})`);
-      const r = await ask(peer, { op: "put", name: f.name, size: f.size, ...(f.rel ? { rel: f.rel } : {}) }, f.path);
+      const r = await sendFile(peer, { uri: f.path, name: f.name, size: f.size, rel: f.rel, mt: f.mt });
       if (!r.ok) {
         setBusy("");
         setNote(r.error ?? `Could not send ${f.name}.`);
@@ -370,6 +435,9 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
             <SheetGroup>
               <SheetRow icon="upload-file" label="Send files" hint="Any size, any type" onPress={() => void pickFiles(peerSheet)} />
               <SheetRow icon="edit" label="Send a note, link or text" onPress={() => { setTextSheet(peerSheet); setText(""); setPeerSheet(null); }} />
+              <SheetRow icon="mic" label="Voice message" hint="Record and send" onPress={() => { setVoiceTo(peerSheet); setPeerSheet(null); }} />
+              <SheetRow icon="content-paste" label="Send what I copied" hint="Copy something first, then tap" onPress={() => { const p = peerSheet; setPeerSheet(null); sendClipboard(p, null); }} />
+              <SheetRow icon="contacts" label="Send my contacts" hint="As one file the other phone can add" onPress={() => void sendContacts(peerSheet)} />
               <SheetRow icon="folder-open" label="Look in its files" hint="Only folders shared on that phone" onPress={() => void openBrowse(peerSheet, "", [])} />
               <SheetRow icon="notifications-active" label="Find that phone" hint="Rings it loudly, even on silent" onPress={() => { const p = peerSheet; setPeerSheet(null); void guard("Ringing…", () => ringPhone(p), `${p.name} is ringing. It stops by itself after a minute.`); }} />
             </SheetGroup>
@@ -431,6 +499,10 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
         </Pressable>
       </Sheet>
 
+      <Sheet visible={!!voiceTo} title={`Voice message to ${voiceTo?.name ?? ""}`} onClose={() => setVoiceTo(null)}>
+        {voiceTo ? <VoiceRecorder onDone={(uri) => void sendVoice(voiceTo, uri)} onCancel={() => setVoiceTo(null)} /> : null}
+      </Sheet>
+
       <Sheet visible={!!textSheet} title={`Send to ${textSheet?.name ?? ""}`} onClose={() => setTextSheet(null)} maxHeight="80%">
         <TextInput value={text} onChangeText={setText} multiline placeholder="Write or paste a note, link or text" placeholderTextColor="#A19D96" style={[styles.codeInput, { minHeight: 110, textAlignVertical: "top", letterSpacing: 0 }]} />
         <SheetGroup>
@@ -445,6 +517,7 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
           <>
             <SheetGroup>
               <SheetRow icon="upload-file" label="Send files to the PC" hint="They appear on its page under From phone" onPress={() => void pickFilesForPc()} />
+              <SheetRow icon="content-paste" label="Send what I copied" hint="Copy something first, then tap" onPress={() => { const c = pcSheet; setPcSheet(null); sendClipboard(null, c); }} />
               <SheetRow icon="edit" label="Send a note or link" onPress={() => { setPcText(pcSheet); setText(""); setPcSheet(null); }} />
               <SheetRow icon="link-off" label="Disconnect" danger onPress={() => removePc(pcSheet)} />
             </SheetGroup>
@@ -493,7 +566,7 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
         </Pressable>
       </Sheet>
 
-      <Sheet visible={!!item} title={item ? item.title || LABEL[item.kind] : ""} onClose={() => setItem(null)} maxHeight="80%">
+      <Sheet visible={!!item} title={item ? item.title || LABEL[item.kind] : ""} onClose={() => { stopPlayer(); setItem(null); }} maxHeight="80%">
         {item ? (
           <>
             {item.text ? <Text style={styles.preview} numberOfLines={10}>{item.text}</Text> : null}
@@ -501,6 +574,8 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
             <SheetGroup>
               {item.kind === "note" || item.kind === "text" || item.kind === "clip" || item.kind === "link" ? <SheetRow icon="description" label="Save as a note" onPress={() => void saveAsNote(item)} /> : null}
               {item.kind === "task" || item.kind === "text" ? <SheetRow icon="check-circle-outline" label="Add as a task" onPress={() => void saveAsTask(item)} /> : null}
+              {item.kind === "file" && /\.(m4a|mp3|aac|wav|ogg|opus|amr|flac)$/i.test(item.path) ? <SheetRow icon={playing === item.path ? "stop" : "play-arrow"} label={playing === item.path ? "Stop" : "Play"} onPress={() => playFile(item.path)} /> : null}
+              {item.kind === "file" && /\.vcf$/i.test(item.path) ? <SheetRow icon="person-add" label="Add to contacts" hint="Opens them in your Contacts app" onPress={() => { const r = openWithApp(item.path, false); setItem(null); if (!r.ok) setNote(r.error ?? "No app on this phone can import contacts from that file."); }} /> : null}
               {item.kind === "file" && item.path ? <SheetRow icon="folder-open" label="Open its folder" hint={parentOf(item.path).replace("/storage/emulated/0/", "")} onPress={() => void openFolder(parentOf(item.path)).then((ok) => { setItem(null); if (!ok) setNote(`Open your file manager and look in ${parentOf(item.path).replace("/storage/emulated/0/", "")}.`); })} /> : null}
               {item.kind === "link" ? <SheetRow icon="open-in-new" label="Open the link" onPress={() => void Linking.openURL(item.text.trim())} /> : null}
               {item.text ? <SheetRow icon="content-copy" label="Copy" onPress={() => void copyText(item.text).then(() => { setItem(null); setNote("Copied."); })} /> : null}

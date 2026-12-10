@@ -15,6 +15,7 @@ import { Sheet, SheetGroup, SheetRow } from "@/components/sheet";
 import { kv } from "@/lib/storage";
 import { addNote } from "@/lib/storage/store";
 import { createText } from "@/lib/files-api";
+import { continueOnOtherPhone } from "@/lib/link-extras";
 import { rememberPosition, savedPosition } from "@/lib/position";
 import { controlReader, readText, readerStatus } from "@/lib/reader";
 import { READER_JS, addSaved, findJs, pageAsNote, pageFileName, parsePageText, parseSaved, worthRemembering, type PageText, type Saved } from "@/shared/browser-read";
@@ -545,6 +546,7 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
           <SheetRow icon="article" label="Page text" hint="Copy, share, save" onPress={() => pick(() => void openReader())} />
           <SheetRow icon="search" label="Find in page" onPress={() => pick(() => setFindOpen(true))} />
           <SheetRow icon="star-outline" label="Bookmark" onPress={() => pick(() => void addMark())} />
+          <SheetRow icon="phone-android" label="Continue on my other phone" hint="Sends this page there" onPress={() => pick(() => { if (active) void continueOnOtherPhone(active.title, active.url, say); })} />
         </SheetGroup>
         <SheetGroup title="Ask Diablo">
           <SheetRow icon="auto-awesome" label="Summarise" onPress={() => pick(() => { browser.hide(); onAsk("Read the page open in the browser and summarise it briefly."); })} />

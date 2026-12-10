@@ -78,7 +78,7 @@ const length = (ms: number) => {
 };
 
 /** Everything about one file or folder, with a checksum to prove a file is unchanged. */
-export function DetailsSheet({ path, onClose }: { path: string; onClose: () => void }) {
+export function DetailsSheet({ path, onClose, onSend }: { path: string; onClose: () => void; onSend?: () => void }) {
   const { height: winH } = useWindowDimensions();
   const r = fileProperties(path);
   const p: FileProps | undefined = r.props;
@@ -128,6 +128,11 @@ export function DetailsSheet({ path, onClose }: { path: string; onClose: () => v
               </>
             ) : null}
             {sum?.error ? <Text style={[styles.hint, { color: "#A31621" }]}>{sum.error}</Text> : null}
+            {onSend ? (
+              <Pressable accessibilityRole="button" onPress={onSend} style={styles.secondary}>
+                <Text style={styles.secondaryText}>{p.dir ? "Send this folder" : "Send this file"}</Text>
+              </Pressable>
+            ) : null}
             {!size && !sum?.sha256 ? (
               <Pressable accessibilityRole="button" onPress={() => void calc()} disabled={working} style={styles.secondary}>
                 <Text style={styles.secondaryText}>{working ? "Working…" : p.dir ? "Work out total size" : "Work out checksum"}</Text>

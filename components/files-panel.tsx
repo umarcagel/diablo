@@ -579,7 +579,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
 
   const sel = selected.map(byPath).filter(Boolean) as FileItem[];
   /** Hands files and folders to the send sheet (folders are opened up so every file inside goes, keeping its folders). */
-  const sendItems = (list: Array<{ path: string; name: string; dir: boolean; size: number }>, done?: () => void) => {
+  const sendItems = (list: Array<{ path: string; name: string; dir: boolean; size: number; modified?: number }>, done?: () => void) => {
     if (!onSend) return;
     const r = expandForSend(list);
     if (!r.files.length) return setNote("There is nothing to send in that.");
@@ -1000,7 +1000,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
             }}
           />
         ) : null}
-        {usearch ? <UniversalSearch filesOnly folder={page === "files" ? path : ""} onClose={() => setUsearch(false)} /> : null}
+        {usearch ? <UniversalSearch filesOnly folder={page === "files" ? path : ""} onClose={() => setUsearch(false)} onSend={onSend ? (h) => { setUsearch(false); sendItems([{ path: h.path, name: h.name, dir: false, size: h.size, modified: h.modified }]); } : undefined} /> : null}
         {docView ? <DocViewer path={docView.path} name={docView.name} onClose={() => setDocView(null)} onSend={onSend ? () => sendPaths([docView.path], () => setDocView(null)) : undefined} onShare={() => void openItem(docView.path, true)} onOther={() => void openItem(docView.path, false)} onDelete={() => remove([docView.path], () => setDocView(null))} /> : null}
         {more ? (
           <MoreMenu
@@ -1019,7 +1019,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
           />
         ) : null}
         {wifi ? <WifiSharePanel onClose={() => setWifi(false)} onNeedAccess={() => { setWifi(false); openAccessSettings(); }} /> : null}
-        {detailsPath ? <DetailsSheet path={detailsPath} onClose={() => setDetailsPath(null)} /> : null}
+        {detailsPath ? <DetailsSheet path={detailsPath} onClose={() => setDetailsPath(null)} onSend={onSend ? () => { const p = detailsPath; setDetailsPath(null); const known = byPath(p); sendItems([known ?? { path: p, name: p.slice(p.lastIndexOf("/") + 1), dir: false, size: 0 }]); } : undefined} /> : null}
         {batch ? <BatchRename items={sel.map((x) => ({ path: x.path, name: x.name, modified: x.modified }))} folderNames={items.map((x) => x.name)} onApply={(o) => void applyBatch(o)} onClose={() => setBatch(false)} /> : null}
         {editor ? (
           <TextEditor

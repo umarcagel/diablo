@@ -4,6 +4,7 @@ import { BackHandler, FlatList, Image, Linking, Pressable, StyleSheet, Text, Tex
 
 import { SavedTabs } from "@/components/saved-tabs";
 import { Sheet, SheetGroup, SheetRow } from "@/components/sheet";
+import { continueOnOtherPhone } from "@/lib/link-extras";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { appAlert } from "@/lib/app-alert";
 import { copyText } from "@/lib/clipboard";
@@ -170,6 +171,7 @@ export function SavedVideosPanel({ onClose, onAsk, onSwitch }: { onClose: () => 
             </SheetGroup>
             <SheetGroup>
               <SheetRow icon="play-circle-outline" label="Open on YouTube" onPress={() => void Linking.openURL(video.url)} />
+              <SheetRow icon="phone-android" label="Continue on my other phone" hint="Sends the link there" onPress={() => void continueOnOtherPhone(video.title, video.url, setNote)} />
               <SheetRow icon="description" label="Save text as a note" onPress={() => void asNote(video)} />
               <SheetRow icon="volume-up" label="Read the text aloud" onPress={() => void readAloud(video)} />
               <SheetRow icon="content-copy" label="Copy the text" onPress={() => { if (!video.transcript) setNote("Get the text first."); else void copyText(video.transcript.text).then(() => setNote("Copied.")); }} />

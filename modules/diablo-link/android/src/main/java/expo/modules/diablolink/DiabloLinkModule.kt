@@ -25,6 +25,14 @@ class DiabloLinkModule : Module() {
     Name("DiabloLink")
 
     Function("config") { -> ctx(); LinkConfig.publicJson() }
+    /** What is on the clipboard right now (Android only lets the app in front read it). */
+    Function("clipboardText") { ->
+      val c = ctx()
+      try {
+        val cm = c.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(c)?.toString() ?: ""
+      } catch (e: Exception) { "" }
+    }
     Function("setSort") { on: Boolean -> ctx(); LinkConfig.setSort(on) }
     Function("setName") { name: String -> ctx(); LinkConfig.setName(name) }
     Function("setRoots") { json: String ->

@@ -44,19 +44,40 @@ object LinkClient {
       val w = FrameWriter(out, key, 0)
       val r = FrameReader(ins, key, 1)
       header.put("ts", System.currentTimeMillis())
+      // Carrying on a download that was cut off: ask for the rest, and say which version of the file we have.
+      val partFile = if (saveTo.isNotBlank()) File(saveTo + ".part") else null
+      val infoFile = if (saveTo.isNotBlank()) File(saveTo + ".part.info") else null
+      if (header.optString("op") == "get" && partFile != null && infoFile != null) {
+        val bits = try { infoFile.readText().split(":") } catch (e: Exception) { emptyList() }
+        if (partFile.exists() && bits.size == 2 && bits[0].toLongOrNull() != null && bits[1].toLongOrNull() != null) {
+          header.put("from", partFile.length()).put("xs", bits[0].toLong()).put("xm", bits[1].toLong())
+        } else { partFile.delete(); infoFile.delete() }
+      }
       w.write(header.toString().toByteArray())
       val body = openBody(ctx, bodyUri)
-      if (body != null) body.use { w.stream(it) { n -> Xfer.add(n) } }
+      if (body != null) body.use { b ->
+        // Carrying on an upload: the other phone told us how much it already has.
+        var skip = if (header.optString("op") == "put") header.optLong("from", 0) else 0L
+        while (skip > 0) { val s = b.skip(skip); if (s <= 0) break; skip -= s }
+        w.stream(b) { n -> Xfer.add(n) }
+      }
       w.end()
       val resp = JSONObject(String(r.read(), Charsets.UTF_8))
       if (saveTo.isNotBlank() && resp.optBoolean("ok")) {
         val dest = File(saveTo)
         dest.parentFile?.mkdirs()
         val part = File(dest.path + ".part")
+        val from = resp.optLong("from", 0)
+        val append = from > 0 && part.exists() && part.length() == from
+        if (!append) part.delete()
+        try { File(dest.path + ".part.info").writeText("${resp.optLong("size", 0)}:${resp.optLong("mt", 0)}") } catch (e: Exception) {}
         Xfer.begin(dest.name, resp.optLong("size", 0))
+        if (append) Xfer.add(from.toInt().coerceAtLeast(0))
         try {
-          FileOutputStream(part).use { fo -> r.stream(fo) { n -> Xfer.add(n) } }
+          FileOutputStream(part, append).use { fo -> r.stream(fo) { n -> Xfer.add(n) } }
         } finally { Xfer.finish() }
+        if (resp.optLong("size", 0) > 0 && part.length() != resp.optLong("size", 0)) return JSONObject().put("ok", false).put("error", "The file did not arrive completely.").put("unreachable", true)
+        File(dest.path + ".part.info").delete()
         if (dest.exists()) dest.delete()
         if (!part.renameTo(dest)) { part.delete(); return JSONObject().put("ok", false).put("error", "Could not save the file.") }
         Arrivals.scan(ctx, dest)
@@ -68,7 +89,7 @@ object LinkClient {
     } catch (e: javax.crypto.AEADBadTagException) {
       return JSONObject().put("ok", false).put("error", "The other phone did not accept this connection. Check the code or pair again.")
     } catch (e: java.net.ConnectException) {
-      return JSONObject().put("ok", false).put("error", "Could not reach the other phone. Turn on Ready to receive there and use the same Wi-Fi.").put("unreachable", true)
+      return JSONObject().put("ok", false).put("error", "Could not reach the other phone. Check that it is on the same Wi-Fi and Diablo is installed there.").put("unreachable", true)
     } catch (e: SocketTimeoutException) {
       return JSONObject().put("ok", false).put("error", "The other phone did not answer.").put("unreachable", true)
     } catch (e: Exception) {
