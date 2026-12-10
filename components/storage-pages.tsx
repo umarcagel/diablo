@@ -274,6 +274,7 @@ export function ApksPage({
   onSelectOld,
   onDelete,
   onAllow,
+  onSend,
 }: {
   rows: ApkRow[] | null;
   selected: string[];
@@ -283,6 +284,7 @@ export function ApksPage({
   onSelectOld: () => void;
   onDelete: () => void;
   onAllow: () => void;
+  onSend?: (paths: string[]) => void;
 }) {
   if (!rows) return <Text style={styles.hint}>Reading your install files…</Text>;
   if (!rows.length) return <Text style={styles.hint}>No install files (.apk) found.</Text>;
@@ -299,6 +301,11 @@ export function ApksPage({
         <Pressable accessibilityRole="button" onPress={onSelectOld} style={styles.chip}>
           <Text style={styles.chipText}>Select the ones I no longer need</Text>
         </Pressable>
+        {selected.length && onSend ? (
+          <Pressable accessibilityRole="button" onPress={() => onSend(selected)} style={styles.chip}>
+            <Text style={styles.chipText}>Send {selected.length}</Text>
+          </Pressable>
+        ) : null}
         {selected.length ? (
           <Pressable accessibilityRole="button" onPress={onDelete} style={[styles.chip, styles.chipOn]}>
             <Text style={styles.chipTextOn}>Delete {selected.length} · {formatBytes(selBytes)}</Text>
@@ -318,6 +325,11 @@ export function ApksPage({
                 <Text numberOfLines={1} style={styles.lineText}>{apkTitle(r)}</Text>
                 <Text numberOfLines={1} style={styles.fine}>{STATUS_TEXT[st]}{r.installedVersion && st !== "new" ? ` (${r.installedVersion})` : ""} · {formatBytes(r.size)}</Text>
               </Pressable>
+              {onSend ? (
+                <Pressable accessibilityRole="button" accessibilityLabel="Send" onPress={() => onSend([r.path])} style={styles.chip}>
+                  <Text style={styles.chipText}>Send</Text>
+                </Pressable>
+              ) : null}
               <Pressable accessibilityRole="button" onPress={() => onInstall(r.path)} style={styles.chip}>
                 <Text style={styles.chipText}>{st === "installed" ? "Reinstall" : st === "update" ? "Update" : "Install"}</Text>
               </Pressable>

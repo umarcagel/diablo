@@ -43,6 +43,8 @@ import {
 } from "@/lib/files-api";
 import { canUndo, crumbs, describeItem, isEditable, isFavorite, isArchive, toggleFavorite, type Favorite, type RenameOptions, filterItems, ICONS, joinPath, kindOf, opSummary, parentOf, sortItems, toggleIn, validName, type FileItem, type FileOp, type Kind, type SortKey } from "@/shared/files";
 import { formatBytes } from "@/shared/phone-format";
+import { expandForSend } from "@/lib/link";
+import type { SharedFile } from "@/shared/share";
 import { apkInfo, canInstallApks, categoryFiles, categoryStats, duplicateGroups, junkScan, openInstallSettings, prepareIndex, storageVolumes, type LensSort, type Volume } from "@/lib/storage-api";
 import { isRedundant, mergeApkInfo, type ApkRow } from "@/shared/apk";
 import { cleanupCards, DOWNLOAD_DAYS, SCREENSHOT_DAYS, VIDEO_DAYS, type CleanupCard, type CleanupInput } from "@/shared/cleanup";
@@ -74,7 +76,7 @@ const SORTS: { key: SortKey; label: string }[] = [
 const ROOT_URI = "file:///storage/emulated/0/";
 const EMPTY_CLEAN: CleanupInput = { dupCount: 0, dupBytes: 0, oldVideos: { count: 0, bytes: 0 }, oldScreenshots: { count: 0, bytes: 0 }, oldDownloads: { count: 0, bytes: 0 }, apks: { count: 0, bytes: 0 }, junk: { count: 0, bytes: 0 }, emptyFolders: 0 };
 
-export function FilesPanel({ onClose, pick }: { onClose: () => void; pick?: (item: FileItem) => void }) {
+export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pick?: (item: FileItem) => void; /** Sends files to the user's other phone or PC (opens the send sheet). */ onSend?: (files: SharedFile[]) => void }) {
   const { width } = useWindowDimensions();
   const [favs, setFavs] = useState<Favorite[]>([]);
   const [grid, setGrid] = useState(false);
@@ -576,6 +578,24 @@ export function FilesPanel({ onClose, pick }: { onClose: () => void; pick?: (ite
   };
 
   const sel = selected.map(byPath).filter(Boolean) as FileItem[];
+  /** Hands files and folders to the send sheet (folders are opened up so every file inside goes, keeping its folders). */
+  const sendItems = (list: Array<{ path: string; name: string; dir: boolean; size: number }>, done?: () => void) => {
+    if (!onSend) return;
+    const r = expandForSend(list);
+    if (!r.files.length) return setNote("There is nothing to send in that.");
+    done?.();
+    setSelected([]);
+    if (r.truncated) setNote("Only the first 5000 files will be sent.");
+    onSend(r.files);
+  };
+  const sendPaths = (paths: string[], done?: () => void) =>
+    sendItems(
+      paths.map((p) => {
+        const known = byPath(p);
+        return known ?? { path: p, name: p.slice(p.lastIndexOf("/") + 1), dir: false, size: 0 };
+      }),
+      done,
+    );
   const single = sel.length === 1 ? sel[0] : null;
   const title = lens && page === "files" ? lens.title : page === "cleanup" ? "Free up space" : page === "apks" ? "Install files" : page === "backup" ? "Back up apps" : page === "vault" ? "Private vault" : page === "appsizes" ? "What each app uses" : page === "recycle" ? "Recycle folder" : page === "history" ? "Recent actions" : page === "storage" ? "Manage storage" : page === "dups" ? "Duplicate files" : page === "home" || !path ? "Files" : path.split("/").pop();
 
@@ -663,7 +683,7 @@ export function FilesPanel({ onClose, pick }: { onClose: () => void; pick?: (ite
         ) : page === "appsizes" ? (
           <AppSizesPage />
         ) : page === "apks" ? (
-          <ApksPage rows={apkRows} selected={apkSel} allowed={canInstallApks()} onToggle={(p) => setApkSel(toggleIn(apkSel, p))} onInstall={installApk} onSelectOld={() => setApkSel((apkRows ?? []).filter(isRedundant).map((x) => x.path))} onDelete={deleteApks} onAllow={openInstallSettings} />
+          <ApksPage rows={apkRows} selected={apkSel} allowed={canInstallApks()} onToggle={(p) => setApkSel(toggleIn(apkSel, p))} onInstall={installApk} onSelectOld={() => setApkSel((apkRows ?? []).filter(isRedundant).map((x) => x.path))} onDelete={deleteApks} onAllow={openInstallSettings} onSend={onSend ? (paths) => sendPaths(paths) : undefined} />
         ) : page === "dups" ? (
           <DuplicatesPage
             groups={dupGroups}
@@ -939,6 +959,7 @@ export function FilesPanel({ onClose, pick }: { onClose: () => void; pick?: (ite
         {access && page === "files" && sel.length ? (
           <View style={styles.bar}>
             <Text style={styles.barText}>{sel.length}</Text>
+            {onSend ? <BarBtn icon="send" label="Send" onPress={() => sendItems(sel)} /> : null}
             <BarBtn icon="select-all" label="All" onPress={() => setSelected(shown.map((s) => s.path))} />
             <BarBtn icon="content-copy" label="Copy" onPress={() => { setClip({ kind: "copy", paths: selected }); setSelected([]); setNote("Open the folder you want, then tap Copy here."); }} />
             <BarBtn icon="drive-file-move" label="Move" onPress={() => { setClip({ kind: "move", paths: selected }); setSelected([]); setNote("Open the folder you want, then tap Move here."); }} />
@@ -959,6 +980,7 @@ export function FilesPanel({ onClose, pick }: { onClose: () => void; pick?: (ite
             index={viewer.index}
             onClose={() => setViewer(null)}
             onShare={(p) => void openItem(p, true)}
+            onSend={onSend ? (p) => sendPaths([p], () => setViewer(null)) : undefined}
             onOpenOther={(p) => void openItem(p, false)}
             onDelete={(p) => remove([p], () => setViewer(null))}
           />
@@ -979,7 +1001,7 @@ export function FilesPanel({ onClose, pick }: { onClose: () => void; pick?: (ite
           />
         ) : null}
         {usearch ? <UniversalSearch filesOnly folder={page === "files" ? path : ""} onClose={() => setUsearch(false)} /> : null}
-        {docView ? <DocViewer path={docView.path} name={docView.name} onClose={() => setDocView(null)} onShare={() => void openItem(docView.path, true)} onOther={() => void openItem(docView.path, false)} onDelete={() => remove([docView.path], () => setDocView(null))} /> : null}
+        {docView ? <DocViewer path={docView.path} name={docView.name} onClose={() => setDocView(null)} onSend={onSend ? () => sendPaths([docView.path], () => setDocView(null)) : undefined} onShare={() => void openItem(docView.path, true)} onOther={() => void openItem(docView.path, false)} onDelete={() => remove([docView.path], () => setDocView(null))} /> : null}
         {more ? (
           <MoreMenu
             onClose={() => setMore(false)}

@@ -204,7 +204,9 @@ object LinkServer {
         }
         "put" -> {
           val clean = safeName(h.optString("name", "file"))
-          val dir = inboxDir(clean)
+          // A file that belongs to a sent folder keeps its folders, under Downloads › Diablo Link.
+          val rel = h.optString("rel").split("/").filter { it.isNotBlank() && it != "." && it != ".." }.map { safeName(it) }.take(10)
+          val dir = if (rel.isEmpty()) inboxDir(clean) else File(inboxDir("x.bin"), rel.joinToString("/")).also { it.mkdirs() }
           val dest = uniqueFile(dir, clean)
           val part = File(dir, dest.name + ".part")
           val declared = h.optLong("size", 0)

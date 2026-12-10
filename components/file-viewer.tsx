@@ -133,6 +133,7 @@ export function FileViewer({
   index,
   onClose,
   onShare,
+  onSend,
   onOpenOther,
   onDelete,
 }: {
@@ -140,6 +141,7 @@ export function FileViewer({
   index: number;
   onClose: () => void;
   onShare: (path: string) => void;
+  onSend?: (path: string) => void;
   onOpenOther: (path: string) => void;
   onDelete: (path: string) => void;
 }) {
@@ -189,6 +191,12 @@ export function FileViewer({
         </View>
       </View>
       <View style={styles.bottom}>
+        {onSend ? (
+          <Pressable accessibilityRole="button" onPress={() => cur && onSend(cur.path)} style={styles.act}>
+            <MaterialIcons name="send" size={22} color="#FFFFFF" />
+            <Text style={styles.actText}>Send</Text>
+          </Pressable>
+        ) : null}
         <Pressable accessibilityRole="button" onPress={() => cur && onShare(cur.path)} style={styles.act}>
           <MaterialIcons name="share" size={22} color="#FFFFFF" />
           <Text style={styles.actText}>Share</Text>

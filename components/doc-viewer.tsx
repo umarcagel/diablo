@@ -11,7 +11,7 @@ import { rememberPosition, savedPosition, useResume } from "@/lib/position";
 import { ResumePill } from "@/components/resume-pill";
 import { colLetter, docKind, FONT_STEPS, pageHeight, PDF_ZOOMS, step, widest } from "@/shared/docs";
 
-type Props = { path: string; name: string; onClose: () => void; onShare: () => void; onOther: () => void; onDelete?: () => void };
+type Props = { path: string; name: string; onClose: () => void; onShare: () => void; onSend?: () => void; onOther: () => void; onDelete?: () => void };
 
 function PdfPageView({ path, index, width, height }: { path: string; index: number; width: number; height: number }) {
   const [uri, setUri] = useState<string | null>(null);
@@ -218,7 +218,7 @@ function PptxView({ doc, size, k }: { doc: Extract<DocData, { kind: "pptx" }>; s
 }
 
 /** Reads PDF, Word, Excel and PowerPoint files inside Diablo. A simplified view, not an exact copy of the layout. */
-export function DocViewer({ path, name, onClose, onShare, onOther, onDelete }: Props) {
+export function DocViewer({ path, name, onClose, onShare, onSend, onOther, onDelete }: Props) {
   const { height } = useWindowDimensions();
   const kind = docKind(name);
   const [doc, setDoc] = useState<DocData | null>(null);
@@ -300,6 +300,12 @@ export function DocViewer({ path, name, onClose, onShare, onOther, onDelete }: P
           <MaterialIcons name="checklist" size={22} color="#FFFFFF" />
           <Text numberOfLines={1} style={styles.actText}>Find tasks</Text>
         </Pressable>
+        {onSend ? (
+          <Pressable accessibilityRole="button" onPress={onSend} style={styles.act}>
+            <MaterialIcons name="send" size={22} color="#FFFFFF" />
+            <Text numberOfLines={1} style={styles.actText}>Send</Text>
+          </Pressable>
+        ) : null}
         <Pressable accessibilityRole="button" onPress={onShare} style={styles.act}>
           <MaterialIcons name="share" size={22} color="#FFFFFF" />
           <Text numberOfLines={1} style={styles.actText}>Share</Text>

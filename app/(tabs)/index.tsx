@@ -279,6 +279,8 @@ export default function HomeScreen() {
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkPending, setLinkPending] = useState<SharePayload | null>(null);
+  // Files sent from the Files page are the user's own files: never delete them afterwards (shared-in copies are cleaned up).
+  const linkKeep = useRef(false);
   // Stay connected to the paired phones and PC: restart listening when the app opens, take in what the PC sent, keep the PC's notes view fresh.
   useEffect(() => {
     if (!hasLink()) return;
@@ -357,6 +359,7 @@ export default function HomeScreen() {
         void import("@/lib/reminders").then((m) => m.rescheduleReminders(kv));
         say(`Added a task: “${title}”. I'll remind you every day until you tell me it's done.`);
       } else if (action === "phone") {
+        linkKeep.current = false;
         setLinkPending(p);
         setLinkOpen(true);
         setSharePayload(null);
@@ -2150,8 +2153,8 @@ export default function HomeScreen() {
         {searchOpen ? <UniversalSearch onClose={() => setSearchOpen(false)} onOpenNotes={() => goTo(() => setSearchOpen(false), () => setNotesOpen(true), () => setSearchOpen(true))} onOpenTasks={() => goTo(() => setSearchOpen(false), () => setInboxOpen(true), () => setSearchOpen(true))} /> : null}
         {scoutOpen ? <ScoutPanel settings={settings} onClose={() => finishChild(() => setScoutOpen(false))} /> : null}
         {notesOpen ? <NotesPanel onClose={() => finishChild(() => setNotesOpen(false))} onOpenPhoneNotes={() => goTo(() => setNotesOpen(false), () => setDevNotesOpen(true), () => setNotesOpen(true))} onOpenInbox={() => goTo(() => setNotesOpen(false), () => setInboxOpen(true), () => setNotesOpen(true))} /> : null}
-        {filesOpen ? <FilesPanel onClose={() => setFilesOpen(false)} /> : null}
-        {linkOpen ? <LinkPanel pending={linkPending} onPendingDone={() => { if (linkPending) void cleanSharedFiles(linkPending.files); setLinkPending(null); }} onClose={() => { if (linkPending) void cleanSharedFiles(linkPending.files); setLinkPending(null); finishChild(() => setLinkOpen(false)); }} /> : null}
+        {filesOpen ? <FilesPanel onClose={() => setFilesOpen(false)} onSend={(files) => { linkKeep.current = true; setLinkPending({ text: "", subject: "", files }); setLinkOpen(true); }} /> : null}
+        {linkOpen ? <LinkPanel pending={linkPending} onPendingDone={() => { if (linkPending && !linkKeep.current) void cleanSharedFiles(linkPending.files); setLinkPending(null); }} onClose={() => { if (linkPending && !linkKeep.current) void cleanSharedFiles(linkPending.files); linkKeep.current = false; setLinkPending(null); finishChild(() => setLinkOpen(false)); }} /> : null}
         {peopleOpen ? <PeoplePanel settings={settings} onSettingsChange={updateSettings} onClose={() => setPeopleOpen(false)} onAsk={(text) => { setPeopleOpen(false); void runTurn(text, "text"); }} /> : null}
         <Sheet visible={displayOpen} title="Display" onClose={() => setDisplayOpen(false)}>
           <SheetGroup>

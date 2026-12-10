@@ -713,3 +713,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 2.6.1 where received files go
 - Arrivals.kt: media scan after every received file, arrival notification (channel diablo-arrivals) that opens the folder via a DocumentsContract VIEW intent when a file manager resolves it, else Diablo. LinkConfig `sort` (default true) picks Pictures/Movies/Music/Download "Diablo Link" by extension; the same rule is `destFolder` in shared/link.ts (keep both in step). Folder copies (fetchFolder) still go under Downloads › Diablo Link › <folder name>.
+
+## 2.7.0 send from Files
+- FilesPanel `onSend(files: SharedFile[])` (index.tsx opens LinkPanel with `linkPending`, `linkKeep` ref stops cleanSharedFiles deleting the user's real files). `expandForSend` (lib/link.ts) flattens folders; SharedFile.rel carries the sub-folder; LinkServer `put` honours header `rel` (Download › Diablo Link › rel). Send buttons: Files bar, ApksPage, FileViewer, DocViewer. Not done: Details sheet, search results, multi-file Share to other apps.

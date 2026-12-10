@@ -1,6 +1,9 @@
 /** Private sharing between the user's own phones (modules/diablo-link). Everything is end-to-end sealed and stays on the local network. */
 import { Linking, Platform } from "react-native";
 
+import { browse as browseLocal } from "./files-api";
+import type { SharedFile } from "../shared/share";
+
 import { kv } from "./storage";
 import { buildSnapshot, destFolder, folderUri, mergeReceived, parseConfig, parseNearby, parseReceived, RECEIVED_KEY, type LinkConfig, type Nearby, type Peer, type Received } from "../shared/link";
 
@@ -104,7 +107,7 @@ export async function ask(peer: Peer, header: Record<string, unknown>, bodyUri =
       const f = JSON.parse(found) as { host: string; port: number };
       r = await go(f.host, f.port);
     } else if (!peer.host) {
-      r = { ok: false, error: "Could not find that phone. Turn on Ready to receive there, on the same Wi-Fi.", unreachable: true };
+      r = { ok: false, error: "Could not find that phone. Check that it is on the same Wi-Fi (or your hotspot) and that Diablo is installed there.", unreachable: true };
     }
   }
   return r;
@@ -263,4 +266,30 @@ export async function syncPcSnapshot(): Promise<void> {
     const { loadNotes, loadTasks } = await import("./storage");
     n.setSnapshot(buildSnapshot(await loadNotes(kv), await loadTasks(kv)));
   } catch {}
+}
+
+const MAX_SEND_FILES = 5000;
+/** Turns what was selected in Files (files and folders) into a flat list of files, each remembering the folder it came from. */
+export function expandForSend(items: Array<{ path: string; name: string; dir: boolean; size: number }>): { files: SharedFile[]; truncated: boolean } {
+  const files: SharedFile[] = [];
+  let truncated = false;
+  const walk = (dir: string, rel: string, depth: number) => {
+    if (depth > 8) return;
+    const r = browseLocal(dir, false);
+    if (!r.ok) return;
+    for (const k of r.items) {
+      if (files.length >= MAX_SEND_FILES) {
+        truncated = true;
+        return;
+      }
+      if (k.dir) walk(k.path, `${rel}/${k.name}`, depth + 1);
+      else files.push({ path: k.path, name: k.name, mime: "", size: k.size, rel });
+    }
+  };
+  for (const it of items) {
+    if (it.dir) walk(it.path, it.name, 0);
+    else if (files.length < MAX_SEND_FILES) files.push({ path: it.path, name: it.name, mime: "", size: it.size });
+    else truncated = true;
+  }
+  return { files, truncated };
 }

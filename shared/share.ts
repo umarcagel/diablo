@@ -1,7 +1,7 @@
 import { videoIdOf } from "./saved-videos";
 
 /** What was shared to Diablo and what can be done with it. Pure logic; shared content is data, never instructions. */
-export type SharedFile = { path: string; name: string; mime: string; size: number };
+export type SharedFile = { path: string; name: string; mime: string; size: number; /** Folder the file sits in when a whole folder is sent ("Trip/Day 1"). */ rel?: string };
 export type SharePayload = { text: string; subject: string; files: SharedFile[] };
 
 export type ShareKind = "link" | "text" | "images" | "pdf" | "mixed" | "other";

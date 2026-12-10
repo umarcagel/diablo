@@ -137,7 +137,7 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
     setSendTo(false);
     const t = pending.text.trim();
     if (t) sendToPc(/^https?:\/\/\S+$/i.test(t) ? "link" : "text", titleOf(t, "Shared text"), t);
-    for (const f of pending.files) sendToPc("file", f.name, "", f.path, f.size);
+    for (const f of pending.files) sendToPc("file", f.rel ? `${f.rel}/${f.name}` : f.name, "", f.path, f.size);
     setNote("Ready on your PC page, under From phone.");
     onPendingDone?.();
   };
@@ -184,8 +184,8 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
       if (!(await guard("Sending…", () => sendItem(peer, isLink ? "link" : "text", titleOf(t, "Shared text"), t), "Sent."))) return;
     }
     for (const f of files) {
-      setBusy(`Sending ${f.name}…`);
-      const r = await ask(peer, { op: "put", name: f.name, size: f.size }, f.path);
+      setBusy(`Sending ${f.name}… (${files.indexOf(f) + 1} of ${files.length})`);
+      const r = await ask(peer, { op: "put", name: f.name, size: f.size, ...(f.rel ? { rel: f.rel } : {}) }, f.path);
       if (!r.ok) {
         setBusy("");
         setNote(r.error ?? `Could not send ${f.name}.`);
@@ -193,7 +193,7 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
       }
     }
     setBusy("");
-    setNote(`Sent to ${peer.name}.`);
+    setNote(files.length > 1 ? `Sent ${files.length} files to ${peer.name}.` : `Sent to ${peer.name}.`);
     onPendingDone?.();
   };
 
