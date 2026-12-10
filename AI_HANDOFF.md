@@ -702,3 +702,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 - PcOutbox.kt: phone -> PC items (`sendToPc`), files are read from their content uri on demand.
 - BootReceiver + RECEIVE_BOOT_COMPLETED restart the service; notification channel renamed `diablo-link-quiet` (IMPORTANCE_MIN). index.tsx has the keep-alive/inbox/snapshot effect. Not device-tested; Kotlin compiled only by CI.
 - Plain HTTP on the LAN is a known trade-off; HTTPS is not built.
+
+## 2.5.1
+- Folder copy phone-to-phone is JS-driven (`fetchFolder` in lib/link.ts, recursive list+get, cap 5000 files). PC page: `/api/zip` streams a ZipOutputStream; `noteedit`/`taskdone` auto inbox items handled in `pullInbox`; snapshot carries ids. Resumable transfers and sending a folder from the sender side (no folder picker) are not built.

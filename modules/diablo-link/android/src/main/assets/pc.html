@@ -60,10 +60,10 @@ async function start(){try{const s=await api("/api/status");$("#pair").classList
 $("#tabs").replaceChildren();for(const [k,l] of TABS){const b=el("button","",l);b.onclick=()=>tab(k);$("#tabs").appendChild(b)}tab("files")}catch(e){}}
 async function list(p){try{const j=await api("/api/list?path="+encodeURIComponent(p));const box=$("#list");box.replaceChildren();
 $("#crumb").textContent=j.path?j.path.replace("/storage/emulated/0","Phone"):"Shared folders";
-if(j.path){const r=el("div","row");const n=el("div","n d","⬑ Back");n.onclick=()=>list(j.parent);r.appendChild(n);box.appendChild(r)}
+if(j.path){const r=el("div","row");const n=el("div","n d","⬑ Back");n.onclick=()=>list(j.parent);r.appendChild(n);const z=el("a","p","Download all as zip");z.href="/api/zip?path="+encodeURIComponent(j.path);r.appendChild(z);box.appendChild(r)}
 if(!j.entries.length)box.appendChild(el("p","dim","Nothing here."));
 for(const e of j.entries){const r=el("div","row");const n=el("div","n"+(e.d?" d":""),(e.d?"📁 ":"")+e.n);r.appendChild(n);
-if(e.d){n.onclick=()=>list(e.p)}else{r.appendChild(el("span","dim",size(e.s)));const a=el("a","p","Download");a.href="/api/get?path="+encodeURIComponent(e.p);r.appendChild(a)}box.appendChild(r)}}catch(e){if(e.message!=="auth")$("#list").textContent=e.message}}
+if(e.d){n.onclick=()=>list(e.p);const z=el("a","p","Zip");z.href="/api/zip?path="+encodeURIComponent(e.p);r.appendChild(z)}else{r.appendChild(el("span","dim",size(e.s)));const a=el("a","p","Download");a.href="/api/get?path="+encodeURIComponent(e.p);r.appendChild(a)}box.appendChild(r)}}catch(e){if(e.message!=="auth")$("#list").textContent=e.message}}
 function upload(files){const q=[...files];const m=$("#upMsg");m.className="msg";let done=0;
 const next=()=>{const f=q.shift();if(!f){m.textContent="Sent "+done+" file"+(done===1?"":"s")+" to the phone's Downloads/Diablo Link.";$("#barI").style.width="0";return}
 m.textContent="Sending "+f.name+"…";const x=new XMLHttpRequest();x.open("POST","/api/put?name="+encodeURIComponent(f.name));x.setRequestHeader("X-Diablo","1");
@@ -75,14 +75,19 @@ const dr=$("#drop");dr.ondragover=e=>{e.preventDefault();dr.classList.add("hot")
 document.querySelectorAll("[data-k]").forEach(b=>b.onclick=async()=>{const t=$("#txt").value.trim();const m=$("#txtMsg");if(!t)return;m.className="msg";
 try{const title=t.split("\n")[0].slice(0,60);await api("/api/item",{method:"POST",body:JSON.stringify({kind:/^https?:\/\/\S+$/i.test(t)&&b.dataset.k==="text"?"link":b.dataset.k,title,text:t})});$("#txt").value="";m.textContent=b.dataset.k==="note"?"Saved on the phone as a note.":b.dataset.k==="task"?"Added to the phone's tasks.":"Sent."}catch(e){m.className="msg e";m.textContent=e.message}});
 function when(t){try{return new Date(t).toLocaleString()}catch(e){return""}}
-async function notes(){try{const j=await api("/api/notes");const b=$("#notes");b.replaceChildren();if(!j.items.length)b.appendChild(el("p","dim","No notes yet."));
-for(const n of j.items){const d=el("div","note");const h=el("b","",n.title||"");d.appendChild(h);if(n.title)d.appendChild(el("br"));d.appendChild(document.createTextNode(n.text||""));d.appendChild(el("div","dim",when(n.at)));b.appendChild(d)}}catch(e){}}
+function busyEditing(){const a=document.activeElement;return a&&a.tagName==="TEXTAREA"&&a.dataset.nid}
+async function notes(){if(busyEditing())return;try{const j=await api("/api/notes");const b=$("#notes");b.replaceChildren();if(!j.items.length)b.appendChild(el("p","dim","No notes yet."));
+for(const n of j.items){const d=el("div","note");if(n.title)d.appendChild(el("b","",n.title));const t=el("textarea");t.value=n.text||"";t.dataset.nid=n.id;t.style.minHeight="90px";d.appendChild(t);
+const sv=el("button","p","Save changes");sv.style.marginTop="6px";sv.onclick=async()=>{try{await api("/api/item",{method:"POST",body:JSON.stringify({kind:"noteedit",id:n.id,text:t.value})});sv.textContent="Saved on the phone"}catch(e){sv.textContent=e.message}};
+t.oninput=()=>{sv.textContent="Save changes"};d.appendChild(sv);d.appendChild(el("div","dim",when(n.at)));b.appendChild(d)}}catch(e){}}
 async function tasks(){try{const j=await api("/api/tasks");const b=$("#tasks");b.replaceChildren();if(!j.items.length)b.appendChild(el("p","dim","No open tasks."));
-for(const n of j.items){const d=el("div","note",(n.done?"✓ ":"○ ")+n.title);if(n.due)d.appendChild(el("div","dim","Due "+n.due));b.appendChild(d)}}catch(e){}}
+for(const n of j.items){const r=el("div","row");r.appendChild(el("div","n",n.title+(n.due?"  ·  due "+n.due:"")));const c=el("button","p","Done");c.onclick=async()=>{c.disabled=true;try{await api("/api/item",{method:"POST",body:JSON.stringify({kind:"taskdone",id:n.id})});r.style.opacity=".4"}catch(e){c.disabled=false}};r.appendChild(c);b.appendChild(r)}}catch(e){}}
 async function outbox(){try{const j=await api("/api/outbox");const b=$("#out");b.replaceChildren();if(!j.items.length)b.appendChild(el("p","dim","Nothing sent from the phone yet. On the phone, share something to your PC."));
 for(const n of j.items){const r=el("div","row");r.appendChild(el("div","n",n.title||n.kind));r.appendChild(el("span","dim",when(n.ts)));
 if(n.kind==="file"){const a=el("a","p","Download");a.href="/api/outfile?id="+encodeURIComponent(n.id);r.appendChild(a)}else{const c=el("button","p","Copy");c.onclick=()=>navigator.clipboard&&navigator.clipboard.writeText(n.text||n.title||"");r.appendChild(c)}b.appendChild(r)}}catch(e){}}
 $("#ring").onclick=async()=>{try{await api("/api/ring",{method:"POST"});$("#ringMsg").className="msg";$("#ringMsg").textContent="Ringing."}catch(e){$("#ringMsg").className="msg e";$("#ringMsg").textContent=e.message}};
 $("#stopring").onclick=async()=>{try{await api("/api/stopring",{method:"POST"});$("#ringMsg").textContent="Stopped."}catch(e){}};
+let cur="files";const _tab=tab;tab=function(id){cur=id;_tab(id)};
+setInterval(()=>{if(document.hidden||$("#app").classList.contains("hide"))return;if(cur==="notes")notes();else if(cur==="tasks")tasks();else if(cur==="from")outbox()},5000);
 start();
 </script></body></html>

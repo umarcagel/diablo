@@ -123,6 +123,32 @@ export async function browse(peer: Peer, path: string): Promise<{ ok: boolean; e
   return { ok: true, path: String(r.path ?? path), entries: Array.isArray(r.entries) ? (r.entries as Entry[]) : [] };
 }
 export const DOWNLOAD_DIR = "/storage/emulated/0/Download/Diablo Link";
+const cleanName = (n: string): string => n.replace(/[\\/:*?"<>|]/g, "_");
+
+/** Copies a whole shared folder (and the folders inside it) from a paired phone into Downloads › Diablo Link. */
+export async function fetchFolder(peer: Peer, e: Entry, onFile?: (name: string, count: number) => void): Promise<{ ok: boolean; files: number; error?: string }> {
+  let files = 0;
+  const walk = async (path: string, rel: string, depth: number): Promise<string | null> => {
+    if (depth > 8) return null;
+    const r = await browse(peer, path);
+    if (!r.ok) return r.error ?? "Could not open a folder.";
+    for (const k of r.entries) {
+      if (files >= 5000) return "Stopped after 5000 files.";
+      if (k.d) {
+        const err = await walk(k.p, `${rel}/${cleanName(k.n)}`, depth + 1);
+        if (err) return err;
+      } else {
+        onFile?.(k.n, files);
+        const res = await ask(peer, { op: "get", path: k.p }, "", `${DOWNLOAD_DIR}/${rel}/${cleanName(k.n)}`);
+        if (!res.ok) return res.error ?? `Could not get ${k.n}.`;
+        files++;
+      }
+    }
+    return null;
+  };
+  const err = await walk(e.p, cleanName(e.n), 0);
+  return { ok: !err, files, error: err ?? undefined };
+}
 export async function fetchFile(peer: Peer, e: Entry): Promise<Reply> {
   return ask(peer, { op: "get", path: e.p }, "", `${DOWNLOAD_DIR}/${e.n.replace(/[\\/:*?"<>|]/g, "_")}`);
 }
@@ -153,13 +179,22 @@ export async function pullInbox(): Promise<{ list: Received[]; paired: string[] 
   } catch {
     raw = [];
   }
-  const all = Array.isArray(raw) ? (raw as Array<{ kind?: string; title?: string; text?: string; auto?: boolean; due?: string }>) : [];
+  const all = Array.isArray(raw) ? (raw as Array<{ kind?: string; title?: string; text?: string; auto?: boolean; due?: string; id?: string }>) : [];
   // Notes and tasks typed on the PC go straight into Diablo.
-  const auto = all.filter((i) => i.auto && (i.kind === "note" || i.kind === "task"));
+  const auto = all.filter((i) => i.auto && (i.kind === "note" || i.kind === "task" || i.kind === "noteedit" || i.kind === "taskdone"));
   if (auto.length) {
-    const { addNote, addTask } = await import("./storage");
+    const { addNote, addTask, updateNote, completeTask, loadTasks } = await import("./storage");
     for (const a of auto) {
       const text = String(a.text ?? "") || String(a.title ?? "");
+      if (a.kind === "noteedit") {
+        if (a.id) await updateNote(kv, String(a.id), { text: String(a.text ?? "") });
+        continue;
+      }
+      if (a.kind === "taskdone") {
+        const id = String(a.id ?? "");
+        if (id && (await loadTasks(kv)).some((t) => t.id === id && !t.done && !t.dropped)) await completeTask(kv, id);
+        continue;
+      }
       if (a.kind === "note") await addNote(kv, text, String(a.title ?? "") || undefined);
       else await addTask(kv, (String(a.title ?? "") || text).slice(0, 160), undefined, { source: "user" });
     }

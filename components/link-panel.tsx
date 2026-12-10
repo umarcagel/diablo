@@ -7,7 +7,7 @@ import { Sheet, SheetGroup, SheetRow } from "@/components/sheet";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { appAlert } from "@/lib/app-alert";
 import { copyText } from "@/lib/clipboard";
-import { DOWNLOAD_DIR, ask, browse, fetchFile, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, ringPhone, saveReceived, sendFile, sendItem, sendToPc, startPairing, startPcPairing, stopPairing, stopPcPairing, type Entry } from "@/lib/link";
+import { DOWNLOAD_DIR, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, ringPhone, saveReceived, sendFile, sendItem, sendToPc, startPairing, startPcPairing, stopPairing, stopPcPairing, type Entry } from "@/lib/link";
 import { addNote, addTask, kv } from "@/lib/storage";
 import { SHARE_CHOICES, fileNameOf, formatCode, formatPin, humanSize, isShared, isValidCode, percent, titleOf, toggleShared, type LinkConfig, type Nearby, type Pc, type Peer, type Received } from "@/shared/link";
 import type { SharePayload } from "@/shared/share";
@@ -216,6 +216,13 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
     setNote(r.ok ? `Saved ${e.n} in Downloads › Diablo Link.` : (r.error as string) ?? "Could not get that file.");
   };
 
+  const downloadFolder = async (peer: Peer, path: string) => {
+    setBusy("Copying the folder…");
+    const r = await fetchFolder(peer, { n: fileNameOf(path) || "Folder", d: true, s: 0, p: path }, (n, c) => setBusy(`Copying ${n} (${c + 1})…`));
+    setBusy("");
+    setBar(progress());
+    setNote(r.ok ? `Copied ${r.files} file${r.files === 1 ? "" : "s"} into Downloads › Diablo Link.` : `${r.error ?? "Could not copy the folder."} ${r.files} copied so far.`);
+  };
   const saveAsNote = async (r: Received) => {
     await addNote(kv, r.text || r.title, r.title || titleOf(r.text));
     markDone(r, "Saved as a note.");
@@ -273,6 +280,15 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
 
         {view ? (
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
+            {view.path ? (
+              <Pressable accessibilityRole="button" onPress={() => void downloadFolder(view.peer, view.path)} style={styles.row}>
+                <MaterialIcons name="download" size={24} color="#A31621" />
+                <View style={{ flex: 1 }}>
+                  <Text numberOfLines={1} style={styles.value}>Get this whole folder</Text>
+                  <Text style={styles.tiny}>Copies everything inside it</Text>
+                </View>
+              </Pressable>
+            ) : null}
             {view.entries.length === 0 ? <Text style={styles.empty}>{view.path ? "This folder is empty." : "No folders are shared on that phone. Open Share folders there and switch some on."}</Text> : null}
             {view.entries.map((e) => (
               <Pressable key={e.p} accessibilityRole="button" onPress={() => (e.d ? void openBrowse(view.peer, e.p, [...view.stack, view.path]) : void download(view.peer, e))} style={styles.row}>

@@ -202,6 +202,33 @@ object PcServer {
           Xfer.begin(f.name, f.length())
           try { streamFile(out, f, f.name) } finally { Xfer.finish() }
         }
+        req.method == "GET" && path == "/api/zip" -> {
+          val dir = LinkServer.allowed(req.query["path"] ?: "")
+          if (dir == null || !dir.isDirectory) { err(out, 403, "That folder is not shared."); return }
+          val head = "HTTP/1.1 200 OK\r\nContent-Type: application/zip\r\nContent-Disposition: attachment; filename*=UTF-8''" + URLEncoder.encode(dir.name.ifBlank { "phone" } + ".zip", "UTF-8").replace("+", "%20") + "\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n"
+          out.write(head.toByteArray(Charsets.ISO_8859_1))
+          Xfer.begin(dir.name + ".zip", 0)
+          try {
+            java.util.zip.ZipOutputStream(out).use { z ->
+              z.setLevel(1)
+              var count = 0
+              val stack = ArrayDeque<File>(); stack.add(dir)
+              val buf = ByteArray(65536)
+              while (stack.isNotEmpty() && count < 20000) {
+                val d = stack.removeLast()
+                for (k in (d.listFiles() ?: emptyArray()).sortedBy { it.name }) {
+                  if (k.name.startsWith(".")) continue
+                  val canon = LinkServer.allowed(k.absolutePath) ?: continue
+                  if (canon.isDirectory) { stack.add(canon); continue }
+                  if (!canon.isFile) continue
+                  z.putNextEntry(java.util.zip.ZipEntry(canon.relativeTo(dir).path.replace(File.separatorChar, '/')))
+                  FileInputStream(canon).use { i -> while (true) { val n = i.read(buf); if (n < 0) break; z.write(buf, 0, n); Xfer.add(n) } }
+                  z.closeEntry(); count++
+                }
+              }
+            }
+          } finally { Xfer.finish() }
+        }
         req.method == "POST" && path == "/api/put" -> {
           val dir = LinkServer.inboxDir()
           val dest = LinkServer.uniqueFile(dir, LinkServer.safeName(req.query["name"] ?: "file"))
@@ -227,7 +254,8 @@ object PcServer {
           val b = try { JSONObject(req.body(300000)) } catch (e: Exception) { err(out, 400, "Bad request."); return }
           val kind = b.optString("kind", "text").take(12)
           val o = JSONObject().put("kind", kind).put("title", b.optString("title").take(200)).put("text", b.optString("text").take(200000)).put("from", pc)
-          if (kind == "note" || kind == "task") o.put("auto", true)
+          if (kind == "note" || kind == "task" || kind == "noteedit" || kind == "taskdone") o.put("auto", true)
+          if (b.has("id")) o.put("id", b.optString("id").take(80))
           if (b.has("due")) o.put("due", b.optString("due").take(40))
           Inbox.add(o)
           json(out, JSONObject().put("ok", true))
