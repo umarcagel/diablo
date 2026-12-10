@@ -705,3 +705,8 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 2.5.1
 - Folder copy phone-to-phone is JS-driven (`fetchFolder` in lib/link.ts, recursive list+get, cap 5000 files). PC page: `/api/zip` streams a ZipOutputStream; `noteedit`/`taskdone` auto inbox items handled in `pullInbox`; snapshot carries ids. Resumable transfers and sending a folder from the sender side (no folder picker) are not built.
+
+## 2.6.0 QR pairing
+- shared/qr.ts is a tiny QR maker (byte mode, level M, versions 1–6), verified against OpenCV's decoder. A plain-JS copy for the PC page is modules/diablo-link/android/src/main/assets/qr.js (regenerate with typescript transpileModule and strip `export `; served at /qr.js).
+- PC flow: the PC page calls /api/qr-new (token), draws `diablo://pc?t=<token>`, polls /api/qr-wait. Diablo scans it (components/qr-scanner.tsx, expo-camera) and calls native `pcApprove(token)`, which adds the PC and hands the cookie to the waiting page. Phone flow: `diablo://phone?h=ip&p=port&c=CODE`, scanner calls joinPhone. `parseScan` in shared/link.ts validates both.
+- expo-camera added (plugin, recordAudioAndroid false). Sheets are native Modals, so they are hidden while the scanner is open (`&& !scanning`).

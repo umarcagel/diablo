@@ -26,9 +26,12 @@ textarea{min-height:120px;resize:vertical}
 #pair{max-width:420px;margin:12vh auto;text-align:center}#pair input{font-size:28px;letter-spacing:8px;text-align:center;margin:14px 0}
 </style></head><body>
 <div id="pair" class="hide card"><h2>Connect this computer</h2>
-<p>On your phone open Diablo → Data → My other phone → Add a PC, then type the 6 numbers shown.</p>
+<p>On your phone open Diablo → Menu → Data → My other phone → Add a PC → <b>Scan to connect</b>, then point the phone at this square.</p>
+<canvas id="qr" width="260" height="260" style="background:#fff;border-radius:8px;padding:10px;max-width:100%"></canvas>
+<div class="dim" id="qrNote">Waiting for your phone…</div>
+<details style="margin-top:16px"><summary class="dim" style="cursor:pointer">No camera? Type the code instead</summary>
 <input id="pin" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="off">
-<button class="p" id="pairBtn">Connect</button><div class="msg e" id="pairMsg"></div></div>
+<button class="p" id="pairBtn">Connect</button><div class="msg e" id="pairMsg"></div></details></div>
 <div id="app" class="hide">
 <header><b>Diablo</b><span id="who"></span></header>
 <nav id="tabs"></nav>
@@ -45,18 +48,23 @@ textarea{min-height:120px;resize:vertical}
 <section id="t-from" class="hide"><div class="card"><h2>From the phone</h2><div id="out"></div></div></section>
 <section id="t-ring" class="hide"><div class="card"><h2>Find the phone</h2><p class="dim">Rings the phone loudly for a minute, even on silent.</p><button class="p" id="ring">Ring my phone</button> <button class="p" id="stopring" style="background:var(--line)">Stop ringing</button><div class="msg" id="ringMsg"></div></div></section>
 </main></div>
+<script src="/qr.js"></script>
 <script>
 const $=s=>document.querySelector(s);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
 async function api(path,opt){opt=opt||{};opt.headers=Object.assign({"X-Diablo":"1"},opt.headers||{});const r=await fetch(path,opt);let j={};try{j=await r.json()}catch(e){}if(r.status===401){showPair();throw new Error("auth")}if(!r.ok||j.ok===false)throw new Error(j.error||"Something went wrong");return j}
 function size(n){if(n<1024)return n+" B";if(n<1048576)return (n/1024).toFixed(0)+" KB";if(n<1073741824)return (n/1048576).toFixed(1)+" MB";return (n/1073741824).toFixed(2)+" GB"}
-function showPair(){$("#app").classList.add("hide");$("#pair").classList.remove("hide")}
+let qrTimer=null,qrGen=0;
+function drawQr(text){const m=qrMatrix(text),n=m.length,c=$("#qr"),x=c.getContext("2d"),px=Math.floor(260/(n+2));c.width=c.height=px*(n+2);x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.fillStyle="#000";for(let y=0;y<n;y++)for(let i=0;i<n;i++)if(m[y][i])x.fillRect((i+1)*px,(y+1)*px,px,px)}
+async function startQr(){const my=++qrGen;clearTimeout(qrTimer);try{const r=await fetch("/api/qr-new");const j=await r.json();if(!j.ok)throw 0;drawQr("diablo://pc?t="+j.t);$("#qrNote").textContent="Waiting for your phone…";
+const t0=Date.now();const poll=async()=>{if(my!==qrGen)return;try{const w=await (await fetch("/api/qr-wait?t="+j.t)).json();if(w.done){qrGen++;start();return}if(w.expired||Date.now()-t0>175000){startQr();return}}catch(e){}qrTimer=setTimeout(poll,1500)};poll()}catch(e){$("#qrNote").textContent="Could not reach the phone. Is Diablo open and on the same Wi-Fi?";qrTimer=setTimeout(startQr,5000)}}
+function showPair(){$("#app").classList.add("hide");$("#pair").classList.remove("hide");startQr()}
 $("#pairBtn").onclick=async()=>{try{await api("/api/pair",{method:"POST",body:JSON.stringify({pin:$("#pin").value.trim(),name:"PC"})});start()}catch(e){if(e.message!=="auth")$("#pairMsg").textContent=e.message}};
 $("#pin").onkeydown=e=>{if(e.key==="Enter")$("#pairBtn").click()};
 const TABS=[["files","Files"],["send","Send"],["notes","Notes"],["tasks","Tasks"],["from","From phone"],["ring","Ring"]];
 function tab(id){for(const [k] of TABS){$("#t-"+k).classList.toggle("hide",k!==id)}[...$("#tabs").children].forEach((b,i)=>b.classList.toggle("on",TABS[i][0]===id));
 if(id==="files")list("");if(id==="notes")notes();if(id==="tasks")tasks();if(id==="from")outbox()}
-async function start(){try{const s=await api("/api/status");$("#pair").classList.add("hide");$("#app").classList.remove("hide");$("#who").textContent=s.phone;
+async function start(){try{const s=await api("/api/status");qrGen++;clearTimeout(qrTimer);$("#pair").classList.add("hide");$("#app").classList.remove("hide");$("#who").textContent=s.phone;
 $("#tabs").replaceChildren();for(const [k,l] of TABS){const b=el("button","",l);b.onclick=()=>tab(k);$("#tabs").appendChild(b)}tab("files")}catch(e){}}
 async function list(p){try{const j=await api("/api/list?path="+encodeURIComponent(p));const box=$("#list");box.replaceChildren();
 $("#crumb").textContent=j.path?j.path.replace("/storage/emulated/0","Phone"):"Shared folders";

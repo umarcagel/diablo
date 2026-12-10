@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileNameOf, formatCode, humanSize, isShared, isValidCode, mergeReceived, normalizeCode, parseConfig, parseNearby, parseReceived, percent, titleOf, toggleShared, buildSnapshot, formatPin, SHARE_CHOICES } from "../shared/link";
+import { fileNameOf, formatCode, humanSize, isShared, isValidCode, mergeReceived, normalizeCode, parseConfig, parseNearby, parseReceived, percent, titleOf, toggleShared, buildSnapshot, formatPin, SHARE_CHOICES, parseScan, phoneQrText } from "../shared/link";
 
 describe("pairing codes", () => {
   it("formats, normalises and validates", () => {
@@ -72,5 +72,17 @@ describe("PC page and always-connected", () => {
   it("parses PCs", () => {
     expect(parseConfig('{"pcs":[{"id":"x","name":"Desk","seen":3}]}').pcs[0].name).toBe("Desk");
     expect(parseConfig("bad").pcs).toEqual([]);
+  });
+});
+
+describe("QR scans", () => {
+  it("reads a PC token", () => {
+    expect(parseScan("diablo://pc?t=0123456789abcdef0123456789abcdef")).toEqual({ kind: "pc", token: "0123456789abcdef0123456789abcdef" });
+    expect(parseScan("diablo://pc?t=short")).toBeNull();
+  });
+  it("reads a phone code and rejects junk", () => {
+    expect(parseScan(phoneQrText("192.168.1.5", 8765, "k7m2-9qpx"))).toEqual({ kind: "phone", host: "192.168.1.5", port: 8765, code: "K7M29QPX" });
+    expect(parseScan("diablo://phone?h=evil.com&p=1&c=K7M29QPX")).toBeNull();
+    expect(parseScan("https://example.com")).toBeNull();
   });
 });

@@ -111,7 +111,13 @@ class DiabloLinkModule : Module() {
       val p = PcServer.newPin()
       JSONObject().put("pin", p).put("port", if (PcServer.port > 0) PcServer.port else PcServer.PORT).toString()
     }
-    Function("pcPairStop") { -> PcServer.pin = null }
+    Function("pcPairStop") { ->
+      PcServer.pin = null
+      ctx()
+      if (!LinkConfig.on()) service(LinkService.ACTION_STOP)
+    }
+    /** The phone scanned the QR code on a PC page: that browser is now paired. Returns its name or "". */
+    Function("pcApprove") { token: String -> ctx(); PcServer.approve(token) ?: "" }
     Function("pcStatus") { ->
       JSONObject().put("port", PcServer.port).put("pairing", PcServer.pairingActive()).put("pairingUntil", PcServer.pinUntil).toString()
     }

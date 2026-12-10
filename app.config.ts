@@ -62,7 +62,7 @@ const publicRuntime = {
 const config: ExpoConfig = {
   name: env.appName,
   slug: env.appSlug,
-  version: "2.5.1",
+  version: "2.6.0",
   extra: publicRuntime,
   orientation: "portrait",
   icon: "./assets/images/icon.png",
@@ -84,7 +84,7 @@ const config: ExpoConfig = {
     },
     predictiveBackGestureEnabled: false,
     package: env.androidPackage,
-    versionCode: 2510,
+    versionCode: 2600,
     permissions: [
       "POST_NOTIFICATIONS",
       "RECORD_AUDIO",
@@ -124,6 +124,13 @@ const config: ExpoConfig = {
   plugins: [
     "expo-asset",
     "expo-router",
+    [
+      "expo-camera",
+      {
+        cameraPermission: "Allow $(PRODUCT_NAME) to use the camera to scan a QR code when you tap Scan.",
+        recordAudioAndroid: false,
+      },
+    ],
     [
       "expo-image-picker",
       {

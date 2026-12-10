@@ -32,6 +32,34 @@ object PcServer {
   @Volatile private var running = false
   private var sock: ServerSocket? = null
 
+  /** QR sign-ins waiting for the phone to scan them: token -> when it was made, the browser's description, and (once scanned) the key to hand over. */
+  private class Pending(val created: Long, val label: String, @Volatile var cookie: String? = null)
+  private val pending = HashMap<String, Pending>()
+
+  private fun labelFor(ua: String?): String {
+    val u = ua ?: ""
+    val os = when { u.contains("Windows") -> "Windows"; u.contains("Android") -> "Android"; u.contains("iPhone") || u.contains("iPad") -> "iPhone"; u.contains("Mac OS") -> "Mac"; u.contains("Linux") -> "Linux"; else -> "" }
+    val br = when { u.contains("Edg/") -> "Edge"; u.contains("OPR/") -> "Opera"; u.contains("Firefox") -> "Firefox"; u.contains("Chrome") -> "Chrome"; u.contains("Safari") -> "Safari"; else -> "browser" }
+    return if (os.isEmpty()) "PC ($br)" else "$os PC ($br)"
+  }
+
+  /** The phone scanned a QR code shown by a PC page. Returns the PC's name, or null if the code is unknown or too old. */
+  fun approve(token: String): String? {
+    val p: Pending
+    synchronized(pending) {
+      val now = System.currentTimeMillis()
+      pending.entries.removeAll { now - it.value.created > 180000 }
+      p = pending[token] ?: return null
+      if (p.cookie != null) return null
+    }
+    val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
+    val key = bytes.joinToString("") { "%02x".format(it) }
+    LinkConfig.addPc(p.label, sha(key))
+    p.cookie = key
+    Inbox.add(JSONObject().put("kind", "paired").put("title", p.label))
+    return p.label
+  }
+
   fun pairingActive() = pin != null && System.currentTimeMillis() < pinUntil
 
   @Synchronized fun start(ctx: Context) {
@@ -153,7 +181,32 @@ object PcServer {
       if (!hostOk(headers["host"])) { err(out, 403, "Use the phone's address."); return }
       if (req.method == "GET" && path == "/") {
         val html = ctx.assets.open("pc.html").use { it.readBytes() }
-        send(out, 200, "text/html; charset=utf-8", html, "Content-Security-Policy: default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'\r\n")
+        send(out, 200, "text/html; charset=utf-8", html, "Content-Security-Policy: default-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'\r\n")
+        return
+      }
+      if (req.method == "GET" && path == "/qr.js") {
+        send(out, 200, "application/javascript; charset=utf-8", ctx.assets.open("qr.js").use { it.readBytes() })
+        return
+      }
+      if (req.method == "GET" && path == "/api/qr-new") {
+        val t = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+        synchronized(pending) {
+          val now = System.currentTimeMillis()
+          pending.entries.removeAll { now - it.value.created > 180000 }
+          if (pending.size >= 10) { err(out, 403, "Too many waiting."); return }
+          pending[t] = Pending(now, labelFor(headers["user-agent"]))
+        }
+        json(out, JSONObject().put("ok", true).put("t", t).put("seconds", 180))
+        return
+      }
+      if (req.method == "GET" && path == "/api/qr-wait") {
+        val t = req.query["t"] ?: ""
+        val p = synchronized(pending) { pending[t] }
+        if (p == null || System.currentTimeMillis() - p.created > 180000) { synchronized(pending) { pending.remove(t) }; json(out, JSONObject().put("ok", true).put("done", false).put("expired", true)); return }
+        val key = p.cookie
+        if (key == null) { json(out, JSONObject().put("ok", true).put("done", false)); return }
+        synchronized(pending) { pending.remove(t) }
+        json(out, JSONObject().put("ok", true).put("done", true), 200, "Set-Cookie: dl=$key; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict\r\n")
         return
       }
       if (req.method == "POST" && headers["x-diablo"] != "1") { err(out, 403, "Not allowed."); return }

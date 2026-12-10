@@ -124,3 +124,20 @@ export function buildSnapshot(notes: SnapNote[], tasks: SnapTask[], now = Date.n
     .map((x) => ({ id: x.id ?? "", title: x.title.slice(0, 300), done: false, due: x.dueDate ?? x.due ?? "" }));
   return JSON.stringify({ at: now, notes: n, tasks: t });
 }
+
+export type Scan = { kind: "pc"; token: string } | { kind: "phone"; host: string; port: number; code: string };
+/** What a pairing QR code says: a PC page waiting to be approved, or a phone showing its code. Anything else is not ours. */
+export function parseScan(text: string): Scan | null {
+  const m = /^diablo:\/\/(pc|phone)\?(.*)$/.exec(text.trim());
+  if (!m) return null;
+  const q: Record<string, string> = {};
+  for (const kv of m[2].split("&")) {
+    const i = kv.indexOf("=");
+    if (i > 0) q[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1));
+  }
+  if (m[1] === "pc") return /^[0-9a-f]{32}$/.test(q.t ?? "") ? { kind: "pc", token: q.t } : null;
+  const port = Number(q.p);
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(q.h ?? "") || !(port > 0 && port < 65536) || !isValidCode(q.c ?? "")) return null;
+  return { kind: "phone", host: q.h, port, code: normalizeCode(q.c) };
+}
+export const phoneQrText = (host: string, port: number, code: string): string => `diablo://phone?h=${host}&p=${port}&c=${normalizeCode(code)}`;

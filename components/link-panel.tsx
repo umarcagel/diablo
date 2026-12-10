@@ -4,12 +4,14 @@ import { BackHandler, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, 
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Sheet, SheetGroup, SheetRow } from "@/components/sheet";
+import { QrCode } from "@/components/qr-code";
+import { QrScanner } from "@/components/qr-scanner";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { appAlert } from "@/lib/app-alert";
 import { copyText } from "@/lib/clipboard";
-import { DOWNLOAD_DIR, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, ringPhone, saveReceived, sendFile, sendItem, sendToPc, startPairing, startPcPairing, stopPairing, stopPcPairing, type Entry } from "@/lib/link";
+import { DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, ringPhone, saveReceived, sendFile, sendItem, sendToPc, startPairing, startPcPairing, stopPairing, stopPcPairing, type Entry } from "@/lib/link";
 import { addNote, addTask, kv } from "@/lib/storage";
-import { SHARE_CHOICES, fileNameOf, formatCode, formatPin, humanSize, isShared, isValidCode, percent, titleOf, toggleShared, type LinkConfig, type Nearby, type Pc, type Peer, type Received } from "@/shared/link";
+import { SHARE_CHOICES, fileNameOf, formatCode, formatPin, humanSize, isShared, isValidCode, parseScan, percent, phoneQrText, titleOf, toggleShared, type LinkConfig, type Nearby, type Pc, type Peer, type Received } from "@/shared/link";
 import type { SharePayload } from "@/shared/share";
 
 const ICON: Record<string, "description" | "check-circle-outline" | "link" | "notes" | "content-paste" | "insert-drive-file" | "notifications-active"> = { note: "description", task: "check-circle-outline", link: "link", text: "notes", clip: "content-paste", file: "insert-drive-file", ring: "notifications-active" };
@@ -40,6 +42,7 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
   const [sendTo, setSendTo] = useState(false);
   const [pcSheet, setPcSheet] = useState<Pc | null>(null);
   const [pcText, setPcText] = useState<Pc | null>(null);
+  const [scanning, setScanning] = useState(false);
   const [pcAdd, setPcAdd] = useState<{ pin: string; url: string } | null>(null);
   const alive = useRef(true);
 
@@ -83,6 +86,30 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
   const supported = hasLink();
   const openBattery = () => {
     void Linking.sendIntent("android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS").catch(() => Linking.openSettings());
+  };
+  const onScanned = async (text: string) => {
+    const sc = parseScan(text);
+    if (!sc) return setNote("That QR code is not from Diablo.");
+    setScanning(false);
+    if (sc.kind === "pc") {
+      const name = approvePc(sc.token);
+      if (!name) return setNote("That code has expired. Refresh the page on the PC and scan again.");
+      setPcAdd(null);
+      stopPcPairing();
+      setNote(`${name} is now connected. It will open by itself from now on.`);
+      void refresh();
+      return;
+    }
+    setBusy("Pairing…");
+    const r = await joinPhone({ host: sc.host, port: sc.port, name: "Phone", pairing: true }, sc.code, cfg.name);
+    setBusy("");
+    setAddSheet(false);
+    if (r.ok) {
+      setCodeSheet(null);
+      stopPairing();
+      setNote(`Paired with ${String(r.name ?? "the other phone")}.`);
+      void refresh();
+    } else setNote(r.error ?? "Pairing failed. Ask the other phone to show a fresh code.");
   };
   const startPcAdd = () => {
     setAddSheet(false);
@@ -364,17 +391,19 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
         </SheetGroup>
       </Sheet>
 
-      <Sheet visible={addSheet} title="Add a phone" onClose={() => setAddSheet(false)}>
+      <Sheet visible={addSheet && !scanning} title="Add a phone" onClose={() => setAddSheet(false)}>
         <Text style={styles.hint}>Open Diablo on both phones, on the same Wi-Fi (or one phone's hotspot). On the first phone choose “Show a code”. On the other choose “Enter a code”.</Text>
         <SheetGroup>
-          <SheetRow icon="pin" label="Show a code" hint="This phone shows a code for two minutes" onPress={startShowCode} />
+          <SheetRow icon="qr-code-scanner" label="Scan a QR code" hint="Scan the code on the other phone's screen" onPress={() => setScanning(true)} />
+          <SheetRow icon="pin" label="Show a code" hint="Shows a QR code and a code for two minutes" onPress={startShowCode} />
           <SheetRow icon="keyboard" label="Enter a code" hint="Find the phone that is showing one" onPress={() => void startFind()} />
         </SheetGroup>
       </Sheet>
 
       <Sheet visible={codeSheet !== null} title="Your code" onClose={closeCode}>
         <Text style={styles.code}>{formatCode(codeSheet ?? "")}</Text>
-        <Text style={styles.hint}>On your other phone, open Diablo, go to My other phone → Add a phone → Enter a code, pick this phone and type this code. It works for two minutes, for one phone.</Text>
+        {codeSheet ? <QrCode text={phoneQrText(nativeLink()?.localIp() ?? "", receiving().port || 8765, codeSheet)} /> : null}
+        <Text style={styles.hint}>On your other phone, open Diablo → My other phone → Add a phone → Scan a QR code and point it here. No camera? Choose Enter a code instead and type the code below. It works for two minutes, for one phone.</Text>
       </Sheet>
 
       <Sheet visible={findSheet} title="Enter a code" onClose={() => setFindSheet(false)} maxHeight="88%">
@@ -428,10 +457,13 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
         </SheetGroup>
       </Sheet>
 
-      <Sheet visible={!!pcAdd} title="Add a PC" onClose={closePcAdd}>
-        <Text style={styles.hint}>On the PC, join the same Wi-Fi (or this phone's hotspot) and open this address in any browser:</Text>
+      <Sheet visible={!!pcAdd && !scanning} title="Add a PC" onClose={closePcAdd}>
+        <Text style={styles.hint}>On the PC, join the same Wi-Fi (or this phone's hotspot) and open this address in any browser. The page shows a QR code.</Text>
         <Text selectable style={styles.addr}>{pcAdd?.url ?? ""}</Text>
-        <Text style={styles.hint}>Then type this code. It works for three minutes.</Text>
+        <SheetGroup>
+          <SheetRow icon="qr-code-scanner" label="Scan to connect" hint="Point this phone at the QR code on the PC screen" onPress={() => setScanning(true)} />
+        </SheetGroup>
+        <Text style={styles.hint}>No camera? Type this code on the page instead. It works for three minutes.</Text>
         <Text style={styles.code}>{formatPin(pcAdd?.pin ?? "")}</Text>
         <Text style={styles.hint}>After that the PC just opens the same address, no code. Tip: bookmark it. If the address ever changes, set the router to always give this phone the same address.</Text>
       </Sheet>
@@ -467,6 +499,7 @@ export function LinkPanel({ onClose, pending, onPendingDone }: { onClose: () => 
           </>
         ) : null}
       </Sheet>
+      {scanning ? <QrScanner title={pcAdd ? "Scan the PC screen" : "Scan a QR code"} onText={(t) => void onScanned(t)} onClose={() => setScanning(false)} /> : null}
     </View>
   );
 }

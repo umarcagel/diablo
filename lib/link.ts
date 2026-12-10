@@ -30,6 +30,7 @@ type Native = {
   outboxAdd(kind: string, title: string, text: string, uri: string, size: number): void;
   setSnapshot(json: string): void;
   ensure(): boolean;
+  pcApprove(token: string): string;
 };
 
 export function nativeLink(): Native | null {
@@ -228,6 +229,14 @@ export function startPcPairing(): { pin: string; port: number } | null {
     return null;
   }
 }
+/** The phone scanned a PC page's QR code. Returns the PC's name, or "" when the code was old or unknown. */
+export const approvePc = (token: string): string => {
+  try {
+    return nativeLink()?.pcApprove(token) ?? "";
+  } catch {
+    return "";
+  }
+};
 export const stopPcPairing = (): void => nativeLink()?.pcPairStop();
 
 /** Puts a note, link or file where the PC page can pick it up. */
