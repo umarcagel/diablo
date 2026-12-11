@@ -50,6 +50,12 @@ class DiabloLinkModule : Module() {
     }
     Function("queueList") { -> LinkQueue.list(ctx()).toString() }
     Function("queueRemove") { id: String -> LinkQueue.remove(ctx(), id) }
+    Function("takeTileRequest") { ->
+      val sp = ctx().getSharedPreferences("diablo-tile", android.content.Context.MODE_PRIVATE)
+      val t = sp.getLong("asked", 0L)
+      if (t > 0L) sp.edit().remove("asked").apply()
+      return@Function t > 0L && System.currentTimeMillis() - t < 60_000L
+    }
     Function("queueRetry") { id: String -> LinkQueue.retry(ctx(), id) }
     Function("setSort") { on: Boolean -> ctx(); LinkConfig.setSort(on) }
     Function("setName") { name: String -> ctx(); LinkConfig.setName(name) }

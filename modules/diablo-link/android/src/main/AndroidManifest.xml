@@ -16,6 +16,16 @@
         android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
         android:value="Keeps a private connection open so the user's own paired phone can send files and notes to this phone on the same Wi-Fi." />
     </service>
+    <service
+      android:name="expo.modules.diablolink.PhoneTile"
+      android:exported="true"
+      android:icon="@drawable/diablo_tile"
+      android:label="Send to my phone"
+      android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter>
+        <action android:name="android.service.quicksettings.action.QS_TILE" />
+      </intent-filter>
+    </service>
     <receiver android:name="expo.modules.diablolink.BootReceiver" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.BOOT_COMPLETED" />

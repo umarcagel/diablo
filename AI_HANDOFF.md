@@ -723,3 +723,9 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 2.9.0 send queue
 - Native LinkQueue.kt (filesDir/link-queue.json, kept 30 days) is the only way phone-to-phone sends happen: `queueFile`/`queueItem` module functions; a worker thread started by LinkService (and ensure/queue calls) retries with per-phone backoff (20 s doubling to 5 min), re-finds the phone by discovery, uses `have`/`from` resume when a `tid` exists. Content/cache URIs are copied to filesDir/link-outbox first (`owned`, deleted after success). Failed (e.g. file gone) entries stay as "failed" until removed. Locks.kt holds a partial wake lock + Wi-Fi lock while any exchange/handler runs. JS: `sendFile`/`sendItem` only enqueue; link-panel shows "Waiting to send". Notes: the notification "Turn off" action sets `on` false, which pauses the queue; the panel offers to switch back on.
+
+## 3.0.0 chat integration and Files fixes
+- Files: `components/files-panel.tsx` auto-clears `note` (4 s, 8 s if long); `refreshNumbers()` re-reads free space and `categoryStats()` after actions. `lib/files-api.ts` calls `syncIndex(paths)` → native `indexResync` (`FileIndex.resync`) after trash/rename/move/copy/restore/zip/unzip/createText so the SQLite index (and the home counts) are current.
+- Chat: `components/phone-strip.tsx` (`useChatState`, `PhoneStrip`, kv keys `diablo.chat.offers` ("off" hides cards/tips), `diablo.chat.dismissed.v1`, `diablo.chat.used.v1`), `shared/chat-offers.ts` (status line, rotating examples, `phoneCommand`, `nextTip`, tested in tests/chat-offers.test.ts). Message action `phone`; `ChatList` `onSendPath` send icon on file cards; `LinkPanel` `start` prop ("phone"|"ring"|"clipboard"|"add").
+- Quick Settings tile: `PhoneTile.kt` (diablo-link) sets prefs `diablo-tile/asked`; JS `takeTileRequest()` on app start/active opens the phone sheet. Share-menu entry already existed (2.4.0).
+- Not device-tested; Kotlin only compiled by CI.

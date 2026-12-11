@@ -266,6 +266,7 @@ class DiabloAlarmModule : Module() {
     Function("indexNoteText") { path: String ->
       return@Function if (PhoneControl.hasAllFiles()) FileIndex.noteText(path) else "{\"error\":\"needs_all_files\"}"
     }
+    Function("indexResync") { json: String -> return@Function if (PhoneControl.hasAllFiles()) FileIndex.resync(ctx(), json) else 0 }
     Function("indexCategoryStats") { return@Function if (PhoneControl.hasAllFiles()) FileIndex.categoryStats(ctx()) else "{\"error\":\"needs_all_files\"}" }
     Function("indexCategoryFiles") { kind: String, sort: String, offset: Int, limit: Int, minBytes: Double, sinceDays: Int, olderDays: Int, under: String ->
       return@Function if (PhoneControl.hasAllFiles()) FileIndex.categoryFiles(ctx(), kind, sort, offset, limit, minBytes.toLong(), sinceDays, olderDays, under) else "{\"error\":\"needs_all_files\"}"

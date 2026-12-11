@@ -1,5 +1,5 @@
 /** What you can do with a chat message (long-press). Pure helpers, unit tested. */
-export type MessageAction = "pin" | "copy" | "read" | "share" | "note" | "task" | "remind-hour" | "remind-morning";
+export type MessageAction = "pin" | "copy" | "read" | "share" | "phone" | "note" | "task" | "remind-hour" | "remind-morning";
 
 export const MESSAGE_ACTIONS: { id: MessageAction; label: string; icon: string }[] = [
   { id: "pin", label: "Pin", icon: "push-pin" },
@@ -8,6 +8,7 @@ export const MESSAGE_ACTIONS: { id: MessageAction; label: string; icon: string }
   { id: "task", label: "Make a task", icon: "checklist" },
   { id: "remind-hour", label: "Remind me in 1 hour", icon: "alarm" },
   { id: "remind-morning", label: "Remind me tomorrow morning", icon: "wb-sunny" },
+  { id: "phone", label: "Send to my other phone", icon: "smartphone" },
   { id: "share", label: "Share", icon: "share" },
   { id: "copy", label: "Copy", icon: "content-copy" },
 ];

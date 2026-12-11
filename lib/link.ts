@@ -9,6 +9,7 @@ import { buildSnapshot, destFolder, folderUri, parseQueue, transferId, type Queu
 
 type Native = {
   config(): string;
+  takeTileRequest(): boolean;
   setName(n: string): void;
   setRoots(json: string): void;
   removePeer(pid: string): void;
@@ -335,3 +336,12 @@ export function expandForSend(items: Array<{ path: string; name: string; dir: bo
   }
   return { files, truncated };
 }
+
+/** True once after the Quick Settings tile "Send to my phone" was tapped. */
+export const takeTileRequest = (): boolean => {
+  try {
+    return !!nativeLink()?.takeTileRequest?.();
+  } catch {
+    return false;
+  }
+};

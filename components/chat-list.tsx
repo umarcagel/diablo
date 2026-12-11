@@ -31,6 +31,8 @@ type Props = {
   onActions?: (message: StoredMessage) => void;
   /** A file card under a reply was tapped. */
   onOpenPath?: (path: string, name: string) => void;
+  /** The send icon on a file card: send that file to the other phone. */
+  onSendPath?: (path: string, name: string) => void;
   /** Ids of pinned messages; they show a pin mark. */
   pinnedIds?: Set<string>;
 };
@@ -43,7 +45,7 @@ type Props = {
  *   arrow appears; tapping it scrolls smoothly to the newest message, hides
  *   the arrow and resumes following.
  */
-export function ChatList({ messages, emptyState, children, onActions, onOpenPath, pinnedIds }: Props) {
+export function ChatList({ messages, emptyState, children, onActions, onOpenPath, onSendPath, pinnedIds }: Props) {
   const scrollRef = useRef<ScrollView>(null);
   const follow = useRef<FollowState>(initialFollowState);
   const metrics = useRef<ScrollMetrics>({ offsetY: 0, contentHeight: 0, viewportHeight: 0 });
@@ -126,7 +128,7 @@ export function ChatList({ messages, emptyState, children, onActions, onOpenPath
       >
         {messages.length === 0 ? emptyState : null}
         {messages.map((message) => (
-          <Bubble key={message.id} message={message} onActions={onActions} onOpenPath={onOpenPath} pinned={pinnedIds?.has(message.id) ?? false} />
+          <Bubble key={message.id} message={message} onActions={onActions} onOpenPath={onOpenPath} onSendPath={onSendPath} pinned={pinnedIds?.has(message.id) ?? false} />
         ))}
         {children}
       </ScrollView>
@@ -160,7 +162,7 @@ function linkify(text: string): { text: string; url?: string }[] {
   return out.length ? out : [{ text }];
 }
 
-function Bubble({ message, onActions, onOpenPath, pinned }: { pinned?: boolean; message: StoredMessage; onActions?: (m: StoredMessage) => void; onOpenPath?: (path: string, name: string) => void }) {
+function Bubble({ message, onActions, onOpenPath, onSendPath, pinned }: { onSendPath?: (path: string, name: string) => void; pinned?: boolean; message: StoredMessage; onActions?: (m: StoredMessage) => void; onOpenPath?: (path: string, name: string) => void }) {
   const px = sizeOf(useChatSize());
   const [copied, setCopied] = useState(false);
   const doCopy = async () => {
@@ -219,6 +221,11 @@ function Bubble({ message, onActions, onOpenPath, pinned }: { pinned?: boolean; 
                 <Text numberOfLines={1} style={styles.cardName}>{c.name}</Text>
                 <Text numberOfLines={1} style={styles.cardFolder}>{c.folder}</Text>
               </View>
+              {onSendPath ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={`Send ${c.name} to my other phone`} hitSlop={10} onPress={() => onSendPath(c.path, c.name)}>
+                  <MaterialIcons name="send" size={20} color={LOOK.accent} />
+                </Pressable>
+              ) : null}
               <MaterialIcons name="chevron-right" size={20} color={LOOK.muted} />
             </Pressable>
           ))

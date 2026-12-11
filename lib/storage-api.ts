@@ -103,3 +103,5 @@ export function absolutePath(path: string): string {
     return "";
   }
 }
+
+export { syncIndex } from "./files-api";

@@ -129,6 +129,17 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
   const [recycle, setRecycle] = useState<RecycleItem[]>([]);
   const [ops, setOps] = useState<FileOp[]>([]);
   const [busy, setBusy] = useState(false);
+  /** Free space and the home-page counts, read again right after any change so they are never out of date. */
+  const refreshNumbers = () => {
+    setSpace(storageLine());
+    setStats(categoryStats());
+  };
+  // Action messages ("Moved 50 to the recycle folder.") fade away on their own; a tap still closes them at once.
+  useEffect(() => {
+    if (!note) return;
+    const t = setTimeout(() => setNote(""), note.length > 70 ? 8000 : 4000);
+    return () => clearTimeout(t);
+  }, [note]);
   const listRef = useRef<FlatList<FileItem>>(null);
   const resume = useResume(lens ? `lens:${lens.title}` : path ? `dir:${path}` : null, (y) => listRef.current?.scrollToOffset({ offset: y, animated: false }));
 
@@ -150,8 +161,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
   useEffect(() => {
     if (access) {
       load(path);
-      setSpace(storageLine());
-      setStats(categoryStats());
+      refreshNumbers();
       setVolumes(storageVolumes());
       void prepareIndex().then(() => {
         setStats(categoryStats());
@@ -348,12 +358,12 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
 
   const refreshHere = () => {
     if (lens?.kind === "static") {
-      setSpace(storageLine());
+      refreshNumbers();
       return;
     }
     if (lens) openLens(lens, true);
     else load(path);
-    setSpace(storageLine());
+    refreshNumbers();
   };
 
   const loadApks = async (): Promise<ApkRow[]> => {
@@ -387,7 +397,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
           setApkRows((cur) => (cur ?? []).filter((x) => !gone.includes(x.path)));
           setApkSel([]);
           setNote(`Moved ${gone.length} to the recycle folder.`);
-          setSpace(storageLine());
+          refreshNumbers();
         },
       },
     ]);
@@ -489,7 +499,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
           setDupGroups((gs) => (gs ?? []).map((g) => ({ ...g, files: g.files.filter((f) => !gone.includes(f.path)) })).filter((g) => g.files.length > 1));
           setDupSel([]);
           setNote(`Moved ${gone.length} to the recycle folder.`);
-          setSpace(storageLine());
+          refreshNumbers();
         },
       },
     ]);

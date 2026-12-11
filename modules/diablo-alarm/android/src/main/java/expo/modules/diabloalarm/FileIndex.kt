@@ -177,6 +177,44 @@ object FileIndex {
     }
   }
 
+  /** Keeps the index in step right after a change: forgets the given paths (and anything inside them) and re-adds whatever still exists there. */
+  fun resync(c: Context, json: String): Int {
+    val db = open(c.applicationContext)
+    var n = 0
+    try {
+      val arr = org.json.JSONArray(json)
+      db.beginTransaction()
+      try {
+        for (i in 0 until arr.length()) {
+          val rel = arr.optString(i).trim('/')
+          if (rel.isEmpty()) continue
+          val like = rel.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/%"
+          val gone = ArrayList<String>()
+          db.rawQuery("SELECT path FROM files WHERE path = ? OR path LIKE ? ESCAPE '\\'", arrayOf(rel, like)).use { while (it.moveToNext()) gone.add(it.getString(0)) }
+          for (g in gone) { ftsDel(db, g); db.execSQL("DELETE FROM files WHERE path = ?", arrayOf<Any>(g)); n++ }
+          val f = abs(rel)
+          if (!f.exists()) continue
+          val stack = ArrayDeque<Pair<String, File>>()
+          stack.add(Pair(rel, f))
+          var seen = 0
+          while (stack.isNotEmpty() && seen < 20000) {
+            val (r, cur) = stack.removeLast()
+            if (cur.name.startsWith(".")) continue
+            if (cur.isDirectory) { for (k in cur.listFiles() ?: continue) stack.add(Pair("$r/${k.name}", k)); continue }
+            seen++
+            val kind = kindOf(cur.name)
+            val lbl = labelFor(r, cur.name, kind, "")
+            db.execSQL("INSERT OR REPLACE INTO files (path, name, kind, size, modified, label, text, deep) VALUES (?,?,?,?,?,?,?,0)", arrayOf<Any>(r, cur.name, kind, cur.length(), cur.lastModified(), lbl, ""))
+            ftsPut(db, r, cur.name, lbl, "")
+            n++
+          }
+        }
+        db.setTransactionSuccessful()
+      } finally { db.endTransaction() }
+    } catch (e: Throwable) { } finally { db.close() }
+    return n
+  }
+
   private fun scan(db: SQLiteDatabase) {
     phase = "listing"
     val known = HashMap<String, Pair<Long, Long>>()

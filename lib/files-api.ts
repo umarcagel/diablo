@@ -89,6 +89,7 @@ function finish(kind: "copy" | "move", r: NativeResult, dest: string): TransferR
   const pairs = (r.data?.done ?? []) as [string, string][];
   const failed = Array.isArray(r.data?.failed) ? (r.data?.failed as unknown[]).length : Number(r.data?.failedCount ?? 0);
   void record(kind, pairs, failed);
+  syncIndex(pairs.flatMap((p) => (kind === "move" ? [p[0], p[1]] : [p[1]])));
   return { ok: true, done: pairs.length, failed, text: describeTransfer(kind, pairs.length, failed, dest) };
 }
 
@@ -129,6 +130,7 @@ export async function undoOp(id: string): Promise<TransferResult> {
   for (const g of undoGroups(op)) {
     const r = await callAsync("transferMany", JSON.stringify(g.paths), g.folder, false);
     if (r.ok) {
+      syncIndex(((r.data?.done ?? []) as [string, string][]).flatMap((p) => [p[0], p[1]]));
       done += ((r.data?.done ?? []) as unknown[]).length;
       failed += ((r.data?.failed ?? []) as unknown[]).length;
     } else failed += g.paths.length;
@@ -137,17 +139,41 @@ export async function undoOp(id: string): Promise<TransferResult> {
   return { ok: done > 0, done, failed, text: `Put ${done} file${done === 1 ? "" : "s"} back${failed ? `; ${failed} could not be put back` : ""}.` };
 }
 
+/** Right after a change: tells the private index about these paths (gone, moved or new) so the counts are right at once. Never throws. */
+export function syncIndex(paths: string[]): void {
+  try {
+    const list = paths.filter(Boolean);
+    if (list.length) nativeJson("indexResync", JSON.stringify(list));
+  } catch {
+    /* the next full listing will catch up */
+  }
+}
+/** Runs a result through unchanged, telling the index about the paths when it worked. */
+function synced(r: NativeResult, paths: (string | undefined)[]): NativeResult {
+  if (r.ok) syncIndex(paths.filter((p): p is string => !!p));
+  return r;
+}
+
 export const makeFolder = (parent: string, name: string): NativeResult => nativeJson("makeFolder", parent, name);
-export const renameItem = (path: string, name: string): NativeResult => nativeJson("renameFile", path, name);
-export const zipItem = (path: string): Promise<NativeResult> => callAsync("zipPath", path);
-export const trashItem = (path: string): NativeResult => nativeJson("trashFile", path);
+export const renameItem = (path: string, name: string): NativeResult => {
+  const r = nativeJson("renameFile", path, name);
+  return synced(r, [path, r.data?.path as string | undefined]);
+};
+export const zipItem = async (path: string): Promise<NativeResult> => {
+  const r = await callAsync("zipPath", path);
+  return synced(r, [r.data?.path as string | undefined]);
+};
+export const trashItem = (path: string): NativeResult => synced(nativeJson("trashFile", path), [path]);
 export const openItem = (path: string, share: boolean): NativeResult => nativeJson("openFile", path, share);
 export type RecycleItem = { name: string; size: number; modified: number; origin?: string };
 export const listRecycle = (): RecycleItem[] => {
   const r = nativeJson("listRecycle");
   return r.ok ? ((r.data?.items ?? []) as RecycleItem[]) : [];
 };
-export const restoreItem = (name: string): NativeResult => nativeJson("restoreFile", name);
+export const restoreItem = (name: string): NativeResult => {
+  const r = nativeJson("restoreFile", name);
+  return synced(r, [r.data?.path as string | undefined]);
+};
 export const deleteRecycled = (name: string): NativeResult => nativeJson("deleteRecycled", name);
 export const emptyRecycle = (): NativeResult => nativeJson("emptyRecycle");
 export function storageLine(): { free: number; total: number } | null {
@@ -164,13 +190,16 @@ export function storageLine(): { free: number; total: number } | null {
 // ---- zip, folder sizes, text files, batch rename, favorites ----
 
 export async function unzipItem(path: string, password = ""): Promise<NativeResult> {
-  return callAsync("unpackArchive", path, password);
+  const r = await callAsync("unpackArchive", path, password);
+  return synced(r, [r.data?.path as string | undefined]);
 }
 export async function zipWithPassword(paths: string[], password: string, name = ""): Promise<NativeResult> {
-  return callAsync("zipProtected", JSON.stringify(paths), name, password);
+  const r = await callAsync("zipProtected", JSON.stringify(paths), name, password);
+  return synced(r, [r.data?.path as string | undefined]);
 }
 export async function zipPaths(paths: string[], name = ""): Promise<NativeResult> {
-  return callAsync("zipMany", JSON.stringify(paths), name);
+  const r = await callAsync("zipMany", JSON.stringify(paths), name);
+  return synced(r, [r.data?.path as string | undefined]);
 }
 export async function folderSize(path: string): Promise<{ bytes: number; files: number; partial: boolean } | null> {
   const r = await callAsync("folderSize", path);
@@ -181,7 +210,10 @@ export function readText(path: string): { ok: boolean; text: string; error?: str
   return r.ok ? { ok: true, text: String(r.data?.text ?? "") } : { ok: false, text: "", error: r.error ?? "That file could not be read." };
 }
 export const saveText = (path: string, text: string): NativeResult => nativeJson("saveTextFile", path, text);
-export const createText = (folder: string, name: string, text = ""): NativeResult => nativeJson("createTextFile", folder, name, text);
+export const createText = (folder: string, name: string, text = ""): NativeResult => {
+  const r = nativeJson("createTextFile", folder, name, text);
+  return synced(r, [r.data?.path as string | undefined]);
+};
 
 /** Renames many files at once (one step each, logged so it can be undone). Returns the steps that were done. */
 export async function renameMany(items: { path: string; name: string; modified?: number }[], o: RenameOptions, folderNames: string[]): Promise<{ done: RenameStep[]; failed: number; text: string }> {

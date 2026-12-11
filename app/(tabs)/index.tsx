@@ -62,7 +62,10 @@ import { attachmentFromShared, cleanSharedFiles, onShareReceived, takeShare } fr
 import { isImage, isPdf, linkIn, noteFromShare, taskTitleFromShare, type ShareAction, type SharePayload } from "@/shared/share";
 import { setPdfMakerOpener } from "@/lib/pdf-maker-events";
 import { LinkPanel } from "@/components/link-panel";
-import { ensureLink, hasLink, pullInbox as pullLinkInbox, syncPcSnapshot } from "@/lib/link";
+import { ensureLink, expandForSend, hasLink, pullInbox as pullLinkInbox, syncPcSnapshot, takeTileRequest } from "@/lib/link";
+import { fileSizeOf } from "@/lib/link-extras";
+import { OFFERS_KEY, PhoneStrip, loadUsed, markUsed, useChatState } from "@/components/phone-strip";
+import { phoneCommand, pickExamples } from "@/shared/chat-offers";
 import { onNotesChanged } from "@/lib/notes-events";
 import { PeoplePanel } from "@/components/people-panel";
 import { Sheet, SheetGroup, SheetRow } from "@/components/sheet";
@@ -281,6 +284,26 @@ export default function HomeScreen() {
   const [linkPending, setLinkPending] = useState<SharePayload | null>(null);
   // Files sent from the Files page are the user's own files: never delete them afterwards (shared-in copies are cleaned up).
   const linkKeep = useRef(false);
+  const [linkStart, setLinkStart] = useState<"phone" | "ring" | "clipboard" | "add" | undefined>(undefined);
+  const chat = useChatState();
+  const [usedFeatures, setUsedFeatures] = useState<string[]>([]);
+  useEffect(() => { void loadUsed().then(setUsedFeatures); }, []);
+  const openPhone = (start: "phone" | "ring" | "clipboard" | "add" = "phone") => {
+    void markUsed(start === "ring" ? "ring" : "phone");
+    linkKeep.current = false;
+    setLinkPending(null);
+    setLinkStart(start);
+    setLinkOpen(true);
+  };
+  // The Quick Settings tile "Send to my phone" opens Diablo and leaves a note here.
+  useEffect(() => {
+    if (!hasLink()) return;
+    const check = () => { if (takeTileRequest()) openPhone("phone"); };
+    check();
+    const sub = AppState.addEventListener("change", (st) => { if (st === "active") check(); });
+    return () => sub.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Stay connected to the paired phones and PC: restart listening when the app opens, take in what the PC sent, keep the PC's notes view fresh.
   useEffect(() => {
     if (!hasLink()) return;
@@ -680,6 +703,12 @@ export default function HomeScreen() {
         voiceNow.current = voiceSettings(settingsRef.current.personaStyle, settingsRef.current.deeperVoice);
         pauseReaderForReply();
         getSpeechQueue().play(chunks);
+      } else if (action === "phone") {
+        void markUsed("phone");
+        linkKeep.current = false;
+        setLinkStart(undefined);
+        setLinkPending({ text, subject: "", files: [] });
+        setLinkOpen(true);
       } else if (action === "share") {
         await Share.share({ message: text });
       } else if (action === "note") {
@@ -760,6 +789,26 @@ export default function HomeScreen() {
         setVoiceState("idle");
         return;
       }
+    }
+    const phoneCmd = atts.length === 0 && hasLink() ? phoneCommand(text) : null;
+    if (phoneCmd) {
+      const last = [...messages].reverse().find((m) => m.role === "assistant" && m.kind === "text")?.text ?? "";
+      if (phoneCmd === "ring") {
+        setMessages((cur) => [...cur, makeMessage("assistant", "Ringing your other phone.", "text")]);
+        openPhone("ring");
+      } else if (phoneCmd === "send-last" && plainText(last)) {
+        setMessages((cur) => [...cur, makeMessage("assistant", "Choose where to send it.", "text")]);
+        void markUsed("phone");
+        linkKeep.current = false;
+        setLinkStart(undefined);
+        setLinkPending({ text: plainText(last), subject: "", files: [] });
+        setLinkOpen(true);
+      } else {
+        setMessages((cur) => [...cur, makeMessage("assistant", "Opening your other phone.", "text")]);
+        openPhone("phone");
+      }
+      setVoiceState("idle");
+      return;
     }
     if (atts.length === 0 && wantsFilesScreen(text)) {
       const said = "Opening your files.";
@@ -1829,6 +1878,14 @@ export default function HomeScreen() {
           <ChatList
             messages={messages}
             onActions={setActionMsg}
+            onSendPath={hasLink() && chat.paired ? async (path, name) => {
+              void markUsed("phone");
+              const files = expandForSend([{ path, name, dir: false, size: await fileSizeOf(path) }]).files;
+              linkKeep.current = true;
+              setLinkStart(undefined);
+              setLinkPending({ text: "", subject: "", files });
+              setLinkOpen(true);
+            } : undefined}
             pinnedIds={pinnedIds}
             onOpenPath={(path, name) => {
               if (docKind(name)) return setCardView({ kind: "doc", path, name });
@@ -1848,6 +1905,29 @@ export default function HomeScreen() {
                     : "First you need a free AI key. Create one with a button below, then open the menu, choose AI providers, paste it and tap Save."}
                 </Text>
                 {configured.length > 0 || HAS_BACKEND ? null : <KeyLinks />}
+                {configured.length > 0 || HAS_BACKEND ? (
+                  <View style={{ marginTop: 18 }}>
+                    {chat.line ? <Text style={{ color: LOOK.soft, fontSize: 13, marginBottom: 10 }}>{chat.line}</Text> : null}
+                    <Text style={{ color: LOOK.muted, fontSize: 12, fontWeight: "600", marginBottom: 8 }}>WHAT CAN I DO?</Text>
+                    <View style={{ gap: 8 }}>
+                      {(hasLink() && !chat.paired && chat.offersOn
+                        ? [{ id: "add-phone", feature: "phone", text: "Add your other phone" }]
+                        : []
+                      ).map((e) => (
+                        <Pressable key={e.id} accessibilityRole="button" onPress={() => openPhone("add")} style={styles.example}>
+                          <MaterialIcons name="smartphone" size={18} color={LOOK.accent} />
+                          <Text style={styles.exampleText}>Add your other phone, to send files, notes and links between them</Text>
+                        </Pressable>
+                      ))}
+                      {pickExamples(usedFeatures, 3, Math.floor(Date.now() / 3_600_000)).map((e) => (
+                        <Pressable key={e.id} accessibilityRole="button" onPress={() => { void markUsed(e.feature); setUsedFeatures((u) => [...u, e.feature]); setDraft(e.text); }} style={styles.example}>
+                          <MaterialIcons name="chat-bubble-outline" size={18} color={LOOK.accent} />
+                          <Text style={styles.exampleText}>“{e.text}”</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </View>
+                ) : null}
               </View>
             }
           >
@@ -1920,12 +2000,29 @@ export default function HomeScreen() {
           ) : null}
 
           {!kbOpen && !draft && !isBusy && !isListening && !pending && attachments.length === 0 && !docChat ? (
+            <PhoneStrip
+              state={chat}
+              onOpen={() => openPhone("phone")}
+              onOpenPanel={() => { linkKeep.current = false; setLinkPending(null); setLinkStart(undefined); setLinkOpen(true); }}
+              onSendFile={(f) => {
+                void markUsed("phone");
+                const files = expandForSend([{ path: f.path, name: f.name, dir: false, size: f.size, modified: f.modified }]).files;
+                linkKeep.current = true;
+                setLinkStart(undefined);
+                setLinkPending({ text: "", subject: "", files });
+                setLinkOpen(true);
+              }}
+            />
+          ) : null}
+
+          {!kbOpen && !draft && !isBusy && !isListening && !pending && attachments.length === 0 && !docChat ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.quickScroll} contentContainerStyle={styles.quickRow}>
               {([
                 { label: "Search", icon: "search", run: () => setSearchOpen(true) },
                 { label: "Notes", icon: "edit-note", run: () => setNotesOpen(true) },
                 { label: "Alarm", icon: "alarm", run: () => setAlarmsOpen(true) },
                 { label: "Files", icon: "folder-open", run: () => setFilesOpen(true) },
+                ...(hasLink() ? [{ label: chat.paired ? "My phone" : "Add phone", icon: "smartphone" as const, run: () => openPhone(chat.paired ? "phone" : "add") }] : []),
               ] as const).map((q) => (
                 <Pressable android_disableSound key={q.label} accessibilityRole="button" onPress={q.run} style={styles.quickChip}>
                   <MaterialIcons name={q.icon} size={15} color={LOOK.accent} />
@@ -2154,12 +2251,13 @@ export default function HomeScreen() {
         {scoutOpen ? <ScoutPanel settings={settings} onClose={() => finishChild(() => setScoutOpen(false))} /> : null}
         {notesOpen ? <NotesPanel onClose={() => finishChild(() => setNotesOpen(false))} onOpenPhoneNotes={() => goTo(() => setNotesOpen(false), () => setDevNotesOpen(true), () => setNotesOpen(true))} onOpenInbox={() => goTo(() => setNotesOpen(false), () => setInboxOpen(true), () => setNotesOpen(true))} /> : null}
         {filesOpen ? <FilesPanel onClose={() => setFilesOpen(false)} onSend={(files) => { linkKeep.current = true; setLinkPending({ text: "", subject: "", files }); setLinkOpen(true); }} /> : null}
-        {linkOpen ? <LinkPanel pending={linkPending} onPendingDone={() => { if (linkPending && !linkKeep.current) void cleanSharedFiles(linkPending.files); setLinkPending(null); }} onClose={() => { if (linkPending && !linkKeep.current) void cleanSharedFiles(linkPending.files); linkKeep.current = false; setLinkPending(null); finishChild(() => setLinkOpen(false)); }} /> : null}
+        {linkOpen ? <LinkPanel start={linkStart} pending={linkPending} onPendingDone={() => { if (linkPending && !linkKeep.current) void cleanSharedFiles(linkPending.files); setLinkPending(null); }} onClose={() => { if (linkPending && !linkKeep.current) void cleanSharedFiles(linkPending.files); linkKeep.current = false; setLinkPending(null); setLinkStart(undefined); chat.reload(); finishChild(() => setLinkOpen(false)); }} /> : null}
         {peopleOpen ? <PeoplePanel settings={settings} onSettingsChange={updateSettings} onClose={() => setPeopleOpen(false)} onAsk={(text) => { setPeopleOpen(false); void runTurn(text, "text"); }} /> : null}
         <Sheet visible={displayOpen} title="Display" onClose={() => setDisplayOpen(false)}>
           <SheetGroup>
             <SheetRow icon="text-fields" label="Text size" onPress={() => goTo(() => setDisplayOpen(false), () => setSizeOpen(true), () => setDisplayOpen(true))} />
             <SheetRow icon="speed" label="Effort" hint="How hard Diablo thinks before answering" onPress={() => goTo(() => setDisplayOpen(false), () => setEffortOpen(true), () => setDisplayOpen(true))} />
+            <SheetRow icon="lightbulb-outline" label="Offers in chat" hint={chat.offersOn ? "On: short cards about your other phone, new files and tips" : "Off: no cards or tips in the chat"} right={<Text style={{ color: LOOK.accent, fontWeight: "600" }}>{chat.offersOn ? "On" : "Off"}</Text>} onPress={() => { void kv.setItem(OFFERS_KEY, chat.offersOn ? "off" : "on").then(chat.reload); }} />
           </SheetGroup>
         </Sheet>
         {videosOpen ? <SavedVideosPanel onSwitch={() => { returnTo.current = null; setVideosOpen(false); setDevNotesOpen(true); }} onClose={() => setVideosOpen(false)} onAsk={(text) => { setVideosOpen(false); void runTurn(text, "text"); }} /> : null}
@@ -2251,6 +2349,8 @@ const styles = StyleSheet.create({
   docText: { color: LOOK.ink, flex: 1, fontSize: 14 },
   quickScroll: { flexGrow: 0, marginBottom: 6 },
   quickRow: { alignItems: "center", flexDirection: "row", gap: 8 },
+  example: { alignItems: "center", backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 16, borderWidth: 1, flexDirection: "row", gap: 8, minHeight: 44, paddingHorizontal: 12 },
+  exampleText: { color: LOOK.ink, flex: 1, fontSize: 14 },
   quickChip: { alignItems: "center", backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 4, minHeight: 32, paddingHorizontal: 12 },
   quickText: { color: LOOK.soft, fontSize: 13 },
   composerRow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginTop: 4 },
