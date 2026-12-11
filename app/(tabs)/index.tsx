@@ -2043,23 +2043,6 @@ export default function HomeScreen() {
             />
           ) : null}
 
-          {!kbOpen && !draft && !isBusy && !isListening && !pending && attachments.length === 0 && !docChat ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.quickScroll} contentContainerStyle={styles.quickRow}>
-              {([
-                { label: "Search", icon: "search", run: () => setSearchOpen(true) },
-                { label: "Notes", icon: "edit-note", run: () => setNotesOpen(true) },
-                { label: "Alarm", icon: "alarm", run: () => setAlarmsOpen(true) },
-                { label: "Files", icon: "folder-open", run: () => setFilesOpen(true) },
-                ...(hasLink() ? [{ label: chat.paired ? "My phone" : "Add phone", icon: "smartphone" as const, run: () => openPhone(chat.paired ? "phone" : "add") }] : []),
-              ] as const).map((q) => (
-                <Pressable android_disableSound key={q.label} accessibilityRole="button" onPress={q.run} style={styles.quickChip}>
-                  <MaterialIcons name={q.icon} size={15} color={LOOK.accent} />
-                  <Text style={styles.quickText}>{q.label}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-          ) : null}
-
           {isListening ? (
             <View style={styles.liveBox}>
               <ScrollView style={{ maxHeight: 150 }} ref={liveScroll} onContentSizeChange={() => liveScroll.current?.scrollToEnd({ animated: false })} showsVerticalScrollIndicator={false}>
@@ -2068,7 +2051,7 @@ export default function HomeScreen() {
             </View>
           ) : null}
 
-          <View style={[styles.composer, { marginBottom: Math.max(insets.bottom, 8) }]}>
+          <View style={[styles.composer, { marginBottom: kbOpen || draft || isBusy || isListening || pending || attachments.length > 0 || docChat ? Math.max(insets.bottom, 8) : 8 }]}>
             <Pressable android_disableSound
               accessibilityRole="button"
               accessibilityLabel="Attach a photo, PDF or text file, or choose how Diablo answers"
@@ -2140,6 +2123,23 @@ export default function HomeScreen() {
               <MaterialIcons name="arrow-upward" size={22} color="#FFFFFF" />
             </Pressable>
           </View>
+
+          {!kbOpen && !draft && !isBusy && !isListening && !pending && attachments.length === 0 && !docChat ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={[styles.quickScroll, { marginBottom: Math.max(insets.bottom, 8) }]} contentContainerStyle={styles.quickRow}>
+              {([
+                { label: "Search", icon: "search", run: () => setSearchOpen(true) },
+                { label: "Notes", icon: "edit-note", run: () => setNotesOpen(true) },
+                { label: "Alarm", icon: "alarm", run: () => setAlarmsOpen(true) },
+                { label: "Files", icon: "folder-open", run: () => setFilesOpen(true) },
+                ...(hasLink() ? [{ label: chat.paired ? "My phone" : "Add phone", icon: "smartphone" as const, run: () => openPhone(chat.paired ? "phone" : "add") }] : []),
+              ] as const).map((q) => (
+                <Pressable android_disableSound key={q.label} accessibilityRole="button" onPress={q.run} style={styles.quickChip}>
+                  <MaterialIcons name={q.icon} size={15} color={LOOK.accent} />
+                  <Text style={styles.quickText}>{q.label}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          ) : null}
         </View>
 
         {menuOpen ? (
