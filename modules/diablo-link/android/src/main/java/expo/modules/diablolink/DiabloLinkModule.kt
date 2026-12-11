@@ -2,6 +2,7 @@ package expo.modules.diablolink
 
 import android.content.Context
 import android.content.Intent
+import java.io.File
 import androidx.core.content.ContextCompat
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -50,6 +51,53 @@ class DiabloLinkModule : Module() {
     }
     Function("queueList") { -> LinkQueue.list(ctx()).toString() }
     Function("queueRemove") { id: String -> LinkQueue.remove(ctx(), id) }
+    AsyncFunction("checkPeer") { pid: String -> LinkQueue.ping(ctx(), pid).toString() }
+    Function("networkInfo") { ->
+      val ips = JSONArray()
+      try { for (ni in java.net.NetworkInterface.getNetworkInterfaces()) { if (!ni.isUp || ni.isLoopback) continue; for (ia in ni.inetAddresses) { val a = ia as? java.net.Inet4Address ?: continue; if (a.isSiteLocalAddress) ips.put(ni.name + " " + a.hostAddress) } } } catch (e: Exception) {}
+      return@Function JSONObject().put("ips", ips).put("free", try { android.os.Environment.getExternalStorageDirectory().usableSpace } catch (e: Exception) { -1L }).toString()
+    }
+    Function("batteryOk") { ->
+      val pm = ctx().getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+      return@Function pm.isIgnoringBatteryOptimizations(ctx().packageName)
+    }
+    Function("manufacturer") { -> return@Function android.os.Build.MANUFACTURER ?: "" }
+    Function("openBatterySettings") { ->
+      val c = ctx()
+      val tries = listOf(
+        android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+        android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(android.net.Uri.parse("package:" + c.packageName)),
+      )
+      for (i in tries) { try { i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK); c.startActivity(i); return@Function true } catch (e: Exception) {} }
+      return@Function false
+    }
+    Function("logTail") { n: Int -> return@Function LinkLog.tail(n.coerceIn(1, 250)) }
+    Function("logClear") { -> LinkLog.clear() }
+    /** Packs many files into one zip in the send folder (folder structure kept). */
+    AsyncFunction("packZip") { json: String, name: String ->
+      val c = ctx()
+      val arr = JSONArray(json)
+      val dir = File(c.filesDir, "link-outbox").apply { mkdirs() }
+      val out = File(dir, LinkConfig.randomHex(8))
+      try {
+        java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(java.io.FileOutputStream(out))).use { z ->
+          z.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
+          val buf = ByteArray(65536)
+          for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val src = LinkClient.openBody(c, o.getString("path")) ?: continue
+            val rel = o.optString("rel").trim('/')
+            z.putNextEntry(java.util.zip.ZipEntry((if (rel.isBlank()) "" else "$rel/") + o.optString("name")))
+            src.use { ins -> while (true) { val n = ins.read(buf); if (n < 0) break; z.write(buf, 0, n) } }
+            z.closeEntry()
+          }
+        }
+        return@AsyncFunction JSONObject().put("ok", true).put("path", out.absolutePath).put("size", out.length()).put("name", name).toString()
+      } catch (e: Exception) {
+        out.delete()
+        return@AsyncFunction JSONObject().put("ok", false).put("error", "Not enough space to pack those files.").toString()
+      }
+    }
     Function("takeTileRequest") { ->
       val sp = ctx().getSharedPreferences("diablo-tile", android.content.Context.MODE_PRIVATE)
       val t = sp.getLong("asked", 0L)

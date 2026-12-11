@@ -42,3 +42,25 @@ object Inbox {
     return out.toString()
   }
 }
+
+/** A short history of what was sent, received or failed, kept on this phone only. */
+object LinkLog {
+  @Synchronized fun add(kind: String, name: String, peer: String, note: String = "") {
+    val ctx = LinkConfig.ctxApp ?: return
+    try {
+      val f = File(ctx.filesDir, "link-log.jsonl")
+      f.appendText(JSONObject().put("ts", System.currentTimeMillis()).put("kind", kind).put("name", name.take(120)).put("peer", peer.take(60)).put("note", note.take(160)).toString() + "\n")
+      if (f.length() > 120_000) { val keep = f.readLines().takeLast(250); f.writeText(keep.joinToString("\n") + "\n") }
+    } catch (e: Exception) {}
+  }
+  @Synchronized fun tail(n: Int): String {
+    val ctx = LinkConfig.ctxApp ?: return "[]"
+    val out = JSONArray()
+    try {
+      val f = File(ctx.filesDir, "link-log.jsonl")
+      if (f.exists()) f.readLines().takeLast(n).reversed().forEach { try { out.put(JSONObject(it)) } catch (e: Exception) {} }
+    } catch (e: Exception) {}
+    return out.toString()
+  }
+  @Synchronized fun clear() { try { LinkConfig.ctxApp?.let { File(it.filesDir, "link-log.jsonl").delete() } } catch (e: Exception) {} }
+}

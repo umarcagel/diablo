@@ -9,7 +9,7 @@ import { QrScanner } from "@/components/qr-scanner";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { appAlert } from "@/lib/app-alert";
 import { copyText } from "@/lib/clipboard";
-import { DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, openFolder, ringPhone, saveReceived, sendFile, sendItem, sendToPc, setSort, startPairing, startPcPairing, stopPairing, stopPcPairing, clipboardNow, listQueue, removeQueued, retryQueued, type Entry } from "@/lib/link";
+import { DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, openFolder, ringPhone, saveReceived, sendFile, sendItem, sendToPc, setSort, startPairing, startPcPairing, stopPairing, stopPcPairing, clipboardNow, listQueue, removeQueued, retryQueued, type Entry, PACK_OVER, batteryOk, checkPeer, clearSendLog, manufacturer, networkInfo, openBatterySettings, packFiles, sendLog, type LogEntry } from "@/lib/link";
 import { addNote, addTask, kv } from "@/lib/storage";
 import { contactsVcf, fileSizeOf, removeFile } from "@/lib/link-extras";
 import { VoiceRecorder } from "@/components/note-voice";
@@ -154,7 +154,29 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
 
   const supported = hasLink();
   const openBattery = () => {
-    void Linking.sendIntent("android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS").catch(() => Linking.openSettings());
+    if (!openBatterySettings()) void Linking.sendIntent("android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS").catch(() => Linking.openSettings());
+  };
+  const [checkSheet, setCheckSheet] = useState(false);
+  const [logSheet, setLogSheet] = useState(false);
+  const [log, setLog] = useState<LogEntry[]>([]);
+  const [checks, setChecks] = useState<{ id: string; icon: keyof typeof MaterialIcons.glyphMap; label: string; hint: string; ok: boolean }[]>([]);
+  const [checking, setChecking] = useState(false);
+  const runCheck = async () => {
+    setChecking(true);
+    const rows: typeof checks = [];
+    const net = networkInfo();
+    rows.push({ id: "net", icon: "wifi", label: net.ips.length ? "On a network" : "Not on Wi-Fi or a hotspot", hint: net.ips.length ? net.ips.join(", ") : "Both phones must be on the same Wi-Fi, or one on the other's hotspot. Mobile data alone cannot reach the other phone.", ok: net.ips.length > 0 });
+    const okBattery = batteryOk();
+    rows.push({ id: "bat", icon: "battery-charging-full", label: okBattery ? "Allowed to run in the background" : "Android may pause Diablo", hint: okBattery ? "Battery is set to Unrestricted for Diablo" : `Tap here, choose Diablo, then Unrestricted.${/samsung/i.test(manufacturer()) ? " On Samsung also check Settings › Battery › Background usage limits and take Diablo out of Sleeping apps." : ""}`, ok: okBattery });
+    rows.push({ id: "space", icon: "sd-storage", label: net.free >= 0 ? `${humanSize(net.free)} free on this phone` : "Free space unknown", hint: net.free >= 0 && net.free < 500 * 1048576 ? "Low: free some space so received files fit" : "Enough room to receive files", ok: net.free < 0 || net.free >= 500 * 1048576 });
+    const peers = getConfig().peers;
+    const results = await Promise.all(peers.map((p) => checkPeer(p)));
+    peers.forEach((p, i) => {
+      const r = results[i];
+      rows.push({ id: p.pid, icon: "smartphone", label: r.ok ? `${p.name} is reachable` : `Cannot reach ${p.name}`, hint: r.ok ? `${r.ms} ms · Diablo ${r.ver || "(older version)"}${r.free >= 0 ? ` · ${humanSize(r.free)} free there` : ""}${r.free >= 0 && r.free < 500 * 1048576 ? " (low)" : ""}` : "Open Diablo on that phone, make sure it is on the same Wi-Fi or hotspot, and that its battery setting is Unrestricted. Some routers block phones from talking to each other; a hotspot from one of the phones always works.", ok: r.ok });
+    });
+    setChecks(rows);
+    setChecking(false);
   };
   const onScanned = async (text: string) => {
     const sc = parseScan(text);
@@ -265,9 +287,11 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
       const isLink = /^https?:\/\/\S+$/i.test(t);
       if (!(await guard("Sending…", () => sendItem(peer, isLink ? "link" : "text", titleOf(t, "Shared text"), t), "Added to the send list."))) return;
     }
-    for (const f of files) {
-      setBusy(`Preparing ${f.name}… (${files.indexOf(f) + 1} of ${files.length})`);
-      const r = await sendFile(peer, { uri: f.path, name: f.name, size: f.size, rel: f.rel, mt: f.mt });
+    setBusy(files.length > PACK_OVER ? `Packing ${files.length} files into one zip…` : "");
+    const list = await packFiles(files.map((f) => ({ uri: f.path, name: f.name, size: f.size, rel: f.rel, mt: f.mt })));
+    for (const f of list) {
+      setBusy(`Preparing ${f.name}… (${list.indexOf(f) + 1} of ${list.length})`);
+      const r = await sendFile(peer, f);
       if (!r.ok) {
         setBusy("");
         setNote(r.error ?? `Could not send ${f.name}.`);
@@ -275,7 +299,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
       }
     }
     setBusy("");
-    setNote(`${files.length > 1 ? `${files.length} files are` : "That is"} on the send list. It goes to ${peer.name} as soon as that phone can be reached, even days later.`);
+    setNote(`${list.length > 1 ? `${list.length} files are` : "That is"} on the send list. It goes to ${peer.name} as soon as that phone can be reached, even days later.`);
     onPendingDone?.();
   };
 
@@ -419,7 +443,9 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
               ) : (
                 <SheetRow icon="wifi-tethering" label={cfg.peers.length + cfg.pcs.length ? "Always connected" : "Not connected yet"} hint={cfg.peers.length + cfg.pcs.length ? "Stays connected on its own, even after a restart. A small silent notification keeps it alive." : "Add a phone or a PC below"} />
               )}
-              {cfg.peers.length + cfg.pcs.length ? <SheetRow icon="battery-charging-full" label="Battery: Unrestricted" hint="Choose Diablo, then Unrestricted, so Android never pauses the connection" onPress={openBattery} /> : null}
+              {cfg.peers.length + cfg.pcs.length ? <SheetRow icon="battery-charging-full" label={batteryOk() ? "Battery: Unrestricted" : "Battery: tap to allow Diablo"} hint={batteryOk() ? "Android will not pause the connection" : "Choose Diablo, then Unrestricted, so Android never pauses the connection"} onPress={openBattery} /> : null}
+              {cfg.peers.length + cfg.pcs.length ? <SheetRow icon="network-check" label="Connection check" hint="Network, background, space and whether the other phone answers" onPress={() => { setCheckSheet(true); void runCheck(); }} /> : null}
+              {cfg.peers.length + cfg.pcs.length ? <SheetRow icon="history" label="Send log" hint="What was sent and received, and what went wrong" onPress={() => { setLog(sendLog(100)); setLogSheet(true); }} /> : null}
               <SheetRow icon="folder-special" label="Where received files go" hint={cfg.sort ? "Pictures, Movies and Music get their own Diablo Link folders; the rest go to Downloads" : "Everything goes to Downloads › Diablo Link"} onPress={() => setWhereSheet(true)} />
               <SheetRow icon="folder-shared" label="Share folders" hint={cfg.roots.length ? `${cfg.roots.length} folder${cfg.roots.length === 1 ? "" : "s"} can be looked in` : "None: your other phone cannot look in this one"} onPress={() => setFolders(true)} />
             </SheetGroup>
@@ -582,6 +608,25 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
             <SheetRow icon="close" label="Remove from the list" danger onPress={() => { removeQueued(queueItem.id); setQueueItem(null); setQueue(listQueue()); }} />
           </SheetGroup>
         ) : null}
+      </Sheet>
+
+      <Sheet visible={checkSheet} title="Connection check" onClose={() => setCheckSheet(false)} maxHeight="88%">
+        <SheetGroup>
+          {checking && !checks.length ? <SheetRow icon="hourglass-empty" label="Checking…" hint="This takes a few seconds" /> : null}
+          {checks.map((c) => <SheetRow key={c.id} icon={c.ok ? "check-circle" : "error-outline"} label={c.label} hint={c.hint} onPress={c.id === "bat" && !c.ok ? openBattery : undefined} />)}
+        </SheetGroup>
+        <SheetGroup>
+          <SheetRow icon="refresh" label="Check again" onPress={() => void runCheck()} />
+        </SheetGroup>
+      </Sheet>
+
+      <Sheet visible={logSheet} title="Send log" onClose={() => setLogSheet(false)} maxHeight="88%">
+        {log.length ? (
+          <SheetGroup>
+            {log.map((e, i) => <SheetRow key={`${e.ts}-${i}`} icon={e.kind === "failed" ? "error-outline" : e.kind === "received" ? "download" : "upload"} label={e.name || "Item"} hint={`${e.kind === "received" ? "Received from" : e.kind === "sent" ? "Sent to" : "Failed to"} ${e.peer || "the other phone"} · ${whenLine(e.ts)}${e.note ? ` · ${e.note}` : ""}`} />)}
+          </SheetGroup>
+        ) : <Text style={styles.hint}>Nothing yet. Files you send or receive will be listed here.</Text>}
+        {log.length ? <SheetGroup><SheetRow icon="delete-outline" label="Clear the log" onPress={() => { clearSendLog(); setLog([]); }} /></SheetGroup> : null}
       </Sheet>
 
       <Sheet visible={whereSheet} title="Where received files go" onClose={() => setWhereSheet(false)}>

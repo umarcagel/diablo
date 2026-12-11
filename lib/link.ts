@@ -10,6 +10,14 @@ import { buildSnapshot, destFolder, folderUri, parseQueue, transferId, updateVer
 type Native = {
   config(): string;
   takeTileRequest(): boolean;
+  checkPeer(pid: string): Promise<string>;
+  networkInfo(): string;
+  batteryOk(): boolean;
+  manufacturer(): string;
+  openBatterySettings(): boolean;
+  logTail(n: number): string;
+  logClear(): void;
+  packZip(json: string, name: string): Promise<string>;
   setName(n: string): void;
   setRoots(json: string): void;
   removePeer(pid: string): void;
@@ -359,3 +367,74 @@ export const takeTileRequest = (): boolean => {
     return false;
   }
 };
+
+export type PeerCheck = { ok: boolean; unreachable: boolean; ms: number; v: number; ver: string; free: number; error: string };
+/** Says hello to one paired phone and reports what came back. */
+export async function checkPeer(peer: Peer): Promise<PeerCheck> {
+  const bad: PeerCheck = { ok: false, unreachable: true, ms: 0, v: 0, ver: "", free: -1, error: "" };
+  try {
+    return { ...bad, ...JSON.parse((await nativeLink()?.checkPeer(peer.pid)) ?? "{}") };
+  } catch {
+    return bad;
+  }
+}
+/** This phone's network addresses (Wi-Fi or its own hotspot) and free space. */
+export function networkInfo(): { ips: string[]; free: number } {
+  try {
+    const p = JSON.parse(nativeLink()?.networkInfo() ?? "{}");
+    return { ips: Array.isArray(p.ips) ? p.ips.map(String) : [], free: Number(p.free) || -1 };
+  } catch {
+    return { ips: [], free: -1 };
+  }
+}
+export const batteryOk = (): boolean => {
+  try {
+    return !!nativeLink()?.batteryOk?.();
+  } catch {
+    return false;
+  }
+};
+export const manufacturer = (): string => {
+  try {
+    return nativeLink()?.manufacturer?.() ?? "";
+  } catch {
+    return "";
+  }
+};
+export const openBatterySettings = (): boolean => {
+  try {
+    return !!nativeLink()?.openBatterySettings?.();
+  } catch {
+    return false;
+  }
+};
+export type LogEntry = { ts: number; kind: "sent" | "received" | "failed"; name: string; peer: string; note: string };
+export function sendLog(n = 100): LogEntry[] {
+  try {
+    return (JSON.parse(nativeLink()?.logTail(n) ?? "[]") as LogEntry[]).filter((e) => e && typeof e.ts === "number");
+  } catch {
+    return [];
+  }
+}
+export const clearSendLog = (): void => {
+  try {
+    nativeLink()?.logClear();
+  } catch {
+    /* nothing to clear */
+  }
+};
+/** Many small files (a whole folder) go as one zip so they do not each wait and retry on their own. */
+export const PACK_OVER = 100;
+export async function packFiles(files: SendFile[]): Promise<SendFile[]> {
+  if (files.length <= PACK_OVER) return files;
+  const n = nativeLink();
+  if (!n) return files;
+  try {
+    const top = (files[0].rel ?? "").split("/")[0] || "Diablo files";
+    const r = JSON.parse(await n.packZip(JSON.stringify(files.map((f) => ({ path: f.uri, name: f.name, rel: f.rel ?? "" }))), `${top}.zip`));
+    if (r.ok) return [{ uri: String(r.path), name: `${top}.zip`, size: Number(r.size) || 0 }];
+  } catch {
+    /* fall back to one by one */
+  }
+  return files;
+}

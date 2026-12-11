@@ -740,3 +740,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.3.0 fast updates + transfer card
 - `LinkQueue.checkVersions` now uses `call()` (rediscovery by broadcast then subnet scan); `checkSoon()` is triggered by `retry`, network callback and incoming hello (not when the hello has `chk`). `Xfer.begin(name,total,dir,who)`; `progress()` returns dir/who. `PhoneStrip` shows `TransferCard` + pill `Chip`s (same look as quick chips). Not device-tested.
+
+## 3.4.0 reliable sending
+- diablo-link: hello returns `free`; `LinkQueue.ping`, space check (>=20 MB) before put, backoff cap 60 s, `LinkLog` (link-log.jsonl, sent/received/failed), module fns checkPeer/networkInfo/batteryOk/manufacturer/openBatterySettings/logTail/logClear/packZip. JS: link-panel Connection check + Send log sheets; `packFiles` (>100 files → one zip). "Wake the other phone" was dropped: no push channel exists without internet, so it is impossible. Not device-tested.

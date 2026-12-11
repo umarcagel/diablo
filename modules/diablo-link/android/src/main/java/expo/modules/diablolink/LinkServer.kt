@@ -192,7 +192,7 @@ object LinkServer {
       }
       val from = if (isPair) "" else LinkConfig.peerName(pid)
       when (h.optString("op")) {
-        "hello" -> { drain(r); reply(w, JSONObject().put("ok", true).put("name", LinkConfig.name()).put("v", Version.code(ctx)).put("ver", Version.name(ctx))); if (h.optInt("chk") == 0) LinkQueue.checkSoon() }
+        "hello" -> { drain(r); reply(w, JSONObject().put("ok", true).put("name", LinkConfig.name()).put("v", Version.code(ctx)).put("ver", Version.name(ctx)).put("free", try { android.os.Environment.getExternalStorageDirectory().usableSpace } catch (e: Exception) { -1L })); if (h.optInt("chk") == 0) LinkQueue.checkSoon() }
         "pair" -> {
           drain(r)
           if (!isPair) { fail(w, "Not in pairing mode."); return }
@@ -242,6 +242,7 @@ object LinkServer {
           if (!part.renameTo(dest)) { part.delete(); fail(w, "Could not save the file."); return }
           Arrivals.scan(ctx, dest)
           Arrivals.notify(ctx, from, dest.name, dir)
+          LinkLog.add("received", dest.name, from)
           Inbox.add(JSONObject().put("kind", "file").put("title", dest.name).put("path", dest.absolutePath).put("size", written).put("from", from))
           reply(w, JSONObject().put("ok", true).put("path", dest.absolutePath))
         }

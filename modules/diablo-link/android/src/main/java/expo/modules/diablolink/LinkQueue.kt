@@ -145,16 +145,18 @@ object LinkQueue {
       update(c, id) { it.put("state", "sending") }
       val r = try { attempt(c, e) } catch (x: Exception) { JSONObject().put("ok", false).put("error", x.message ?: "Could not send.").put("unreachable", true) }
       if (r.optBoolean("ok")) {
+        LinkLog.add("sent", e.optString("title"), LinkConfig.peerName(pid))
         remove(c, id)
         if (now - e.optLong("created") > 60000) Arrivals.sentLater(c, LinkConfig.peerName(pid), e.optString("title"))
       } else if (r.optBoolean("unreachable")) {
         val tries = e.optInt("tries") + 1
         update(c, id) { it.put("state", "waiting").put("tries", tries).put("error", "Can't reach ${LinkConfig.peerName(pid).ifBlank { "the phone" }} on this network yet. Both phones need Diablo open and the same Wi-Fi or hotspot.") }
-        synchronized(peerNext) { peerNext[pid] = System.currentTimeMillis() + minOf(300000L, 20000L shl minOf(tries, 4)) }
+        synchronized(peerNext) { peerNext[pid] = System.currentTimeMillis() + minOf(60000L, 10000L shl minOf(tries, 3)) }
         blocked.add(pid)
       } else {
         val old = LinkConfig.peerVersion(pid) == 0
         val why = r.optString("error", "Could not send.")
+        LinkLog.add("failed", e.optString("title"), LinkConfig.peerName(pid), why)
         update(c, id) { it.put("state", "failed").put("error", if (old) "${LinkConfig.peerName(pid)} runs an older Diablo and refused this. Update it, then tap Try now. ($why)" else why) }
       }
     }
@@ -183,6 +185,14 @@ object LinkQueue {
       }
     }
     return r
+  }
+
+  /** A quick hello to one phone for the connection check: reachable or not, how long, its version and free space. */
+  fun ping(c: Context, pid: String): JSONObject {
+    val t0 = System.currentTimeMillis()
+    val r = try { call(c, pid, JSONObject().put("op", "hello").put("chk", 1), "") } catch (e: Exception) { JSONObject().put("ok", false).put("unreachable", true) }
+    if (r.optBoolean("ok")) LinkConfig.setPeerVersion(pid, r.optInt("v", 0), r.optString("ver", ""))
+    return JSONObject().put("ok", r.optBoolean("ok")).put("unreachable", r.optBoolean("unreachable")).put("ms", System.currentTimeMillis() - t0).put("v", r.optInt("v", 0)).put("ver", r.optString("ver", "")).put("free", r.optLong("free", -1L)).put("error", r.optString("error", ""))
   }
 
   /** Look at the paired phones' versions right now (a phone just connected, the app opened, or the network changed). */
@@ -231,6 +241,15 @@ object LinkQueue {
       if (!f.isFile) return JSONObject().put("ok", false).put("error", "The file is no longer on this phone.")
       // A file that changed since it was queued must start over, or the other phone could stitch two versions together.
       if (f.length() != size || (!e.optBoolean("owned") && e.optLong("mt") > 0 && f.lastModified() != e.optLong("mt"))) { size = f.length(); tid = "" }
+    }
+    // A big file: ask the other phone how much room it has before starting, so it is not left half done.
+    if (size >= 20L * 1024 * 1024) {
+      val hi = call(c, pid, JSONObject().put("op", "hello").put("chk", 1), "")
+      if (!hi.optBoolean("ok") && hi.optBoolean("unreachable")) return hi
+      val free = hi.optLong("free", -1L)
+      if (hi.optBoolean("ok") && free >= 0 && free < size + 50L * 1024 * 1024) {
+        return JSONObject().put("ok", false).put("error", "${LinkConfig.peerName(pid)} only has ${Fmt.size(free)} free and this needs ${Fmt.size(size)}. Free some space there, then tap Try now.")
+      }
     }
     var from = 0L
     if (tid.isNotBlank()) {
