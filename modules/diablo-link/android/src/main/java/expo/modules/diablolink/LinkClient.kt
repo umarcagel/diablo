@@ -72,7 +72,7 @@ object LinkClient {
         val append = from > 0 && part.exists() && part.length() == from
         if (!append) part.delete()
         try { File(dest.path + ".part.info").writeText("${resp.optLong("size", 0)}:${resp.optLong("mt", 0)}") } catch (e: Exception) {}
-        Xfer.begin(dest.name, resp.optLong("size", 0))
+        Xfer.begin(dest.name, resp.optLong("size", 0), "receive", LinkConfig.peerName(pid))
         if (append) Xfer.add(from.toInt().coerceAtLeast(0))
         try {
           FileOutputStream(part, append).use { fo -> r.stream(fo) { n -> Xfer.add(n) } }

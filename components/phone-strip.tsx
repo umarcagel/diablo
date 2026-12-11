@@ -6,9 +6,10 @@ import { Press as Pressable } from "@/components/press";
 
 import { LOOK } from "@/constants/look";
 import { categoryFiles } from "@/lib/storage-api";
-import { getConfig, hasLink, listQueue, loadReceived } from "@/lib/link";
+import { getConfig, hasLink, listQueue, loadReceived, progress, type Progress } from "@/lib/link";
 import { kv, loadNotes, loadTasks } from "@/lib/storage";
 import { nextTip, statusLine, type Status, type Tip } from "@/shared/chat-offers";
+import { humanSize, percent } from "@/shared/link";
 import type { FileItem } from "@/shared/files";
 
 export const OFFERS_KEY = "diablo.chat.offers"; // "off" hides cards and tips
@@ -44,6 +45,7 @@ export type ChatState = {
   offersOn: boolean;
   newFile: FileItem | null;
   tip: Tip | null;
+  xfer: Progress | null;
   reload: () => void;
   dismissFile: (path: string) => void;
   dismissTip: (id: string) => void;
@@ -59,6 +61,7 @@ export function useChatState(): ChatState {
   const [offersOn, setOffersOn] = useState(true);
   const [newFile, setNewFile] = useState<FileItem | null>(null);
   const [tip, setTip] = useState<Tip | null>(null);
+  const [xfer, setXfer] = useState<Progress | null>(null);
 
   const reload = useCallback(() => {
     void (async () => {
@@ -108,9 +111,17 @@ export function useChatState(): ChatState {
       if (st === "active") setTimeout(reload, 1200);
     });
     const t = setInterval(reload, 20000);
+    // A file moving to or from another phone: look every second while the app is in front (cheap, in memory).
+    const tick = setInterval(() => {
+      if (AppState.currentState !== "active" || !hasLink()) return;
+      const p = progress();
+      setXfer((cur) => (p.active ? p : cur ? null : cur));
+      if (!p.active) setXfer(null);
+    }, 1000);
     return () => {
       sub.remove();
       clearInterval(t);
+      clearInterval(tick);
     };
   }, [reload]);
 
@@ -123,6 +134,7 @@ export function useChatState(): ChatState {
     offersOn,
     newFile,
     tip,
+    xfer,
     reload,
     dismissFile: (path) => {
       setNewFile(null);
@@ -135,16 +147,16 @@ export function useChatState(): ChatState {
   };
 }
 
-/** A small round button. When it wants attention it gently bobs, so it is clear it can be tapped. */
-function Dot({ icon, label, badge, bob, tint, onPress }: { icon: keyof typeof MaterialIcons.glyphMap; label: string; badge?: string; bob?: boolean; tint?: string; onPress: () => void }) {
+/** A small pill in the same style as the Search / Notes / Alarm chips. When it wants attention it bobs gently so it is clear it can be tapped. */
+function Chip({ icon, label, text, bob, tint, onPress }: { icon: keyof typeof MaterialIcons.glyphMap; label: string; text: string; bob?: boolean; tint?: string; onPress: () => void }) {
   const y = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (!bob) return;
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(y, { toValue: -3, duration: 700, useNativeDriver: true }),
+        Animated.timing(y, { toValue: -2, duration: 700, useNativeDriver: true }),
         Animated.timing(y, { toValue: 0, duration: 700, useNativeDriver: true }),
-        Animated.delay(1800),
+        Animated.delay(2000),
       ]),
     );
     loop.start();
@@ -152,52 +164,77 @@ function Dot({ icon, label, badge, bob, tint, onPress }: { icon: keyof typeof Ma
   }, [bob, y]);
   return (
     <Animated.View style={{ transform: [{ translateY: y }] }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={6} onPress={onPress} style={styles.dot}>
-        <MaterialIcons name={icon} size={18} color={tint ?? LOOK.accent} />
-        {badge ? (
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>{badge}</Text>
-          </View>
-        ) : null}
+      <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.chip}>
+        <MaterialIcons name={icon} size={15} color={tint ?? LOOK.accent} />
+        <Text numberOfLines={1} style={styles.chipText}>{text}</Text>
       </Pressable>
     </Animated.View>
   );
 }
 
-/** A few icon-sized buttons above the message box: your other phone (tap to send), items waiting, new items received, a file worth sending, a tip. */
+/** Files moving between the phones, shown right in the chat with a bar. */
+export function TransferCard({ xfer }: { xfer: Progress }) {
+  const pct = xfer.total > 0 ? percent(xfer.done, xfer.total) : 0;
+  return (
+    <View style={styles.xfer}>
+      <MaterialIcons name={xfer.dir === "receive" ? "download" : "upload"} size={18} color={LOOK.accent} />
+      <View style={{ flex: 1 }}>
+        <Text numberOfLines={1} style={styles.xferTitle}>
+          {xfer.dir === "receive" ? "Receiving" : "Sending"} {xfer.name}
+          {xfer.who ? (xfer.dir === "receive" ? ` from ${xfer.who}` : ` to ${xfer.who}`) : ""}
+        </Text>
+        <View style={styles.track}>
+          <View style={[styles.fill, { width: `${Math.max(2, pct)}%` }]} />
+        </View>
+        <Text style={styles.xferSub}>{xfer.total > 0 ? `${humanSize(xfer.done)} of ${humanSize(xfer.total)} · ${pct}%` : humanSize(xfer.done)}</Text>
+      </View>
+    </View>
+  );
+}
+
+/** Small pills above the message box: your other phone (tap to send), items waiting, new items received, a file worth sending, a tip. */
 export function PhoneStrip({ state, onOpen, onOpenPanel, onSendFile }: { state: ChatState; onOpen: () => void; onOpenPanel: () => void; onSendFile: (f: FileItem) => void }) {
   const s = state.status;
-  if (!hasLink() || !state.paired) return null;
-  const who = state.phoneName || (s.pcs ? "Your PC" : "Other phone");
+  if (!hasLink() || !state.paired) return state.xfer ? <TransferCard xfer={state.xfer} /> : null;
+  const who = state.phoneName || (s.pcs ? "My PC" : "My phone");
   const f = state.offersOn ? state.newFile : null;
   const tip = state.offersOn ? state.tip : null;
   return (
-    <View style={styles.row}>
-      <Dot icon={s.phones ? "smartphone" : "computer"} label={`${who} is connected. Tap to send something.`} onPress={onOpen} />
-      {s.waiting ? <Dot icon="schedule" label={`${s.waiting} waiting to send`} badge={String(s.waiting)} onPress={onOpenPanel} /> : null}
-      {s.failed && state.offersOn ? <Dot icon="error-outline" label={`${s.failed} stuck. Tap to look.`} badge={String(s.failed)} bob tint={LOOK.danger} onPress={onOpenPanel} /> : null}
-      {s.fromPhone && state.offersOn ? <Dot icon="inbox" label={`${s.fromPhone} new from your other phone`} badge={String(s.fromPhone)} bob onPress={onOpenPanel} /> : null}
-      {f ? (
-        <Dot
-          icon="send"
-          label={`New file ${f.name}. Send it to your other phone?`}
-          bob
-          onPress={() =>
-            appAlert("Send to your other phone?", f.name, [
-              { text: "Not now", style: "cancel", onPress: () => state.dismissFile(f.path) },
-              { text: "Send", onPress: () => { state.dismissFile(f.path); onSendFile(f); } },
-            ])
-          }
-        />
-      ) : null}
-      {tip ? <Dot icon="lightbulb-outline" label="A tip" bob onPress={() => appAlert("Tip", tip.text.replace(/^Tip: /, ""), [{ text: "Got it", onPress: () => state.dismissTip(tip.id) }])} /> : null}
+    <View style={styles.wrap}>
+      {state.xfer ? <TransferCard xfer={state.xfer} /> : null}
+      <View style={styles.row}>
+        <Chip icon={s.phones ? "smartphone" : "computer"} label={`${who} is connected. Tap to send something.`} text={who} onPress={onOpen} />
+        {s.waiting ? <Chip icon="schedule" label={`${s.waiting} waiting to send`} text={`${s.waiting} waiting`} onPress={onOpenPanel} /> : null}
+        {s.failed && state.offersOn ? <Chip icon="error-outline" label={`${s.failed} stuck. Tap to look.`} text={`${s.failed} stuck`} bob tint={LOOK.danger} onPress={onOpenPanel} /> : null}
+        {s.fromPhone && state.offersOn ? <Chip icon="inbox" label={`${s.fromPhone} new from your other phone`} text={`${s.fromPhone} new`} bob onPress={onOpenPanel} /> : null}
+        {f ? (
+          <Chip
+            icon="send"
+            label={`New file ${f.name}. Send it to your other phone?`}
+            text="Send new file"
+            bob
+            onPress={() =>
+              appAlert("Send to your other phone?", f.name, [
+                { text: "Not now", style: "cancel", onPress: () => state.dismissFile(f.path) },
+                { text: "Send", onPress: () => { state.dismissFile(f.path); onSendFile(f); } },
+              ])
+            }
+          />
+        ) : null}
+        {tip ? <Chip icon="lightbulb-outline" label="A tip" text="Tip" bob onPress={() => appAlert("Tip", tip.text.replace(/^Tip: /, ""), [{ text: "Got it", onPress: () => state.dismissTip(tip.id) }])} /> : null}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 8, paddingHorizontal: 4 },
-  dot: { alignItems: "center", backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 999, borderWidth: 1, height: 38, justifyContent: "center", width: 38 },
-  badge: { alignItems: "center", backgroundColor: LOOK.accent, borderRadius: 999, height: 16, justifyContent: "center", minWidth: 16, paddingHorizontal: 4, position: "absolute", right: -3, top: -3 },
-  badgeText: { color: "#FFFFFF", fontSize: 10, fontWeight: "700" },
+  wrap: { gap: 8 },
+  row: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8, paddingHorizontal: 4 },
+  chip: { alignItems: "center", backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 4, minHeight: 32, paddingHorizontal: 12 },
+  chipText: { color: LOOK.soft, fontSize: 13, maxWidth: 160 },
+  xfer: { alignItems: "center", backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 16, borderWidth: 1, flexDirection: "row", gap: 12, marginBottom: 8, padding: 12 },
+  xferTitle: { color: LOOK.ink, fontSize: 13, fontWeight: "600" },
+  xferSub: { color: LOOK.muted, fontSize: 12, marginTop: 4 },
+  track: { backgroundColor: LOOK.line, borderRadius: 999, height: 6, marginTop: 6, overflow: "hidden" },
+  fill: { backgroundColor: LOOK.accent, borderRadius: 999, height: 6 },
 });

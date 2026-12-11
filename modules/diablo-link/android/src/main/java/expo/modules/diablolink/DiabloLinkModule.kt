@@ -114,7 +114,7 @@ class DiabloLinkModule : Module() {
       val c = ctx()
       val secret = LinkConfig.secretFor(pid) ?: return@AsyncFunction fail("This phone is no longer paired.")
       val h = JSONObject(header)
-      if (bodyUri.isNotBlank()) Xfer.begin(h.optString("name", "file"), h.optLong("size", 0))
+      if (bodyUri.isNotBlank()) Xfer.begin(h.optString("name", "file"), h.optLong("size", 0), "send", LinkConfig.peerName(pid))
       try {
         LinkClient.exchange(c, secret, pid, host, port, h, bodyUri, saveTo).toString()
       } finally {

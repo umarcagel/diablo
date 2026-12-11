@@ -213,12 +213,13 @@ export async function openFolder(path: string): Promise<boolean> {
   }
 }
 
-export function progress(): { name: string; total: number; done: number; active: boolean } {
+export type Progress = { name: string; total: number; done: number; active: boolean; dir: "send" | "receive"; who: string };
+export function progress(): Progress {
   try {
     const p = JSON.parse(nativeLink()?.progress() ?? "{}");
-    return { name: String(p.name ?? ""), total: Number(p.total) || 0, done: Number(p.done) || 0, active: !!p.active };
+    return { name: String(p.name ?? ""), total: Number(p.total) || 0, done: Number(p.done) || 0, active: !!p.active, dir: p.dir === "receive" ? "receive" : "send", who: String(p.who ?? "") };
   } catch {
-    return { name: "", total: 0, done: 0, active: false };
+    return { name: "", total: 0, done: 0, active: false, dir: "send", who: "" };
   }
 }
 

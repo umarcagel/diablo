@@ -11,11 +11,13 @@ object Xfer {
   @Volatile var name = ""
   @Volatile var total = 0L
   @Volatile var active = false
+  @Volatile var dir = ""
+  @Volatile var who = ""
   val done = AtomicLong(0)
-  fun begin(n: String, t: Long) { name = n; total = t; done.set(0); active = true }
+  fun begin(n: String, t: Long, d: String = "send", w: String = "") { name = n; total = t; dir = d; who = w; done.set(0); active = true }
   fun add(n: Int) { done.addAndGet(n.toLong()) }
   fun finish() { active = false }
-  fun json(): String = JSONObject().put("name", name).put("total", total).put("done", done.get()).put("active", active).toString()
+  fun json(): String = JSONObject().put("name", name).put("total", total).put("done", done.get()).put("active", active).put("dir", dir).put("who", who).toString()
 }
 
 /** Things other phones have sent that the app has not picked up yet (notes, links, files, rings). Survives the app being closed. */

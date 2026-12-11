@@ -737,3 +737,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 - diablo-link: hello now returns `v` (versionCode) and `ver`; `LinkConfig.peerVersion/setPeerVersion/peerIds`; `LinkClient.scan()` (TCP probe of every /24 on this phone's interfaces, used after UDP discovery fails); `LinkQueue.checkVersions` (every 90 s: hello each peer, if peer older queues own base APK as `Diablo-<ver>.apk` once per version, prefs `diablo-update`); waiting entries carry a reason in `error`; LinkService registers a network callback → `LinkQueue.retry("")`.
 - JS: `onUpdateOffer` (lib/link.ts) fires from `pullInbox` for received `Diablo-x.y.z.apk` → index.tsx alert "Newer Diablo received" → Install via `openItem`. `whenLine`/`updateVersionOf` in shared/link.ts. Received rows show date/time; item sheet has Open/Share/Send on. PhoneStrip is now round `Dot` buttons. app.config intent filters accept `*/*` for SEND and SEND_MULTIPLE.
 - Not device-tested.
+
+## 3.3.0 fast updates + transfer card
+- `LinkQueue.checkVersions` now uses `call()` (rediscovery by broadcast then subnet scan); `checkSoon()` is triggered by `retry`, network callback and incoming hello (not when the hello has `chk`). `Xfer.begin(name,total,dir,who)`; `progress()` returns dir/who. `PhoneStrip` shows `TransferCard` + pill `Chip`s (same look as quick chips). Not device-tested.

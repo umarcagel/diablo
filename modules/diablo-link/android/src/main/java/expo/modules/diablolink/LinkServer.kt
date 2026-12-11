@@ -192,7 +192,7 @@ object LinkServer {
       }
       val from = if (isPair) "" else LinkConfig.peerName(pid)
       when (h.optString("op")) {
-        "hello" -> { drain(r); reply(w, JSONObject().put("ok", true).put("name", LinkConfig.name()).put("v", Version.code(ctx)).put("ver", Version.name(ctx))) }
+        "hello" -> { drain(r); reply(w, JSONObject().put("ok", true).put("name", LinkConfig.name()).put("v", Version.code(ctx)).put("ver", Version.name(ctx))); if (h.optInt("chk") == 0) LinkQueue.checkSoon() }
         "pair" -> {
           drain(r)
           if (!isPair) { fail(w, "Not in pairing mode."); return }
@@ -232,7 +232,7 @@ object LinkServer {
           val declared = h.optLong("size", 0)
           val resumeAt = h.optLong("from", 0)
           val append = tid != null && resumeAt > 0 && part.exists() && part.length() == resumeAt
-          Xfer.begin(dest.name, declared)
+          Xfer.begin(dest.name, declared, "receive", from)
           var written = if (append) resumeAt else 0L
           if (append) Xfer.add(resumeAt.toInt().coerceAtLeast(0))
           try {
@@ -270,7 +270,7 @@ object LinkServer {
           val want = h.optLong("from", 0)
           val from = if (want > 0 && want < f.length() && h.optLong("xs") == f.length() && h.optLong("xm") == f.lastModified()) want else 0L
           w.write(JSONObject().put("ok", true).put("size", f.length()).put("mt", f.lastModified()).put("from", from).put("name", f.name).toString().toByteArray())
-          Xfer.begin(f.name, f.length())
+          Xfer.begin(f.name, f.length(), "send", LinkConfig.peerName(pid))
           try {
             FileInputStream(f).use { fi ->
               var left = from

@@ -62,6 +62,7 @@ object LinkQueue {
       if (id.isBlank() || o.optString("id") == id) update(ctx, o.optString("id")) { it.put("state", "waiting").put("error", "") }
     }
     synchronized(peerNext) { peerNext.clear() }
+    lastCheck = 0L
     nudge()
   }
 
@@ -184,6 +185,9 @@ object LinkQueue {
     return r
   }
 
+  /** Look at the paired phones' versions right now (a phone just connected, the app opened, or the network changed). */
+  fun checkSoon() { if (System.currentTimeMillis() - lastCheck > 20000L) { lastCheck = 0L; nudge() } }
+
   private val offerLock = Object()
   @Volatile private var lastCheck = 0L
 
@@ -195,10 +199,8 @@ object LinkQueue {
     val mine = Version.code(c)
     val prefs = c.getSharedPreferences("diablo-update", Context.MODE_PRIVATE)
     for (pid in LinkConfig.peerIds()) {
-      val secret = LinkConfig.secretFor(pid) ?: continue
-      val host = LinkConfig.hostOf(pid)
-      if (host.isBlank()) continue
-      val hello = try { LinkClient.exchange(c, secret, pid, host, LinkConfig.portOf(pid), JSONObject().put("op", "hello"), "", "") } catch (e: Exception) { continue }
+      if (LinkConfig.secretFor(pid) == null) continue
+      val hello = try { call(c, pid, JSONObject().put("op", "hello").put("chk", 1), "") } catch (e: Exception) { continue }
       if (!hello.optBoolean("ok")) continue
       val v = hello.optInt("v", 0)
       LinkConfig.setPeerVersion(pid, v, hello.optString("ver", ""))
@@ -240,7 +242,7 @@ object LinkQueue {
     val header = JSONObject().put("op", "put").put("name", name).put("size", size)
     if (rel.isNotBlank()) header.put("rel", rel)
     if (tid.isNotBlank()) header.put("tid", tid).put("from", from)
-    Xfer.begin(if (rel.isBlank()) name else "$rel/$name", size)
+    Xfer.begin(if (rel.isBlank()) name else "$rel/$name", size, "send", LinkConfig.peerName(pid))
     try { return call(c, pid, header, uri) } finally { Xfer.finish() }
   }
 }
