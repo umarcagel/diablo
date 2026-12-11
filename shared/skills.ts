@@ -257,6 +257,17 @@ export const SKILLS: readonly Skill[] = [
     instructions:
       "Only remember what the user explicitly asks you to remember. When asked what you remember, call recall. When asked to forget something, call forget_memory; the app asks the user to confirm.",
   },
+  {
+    id: "phone-link",
+    name: "My other phone",
+    description: "Put files and text on your other phone, or make it ring.",
+    version: 1,
+    prerequisites: "Another phone must be paired first (Menu, Data, My other phone). Everything stays on your own network.",
+    tools: ["share_to_phone", "share_text_to_phone", "ring_other_phone"],
+    confirmation: "ask-before-changes",
+    instructions:
+      "When the user wants a file, text or link on their other phone, or wants it to ring, use share_to_phone, share_text_to_phone or ring_other_phone. For a file, find its full path first with a file search tool. The app asks the user to confirm each one, so do not ask again yourself. If no phone is paired, say they can pair one in Menu, Data, My other phone.",
+  },
 ];
 
 /** Tools that are always available because they are harmless and general. */

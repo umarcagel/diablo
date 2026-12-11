@@ -17,6 +17,22 @@ object Ringer {
   private var tone: Ringtone? = null
   private var oldVolume = -1
   @Volatile var ringing = false
+  private var app: Context? = null
+
+  /** One short buzz every second, driven from here, so nothing keeps buzzing once ringing stops. */
+  private fun pulse() {
+    val c = app ?: return
+    if (!ringing) return
+    try {
+      val v = c.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+      v.vibrate(VibrationEffect.createOneShot(600, VibrationEffect.DEFAULT_AMPLITUDE))
+    } catch (e: Exception) {}
+    handler.postDelayed({ pulse() }, 1000)
+  }
+
+  private fun silenceVibration(c: Context) {
+    try { (c.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator).cancel() } catch (e: Exception) {}
+  }
 
   fun start(ctx: Context) {
     handler.post {
@@ -32,10 +48,8 @@ object Ringer {
         t.play()
         tone = t
         ringing = true
-        try {
-          val v = ctx.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-          v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 600, 400), 0))
-        } catch (e: Exception) {}
+        app = ctx.applicationContext
+        pulse()
         handler.postDelayed({ stop(ctx) }, 60000)
         LinkService.refresh(ctx)
       } catch (e: Exception) {
@@ -48,12 +62,17 @@ object Ringer {
     handler.post {
       try { tone?.stop() } catch (e: Exception) {}
       tone = null
-      try { (ctx.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator).cancel() } catch (e: Exception) {}
+      val was0 = ringing
+      ringing = false
+      handler.removeCallbacksAndMessages(null)
+      silenceVibration(ctx)
+      handler.postDelayed({ silenceVibration(ctx) }, 250)
+      handler.postDelayed({ silenceVibration(ctx) }, 1200)
+      ringing = was0
       try {
         if (oldVolume >= 0) (ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager).setStreamVolume(AudioManager.STREAM_ALARM, oldVolume, 0)
       } catch (e: Exception) {}
       oldVolume = -1
-      handler.removeCallbacksAndMessages(null)
       val was = ringing
       ringing = false
       if (was) LinkService.refresh(ctx)

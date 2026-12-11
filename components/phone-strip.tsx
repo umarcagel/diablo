@@ -6,7 +6,7 @@ import { Press as Pressable } from "@/components/press";
 
 import { LOOK } from "@/constants/look";
 import { categoryFiles } from "@/lib/storage-api";
-import { getConfig, hasLink, listQueue, loadReceived, progress, type Progress } from "@/lib/link";
+import { getConfig, hasLink, listQueue, loadReceived, progress, receiving, setOffersNative, stopRinging, type Progress } from "@/lib/link";
 import { kv, loadNotes, loadTasks } from "@/lib/storage";
 import { nextTip, statusLine, type Status, type Tip } from "@/shared/chat-offers";
 import { humanSize, percent } from "@/shared/link";
@@ -46,6 +46,7 @@ export type ChatState = {
   newFile: FileItem | null;
   tip: Tip | null;
   xfer: Progress | null;
+  ringing: boolean;
   reload: () => void;
   dismissFile: (path: string) => void;
   dismissTip: (id: string) => void;
@@ -62,6 +63,7 @@ export function useChatState(): ChatState {
   const [newFile, setNewFile] = useState<FileItem | null>(null);
   const [tip, setTip] = useState<Tip | null>(null);
   const [xfer, setXfer] = useState<Progress | null>(null);
+  const [ringing, setRinging] = useState(false);
 
   const reload = useCallback(() => {
     void (async () => {
@@ -76,6 +78,7 @@ export function useChatState(): ChatState {
         const [tasks, noteList, off, dismissed] = await Promise.all([loadTasks(kv), loadNotes(kv), kv.getItem(OFFERS_KEY), readList(DISMISSED_KEY)]);
         const on = off !== "off";
         setOffersOn(on);
+        setOffersNative(on);
         setNotes(noteList.length);
         setPhoneName(peers[0]?.name ?? "");
         setStatus({
@@ -115,6 +118,7 @@ export function useChatState(): ChatState {
     const tick = setInterval(() => {
       if (AppState.currentState !== "active" || !hasLink()) return;
       const p = progress();
+      setRinging(receiving().ringing);
       setXfer((cur) => (p.active ? p : cur ? null : cur));
       if (!p.active) setXfer(null);
     }, 1000);
@@ -135,6 +139,7 @@ export function useChatState(): ChatState {
     newFile,
     tip,
     xfer,
+    ringing,
     reload,
     dismissFile: (path) => {
       setNewFile(null);
@@ -195,12 +200,18 @@ export function TransferCard({ xfer }: { xfer: Progress }) {
 /** Small pills above the message box: your other phone (tap to send), items waiting, new items received, a file worth sending, a tip. */
 export function PhoneStrip({ state, onOpen, onOpenPanel, onSendFile }: { state: ChatState; onOpen: () => void; onOpenPanel: () => void; onSendFile: (f: FileItem) => void }) {
   const s = state.status;
-  if (!hasLink() || !state.paired) return state.xfer ? <TransferCard xfer={state.xfer} /> : null;
+  const stop = state.ringing ? (
+    <View style={styles.row}>
+      <Chip icon="notifications-off" label="Stop this phone ringing" text="Stop ringing" bob tint={LOOK.danger} onPress={stopRinging} />
+    </View>
+  ) : null;
+  if (!hasLink() || !state.paired) return state.xfer || stop ? <View style={styles.wrap}>{stop}{state.xfer ? <TransferCard xfer={state.xfer} /> : null}</View> : null;
   const who = state.phoneName || (s.pcs ? "My PC" : "My phone");
   const f = state.offersOn ? state.newFile : null;
   const tip = state.offersOn ? state.tip : null;
   return (
     <View style={styles.wrap}>
+      {stop}
       {state.xfer ? <TransferCard xfer={state.xfer} /> : null}
       <View style={styles.row}>
         <Chip icon={s.phones ? "smartphone" : "computer"} label={`${who} is connected. Tap to send something.`} text={who} onPress={onOpen} />

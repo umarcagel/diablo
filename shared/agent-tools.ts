@@ -1352,6 +1352,39 @@ export const TOOLS: readonly ToolSpec[] = [
       },
     },
   },
+  {
+    name: "share_to_phone",
+    description:
+      "Put a file from this phone on the send list for the user's other paired phone. Use it when the user says to move, share or put a file on their other phone. Find the file's path first with a file search tool. The user approves first. If more than one phone is paired and the user did not say which, ask.",
+    where: "device",
+    confirm: "ask",
+    params: {
+      path: { type: "string", description: "Full path of the file on this phone.", required: true, maxLength: 400 },
+      phone: { type: "string", description: "Name of the other phone, only if more than one is paired.", maxLength: 80 },
+    },
+  },
+  {
+    name: "share_text_to_phone",
+    description:
+      "Put a piece of text or a link on the send list for the user's other paired phone. The user approves first.",
+    where: "device",
+    confirm: "ask",
+    params: {
+      text: { type: "string", description: "The text or link to put on the other phone.", required: true, maxLength: 4000 },
+      title: { type: "string", description: "A short title.", maxLength: 80 },
+      phone: { type: "string", description: "Name of the other phone, only if more than one is paired.", maxLength: 80 },
+    },
+  },
+  {
+    name: "ring_other_phone",
+    description:
+      "Make the user's other paired phone ring loudly so they can find it. The user approves first.",
+    where: "device",
+    confirm: "ask",
+    params: {
+      phone: { type: "string", description: "Name of the other phone, only if more than one is paired.", maxLength: 80 },
+    },
+  },
 ];
 
 const BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));

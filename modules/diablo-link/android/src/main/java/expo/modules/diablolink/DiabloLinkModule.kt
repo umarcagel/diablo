@@ -98,6 +98,7 @@ class DiabloLinkModule : Module() {
         return@AsyncFunction JSONObject().put("ok", false).put("error", "Not enough space to pack those files.").toString()
       }
     }
+    Function("setOffers") { on: Boolean -> NewFileWatcher.setEnabled(ctx(), on) }
     Function("takeTileRequest") { ->
       val sp = ctx().getSharedPreferences("diablo-tile", android.content.Context.MODE_PRIVATE)
       val t = sp.getLong("asked", 0L)

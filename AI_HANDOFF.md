@@ -743,3 +743,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.4.0 reliable sending
 - diablo-link: hello returns `free`; `LinkQueue.ping`, space check (>=20 MB) before put, backoff cap 60 s, `LinkLog` (link-log.jsonl, sent/received/failed), module fns checkPeer/networkInfo/batteryOk/manufacturer/openBatterySettings/logTail/logClear/packZip. JS: link-panel Connection check + Send log sheets; `packFiles` (>100 files → one zip). "Wake the other phone" was dropped: no push channel exists without internet, so it is impossible. Not device-tested.
+
+## 3.5.0 ring fix, offers, AI phone tools
+- Ringer vibrates in 600 ms pulses driven by its own handler (no native repeat) and cancels three times on stop; JS shows a Stop ringing chip (`receiving().ringing`). `NewFileWatcher` (ContentObserver on MediaStore, screenshots/apk/pdf, notification action → `LinkService.ACTION_SEND_OFFER`), toggled by `setOffers`. LinkService notification shows Xfer progress (1 s ticker). AI tools `share_to_phone`, `share_text_to_phone`, `ring_other_phone` (skill `phone-link`, confirm ask, lib/device-tools-link.ts). Not device-tested.

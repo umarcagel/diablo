@@ -10,6 +10,7 @@ import { buildSnapshot, destFolder, folderUri, parseQueue, transferId, updateVer
 type Native = {
   config(): string;
   takeTileRequest(): boolean;
+  setOffers(on: boolean): void;
   checkPeer(pid: string): Promise<string>;
   networkInfo(): string;
   batteryOk(): boolean;
@@ -438,3 +439,20 @@ export async function packFiles(files: SendFile[]): Promise<SendFile[]> {
   }
   return files;
 }
+
+/** Stops this phone ringing (the other phone used "Find that phone"). */
+export const stopRinging = (): void => {
+  try {
+    nativeLink()?.stopRing();
+  } catch {
+    /* already quiet */
+  }
+};
+/** Tells the background watcher whether to offer new files in notifications. */
+export const setOffersNative = (on: boolean): void => {
+  try {
+    nativeLink()?.setOffers?.(on);
+  } catch {
+    /* older build */
+  }
+};

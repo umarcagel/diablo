@@ -405,6 +405,18 @@ export async function executeDeviceTool(
         if (!out) return fail("Unsupported.", "Unsupported action");
         return out.ok ? ok(out.result ?? {}, out.summary) : fail(out.error ?? out.summary, out.summary);
       }
+      case "share_to_phone":
+      case "share_text_to_phone":
+      case "ring_other_phone": {
+        const { runPhoneLinkTool } = await import("./device-tools-link");
+        let out;
+        try {
+          out = await runPhoneLinkTool(call.name, a, ctx.confirm);
+        } catch (e) {
+          return fail(e instanceof Error ? e.message : "That did not work.", "That did not work");
+        }
+        return out.ok ? ok(out.result ?? {}, out.summary) : fail(out.error ?? out.summary, out.summary);
+      }
       case "google_search":
       case "google_read":
       case "google_doc_create":
