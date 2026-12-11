@@ -33,6 +33,10 @@ type Props = {
   onOpenPath?: (path: string, name: string) => void;
   /** The send icon on a file card: send that file to the other phone. */
   onSendPath?: (path: string, name: string) => void;
+  /** The bin icon on a file card. */
+  onDeletePath?: (path: string, name: string) => void;
+  /** Buttons under "Saved as a note" replies. */
+  onNoteCard?: (title: string, act: "open" | "phone") => void;
   /** Ids of pinned messages; they show a pin mark. */
   pinnedIds?: Set<string>;
 };
@@ -45,7 +49,7 @@ type Props = {
  *   arrow appears; tapping it scrolls smoothly to the newest message, hides
  *   the arrow and resumes following.
  */
-export function ChatList({ messages, emptyState, children, onActions, onOpenPath, onSendPath, pinnedIds }: Props) {
+export function ChatList({ messages, emptyState, children, onActions, onOpenPath, onSendPath, onDeletePath, onNoteCard, pinnedIds }: Props) {
   const scrollRef = useRef<ScrollView>(null);
   const follow = useRef<FollowState>(initialFollowState);
   const metrics = useRef<ScrollMetrics>({ offsetY: 0, contentHeight: 0, viewportHeight: 0 });
@@ -128,7 +132,7 @@ export function ChatList({ messages, emptyState, children, onActions, onOpenPath
       >
         {messages.length === 0 ? emptyState : null}
         {messages.map((message) => (
-          <Bubble key={message.id} message={message} onActions={onActions} onOpenPath={onOpenPath} onSendPath={onSendPath} pinned={pinnedIds?.has(message.id) ?? false} />
+          <Bubble key={message.id} message={message} onActions={onActions} onOpenPath={onOpenPath} onSendPath={onSendPath} onDeletePath={onDeletePath} onNoteCard={onNoteCard} pinned={pinnedIds?.has(message.id) ?? false} />
         ))}
         {children}
       </ScrollView>
@@ -162,7 +166,7 @@ function linkify(text: string): { text: string; url?: string }[] {
   return out.length ? out : [{ text }];
 }
 
-function Bubble({ message, onActions, onOpenPath, onSendPath, pinned }: { onSendPath?: (path: string, name: string) => void; pinned?: boolean; message: StoredMessage; onActions?: (m: StoredMessage) => void; onOpenPath?: (path: string, name: string) => void }) {
+function Bubble({ message, onActions, onOpenPath, onSendPath, onDeletePath, onNoteCard, pinned }: { onDeletePath?: (path: string, name: string) => void; onNoteCard?: (title: string, act: "open" | "phone") => void; onSendPath?: (path: string, name: string) => void; pinned?: boolean; message: StoredMessage; onActions?: (m: StoredMessage) => void; onOpenPath?: (path: string, name: string) => void }) {
   const px = sizeOf(useChatSize());
   const [copied, setCopied] = useState(false);
   const doCopy = async () => {
@@ -221,6 +225,11 @@ function Bubble({ message, onActions, onOpenPath, onSendPath, pinned }: { onSend
                 <Text numberOfLines={1} style={styles.cardName}>{c.name}</Text>
                 <Text numberOfLines={1} style={styles.cardFolder}>{c.folder}</Text>
               </View>
+              {onDeletePath ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${c.name}`} hitSlop={10} onPress={() => onDeletePath(c.path, c.name)}>
+                  <MaterialIcons name="delete-outline" size={20} color={LOOK.muted} />
+                </Pressable>
+              ) : null}
               {onSendPath ? (
                 <Pressable accessibilityRole="button" accessibilityLabel={`Send ${c.name} to my other phone`} hitSlop={10} onPress={() => onSendPath(c.path, c.name)}>
                   <MaterialIcons name="send" size={20} color={LOOK.accent} />
@@ -230,6 +239,16 @@ function Bubble({ message, onActions, onOpenPath, onSendPath, pinned }: { onSend
             </Pressable>
           ))
         : null}
+      {onNoteCard && message.role === "assistant" && message.kind === "text" && /^Saved as a note: “/.test(message.text) ? (
+        <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
+          {(["open", "phone"] as const).map((act) => (
+            <Pressable key={act} accessibilityRole="button" onPress={() => onNoteCard((/^Saved as a note: “(.+?)”/.exec(message.text) ?? [])[1] ?? "", act)} style={styles.noteBtn}>
+              <MaterialIcons name={act === "open" ? "edit" : "smartphone"} size={15} color={LOOK.accent} />
+              <Text style={styles.noteBtnText}>{act === "open" ? "Open notes" : "Send to my phone"}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
       <View style={{ flexDirection: "row" }}>
       <Pressable
         android_disableSound
@@ -281,6 +300,8 @@ const styles = StyleSheet.create({
   bubbleText: { fontSize: 16, lineHeight: 24 },
   userText: { color: LOOK.ink },
   assistantText: { color: LOOK.ink, fontFamily: LOOK.serif, fontSize: 18, lineHeight: 28 },
+  noteBtn: { alignItems: "center", backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 4, minHeight: 32, paddingHorizontal: 12 },
+  noteBtnText: { color: LOOK.ink, fontSize: 13 },
   card: { alignItems: "center", backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 16, borderWidth: 1, flexDirection: "row", gap: 12, marginTop: 8, minHeight: 56, paddingHorizontal: 12 },
   cardName: { color: LOOK.ink, fontSize: 15, fontWeight: "600" },
   cardFolder: { color: LOOK.muted, fontSize: 12 },

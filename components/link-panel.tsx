@@ -21,7 +21,7 @@ import type { SharePayload } from "@/shared/share";
 const ICON: Record<string, "description" | "check-circle-outline" | "link" | "notes" | "content-paste" | "insert-drive-file" | "notifications-active"> = { note: "description", task: "check-circle-outline", link: "link", text: "notes", clip: "content-paste", file: "insert-drive-file", ring: "notifications-active" };
 const LABEL: Record<string, string> = { note: "Note", task: "Task", link: "Link", text: "Text", clip: "Text", file: "File", ring: "Looked for this phone" };
 
-export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose: () => void; pending?: SharePayload | null; onPendingDone?: () => void; start?: "phone" | "ring" | "clipboard" | "add" }) {
+export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose: () => void; pending?: SharePayload | null; onPendingDone?: () => void; start?: "phone" | "ring" | "clipboard" | "add" | "voice" }) {
   const [cfg, setCfg] = useState<LinkConfig>(getConfig());
   const [received, setReceived] = useState<Received[]>([]);
   const [note, setNote] = useState("");
@@ -231,6 +231,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
     const peer = c.peers[0];
     if (start === "ring" && peer) void guard("Ringing…", () => ringPhone(peer), `${peer.name} is ringing. It stops by itself after a minute.`);
     else if (start === "clipboard" && peer) sendClipboard(peer, null);
+    else if (start === "voice" && peer) setVoiceTo(peer);
     else if (start === "add" || (!c.peers.length && !c.pcs.length)) setAddSheet(true);
     else if (c.peers.length === 1) setPeerSheet(peer);
     else if (!c.peers.length && c.pcs.length === 1) setPcSheet(c.pcs[0]);

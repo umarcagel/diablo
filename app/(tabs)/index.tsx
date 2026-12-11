@@ -108,7 +108,7 @@ import { turnSteps } from "@/shared/effort";
 import { MenuIcon } from "@/components/art-icons";
 import { TextSizeSheet } from "@/components/text-size-sheet";
 import { EffortSheet } from "@/components/effort-sheet";
-import { addNote, addTask, kv, loadMessages, saveMessages, selectMemoryLines } from "@/lib/storage";
+import { addNote, addTask, kv, loadMessages, loadNotes, saveMessages, selectMemoryLines } from "@/lib/storage";
 import { trpc } from "@/lib/trpc";
 import {
   errorMessage,
@@ -284,11 +284,11 @@ export default function HomeScreen() {
   const [linkPending, setLinkPending] = useState<SharePayload | null>(null);
   // Files sent from the Files page are the user's own files: never delete them afterwards (shared-in copies are cleaned up).
   const linkKeep = useRef(false);
-  const [linkStart, setLinkStart] = useState<"phone" | "ring" | "clipboard" | "add" | undefined>(undefined);
+  const [linkStart, setLinkStart] = useState<"phone" | "ring" | "clipboard" | "add" | "voice" | undefined>(undefined);
   const chat = useChatState();
   const [usedFeatures, setUsedFeatures] = useState<string[]>([]);
   useEffect(() => { void loadUsed().then(setUsedFeatures); }, []);
-  const openPhone = (start: "phone" | "ring" | "clipboard" | "add" = "phone") => {
+  const openPhone = (start: "phone" | "ring" | "clipboard" | "add" | "voice" = "phone") => {
     void markUsed(start === "ring" ? "ring" : "phone");
     linkKeep.current = false;
     setLinkPending(null);
@@ -1175,6 +1175,23 @@ export default function HomeScreen() {
     else void addFiles();
   };
   const openAttachMenu = () => setAttachSheetOpen(true);
+  const [quickOpen, setQuickOpen] = useState(false);
+  const quick = (run: () => void) => { setQuickOpen(false); run(); };
+  const deletePath = (path: string, name: string) =>
+    appAlert("Delete?", `“${name}” will go to the recycle folder, where it stays for 30 days.`, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: () => { const r = trashItem(path); addMessage("assistant", r.ok ? `Moved “${name}” to the recycle folder.` : r.error ?? "That did not work.", "text"); } },
+    ]);
+  const noteCard = async (title: string, act: "open" | "phone") => {
+    if (act === "open") return setNotesOpen(true);
+    const n = (await loadNotes(kv)).find((x) => !x.deletedAt && (x.title ?? x.text.split("\n")[0]) === title);
+    if (!n) return setNotesOpen(true);
+    void markUsed("phone");
+    linkKeep.current = false;
+    setLinkStart(undefined);
+    setLinkPending({ text: n.text, subject: title, files: [] });
+    setLinkOpen(true);
+  };
 
   // --- Voice: record -> transcribe -> review -> agent --------------------------------
   const discardRecording = async () => {
@@ -1878,6 +1895,8 @@ export default function HomeScreen() {
           <ChatList
             messages={messages}
             onActions={setActionMsg}
+            onDeletePath={deletePath}
+            onNoteCard={(t, a) => void noteCard(t, a)}
             onSendPath={hasLink() && chat.paired ? async (path, name) => {
               void markUsed("phone");
               const files = expandForSend([{ path, name, dir: false, size: await fileSizeOf(path) }]).files;
@@ -2047,6 +2066,7 @@ export default function HomeScreen() {
               disabled={isBusy || isListening}
               hitSlop={6}
               onPress={openAttachMenu}
+              onLongPress={() => setQuickOpen(true)}
               style={[styles.roundChip, { opacity: isBusy || isListening ? 0.4 : 1 }]}
             >
               <MaterialIcons name="add" size={24} color={LOOK.ink} />
@@ -2264,7 +2284,18 @@ export default function HomeScreen() {
         {devNotesOpen ? <DeviceNotesPanel onSwitch={() => { returnTo.current = null; setDevNotesOpen(false); setVideosOpen(true); }} onClose={() => finishChild(() => setDevNotesOpen(false))} onOpenNotes={() => goTo(() => setDevNotesOpen(false), () => setNotesOpen(true), () => setDevNotesOpen(true))} onOpenInbox={() => goTo(() => setDevNotesOpen(false), () => setInboxOpen(true), () => setDevNotesOpen(true))} /> : null}
         {inboxOpen ? <InboxPanel onClose={() => finishChild(() => setInboxOpen(false))} /> : null}
         {pdfMakerOpen ? <PdfMakerPanel initial={pdfMakerInitial} onClose={() => { setPdfMakerOpen(false); setPdfMakerInitial(undefined); }} /> : null}
-        {attachSheetOpen ? <AttachSheet onChoose={chooseAttach} onClose={() => setAttachSheetOpen(false)} /> : null}
+        {attachSheetOpen ? <AttachSheet onChoose={chooseAttach} onClose={() => setAttachSheetOpen(false)} onQuick={() => { setAttachSheetOpen(false); setQuickOpen(true); }} /> : null}
+        <Sheet visible={quickOpen} title="Quick actions" onClose={() => setQuickOpen(false)}>
+          <SheetGroup>
+            {hasLink() ? <SheetRow icon="smartphone" label={chat.paired ? "Send to my other phone" : "Add your other phone"} onPress={() => quick(() => openPhone(chat.paired ? "phone" : "add"))} /> : null}
+            {hasLink() && chat.paired ? <SheetRow icon="mic" label="Voice message to my phone" onPress={() => quick(() => openPhone("voice"))} /> : null}
+            {hasLink() && chat.paired ? <SheetRow icon="notifications-active" label="Ring my other phone" onPress={() => quick(() => openPhone("ring"))} /> : null}
+            <SheetRow icon="check-circle-outline" label="Add a task" hint="Type it in the message box" onPress={() => quick(() => setDraft("Add a task: "))} />
+            <SheetRow icon="alarm" label="Set an alarm" onPress={() => quick(() => setAlarmsOpen(true))} />
+            {hasLink() ? <SheetRow icon="qr-code-scanner" label="Scan a QR code to connect" onPress={() => quick(() => openPhone("add"))} /> : null}
+            <SheetRow icon="folder-open" label="Find files" onPress={() => quick(() => setFilesOpen(true))} />
+          </SheetGroup>
+        </Sheet>
         {sharePayload ? <SharePanel payload={sharePayload} canSendToPhone={hasLink()} onChoose={(a) => void chooseShare(a)} onClose={() => closeShare()} /> : null}
 
         {alarmsOpen ? (

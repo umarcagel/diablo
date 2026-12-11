@@ -729,3 +729,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 - Chat: `components/phone-strip.tsx` (`useChatState`, `PhoneStrip`, kv keys `diablo.chat.offers` ("off" hides cards/tips), `diablo.chat.dismissed.v1`, `diablo.chat.used.v1`), `shared/chat-offers.ts` (status line, rotating examples, `phoneCommand`, `nextTip`, tested in tests/chat-offers.test.ts). Message action `phone`; `ChatList` `onSendPath` send icon on file cards; `LinkPanel` `start` prop ("phone"|"ring"|"clipboard"|"add").
 - Quick Settings tile: `PhoneTile.kt` (diablo-link) sets prefs `diablo-tile/asked`; JS `takeTileRequest()` on app start/active opens the phone sheet. Share-menu entry already existed (2.4.0).
 - Not device-tested; Kotlin only compiled by CI.
+
+## 3.1.0 quick picker and chat cards
+- `AttachSheet` has a Quick actions row; long-press on + opens the same `Sheet` (`quickOpen` in app/(tabs)/index.tsx). `ChatList` props `onDeletePath`, `onNoteCard` (buttons under "Saved as a note: “title”" replies). LinkPanel `start="voice"`.
