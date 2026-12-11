@@ -1,6 +1,7 @@
 import { MaterialIcons } from "@expo/vector-icons";
-import { useCallback, useEffect, useState } from "react";
-import { AppState, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Animated, AppState, StyleSheet, Text, View } from "react-native";
+import { appAlert } from "@/lib/app-alert";
 import { Press as Pressable } from "@/components/press";
 
 import { LOOK } from "@/constants/look";
@@ -134,64 +135,69 @@ export function useChatState(): ChatState {
   };
 }
 
-/** One slim row above the message box: the other phone, how it is doing, and a tap to send. Plus at most one short card that is relevant right now. */
+/** A small round button. When it wants attention it gently bobs, so it is clear it can be tapped. */
+function Dot({ icon, label, badge, bob, tint, onPress }: { icon: keyof typeof MaterialIcons.glyphMap; label: string; badge?: string; bob?: boolean; tint?: string; onPress: () => void }) {
+  const y = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!bob) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(y, { toValue: -3, duration: 700, useNativeDriver: true }),
+        Animated.timing(y, { toValue: 0, duration: 700, useNativeDriver: true }),
+        Animated.delay(1800),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [bob, y]);
+  return (
+    <Animated.View style={{ transform: [{ translateY: y }] }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={6} onPress={onPress} style={styles.dot}>
+        <MaterialIcons name={icon} size={18} color={tint ?? LOOK.accent} />
+        {badge ? (
+          <View style={styles.badge}>
+            <Text style={styles.badgeText}>{badge}</Text>
+          </View>
+        ) : null}
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+/** A few icon-sized buttons above the message box: your other phone (tap to send), items waiting, new items received, a file worth sending, a tip. */
 export function PhoneStrip({ state, onOpen, onOpenPanel, onSendFile }: { state: ChatState; onOpen: () => void; onOpenPanel: () => void; onSendFile: (f: FileItem) => void }) {
   const s = state.status;
   if (!hasLink() || !state.paired) return null;
   const who = state.phoneName || (s.pcs ? "Your PC" : "Other phone");
-  const bits = ["connected", s.waiting ? `${s.waiting} waiting to send` : "", s.failed ? `${s.failed} stuck` : ""].filter(Boolean);
-
-  let card: { icon: keyof typeof MaterialIcons.glyphMap; text: string; yes: string; run: () => void; no?: () => void } | null = null;
-  if (state.offersOn) {
-    if (s.failed) card = { icon: "error-outline", text: `${s.failed} item${s.failed === 1 ? "" : "s"} could not be sent. Tap to look.`, yes: "See", run: onOpenPanel };
-    else if (s.fromPhone) card = { icon: "inbox", text: `${s.fromPhone} new item${s.fromPhone === 1 ? "" : "s"} from your other phone.`, yes: "Open", run: onOpenPanel };
-    else if (state.newFile) {
-      const f = state.newFile;
-      card = { icon: "send", text: `New file: ${f.name}. Send it to your other phone?`, yes: "Send", run: () => { state.dismissFile(f.path); onSendFile(f); }, no: () => state.dismissFile(f.path) };
-    } else if (state.tip) {
-      const t = state.tip;
-      card = { icon: "lightbulb-outline", text: t.text, yes: "Got it", run: () => state.dismissTip(t.id) };
-    }
-  }
-
+  const f = state.offersOn ? state.newFile : null;
+  const tip = state.offersOn ? state.tip : null;
   return (
-    <View style={styles.wrap}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Your other phone: send something" onPress={onOpen} style={styles.strip}>
-        <MaterialIcons name={s.phones ? "smartphone" : "computer"} size={18} color={LOOK.accent} />
-        <Text numberOfLines={1} style={styles.text}>
-          <Text style={styles.who}>{who}</Text>
-          {` · ${bits.join(" · ")}`}
-        </Text>
-        <Text style={styles.send}>Send</Text>
-      </Pressable>
-      {card ? (
-        <View style={styles.card}>
-          <MaterialIcons name={card.icon} size={17} color={LOOK.accent} />
-          <Text numberOfLines={2} style={styles.cardText}>
-            {card.text}
-          </Text>
-          <Pressable accessibilityRole="button" onPress={card.run} style={styles.yes}>
-            <Text style={styles.yesText}>{card.yes}</Text>
-          </Pressable>
-          {card.no ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Not now" hitSlop={8} onPress={card.no}>
-              <MaterialIcons name="close" size={18} color={LOOK.muted} />
-            </Pressable>
-          ) : null}
-        </View>
+    <View style={styles.row}>
+      <Dot icon={s.phones ? "smartphone" : "computer"} label={`${who} is connected. Tap to send something.`} onPress={onOpen} />
+      {s.waiting ? <Dot icon="schedule" label={`${s.waiting} waiting to send`} badge={String(s.waiting)} onPress={onOpenPanel} /> : null}
+      {s.failed && state.offersOn ? <Dot icon="error-outline" label={`${s.failed} stuck. Tap to look.`} badge={String(s.failed)} bob tint={LOOK.danger} onPress={onOpenPanel} /> : null}
+      {s.fromPhone && state.offersOn ? <Dot icon="inbox" label={`${s.fromPhone} new from your other phone`} badge={String(s.fromPhone)} bob onPress={onOpenPanel} /> : null}
+      {f ? (
+        <Dot
+          icon="send"
+          label={`New file ${f.name}. Send it to your other phone?`}
+          bob
+          onPress={() =>
+            appAlert("Send to your other phone?", f.name, [
+              { text: "Not now", style: "cancel", onPress: () => state.dismissFile(f.path) },
+              { text: "Send", onPress: () => { state.dismissFile(f.path); onSendFile(f); } },
+            ])
+          }
+        />
       ) : null}
+      {tip ? <Dot icon="lightbulb-outline" label="A tip" bob onPress={() => appAlert("Tip", tip.text.replace(/^Tip: /, ""), [{ text: "Got it", onPress: () => state.dismissTip(tip.id) }])} /> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 8, marginBottom: 8 },
-  strip: { alignItems: "center", backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 16, borderWidth: 1, flexDirection: "row", gap: 8, minHeight: 40, paddingHorizontal: 12 },
-  text: { color: LOOK.muted, flex: 1, fontSize: 13 },
-  who: { color: LOOK.ink, fontWeight: "600" },
-  send: { color: LOOK.accent, fontSize: 13, fontWeight: "600" },
-  card: { alignItems: "center", backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 16, borderWidth: 1, flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
-  cardText: { color: LOOK.ink, flex: 1, fontSize: 13, lineHeight: 18 },
-  yes: { alignItems: "center", backgroundColor: LOOK.accent, borderRadius: 999, justifyContent: "center", minHeight: 32, paddingHorizontal: 14 },
-  yesText: { color: "#FFFFFF", fontSize: 13, fontWeight: "600" },
+  row: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 8, paddingHorizontal: 4 },
+  dot: { alignItems: "center", backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 999, borderWidth: 1, height: 38, justifyContent: "center", width: 38 },
+  badge: { alignItems: "center", backgroundColor: LOOK.accent, borderRadius: 999, height: 16, justifyContent: "center", minWidth: 16, paddingHorizontal: 4, position: "absolute", right: -3, top: -3 },
+  badgeText: { color: "#FFFFFF", fontSize: 10, fontWeight: "700" },
 });

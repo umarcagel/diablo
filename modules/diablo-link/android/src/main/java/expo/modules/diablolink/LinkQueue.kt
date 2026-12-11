@@ -115,8 +115,11 @@ object LinkQueue {
   fun stop() { running = false; nudge() }
   fun nudge() { synchronized(wake) { nudged = true; wake.notifyAll() } }
 
+  private fun c0(): Context = app!!
+
   private fun loop() {
     while (running) {
+      try { checkVersions(c0()) } catch (e: Exception) {}
       try { process() } catch (e: Exception) {}
       synchronized(wake) {
         if (!nudged) try { wake.wait(15000) } catch (e: InterruptedException) {}
@@ -145,11 +148,13 @@ object LinkQueue {
         if (now - e.optLong("created") > 60000) Arrivals.sentLater(c, LinkConfig.peerName(pid), e.optString("title"))
       } else if (r.optBoolean("unreachable")) {
         val tries = e.optInt("tries") + 1
-        update(c, id) { it.put("state", "waiting").put("tries", tries).put("error", "") }
+        update(c, id) { it.put("state", "waiting").put("tries", tries).put("error", "Can't reach ${LinkConfig.peerName(pid).ifBlank { "the phone" }} on this network yet. Both phones need Diablo open and the same Wi-Fi or hotspot.") }
         synchronized(peerNext) { peerNext[pid] = System.currentTimeMillis() + minOf(300000L, 20000L shl minOf(tries, 4)) }
         blocked.add(pid)
       } else {
-        update(c, id) { it.put("state", "failed").put("error", r.optString("error", "Could not send.")) }
+        val old = LinkConfig.peerVersion(pid) == 0
+        val why = r.optString("error", "Could not send.")
+        update(c, id) { it.put("state", "failed").put("error", if (old) "${LinkConfig.peerName(pid)} runs an older Diablo and refused this. Update it, then tap Try now. ($why)" else why) }
       }
     }
   }
@@ -158,19 +163,55 @@ object LinkQueue {
     val secret = LinkConfig.secretFor(pid) ?: return JSONObject().put("ok", false).put("error", "This phone is no longer paired.")
     var r = LinkClient.exchange(c, secret, pid, LinkConfig.hostOf(pid), LinkConfig.portOf(pid), header, body, "")
     if (!r.optBoolean("ok") && r.optBoolean("unreachable")) {
-      // Its address may have changed: look for it on the network again.
-      val list = LinkClient.discover()
-      for (i in 0 until list.length()) {
-        val d = list.getJSONObject(i)
-        val hello = LinkClient.exchange(c, secret, pid, d.getString("host"), d.getInt("port"), JSONObject().put("op", "hello"), "", "")
-        if (hello.optBoolean("ok")) {
-          LinkConfig.setHost(pid, d.getString("host"), d.getInt("port"))
-          r = LinkClient.exchange(c, secret, pid, d.getString("host"), d.getInt("port"), header, body, "")
-          break
+      // Its address may have changed: look for it again, first by broadcast, then by trying every address on this network (hotspots often block broadcasts).
+      for (round in 0..1) {
+        val list = if (round == 0) LinkClient.discover() else LinkClient.scan()
+        var found = false
+        for (i in 0 until list.length()) {
+          val d = list.getJSONObject(i)
+          val hello = LinkClient.exchange(c, secret, pid, d.getString("host"), d.getInt("port"), JSONObject().put("op", "hello"), "", "")
+          if (hello.optBoolean("ok")) {
+            LinkConfig.setHost(pid, d.getString("host"), d.getInt("port"))
+            LinkConfig.setPeerVersion(pid, hello.optInt("v", 0), hello.optString("ver", ""))
+            r = LinkClient.exchange(c, secret, pid, d.getString("host"), d.getInt("port"), header, body, "")
+            found = true
+            break
+          }
         }
+        if (found) break
       }
     }
     return r
+  }
+
+  private val offerLock = Object()
+  @Volatile private var lastCheck = 0L
+
+  /** Asks each paired phone which Diablo it runs. If this one is newer, its own APK goes on the send list (once per version) so the other phone can update. */
+  private fun checkVersions(c: Context) {
+    val now = System.currentTimeMillis()
+    if (now - lastCheck < 90000L) return
+    lastCheck = now
+    val mine = Version.code(c)
+    val prefs = c.getSharedPreferences("diablo-update", Context.MODE_PRIVATE)
+    for (pid in LinkConfig.peerIds()) {
+      val secret = LinkConfig.secretFor(pid) ?: continue
+      val host = LinkConfig.hostOf(pid)
+      if (host.isBlank()) continue
+      val hello = try { LinkClient.exchange(c, secret, pid, host, LinkConfig.portOf(pid), JSONObject().put("op", "hello"), "", "") } catch (e: Exception) { continue }
+      if (!hello.optBoolean("ok")) continue
+      val v = hello.optInt("v", 0)
+      LinkConfig.setPeerVersion(pid, v, hello.optString("ver", ""))
+      if (mine <= 0 || v >= mine || prefs.getInt("offered_$pid", 0) >= mine) continue
+      val apk = File(c.applicationInfo.sourceDir)
+      if (!apk.isFile) continue
+      val ver = Version.name(c).ifBlank { mine.toString() }
+      val name = "Diablo-$ver.apk"
+      synchronized(offerLock) {
+        prefs.edit().putInt("offered_$pid", mine).apply()
+        addFile(c, pid, apk.absolutePath, name, apk.length(), "", 0L, ("d" + LinkConfig.randomHex(15)))
+      }
+    }
   }
 
   private fun attempt(c: Context, e: JSONObject): JSONObject {

@@ -62,7 +62,7 @@ import { attachmentFromShared, cleanSharedFiles, onShareReceived, takeShare } fr
 import { isImage, isPdf, linkIn, noteFromShare, taskTitleFromShare, type ShareAction, type SharePayload } from "@/shared/share";
 import { setPdfMakerOpener } from "@/lib/pdf-maker-events";
 import { LinkPanel } from "@/components/link-panel";
-import { ensureLink, expandForSend, hasLink, pullInbox as pullLinkInbox, syncPcSnapshot, takeTileRequest } from "@/lib/link";
+import { ensureLink, expandForSend, hasLink, onUpdateOffer, retryQueued, pullInbox as pullLinkInbox, syncPcSnapshot, takeTileRequest } from "@/lib/link";
 import { fileSizeOf } from "@/lib/link-extras";
 import { OFFERS_KEY, PhoneStrip, loadUsed, markUsed, useChatState } from "@/components/phone-strip";
 import { phoneCommand, pickExamples } from "@/shared/chat-offers";
@@ -76,6 +76,7 @@ import { NotesPanel } from "@/components/notes-panel";
 import { startNotesAutoSync } from "@/lib/notes-autosync";
 import { confirmSafely } from "@/lib/confirm";
 import { guardTurn } from "@/lib/turn-guard";
+import { compareVersions } from "@/shared/whats-new";
 import { RELEASES, TESTER_GUIDE, releaseSections, releasesSince, type Release } from "@/shared/whats-new";
 import { startResearchPersistence } from "@/lib/research/persist";
 import { startReportPersistence } from "@/lib/report/store";
@@ -298,7 +299,7 @@ export default function HomeScreen() {
   // The Quick Settings tile "Send to my phone" opens Diablo and leaves a note here.
   useEffect(() => {
     if (!hasLink()) return;
-    const check = () => { if (takeTileRequest()) openPhone("phone"); };
+    const check = () => { retryQueued(""); if (takeTileRequest()) openPhone("phone"); };
     check();
     const sub = AppState.addEventListener("change", (st) => { if (st === "active") check(); });
     return () => sub.remove();
@@ -312,10 +313,18 @@ export default function HomeScreen() {
       void pullLinkInbox().then(() => syncPcSnapshot());
     };
     tick();
+    // A newer Diablo sent by a paired phone: say so and offer to install it.
+    onUpdateOffer((u) => {
+      if (compareVersions(u.ver, Constants.expoConfig?.version ?? "0.0.0") <= 0) return;
+      appAlert("Newer Diablo received", `${u.from} sent Diablo ${u.ver}. You have ${Constants.expoConfig?.version ?? "an older version"}. Install it now? Your notes and settings stay.`, [
+        { text: "Later", style: "cancel" },
+        { text: "Install", onPress: () => { const r = openItem(u.path, false); if (!r.ok) appAlert("Could not open it", r.error ?? "Open the file from your Diablo Link folder instead."); } },
+      ]);
+    });
     const off = onNotesChanged(() => void syncPcSnapshot());
     const sub = AppState.addEventListener("change", (st) => { if (st === "active") tick(); });
     const timer = setInterval(() => { if (AppState.currentState === "active") void pullLinkInbox(); }, 5000);
-    return () => { off(); sub.remove(); clearInterval(timer); };
+    return () => { off(); onUpdateOffer(null); sub.remove(); clearInterval(timer); };
   }, []);
   // Back always goes one step: a screen opened from another screen brings that screen back when it closes.
   const returnTo = useRef<(() => void) | null>(null);

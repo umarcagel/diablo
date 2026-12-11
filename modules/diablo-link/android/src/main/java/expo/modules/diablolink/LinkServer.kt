@@ -192,7 +192,7 @@ object LinkServer {
       }
       val from = if (isPair) "" else LinkConfig.peerName(pid)
       when (h.optString("op")) {
-        "hello" -> { drain(r); reply(w, JSONObject().put("ok", true).put("name", LinkConfig.name())) }
+        "hello" -> { drain(r); reply(w, JSONObject().put("ok", true).put("name", LinkConfig.name()).put("v", Version.code(ctx)).put("ver", Version.name(ctx))) }
         "pair" -> {
           drain(r)
           if (!isPair) { fail(w, "Not in pairing mode."); return }

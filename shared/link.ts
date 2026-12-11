@@ -195,5 +195,24 @@ export function queueLine(e: QueueEntry, phone: string, now = Date.now()): strin
   if (e.state === "sending") return `Sending to ${phone}…`;
   if (e.state === "failed") return e.error || "Could not be sent";
   const left = Math.max(0, QUEUE_KEEP_DAYS - Math.floor((now - e.created) / 86400000));
-  return `Waiting for ${phone} · keeps trying for ${left} more day${left === 1 ? "" : "s"}`;
+  return `Waiting for ${phone} · keeps trying for ${left} more day${left === 1 ? "" : "s"}${e.error ? `. ${e.error}` : ""}`;
+}
+
+/** A received file that is a newer Diablo sent by a paired phone: its file name is Diablo-<version>.apk. Returns the version, or "". */
+export function updateVersionOf(name: string): string {
+  const m = /^Diablo-(\d+\.\d+\.\d+)(?: \(\d+\))?\.apk$/i.exec(name.trim());
+  return m ? m[1] : "";
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** When something arrived: "Today 14:05", "Yesterday 09:12", or "9 Dec 2026, 16:20". */
+export function whenLine(ts: number, now = Date.now()): string {
+  if (!ts) return "";
+  const d = new Date(ts);
+  const t = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(new Date(now)) - day(d)) / 86400000);
+  if (diff === 0) return `Today ${t}`;
+  if (diff === 1) return `Yesterday ${t}`;
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${t}`;
 }

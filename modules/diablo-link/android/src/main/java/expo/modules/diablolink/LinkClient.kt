@@ -120,6 +120,35 @@ object LinkClient {
   }
 
   /** Asks the local network who is listening. Returns a list of {host, port, name, pairing}. */
+  /** Looks through every /24 network this phone is on (Wi-Fi or its own hotspot) for phones listening on our port. Works where broadcasts are blocked. */
+  fun scan(): JSONArray {
+    val out = JSONArray()
+    val mine = localAddresses()
+    val bases = LinkedHashSet<String>()
+    try {
+      for (ni in NetworkInterface.getNetworkInterfaces()) {
+        if (!ni.isUp || ni.isLoopback) continue
+        for (ia in ni.inetAddresses) {
+          val a = ia as? java.net.Inet4Address ?: continue
+          if (a.isSiteLocalAddress) bases.add(a.hostAddress!!.substringBeforeLast('.'))
+        }
+      }
+    } catch (e: Exception) {}
+    if (bases.isEmpty()) return out
+    val pool = java.util.concurrent.Executors.newFixedThreadPool(48)
+    val hits = java.util.concurrent.ConcurrentLinkedQueue<String>()
+    try {
+      for (b in bases.take(3)) for (i in 1..254) {
+        val host = "$b.$i"
+        if (host in mine) continue
+        pool.execute { try { Socket().use { s -> s.connect(InetSocketAddress(host, LinkServer.TCP_PORT), 400); hits.add(host) } } catch (e: Exception) {} }
+      }
+    } finally { pool.shutdown() }
+    try { pool.awaitTermination(8, java.util.concurrent.TimeUnit.SECONDS) } catch (e: Exception) { pool.shutdownNow() }
+    for (h in hits) out.put(JSONObject().put("host", h).put("port", LinkServer.TCP_PORT))
+    return out
+  }
+
   fun discover(): JSONArray {
     val found = LinkedHashMap<String, JSONObject>()
     val mine = localAddresses()

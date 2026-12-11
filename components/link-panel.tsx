@@ -15,7 +15,7 @@ import { contactsVcf, fileSizeOf, removeFile } from "@/lib/link-extras";
 import { VoiceRecorder } from "@/components/note-voice";
 import { createAudioPlayer } from "expo-audio";
 import { openItem as openWithApp } from "@/lib/files-api";
-import { SHARE_CHOICES, destFolder, fileNameOf, formatCode, formatPin, humanSize, isShared, isValidCode, parentOf, parseScan, queueLine, type QueueEntry, percent, phoneQrText, titleOf, toggleShared, type LinkConfig, type Nearby, type Pc, type Peer, type Received } from "@/shared/link";
+import { SHARE_CHOICES, destFolder, fileNameOf, formatCode, formatPin, humanSize, isShared, isValidCode, parentOf, parseScan, queueLine, whenLine, type QueueEntry, percent, phoneQrText, titleOf, toggleShared, type LinkConfig, type Nearby, type Pc, type Peer, type Received } from "@/shared/link";
 import type { SharePayload } from "@/shared/share";
 
 const ICON: Record<string, "description" | "check-circle-outline" | "link" | "notes" | "content-paste" | "insert-drive-file" | "notifications-active"> = { note: "description", task: "check-circle-outline", link: "link", text: "notes", clip: "content-paste", file: "insert-drive-file", ring: "notifications-active" };
@@ -426,6 +426,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
 
             {queue.length ? (
               <SheetGroup title="Waiting to send">
+                <SheetRow icon="refresh" label="Try all now" hint="Looks for your other phone again and sends straight away" onPress={() => { retryQueued(""); setNote("Trying now…"); setTimeout(() => setQueue(listQueue()), 1500); }} />
                 {queue.map((q) => {
                   const who = cfg.peers.find((p) => p.pid === q.pid)?.name ?? "the other phone";
                   const live = q.state === "sending" && bar.active && bar.total > 0 ? ` ${percent(bar.done, bar.total)}%` : "";
@@ -451,7 +452,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
             {received.length ? (
               <SheetGroup title="Received">
                 {received.slice(0, 30).map((r) => (
-                  <SheetRow key={r.id} icon={ICON[r.kind]} label={r.title || LABEL[r.kind]} hint={`${LABEL[r.kind]}${r.from ? ` from ${r.from}` : ""}${r.done ? " · done" : ""}`} onPress={() => setItem(r)} />
+                  <SheetRow key={r.id} icon={ICON[r.kind]} label={r.title || LABEL[r.kind]} hint={`${whenLine(r.ts)}${r.done ? " · done" : ""}`} onPress={() => setItem(r)} />
                 ))}
               </SheetGroup>
             ) : null}
@@ -610,10 +611,14 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
         {item ? (
           <>
             {item.text ? <Text style={styles.preview} numberOfLines={10}>{item.text}</Text> : null}
+            {item.ts ? <Text style={styles.hint}>{LABEL[item.kind]}{item.from ? ` from ${item.from}` : ""} · {whenLine(item.ts)}</Text> : null}
             {item.kind === "file" ? <Text style={styles.hint}>{humanSize(item.size)} · saved at {item.path.replace("/storage/emulated/0/", "")}</Text> : null}
             <SheetGroup>
               {item.kind === "note" || item.kind === "text" || item.kind === "clip" || item.kind === "link" ? <SheetRow icon="description" label="Save as a note" onPress={() => void saveAsNote(item)} /> : null}
               {item.kind === "task" || item.kind === "text" ? <SheetRow icon="check-circle-outline" label="Add as a task" onPress={() => void saveAsTask(item)} /> : null}
+              {item.kind === "file" && item.path ? <SheetRow icon="open-in-new" label="Open" hint="In the right app for this file" onPress={() => { const r = openWithApp(item.path, false); if (!r.ok) setNote(r.error ?? "No app on this phone can open that file."); }} /> : null}
+              {item.kind === "file" && item.path ? <SheetRow icon="share" label="Share" hint="To another app" onPress={() => { const r = openWithApp(item.path, true); if (!r.ok) setNote(r.error ?? "Could not share that file."); }} /> : null}
+              {item.kind === "file" && item.path ? cfg.peers.filter((p) => p.name !== item.from).map((p) => <SheetRow key={p.pid} icon="send" label={`Send on to ${p.name}`} onPress={() => { const it = item; setItem(null); void guard("Adding to the send list…", () => sendFile(p, { uri: it.path, name: it.title || fileNameOf(it.path), size: it.size }), `${it.title} is on the send list for ${p.name}.`); }} /> ) : null}
               {item.kind === "file" && /\.(m4a|mp3|aac|wav|ogg|opus|amr|flac)$/i.test(item.path) ? <SheetRow icon={playing === item.path ? "stop" : "play-arrow"} label={playing === item.path ? "Stop" : "Play"} onPress={() => playFile(item.path)} /> : null}
               {item.kind === "file" && /\.vcf$/i.test(item.path) ? <SheetRow icon="person-add" label="Add to contacts" hint="Opens them in your Contacts app" onPress={() => { const r = openWithApp(item.path, false); setItem(null); if (!r.ok) setNote(r.error ?? "No app on this phone can import contacts from that file."); }} /> : null}
               {item.kind === "file" && item.path ? <SheetRow icon="folder-open" label="Open its folder" hint={parentOf(item.path).replace("/storage/emulated/0/", "")} onPress={() => void openFolder(parentOf(item.path)).then((ok) => { setItem(null); if (!ok) setNote(`Open your file manager and look in ${parentOf(item.path).replace("/storage/emulated/0/", "")}.`); })} /> : null}

@@ -5,7 +5,7 @@ import { browse as browseLocal } from "./files-api";
 import type { SharedFile } from "../shared/share";
 
 import { kv } from "./storage";
-import { buildSnapshot, destFolder, folderUri, parseQueue, transferId, type QueueEntry, mergeReceived, parseConfig, parseNearby, parseReceived, RECEIVED_KEY, type LinkConfig, type Nearby, type Peer, type Received } from "../shared/link";
+import { buildSnapshot, destFolder, folderUri, parseQueue, transferId, updateVersionOf, type QueueEntry, mergeReceived, parseConfig, parseNearby, parseReceived, RECEIVED_KEY, type LinkConfig, type Nearby, type Peer, type Received } from "../shared/link";
 
 type Native = {
   config(): string;
@@ -270,8 +270,21 @@ export async function pullInbox(): Promise<{ list: Received[]; paired: string[] 
   if (!items.length) return { list, paired: [] };
   const next = mergeReceived(list, items);
   await saveReceived(next);
+  for (const it of items) {
+    if (it.kind !== "file") continue;
+    const path = String((it as { path?: string }).path ?? "");
+    const ver = updateVersionOf(path.split("/").pop() ?? "");
+    if (ver && path) updateListener?.({ path, ver, from: String((it as { from?: string }).from ?? "your other phone") });
+  }
   return { list: next, paired };
 }
+
+export type UpdateOffer = { path: string; ver: string; from: string };
+let updateListener: ((u: UpdateOffer) => void) | null = null;
+/** The chat screen listens here to show "Newer Diablo received" when a paired phone sent its update. */
+export const onUpdateOffer = (fn: ((u: UpdateOffer) => void) | null): void => {
+  updateListener = fn;
+};
 
 /** Brings the connection back whenever the app opens, if a phone or PC is paired. */
 export const ensureLink = (): void => {

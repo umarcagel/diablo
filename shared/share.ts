@@ -100,7 +100,7 @@ export function shareTitle(kind: ShareKind, p: SharePayload): string {
     case "mixed":
       return `${p.files.length} files were shared`;
     default:
-      return "Something was shared that Diablo can't use yet";
+      return p.files.length === 1 ? "A file was shared" : `${p.files.length} files were shared`;
   }
 }
 

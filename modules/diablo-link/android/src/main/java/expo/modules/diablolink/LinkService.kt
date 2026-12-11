@@ -45,6 +45,20 @@ class LinkService : Service() {
     }
   }
 
+  private var netCb: android.net.ConnectivityManager.NetworkCallback? = null
+  /** When Wi-Fi or a hotspot appears or changes, try the waiting items straight away. */
+  private fun watchNetwork() {
+    if (netCb != null) return
+    try {
+      val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+      val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: android.net.Network) { LinkQueue.retry(applicationContext, "") }
+      }
+      cm.registerNetworkCallback(android.net.NetworkRequest.Builder().build(), cb)
+      netCb = cb
+    } catch (e: Exception) {}
+  }
+
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onCreate() {
@@ -78,12 +92,15 @@ class LinkService : Service() {
         LinkServer.start(this)
         PcServer.start(this)
         LinkQueue.start(this)
+        watchNetwork()
       }
     }
     return START_STICKY
   }
 
   override fun onDestroy() {
+    try { netCb?.let { (getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).unregisterNetworkCallback(it) } } catch (e: Exception) {}
+    netCb = null
     LinkServer.stop()
     PcServer.stop()
     super.onDestroy()

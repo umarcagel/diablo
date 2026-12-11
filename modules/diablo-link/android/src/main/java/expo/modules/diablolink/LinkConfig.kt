@@ -68,6 +68,11 @@ object LinkConfig {
   @Synchronized fun secretFor(pid: String): ByteArray? = peerObj(pid)?.let { android.util.Base64.decode(it.getString("secret"), android.util.Base64.NO_WRAP) }
   @Synchronized fun hostOf(pid: String): String = peerObj(pid)?.optString("host", "") ?: ""
   @Synchronized fun portOf(pid: String): Int = peerObj(pid)?.optInt("port", LinkServer.TCP_PORT) ?: LinkServer.TCP_PORT
+  /** The Diablo version code the other phone reported (0 = an older Diablo that does not say, -1 = never asked). */
+  @Synchronized fun peerIds(): List<String> { val a = data.getJSONArray("peers"); return (0 until a.length()).map { a.getJSONObject(it).getString("pid") } }
+  @Synchronized fun peerVersion(pid: String): Int = peerObj(pid)?.optInt("v", -1) ?: -1
+  @Synchronized fun peerVersionName(pid: String): String = peerObj(pid)?.optString("ver", "") ?: ""
+  @Synchronized fun setPeerVersion(pid: String, v: Int, name: String) { peerObj(pid)?.let { it.put("v", v); it.put("ver", name) }; save() }
   @Synchronized fun peerName(pid: String): String = peerObj(pid)?.optString("name", "") ?: ""
 
   @Synchronized fun addPeer(pid: String, secret: ByteArray, name: String) {

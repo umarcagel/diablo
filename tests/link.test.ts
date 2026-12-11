@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileNameOf, formatCode, humanSize, isShared, isValidCode, mergeReceived, normalizeCode, parseConfig, parseNearby, parseReceived, percent, titleOf, toggleShared, buildSnapshot, formatPin, SHARE_CHOICES, parseScan, phoneQrText, destFolder, folderUri, transferId, parseQueue, queueLine } from "../shared/link";
+import { fileNameOf, formatCode, humanSize, isShared, isValidCode, mergeReceived, normalizeCode, parseConfig, parseNearby, parseReceived, percent, titleOf, toggleShared, buildSnapshot, formatPin, SHARE_CHOICES, parseScan, phoneQrText, destFolder, folderUri, transferId, parseQueue, queueLine, whenLine, updateVersionOf } from "../shared/link";
 
 describe("pairing codes", () => {
   it("formats, normalises and validates", () => {
@@ -124,5 +124,20 @@ describe("send list", () => {
     expect(queueLine({ ...q[0], state: "sending" }, "Tecno")).toBe("Sending to Tecno…");
     expect(queueLine(q[1], "Tecno")).toBe("Gone");
     expect(parseQueue("bad")).toEqual([]);
+  });
+});
+
+describe("whenLine and updateVersionOf", () => {
+  it("formats arrival times", () => {
+    const now = new Date(2026, 11, 11, 12, 0).getTime();
+    expect(whenLine(new Date(2026, 11, 11, 8, 5).getTime(), now)).toBe("Today 08:05");
+    expect(whenLine(new Date(2026, 11, 10, 23, 9).getTime(), now)).toBe("Yesterday 23:09");
+    expect(whenLine(new Date(2026, 11, 3, 16, 20).getTime(), now)).toBe("3 Dec 2026, 16:20");
+    expect(whenLine(0, now)).toBe("");
+  });
+  it("recognises a Diablo update file by name", () => {
+    expect(updateVersionOf("Diablo-3.2.0.apk")).toBe("3.2.0");
+    expect(updateVersionOf("Diablo-3.2.0 (1).apk")).toBe("3.2.0");
+    expect(updateVersionOf("app-release.apk")).toBe("");
   });
 });

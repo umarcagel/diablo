@@ -732,3 +732,8 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.1.0 quick picker and chat cards
 - `AttachSheet` has a Quick actions row; long-press on + opens the same `Sheet` (`quickOpen` in app/(tabs)/index.tsx). `ChatList` props `onDeletePath`, `onNoteCard` (buttons under "Saved as a note: “title”" replies). LinkPanel `start="voice"`.
+
+## 3.2.0 version-safe sending, auto-update, share any file
+- diablo-link: hello now returns `v` (versionCode) and `ver`; `LinkConfig.peerVersion/setPeerVersion/peerIds`; `LinkClient.scan()` (TCP probe of every /24 on this phone's interfaces, used after UDP discovery fails); `LinkQueue.checkVersions` (every 90 s: hello each peer, if peer older queues own base APK as `Diablo-<ver>.apk` once per version, prefs `diablo-update`); waiting entries carry a reason in `error`; LinkService registers a network callback → `LinkQueue.retry("")`.
+- JS: `onUpdateOffer` (lib/link.ts) fires from `pullInbox` for received `Diablo-x.y.z.apk` → index.tsx alert "Newer Diablo received" → Install via `openItem`. `whenLine`/`updateVersionOf` in shared/link.ts. Received rows show date/time; item sheet has Open/Share/Send on. PhoneStrip is now round `Dot` buttons. app.config intent filters accept `*/*` for SEND and SEND_MULTIPLE.
+- Not device-tested.
