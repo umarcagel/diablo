@@ -2,6 +2,7 @@
 import { Linking, Platform } from "react-native";
 
 import { browse as browseLocal } from "./files-api";
+import { absolutePath } from "./storage-api";
 import type { SharedFile } from "../shared/share";
 
 import { kv } from "./storage";
@@ -345,6 +346,8 @@ export async function syncPcSnapshot(): Promise<void> {
 
 const MAX_SEND_FILES = 5000;
 /** Turns what was selected in Files (files and folders) into a flat list of files, each remembering the folder it came from. */
+/** Files shows paths from the storage root ("Download/a.apk"); sending needs the full location on the phone. */
+const fullPath = (p: string): string => (p.startsWith("/") || p.startsWith("content:") || p.startsWith("file:") ? p : absolutePath(p) || p);
 export function expandForSend(items: Array<{ path: string; name: string; dir: boolean; size: number; modified?: number }>): { files: SharedFile[]; truncated: boolean } {
   const files: SharedFile[] = [];
   let truncated = false;
@@ -358,12 +361,12 @@ export function expandForSend(items: Array<{ path: string; name: string; dir: bo
         return;
       }
       if (k.dir) walk(k.path, `${rel}/${k.name}`, depth + 1);
-      else files.push({ path: k.path, name: k.name, mime: "", size: k.size, rel, mt: k.modified });
+      else files.push({ path: fullPath(k.path), name: k.name, mime: "", size: k.size, rel, mt: k.modified });
     }
   };
   for (const it of items) {
     if (it.dir) walk(it.path, it.name, 0);
-    else if (files.length < MAX_SEND_FILES) files.push({ path: it.path, name: it.name, mime: "", size: it.size, mt: it.modified });
+    else if (files.length < MAX_SEND_FILES) files.push({ path: fullPath(it.path), name: it.name, mime: "", size: it.size, mt: it.modified });
     else truncated = true;
   }
   return { files, truncated };

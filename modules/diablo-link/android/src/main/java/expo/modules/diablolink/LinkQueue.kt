@@ -198,12 +198,16 @@ object LinkQueue {
         return JSONObject().put("ok", false).put("error", "Not enough space to keep that file ready to send.")
       }
     } else {
-      val path = if (uri.startsWith("file://")) (android.net.Uri.parse(uri).path ?: uri) else uri
+      val path = resolvePath(if (uri.startsWith("file://")) (android.net.Uri.parse(uri).path ?: uri) else uri)
+      if (!File(path).isFile) return JSONObject().put("ok", false).put("error", "Diablo could not find that file on this phone.")
       e.put("uri", path).put("size", if (File(path).isFile) File(path).length() else size)
     }
     add(ctx, e)
     return JSONObject().put("ok", true).put("id", e.optString("id"))
   }
+
+  /** A path from the Files page starts at the storage root ("Download/a.apk"); make it a full path. */
+  fun resolvePath(p: String): String = if (p.startsWith("/")) p else File(android.os.Environment.getExternalStorageDirectory(), p).path
 
   fun addItem(ctx: Context, pid: String, kind: String, title: String, text: String): JSONObject {
     add(ctx, JSONObject().put("pid", pid).put("kind", "item").put("ikind", kind.take(12)).put("title", title.take(200)).put("text", text.take(200000)))
@@ -372,7 +376,7 @@ object LinkQueue {
     if (e.optString("kind") == "item") {
       return call(c, pid, JSONObject().put("op", "item").put("kind", e.optString("ikind", "text")).put("title", e.optString("title")).put("text", e.optString("text")), "")
     }
-    val uri = e.optString("uri")
+    val uri = resolvePath(e.optString("uri"))
     val name = e.optString("name", "file")
     val rel = e.optString("rel")
     var size = e.optLong("size")
