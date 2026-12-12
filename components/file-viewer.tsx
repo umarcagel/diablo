@@ -145,7 +145,9 @@ export function FileViewer({
   onOpenOther: (path: string) => void;
   onDelete: (path: string) => void;
 }) {
-  const { width, height } = useWindowDimensions();
+  const { width } = useWindowDimensions();
+  const [area, setArea] = useState(0);
+  const height = area;
   const [at, setAt] = useState(index);
   const ref = useRef<FlatList<ViewItem>>(null);
   const cur = items[at];
@@ -154,7 +156,17 @@ export function FileViewer({
     <Modal animationType="slide" statusBarTranslucent onRequestClose={onClose}>
     <GestureHandlerRootView style={{ flex: 1 }}>
     <View style={styles.wrap}>
-      <FlatList
+      <View style={styles.top}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close viewer" onPress={onClose} style={styles.round}>
+          <MaterialIcons name="arrow-back" size={22} color="#FFFFFF" />
+        </Pressable>
+        <View style={{ flex: 1 }}>
+          <Text numberOfLines={1} style={styles.title}>{cur?.name}</Text>
+          <Text style={styles.count}>{at + 1} of {items.length}</Text>
+        </View>
+      </View>
+      <View style={styles.area} onLayout={(e) => setArea(Math.floor(e.nativeEvent.layout.height))}>
+      {area > 0 ? <FlatList
         ref={ref}
         data={items}
         horizontal
@@ -171,24 +183,16 @@ export function FileViewer({
           return (
             <View style={{ alignItems: "center", height, justifyContent: "center", width }}>
               {!near ? null : k === "image" ? (
-                <Picture uri={uris[i]} w={width} h={height - 160} />
+                <Picture uri={uris[i]} w={width} h={height} />
               ) : k === "video" ? (
-                i === at ? <Clip uri={uris[i]} w={width} h={height - 160} active /> : null
+                i === at ? <Clip uri={uris[i]} w={width} h={height} active /> : null
               ) : (
                 <Song uri={uris[i]} name={item.name} active={i === at} />
               )}
             </View>
           );
         }}
-      />
-      <View style={styles.top}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close viewer" onPress={onClose} style={styles.round}>
-          <MaterialIcons name="arrow-back" size={22} color="#FFFFFF" />
-        </Pressable>
-        <View style={{ flex: 1 }}>
-          <Text numberOfLines={1} style={styles.title}>{cur?.name}</Text>
-          <Text style={styles.count}>{at + 1} of {items.length}</Text>
-        </View>
+      /> : null}
       </View>
       <View style={styles.bottom}>
         {onSend ? (
@@ -218,13 +222,14 @@ export function FileViewer({
 
 const styles = StyleSheet.create({
   wrap: { backgroundColor: "#1F1D1B", flex: 1, overflow: "hidden" },
-  top: { alignItems: "center", flexDirection: "row", gap: 12, left: 0, padding: 14, paddingTop: 14 + (StatusBar.currentHeight ?? 24), position: "absolute", right: 0, top: 0 },
+  top: { alignItems: "center", backgroundColor: "#1F1D1B", flexDirection: "row", gap: 12, padding: 14, paddingTop: 14 + (StatusBar.currentHeight ?? 24) },
+  area: { flex: 1 },
   round: { alignItems: "center", backgroundColor: "rgba(255,255,255,0.14)", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
   title: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
   count: { color: "#A19D96", fontSize: 12 },
-  bottom: { bottom: 0, flexDirection: "row", justifyContent: "space-around", left: 0, paddingBottom: 18 + NAV_PAD, paddingTop: 10, position: "absolute", right: 0 },
-  act: { alignItems: "center", gap: 2, minWidth: 70 },
-  actText: { color: "#FFFFFF", fontSize: 11 },
+  bottom: { backgroundColor: "#1F1D1B", flexDirection: "row", justifyContent: "space-around", paddingBottom: 12 + NAV_PAD, paddingHorizontal: 8, paddingTop: 12 },
+  act: { alignItems: "center", flex: 1, gap: 4, paddingVertical: 4 },
+  actText: { color: "#FFFFFF", fontSize: 12 },
   msg: { color: "#A19D96", fontSize: 14, paddingHorizontal: 28, textAlign: "center" },
   song: { alignItems: "center", gap: 16, paddingHorizontal: 28, width: "100%" },
   disc: { alignItems: "center", backgroundColor: "#A31621", borderRadius: 999, height: 150, justifyContent: "center", width: 150 },
