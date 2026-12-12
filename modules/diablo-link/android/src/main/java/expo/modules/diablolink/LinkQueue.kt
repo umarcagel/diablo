@@ -22,8 +22,8 @@ object LinkQueue {
   private fun file(ctx: Context) = File(ctx.filesDir, "link-queue.json")
   fun outbox(ctx: Context) = File(ctx.filesDir, "link-outbox").also { it.mkdirs() }
 
-  @Synchronized private fun load(ctx: Context): JSONArray = try { JSONArray(file(ctx).readText()) } catch (e: Exception) { JSONArray() }
-  @Synchronized private fun save(ctx: Context, a: JSONArray) { try { file(ctx).writeText(a.toString()) } catch (e: Exception) {} }
+  @Synchronized private fun load(ctx: Context): JSONArray = SafeFile.read(file(ctx)) { JSONArray(it) } ?: JSONArray()
+  @Synchronized private fun save(ctx: Context, a: JSONArray) { try { SafeFile.write(file(ctx), a.toString()) } catch (e: Exception) { LinkLog.problem("saving the send list", e) } }
 
   @Synchronized private fun update(ctx: Context, id: String, change: (JSONObject) -> Unit) {
     val a = load(ctx)
@@ -59,7 +59,7 @@ object LinkQueue {
     val a = load(ctx)
     for (i in 0 until a.length()) {
       val o = a.getJSONObject(i)
-      if (id.isBlank() || o.optString("id") == id) update(ctx, o.optString("id")) { it.put("state", "waiting").put("error", "") }
+      if (id.isBlank() || o.optString("id") == id) update(ctx, o.optString("id")) { it.put("state", "waiting").put("error", "").put("fails", 0).put("failAt", 0L) }
     }
     synchronized(peerNext) { peerNext.clear() }
     lastCheck = 0L
@@ -198,8 +198,8 @@ object LinkQueue {
         return JSONObject().put("ok", false).put("error", "Not enough space to keep that file ready to send.")
       }
     } else {
-      val path = resolvePath(if (uri.startsWith("file://")) (android.net.Uri.parse(uri).path ?: uri) else uri)
-      if (!File(path).isFile) return JSONObject().put("ok", false).put("error", "Diablo could not find that file on this phone.")
+      val path = resolvePath(uri)
+      LinkPaths.problem(path)?.let { return JSONObject().put("ok", false).put("error", it) }
       e.put("uri", path).put("size", if (File(path).isFile) File(path).length() else size)
     }
     add(ctx, e)
@@ -207,7 +207,7 @@ object LinkQueue {
   }
 
   /** A path from the Files page starts at the storage root ("Download/a.apk"); make it a full path. */
-  fun resolvePath(p: String): String = if (p.startsWith("/")) p else File(android.os.Environment.getExternalStorageDirectory(), p).path
+  fun resolvePath(p: String): String = LinkPaths.resolve(p)
 
   fun addItem(ctx: Context, pid: String, kind: String, title: String, text: String): JSONObject {
     add(ctx, JSONObject().put("pid", pid).put("kind", "item").put("ikind", kind.take(12)).put("title", title.take(200)).put("text", text.take(200000)))
@@ -228,7 +228,8 @@ object LinkQueue {
   private fun loop() {
     while (running) {
       try { checkVersions(c0()) } catch (e: Exception) {}
-      try { process() } catch (e: Exception) {}
+      try { process() } catch (e: Exception) { LinkLog.problem("send list", e) }
+      try { tidy(c0()) } catch (e: Exception) {}
       synchronized(wake) {
         if (!nudged) try { wake.wait(15000) } catch (e: InterruptedException) {}
         nudged = false
@@ -236,22 +237,120 @@ object LinkQueue {
     }
   }
 
+  @Volatile private var lastTidy = 0L
+  /** Every few hours: removes half-received files older than 3 days and sending copies that no waiting item uses any more. */
+  private fun tidy(c: Context) {
+    val now = System.currentTimeMillis()
+    if (now - lastTidy < 6L * 3600 * 1000) return
+    lastTidy = now
+    val used = HashSet<String>()
+    val a = load(c)
+    for (i in 0 until a.length()) used.add(a.getJSONObject(i).optString("uri"))
+    outbox(c).listFiles()?.forEach { f -> if (f.absolutePath !in used && now - f.lastModified() > 24L * 3600 * 1000) f.delete() }
+    c.cacheDir.listFiles()?.forEach { f -> if ((f.name.startsWith("pull-") || f.name == "diablo-test.txt") && now - f.lastModified() > 24L * 3600 * 1000) f.delete() }
+    val dirs = ArrayList<File>()
+    for (b in listOf(android.os.Environment.DIRECTORY_PICTURES, android.os.Environment.DIRECTORY_MOVIES, android.os.Environment.DIRECTORY_MUSIC, android.os.Environment.DIRECTORY_DOWNLOADS, android.os.Environment.DIRECTORY_DOCUMENTS)) dirs.add(File(android.os.Environment.getExternalStoragePublicDirectory(b), "Diablo Link"))
+    c.getExternalFilesDir(null)?.let { dirs.add(File(it, "Diablo Link")) }
+    fun walk(d: File, depth: Int) {
+      val list = d.listFiles() ?: return
+      for (f in list) {
+        if (f.isDirectory) { if (depth < 4) walk(f, depth + 1) }
+        else if ((f.name.endsWith(".part") || f.name.endsWith(".part.info")) && now - f.lastModified() > 3L * 24 * 3600 * 1000) f.delete()
+      }
+    }
+    dirs.forEach { if (it.isDirectory) walk(it, 0) }
+  }
+
+  /** The self-check on the Connection check page: every step a file needs, one by one, each with a pass or fail and what to do. */
+  fun selfCheck(c: Context, pid: String): String {
+    val out = JSONArray()
+    fun step(t: String, ok: Boolean, note: String) { out.put(JSONObject().put("t", t).put("ok", ok).put("note", note)) }
+    val tmp = File(c.cacheDir, "self-check.txt")
+    try {
+      tmp.writeText("Diablo self-check")
+      val found = LinkPaths.problem(LinkPaths.resolve(tmp.absolutePath))
+      step("Diablo can find a file on this phone", found == null, found ?: "")
+    } catch (e: Exception) { step("Diablo can find a file on this phone", false, e.javaClass.simpleName) }
+    try {
+      val copy = File(outbox(c), "selfcheck")
+      LinkClient.openBody(c, tmp.absolutePath)!!.use { i -> FileOutputStream(copy).use { o -> i.copyTo(o) } }
+      val same = copy.length() == tmp.length()
+      copy.delete()
+      step("A sending copy can be made", same, if (same) "" else "The copy came out a different size.")
+    } catch (e: Exception) { step("A sending copy can be made", false, "Not enough space or no permission (${e.javaClass.simpleName}).") }
+    tmp.delete()
+    try {
+      val d = LinkServer.inboxDir("x.jpg")
+      val t = File(d, ".selfcheck")
+      t.writeText("x"); val ok = t.exists(); t.delete()
+      val own = d.absolutePath.contains("/Android/data/")
+      step("This phone can save received files", ok, if (own) "Saving in Diablo's own folder, because this phone does not give Diablo access to Pictures and Downloads. Turn on all-files access in Settings to use the normal folders." else "")
+      val free = d.usableSpace
+      step("This phone has room for files", free > 200L * 1024 * 1024, "${Fmt.size(free)} free." + if (free > 200L * 1024 * 1024) "" else " Free some space.")
+    } catch (e: Exception) { step("This phone can save received files", false, "${e.javaClass.simpleName}: ${e.message ?: ""}".take(100)) }
+    try {
+      val saved = SafeFile.read(file(c)) { JSONArray(it) }
+      step("The send list is healthy", saved != null || !file(c).exists(), if (saved == null && file(c).exists()) "It could not be read. Diablo will start a new one." else "${saved?.length() ?: 0} waiting.")
+    } catch (e: Exception) { step("The send list is healthy", false, e.javaClass.simpleName) }
+    val r = refresh(c, pid)
+    val name = LinkConfig.peerName(pid).ifBlank { "The other phone" }
+    step("$name answers", r.optString("state") == "ok", when (r.optString("state")) { "ok" -> "Answered in ${r.optLong("ms")} ms. Diablo ${r.optString("ver")}." ; "key" -> "It is there but does not accept the saved key. Use Reconnect with a code." ; else -> "No answer. " + r.optString("error", "Open Diablo there, on the same Wi-Fi or hotspot.") })
+    if (r.optString("state") == "ok") {
+      val t = testFile(c, pid)
+      step("$name accepts a file", t.optBoolean("ok"), if (t.optBoolean("ok")) "A test file arrived in ${t.optLong("ms")} ms." else t.optString("error", "It did not arrive."))
+      val p = call(c, pid, JSONObject().put("op", "pending"), "")
+      step("$name can hand over waiting files", p.optBoolean("ok"), if (p.optBoolean("ok")) "" else if (LinkConfig.peerVersion(pid) in 1..3599) "It runs an older Diablo. Update it." else p.optString("error", ""))
+    } else {
+      step("$name accepts a file", false, "Skipped: it did not answer.")
+    }
+    return out.toString()
+  }
+
+  private val busyPeers = HashSet<String>()
+  private val FAIL_WAITS = longArrayOf(10L * 60000, 60L * 60000, 6L * 3600000, 24L * 3600000)
+
+  /** One worker per paired phone, so a big file or an unreachable phone never holds up the others. */
   private fun process() {
     val c = app ?: return
     val now = System.currentTimeMillis()
+    val pids = HashSet<String>()
     val a = load(c)
-    val blocked = HashSet<String>()
     for (i in 0 until a.length()) {
       val e = a.getJSONObject(i)
-      val id = e.optString("id")
       val pid = e.optString("pid")
-      if (now - e.optLong("created") > KEEP_MS || LinkConfig.secretFor(pid) == null) { remove(c, id); continue }
-      if (e.optString("state") == "failed" || pid in blocked) continue
+      if (now - e.optLong("created") > KEEP_MS || LinkConfig.secretFor(pid) == null) { remove(c, e.optString("id")); continue }
+      pids.add(pid)
+    }
+    for (pid in pids) {
+      val go = synchronized(busyPeers) { busyPeers.add(pid) }
+      if (!go) continue
+      Thread({
+        try { processPeer(c, pid) } catch (e: Exception) { LinkLog.problem("sending", e) } finally { synchronized(busyPeers) { busyPeers.remove(pid) } }
+      }, "link-send-" + pid.take(4)).also { it.isDaemon = true }.start()
+    }
+  }
+
+  private fun processPeer(c: Context, pid: String) {
+    val a = load(c)
+    val mine = ArrayList<JSONObject>()
+    for (i in 0 until a.length()) { val e = a.getJSONObject(i); if (e.optString("pid") == pid) mine.add(e) }
+    // Small things first, so a note or a photo is not stuck behind a huge video.
+    mine.sortBy { if (it.optString("kind") == "item") 0L else it.optLong("size") }
+    for (e in mine) {
+      val now = System.currentTimeMillis()
+      val id = e.optString("id")
+      if (entry(c, id, pid) == null) continue
+      if (e.optString("state") == "failed") {
+        // Failed things are tried again by themselves after a while (10 min, 1 h, 6 h, then daily): the cause may have been fixed.
+        val wait = FAIL_WAITS[(e.optInt("fails", 1) - 1).coerceIn(0, FAIL_WAITS.size - 1)]
+        if (now - e.optLong("failAt") < wait) continue
+        update(c, id) { it.put("state", "waiting") }
+      }
       if (now - e.optLong("pullAt") < 120000L) continue
       val until = synchronized(peerNext) { peerNext[pid] ?: 0L }
-      if (now < until) { blocked.add(pid); continue }
+      if (now < until) return
       update(c, id) { it.put("state", "sending") }
-      val r = try { attempt(c, e) } catch (x: Exception) { JSONObject().put("ok", false).put("error", x.message ?: "Could not send.").put("unreachable", true) }
+      val r = try { attempt(c, e) } catch (x: Exception) { JSONObject().put("ok", false).put("error", "Sending stopped unexpectedly (${x.javaClass.simpleName}). It will try again.").put("soft", true).put("mine", true) }
       if (r.optBoolean("ok")) {
         LinkLog.add("sent", e.optString("title"), LinkConfig.peerName(pid))
         remove(c, id)
@@ -260,16 +359,18 @@ object LinkQueue {
         val tries = e.optInt("tries") + 1
         val who = LinkConfig.peerName(pid).ifBlank { "the phone" }
         val detail = r.optString("detail", "")
-        val msg = if (r.optBoolean("soft")) "$who says: ${r.optString("error")}" else "Can't reach $who on this network yet. Both phones need Diablo open and the same Wi-Fi or hotspot." + if (detail.isNotBlank()) " ($detail)" else ""
+        val msg = if (r.optBoolean("soft")) (if (r.optBoolean("mine")) r.optString("error") else "$who says: ${r.optString("error")}") else "Can't reach $who on this network yet. Both phones need Diablo open and the same Wi-Fi or hotspot." + if (detail.isNotBlank()) " ($detail)" else ""
         update(c, id) { it.put("state", "waiting").put("tries", tries).put("error", msg) }
         if (tries == 1 || tries % 5 == 0) LinkLog.add("waiting", e.optString("title"), who, (if (r.optBoolean("soft")) r.optString("error") else detail).take(150))
         synchronized(peerNext) { peerNext[pid] = System.currentTimeMillis() + minOf(60000L, 10000L shl minOf(tries, 3)) }
-        blocked.add(pid)
+        return
       } else {
         val old = LinkConfig.peerVersion(pid) == 0
         val why = r.optString("error", "Could not send.")
+        val fails = e.optInt("fails") + 1
         LinkLog.add("failed", e.optString("title"), LinkConfig.peerName(pid), why)
-        update(c, id) { it.put("state", "failed").put("error", if (old) "${LinkConfig.peerName(pid)} runs an older Diablo and refused this. Update it, then tap Try now. ($why)" else why) }
+        val tail = " Diablo will check again by itself."
+        update(c, id) { it.put("state", "failed").put("fails", fails).put("failAt", System.currentTimeMillis()).put("error", (if (old) "${LinkConfig.peerName(pid)} runs an older Diablo and refused this. Update it, then tap Try now. ($why)" else why) + tail) }
       }
     }
   }
@@ -381,14 +482,17 @@ object LinkQueue {
     val rel = e.optString("rel")
     var size = e.optLong("size")
     var tid = e.optString("tid")
+    var seenLen = -1L
+    var seenMt = 0L
     if (uri.startsWith("/")) {
       val f = File(uri)
-      if (!f.isFile) return JSONObject().put("ok", false).put("error", "The file is no longer on this phone.")
+      LinkPaths.problem(uri)?.let { return JSONObject().put("ok", false).put("error", "$it (${name})") }
+      seenLen = f.length(); seenMt = f.lastModified()
       // A file that changed since it was queued must start over, or the other phone could stitch two versions together.
       if (f.length() != size || (!e.optBoolean("owned") && e.optLong("mt") > 0 && f.lastModified() != e.optLong("mt"))) { size = f.length(); tid = "" }
     }
     // A big file: ask the other phone how much room it has before starting, so it is not left half done.
-    if (size >= 20L * 1024 * 1024) {
+    if (size >= 1L * 1024 * 1024) {
       val hi = call(c, pid, JSONObject().put("op", "hello").put("chk", 1), "")
       if (!hi.optBoolean("ok") && hi.optBoolean("unreachable")) return hi
       val free = hi.optLong("free", -1L)
@@ -412,6 +516,14 @@ object LinkQueue {
       if (!r.optBoolean("ok") && r.optBoolean("unreachable") && size > 0 && Xfer.done.get() > 0) {
         val pct = (Xfer.done.get() * 100 / size).coerceIn(0, 99)
         r.put("detail", "dropped at $pct%, will carry on from there")
+      }
+      // A file that was still changing while it went (a download, a recording) may have arrived cut short or mixed: send it again from the start.
+      if (r.optBoolean("ok") && seenLen >= 0) {
+        val f = File(uri)
+        if (f.length() != seenLen || (!e.optBoolean("owned") && f.lastModified() != seenMt)) {
+          update(c, e.optString("id")) { it.put("tid", "").put("size", f.length()).put("mt", f.lastModified()) }
+          return JSONObject().put("ok", false).put("soft", true).put("mine", true).put("error", "$name changed while it was being sent, so it will be sent again.")
+        }
       }
       return r
     } finally { Xfer.finish() }

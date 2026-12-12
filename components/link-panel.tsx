@@ -10,7 +10,7 @@ import { SCREEN_PANEL } from "@/constants/screen";
 import { appAlert } from "@/lib/app-alert";
 import { runReconnect } from "@/lib/reconnect-flow";
 import { copyText } from "@/lib/clipboard";
-import { DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, openFolder, ringPhone, saveReceived, sendFile, sendItem, sendToPc, setSort, startPairing, startPcPairing, stopPairing, stopPcPairing, clipboardNow, listQueue, removeQueued, retryQueued, type Entry, PACK_OVER, batteryOk, checkPeer, refreshPeer, pullPending, sendTestFile, clearSendLog, manufacturer, networkInfo, openBatterySettings, packFiles, sendLog, type LogEntry } from "@/lib/link";
+import { DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, openFolder, ringPhone, saveReceived, sendFile, sendItem, sendToPc, setSort, startPairing, startPcPairing, stopPairing, stopPcPairing, clipboardNow, listQueue, removeQueued, retryQueued, type Entry, PACK_OVER, batteryOk, checkPeer, runSelfCheck, refreshPeer, pullPending, sendTestFile, clearSendLog, manufacturer, networkInfo, openBatterySettings, packFiles, sendLog, type LogEntry } from "@/lib/link";
 import { addNote, addTask, kv } from "@/lib/storage";
 import { contactsVcf, fileSizeOf, removeFile } from "@/lib/link-extras";
 import { VoiceRecorder } from "@/components/note-voice";
@@ -163,6 +163,15 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
   const [checks, setChecks] = useState<{ id: string; icon: keyof typeof MaterialIcons.glyphMap; label: string; hint: string; ok: boolean }[]>([]);
   const [checking, setChecking] = useState(false);
   const [testNote, setTestNote] = useState("");
+  const [selfSteps, setSelfSteps] = useState<Array<{ t: string; ok: boolean; note: string }>>([]);
+  const selfCheckOf = async (p: { pid: string; name: string }) => {
+    setSelfSteps([]);
+    setTestNote(`Checking everything with ${p.name}…`);
+    const steps = await runSelfCheck(p);
+    setSelfSteps(steps);
+    const bad = steps.filter((x) => !x.ok).length;
+    setTestNote(bad ? `${bad} thing${bad === 1 ? "" : "s"} to look at, shown below.` : "Everything passed. Files should go through.");
+  };
   const refreshOne = async (p: { pid: string; name: string }) => {
     setNote(`Looking for ${p.name}…`);
     setTestNote(`Looking for ${p.name}…`);
@@ -646,7 +655,9 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
           {getConfig().peers.map((p) => <SheetRow key={`t${p.pid}`} icon="science" label={`Send a test file to ${p.name}`} hint="A tiny file, sent right now, to see whether files really get through" onPress={() => void testPeer(p)} />)}
           {getConfig().peers.map((p) => <SheetRow key={`r${p.pid}`} icon="sync" label={`Refresh connection to ${p.name}`} hint="Looks for it again on this network and keeps the saved key" onPress={() => void refreshOne(p)} />)}
           {getConfig().peers.map((p) => <SheetRow key={`g${p.pid}`} icon="download" label={`Get files waiting on ${p.name}`} hint={`This phone fetches anything ${p.name} could not push to it`} onPress={() => void fetchWaiting(p)} />)}
+          {getConfig().peers.map((p) => <SheetRow key={`s${p.pid}`} icon="fact-check" label={`Self-check with ${p.name}`} hint="Tests every step a file needs, one by one" onPress={() => void selfCheckOf(p)} />)}
           {testNote ? <SheetRow icon="info-outline" label={testNote} /> : null}
+          {selfSteps.map((x, i) => <SheetRow key={`st${i}`} icon={x.ok ? "check-circle" : "error-outline"} label={x.t} hint={x.note || undefined} />)}
           <SheetRow icon="refresh" label="Check again" onPress={() => void runCheck()} />
         </SheetGroup>
       </Sheet>
@@ -654,7 +665,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
       <Sheet visible={logSheet} title="Send log" onClose={() => setLogSheet(false)} maxHeight="88%">
         {log.length ? (
           <SheetGroup>
-            {log.map((e, i) => <SheetRow key={`${e.ts}-${i}`} icon={e.kind === "failed" ? "error-outline" : e.kind === "received" ? "download" : e.kind === "waiting" ? "schedule" : "upload"} label={e.name || "Item"} hint={`${e.kind === "received" ? "Received from" : e.kind === "sent" ? "Sent to" : e.kind === "queued" ? "Queued for" : e.kind === "waiting" ? "Waiting for" : "Failed to"} ${e.peer || "the other phone"} · ${whenLine(e.ts)}${e.note ? ` · ${e.note}` : ""}`} />)}
+            {log.map((e, i) => <SheetRow key={`${e.ts}-${i}`} icon={e.kind === "failed" ? "error-outline" : e.kind === "received" ? "download" : e.kind === "waiting" ? "schedule" : e.kind === "problem" ? "report-problem" : "upload"} label={e.name || "Item"} hint={e.kind === "problem" ? `Something went wrong · ${whenLine(e.ts)}${e.note ? ` · ${e.note}` : ""}` : `${e.kind === "received" ? "Received from" : e.kind === "sent" ? "Sent to" : e.kind === "queued" ? "Queued for" : e.kind === "waiting" ? "Waiting for" : "Failed to"} ${e.peer || "the other phone"} · ${whenLine(e.ts)}${e.note ? ` · ${e.note}` : ""}`} />)}
           </SheetGroup>
         ) : <Text style={styles.hint}>Nothing yet. Files you send or receive will be listed here.</Text>}
         {log.length ? <SheetGroup><SheetRow icon="delete-outline" label="Clear the log" onPress={() => { clearSendLog(); setLog([]); }} /></SheetGroup> : null}

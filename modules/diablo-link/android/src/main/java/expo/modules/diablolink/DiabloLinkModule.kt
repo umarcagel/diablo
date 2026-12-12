@@ -79,19 +79,22 @@ class DiabloLinkModule : Module() {
       val arr = JSONArray(json)
       val dir = File(c.filesDir, "link-outbox").apply { mkdirs() }
       val out = File(dir, LinkConfig.randomHex(8))
+      val missing = ArrayList<String>()
       try {
         java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(java.io.FileOutputStream(out))).use { z ->
           z.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
           val buf = ByteArray(65536)
           for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
-            val src = LinkClient.openBody(c, o.getString("path")) ?: continue
+            val src = try { LinkClient.openBody(c, o.getString("path")) } catch (e: Exception) { null }
+            if (src == null) { missing.add(o.optString("name")); continue }
             val rel = o.optString("rel").trim('/')
             z.putNextEntry(java.util.zip.ZipEntry((if (rel.isBlank()) "" else "$rel/") + o.optString("name")))
             src.use { ins -> while (true) { val n = ins.read(buf); if (n < 0) break; z.write(buf, 0, n) } }
             z.closeEntry()
           }
         }
+        if (missing.isNotEmpty()) { out.delete(); return@AsyncFunction JSONObject().put("ok", false).put("error", "Could not find ${missing.size} of those files (${missing.first()}${if (missing.size > 1) " and more" else ""}). Nothing was packed, so nothing is missing from the other phone.").toString() }
         return@AsyncFunction JSONObject().put("ok", true).put("path", out.absolutePath).put("size", out.length()).put("name", name).toString()
       } catch (e: Exception) {
         out.delete()
@@ -109,6 +112,7 @@ class DiabloLinkModule : Module() {
     AsyncFunction("reconnectStart") { pid: String -> try { LinkReconnect.start(ctx(), pid).toString() } catch (e: Exception) { JSONObject().put("ok", false).put("error", "Could not start.").toString() } }
     AsyncFunction("reconnectWait") { pid: String -> try { LinkReconnect.wait(ctx(), pid).toString() } catch (e: Exception) { JSONObject().put("ok", false).put("error", "Could not finish.").toString() } }
     Function("reconnectApprove") { pid: String, yes: Boolean -> return@Function LinkReconnect.approve(ctx(), pid, yes) }
+    AsyncFunction("selfCheck") { pid: String -> try { LinkQueue.selfCheck(ctx(), pid) } catch (e: Exception) { "[]" } }
     AsyncFunction("pullNow") { pid: String -> LinkQueue.pullNow(ctx(), pid).toString() }
     AsyncFunction("testFile") { pid: String -> LinkQueue.testFile(ctx(), pid).toString() }
     Function("queueRetry") { id: String -> LinkQueue.retry(ctx(), id) }
@@ -221,7 +225,7 @@ class DiabloLinkModule : Module() {
     Function("outboxClear") { -> PcOutbox.clear(ctx()) }
     Function("setSnapshot") { json: String ->
       val c = ctx()
-      try { java.io.File(c.filesDir, "pc-snapshot.json").writeText(json) } catch (e: Exception) {}
+      try { SafeFile.write(java.io.File(c.filesDir, "pc-snapshot.json"), json) } catch (e: Exception) { LinkLog.problem("saving PC snapshot", e) }
     }
     /** Turns the connection back on after the app starts, if anything is paired. */
     Function("ensure") { ->

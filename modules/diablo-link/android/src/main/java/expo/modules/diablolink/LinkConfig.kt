@@ -18,7 +18,7 @@ object LinkConfig {
     if (file != null) return
     val f = File(ctx.filesDir, "link-config.json")
     file = f
-    data = try { JSONObject(f.readText()) } catch (e: Exception) { JSONObject() }
+    data = SafeFile.read(f) { JSONObject(it) } ?: JSONObject()
     if (!data.has("name")) data.put("name", Build.MODEL ?: "My phone")
     if (!data.has("peers")) data.put("peers", JSONArray())
     if (!data.has("roots")) data.put("roots", JSONArray())
@@ -40,7 +40,7 @@ object LinkConfig {
   }
 
   @Synchronized private fun save() {
-    try { file?.writeText(data.toString()) } catch (e: Exception) {}
+    try { file?.let { SafeFile.write(it, data.toString()) } } catch (e: Exception) { LinkLog.problem("saving pairing", e) }
   }
 
   @Synchronized fun name(): String = data.optString("name", "My phone")

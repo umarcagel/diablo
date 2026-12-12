@@ -24,8 +24,7 @@ object LinkClient {
   fun openBody(ctx: Context, uri: String): InputStream? = when {
     uri.isBlank() -> null
     uri.startsWith("content://") -> ctx.contentResolver.openInputStream(Uri.parse(uri))
-    uri.startsWith("file://") -> FileInputStream(File(Uri.parse(uri).path ?: uri))
-    else -> FileInputStream(File(uri))
+    else -> FileInputStream(File(LinkPaths.resolve(uri)))
   }
 
   /** One request and its answer. A file can be read from `bodyUri` and sent, and the answer's file can be saved to `saveTo`. */
@@ -71,7 +70,7 @@ object LinkClient {
         val from = resp.optLong("from", 0)
         val append = from > 0 && part.exists() && part.length() == from
         if (!append) part.delete()
-        try { File(dest.path + ".part.info").writeText("${resp.optLong("size", 0)}:${resp.optLong("mt", 0)}") } catch (e: Exception) {}
+        try { File(dest.path + ".part.info").writeText("${resp.optLong("size", 0)}:${resp.optLong("mt", 0)}") } catch (e: Exception) { LinkLog.problem("resume note", e) }
         Xfer.begin(dest.name, resp.optLong("size", 0), "receive", LinkConfig.peerName(pidHex))
         if (append) Xfer.add(from.toInt().coerceAtLeast(0))
         try {

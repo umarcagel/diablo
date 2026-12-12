@@ -189,6 +189,25 @@ export function parseQueue(raw: string): QueueEntry[] {
     return [];
   }
 }
+/** True when a location can be opened as it is: a full path, a content address or a file address. */
+export const isFullPath = (p: string): boolean => /^(\/|content:|file:)/.test(p);
+/** The Files page names things from the storage root ("Download/a.apk"); sending needs the full location. `resolve` turns the short form into the full one. */
+export function toFullPath(p: string, resolve: (p: string) => string): string {
+  const t = p.trim();
+  if (isFullPath(t)) return t;
+  const full = resolve(t);
+  return full && isFullPath(full) ? full : t;
+}
+export type SelfStep = { t: string; ok: boolean; note: string };
+export function parseSelfCheck(raw: string): SelfStep[] {
+  try {
+    const a = JSON.parse(raw);
+    return Array.isArray(a) ? a.map((x) => ({ t: String(x?.t ?? ""), ok: !!x?.ok, note: String(x?.note ?? "") })).filter((x) => x.t) : [];
+  } catch {
+    return [];
+  }
+}
+
 const QUEUE_KEEP_DAYS = 30;
 /** One line under a waiting item: what is happening and how long it will keep trying. */
 export function queueLine(e: QueueEntry, phone: string, now = Date.now()): string {

@@ -10,7 +10,7 @@ object PcOutbox {
   private const val MAX = 100
 
   private fun file(ctx: Context) = File(ctx.filesDir, "pc-outbox.json")
-  private fun load(ctx: Context): JSONArray = try { JSONArray(file(ctx).readText()) } catch (e: Exception) { JSONArray() }
+  private fun load(ctx: Context): JSONArray = SafeFile.read(file(ctx)) { JSONArray(it) } ?: JSONArray()
 
   @Synchronized fun add(ctx: Context, item: JSONObject) {
     val old = load(ctx)
@@ -18,7 +18,7 @@ object PcOutbox {
     item.put("id", LinkConfig.randomHex(6)).put("ts", System.currentTimeMillis())
     out.put(item)
     for (i in 0 until minOf(old.length(), MAX - 1)) out.put(old.getJSONObject(i))
-    try { file(ctx).writeText(out.toString()) } catch (e: Exception) {}
+    try { SafeFile.write(file(ctx), out.toString()) } catch (e: Exception) { LinkLog.problem("saving PC outbox", e) }
   }
 
   @Synchronized fun list(ctx: Context): JSONArray {

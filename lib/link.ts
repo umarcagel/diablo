@@ -6,7 +6,7 @@ import { absolutePath } from "./storage-api";
 import type { SharedFile } from "../shared/share";
 
 import { kv } from "./storage";
-import { buildSnapshot, destFolder, folderUri, parseQueue, transferId, updateVersionOf, type QueueEntry, mergeReceived, parseConfig, parseNearby, parseReceived, RECEIVED_KEY, type LinkConfig, type Nearby, type Peer, type Received } from "../shared/link";
+import { buildSnapshot, destFolder, isFullPath, toFullPath, parseSelfCheck, type SelfStep, folderUri, parseQueue, transferId, updateVersionOf, type QueueEntry, mergeReceived, parseConfig, parseNearby, parseReceived, RECEIVED_KEY, type LinkConfig, type Nearby, type Peer, type Received } from "../shared/link";
 
 type Native = {
   config(): string;
@@ -19,6 +19,7 @@ type Native = {
   reconnectWait(pid: string): Promise<string>;
   reconnectApprove(pid: string, yes: boolean): boolean;
   testFile(pid: string): Promise<string>;
+  selfCheck(pid: string): Promise<string>;
   networkInfo(): string;
   batteryOk(): boolean;
   manufacturer(): string;
@@ -145,6 +146,9 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function sendFile(peer: Peer, f: SendFile): Promise<Reply> {
   const n = nativeLink();
   if (!n) return { ok: false, error: "This version cannot share between phones." };
+  // A second safety net: whatever the caller did, a short location is turned into the full one here, and a file that cannot be found is refused at once.
+  f = { ...f, uri: toFullPath(f.uri, absolutePath) };
+  if (!isFullPath(f.uri)) return { ok: false, error: `Diablo could not find ${f.name}. Pick the file again.` };
   const tid = transferId(peer.pid, f.rel ?? "", f.name, f.size, f.mt ?? 0);
   return asReply(await n.queueFile(peer.pid, f.uri, f.name, f.size, f.rel ?? "", f.mt ?? 0, tid));
 }
@@ -347,7 +351,7 @@ export async function syncPcSnapshot(): Promise<void> {
 const MAX_SEND_FILES = 5000;
 /** Turns what was selected in Files (files and folders) into a flat list of files, each remembering the folder it came from. */
 /** Files shows paths from the storage root ("Download/a.apk"); sending needs the full location on the phone. */
-const fullPath = (p: string): string => (p.startsWith("/") || p.startsWith("content:") || p.startsWith("file:") ? p : absolutePath(p) || p);
+const fullPath = (p: string): string => toFullPath(p, absolutePath);
 export function expandForSend(items: Array<{ path: string; name: string; dir: boolean; size: number; modified?: number }>): { files: SharedFile[]; truncated: boolean } {
   const files: SharedFile[] = [];
   let truncated = false;
@@ -431,6 +435,15 @@ export const onReconnect = (fn: ((e: ReconnectEvent) => void) | null): void => {
   reconnectListener = fn;
 };
 
+/** Runs every step a file needs, one by one, and says which one fails and what to do. */
+export async function runSelfCheck(peer: { pid: string }): Promise<SelfStep[]> {
+  try {
+    const r = parseSelfCheck((await nativeLink()?.selfCheck(peer.pid)) ?? "[]");
+    return r.length ? r : [{ t: "Self-check", ok: false, note: "This version cannot run it." }];
+  } catch {
+    return [{ t: "Self-check", ok: false, note: "It could not run." }];
+  }
+}
 export type TestResult = { ok: boolean; ms: number; error: string };
 /** Sends one tiny file right now and says whether it arrived, and if not, why. */
 export async function sendTestFile(peer: Peer): Promise<TestResult> {

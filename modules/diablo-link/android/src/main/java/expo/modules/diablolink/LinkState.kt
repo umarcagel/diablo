@@ -53,6 +53,10 @@ object LinkLog {
       if (f.length() > 120_000) { val keep = f.readLines().takeLast(250); f.writeText(keep.joinToString("\n") + "\n") }
     } catch (e: Exception) {}
   }
+  /** Something went wrong that nobody asked about (a notification, a backup copy…): keep a short note so it can be seen in the Send log. */
+  fun problem(where: String, e: Throwable) {
+    try { add("problem", where, "", (e.javaClass.simpleName + (e.message?.let { ": $it" } ?: "")).take(150)) } catch (x: Exception) {}
+  }
   @Synchronized fun tail(n: Int): String {
     val ctx = LinkConfig.ctxApp ?: return "[]"
     val out = JSONArray()

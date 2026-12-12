@@ -760,3 +760,9 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.7.1 send from Files fix
 - Files-page paths are relative to the storage root ("Download/x"); `expandForSend` (lib/link.ts) now converts with `absolutePath`, and `LinkQueue.resolvePath` resolves leftovers in `addFile` and `attempt` (old stuck queue entries work after Try all now). addFile now rejects a missing file.
+
+## 3.8.0 hardening of sending
+- New `SafeFile.kt`: `SafeFile.write` (tmp file, `.bak`, rename) / `read` (falls back to `.bak`); used by LinkQueue, LinkConfig, PcOutbox, pc-snapshot. `LinkPaths.resolve/problem` is the single path resolver (used by `LinkClient.openBody`, `LinkQueue.resolvePath`, server `pull`); JS `toFullPath` in shared/link.ts is used by `expandForSend` and `sendFile`.
+- LinkQueue: `process()` starts one worker thread per peer (`busyPeers`), `processPeer` sends items and small files first; failed entries retry on `FAIL_WAITS` (10 min, 1 h, 6 h, daily; fields fails/failAt); size check from 1 MB; a file that changed while sending is re-queued with a new tid; `tidy()` every 6 h (old `.part`, orphan outbox copies, cache leftovers); `selfCheck(pid)` (JS `runSelfCheck`, rows in Connection check); `LinkLog.problem(where, e)` for formerly silent catches (kind "problem").
+- LinkServer.safeName: shortens by bytes, never ends in .part/.tmp/.bak. packZip fails loudly if any file is missing.
+- tests/send-contract.test.ts: behaviour tests for `toFullPath` plus source-contract tests that guard the Kotlin safety nets (no Kotlin compile or unit tests run in CI). Not device-tested.

@@ -148,7 +148,13 @@ object LinkServer {
     return d
   }
   fun safeName(n: String): String {
-    val s = n.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001f]"), "_").trim().trimStart('.').take(120)
+    var s = n.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001f]"), "_").trim().trimStart('.').trimEnd('.', ' ')
+    // Very long names cannot be saved on a phone: shorten the name but keep the ending (.jpg, .apk).
+    if (s.length > 120) { val dot = s.lastIndexOf('.'); val ext = if (dot > 0 && s.length - dot <= 12) s.substring(dot) else ""; s = s.substring(0, 120 - ext.length) + ext }
+    // A phone limits a name to 255 bytes, and accented letters or emoji take several bytes each.
+    while (s.toByteArray().size > 200 && s.length > 1) { val dot = s.lastIndexOf('.'); s = if (dot > 1 && s.length - dot <= 12) s.removeRange(dot - 1, dot) else s.dropLast(1) }
+    // Never let a received file look like one of Diablo's own half-finished files.
+    if (s.endsWith(".part", true) || s.endsWith(".tmp", true) || s.endsWith(".bak", true)) s += ".file"
     return s.ifBlank { "file" }
   }
   /** Where a received file goes (and its clean name). A file that belongs to a sent folder keeps its folders. */
@@ -177,8 +183,8 @@ object LinkServer {
 
   /** A finished file: tell the Gallery, show the notification, log it and hand it to the app. Never lets a failure here undo the save. */
   fun arrived(ctx: Context, dest: File, dir: File, from: String, written: Long) {
-    try { Arrivals.scan(ctx, dest) } catch (e: Exception) {}
-    try { Arrivals.notify(ctx, from, dest.name, dir) } catch (e: Exception) {}
+    try { Arrivals.scan(ctx, dest) } catch (e: Exception) { LinkLog.problem("adding ${dest.name} to Gallery", e) }
+    try { Arrivals.notify(ctx, from, dest.name, dir) } catch (e: Exception) { LinkLog.problem("notification for ${dest.name}", e) }
     LinkLog.add("received", dest.name, from)
     Inbox.add(JSONObject().put("kind", "file").put("title", dest.name).put("path", dest.absolutePath).put("size", written).put("from", from))
   }
@@ -266,7 +272,7 @@ object LinkServer {
             w.end()
             return
           }
-          val f = File(e.optString("uri"))
+          val f = File(LinkPaths.resolve(e.optString("uri")))
           if (!f.isFile) { fail(w, "The file is no longer on that phone."); return }
           val want = h.optLong("from", 0)
           val start = if (want > 0 && want < f.length() && h.optLong("xs") == f.length() && h.optLong("xm") == f.lastModified()) want else 0L
