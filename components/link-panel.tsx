@@ -9,7 +9,7 @@ import { QrScanner } from "@/components/qr-scanner";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { appAlert } from "@/lib/app-alert";
 import { copyText } from "@/lib/clipboard";
-import { DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, openFolder, ringPhone, saveReceived, sendFile, sendItem, sendToPc, setSort, startPairing, startPcPairing, stopPairing, stopPcPairing, clipboardNow, listQueue, removeQueued, retryQueued, type Entry, PACK_OVER, batteryOk, checkPeer, clearSendLog, manufacturer, networkInfo, openBatterySettings, packFiles, sendLog, type LogEntry } from "@/lib/link";
+import { DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, openFolder, ringPhone, saveReceived, sendFile, sendItem, sendToPc, setSort, startPairing, startPcPairing, stopPairing, stopPcPairing, clipboardNow, listQueue, removeQueued, retryQueued, type Entry, PACK_OVER, batteryOk, checkPeer, pullPending, sendTestFile, clearSendLog, manufacturer, networkInfo, openBatterySettings, packFiles, sendLog, type LogEntry } from "@/lib/link";
 import { addNote, addTask, kv } from "@/lib/storage";
 import { contactsVcf, fileSizeOf, removeFile } from "@/lib/link-extras";
 import { VoiceRecorder } from "@/components/note-voice";
@@ -161,6 +161,18 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
   const [log, setLog] = useState<LogEntry[]>([]);
   const [checks, setChecks] = useState<{ id: string; icon: keyof typeof MaterialIcons.glyphMap; label: string; hint: string; ok: boolean }[]>([]);
   const [checking, setChecking] = useState(false);
+  const [testNote, setTestNote] = useState("");
+  const testPeer = async (p: { pid: string; name: string }) => {
+    setTestNote(`Sending a test file to ${p.name}…`);
+    const r = await sendTestFile(p as never);
+    setTestNote(r.ok ? `Test file arrived on ${p.name} in ${(r.ms / 1000).toFixed(1)} s. Files can be sent.` : `The test file did not arrive: ${r.error || "no reason given"}`);
+  };
+  const fetchWaiting = async (p?: { pid: string; name: string }) => {
+    setTestNote(p ? `Asking ${p.name} for files waiting for this phone…` : "Asking your other phones for waiting files…");
+    const r = await pullPending(p?.pid ?? "");
+    setTestNote(r.ok ? (r.got ? `Got ${r.got} item${r.got === 1 ? "" : "s"} from the other phone. They are in your received files.` : "Nothing is waiting on the other phone.") : `Could not fetch: ${r.error || "the other phone did not answer"}`);
+    if (r.got) void refresh();
+  };
   const runCheck = async () => {
     setChecking(true);
     const rows: typeof checks = [];
@@ -444,6 +456,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
                 <SheetRow icon="wifi-tethering" label={cfg.peers.length + cfg.pcs.length ? "Always connected" : "Not connected yet"} hint={cfg.peers.length + cfg.pcs.length ? "Stays connected on its own, even after a restart. A small silent notification keeps it alive." : "Add a phone or a PC below"} />
               )}
               {cfg.peers.length + cfg.pcs.length ? <SheetRow icon="battery-charging-full" label={batteryOk() ? "Battery: Unrestricted" : "Battery: tap to allow Diablo"} hint={batteryOk() ? "Android will not pause the connection" : "Choose Diablo, then Unrestricted, so Android never pauses the connection"} onPress={openBattery} /> : null}
+              {cfg.peers.length ? <SheetRow icon="download" label="Get pending files" hint="Fetch what your other phone could not send here" onPress={() => { setCheckSheet(true); void fetchWaiting(); }} /> : null}
               {cfg.peers.length + cfg.pcs.length ? <SheetRow icon="network-check" label="Connection check" hint="Network, background, space and whether the other phone answers" onPress={() => { setCheckSheet(true); void runCheck(); }} /> : null}
               {cfg.peers.length + cfg.pcs.length ? <SheetRow icon="history" label="Send log" hint="What was sent and received, and what went wrong" onPress={() => { setLog(sendLog(100)); setLogSheet(true); }} /> : null}
               <SheetRow icon="folder-special" label="Where received files go" hint={cfg.sort ? "Pictures, Movies and Music get their own Diablo Link folders; the rest go to Downloads" : "Everything goes to Downloads › Diablo Link"} onPress={() => setWhereSheet(true)} />
@@ -616,6 +629,9 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
           {checks.map((c) => <SheetRow key={c.id} icon={c.ok ? "check-circle" : "error-outline"} label={c.label} hint={c.hint} onPress={c.id === "bat" && !c.ok ? openBattery : undefined} />)}
         </SheetGroup>
         <SheetGroup>
+          {getConfig().peers.map((p) => <SheetRow key={`t${p.pid}`} icon="science" label={`Send a test file to ${p.name}`} hint="A tiny file, sent right now, to see whether files really get through" onPress={() => void testPeer(p)} />)}
+          {getConfig().peers.map((p) => <SheetRow key={`g${p.pid}`} icon="download" label={`Get files waiting on ${p.name}`} hint={`This phone fetches anything ${p.name} could not push to it`} onPress={() => void fetchWaiting(p)} />)}
+          {testNote ? <SheetRow icon="info-outline" label={testNote} /> : null}
           <SheetRow icon="refresh" label="Check again" onPress={() => void runCheck()} />
         </SheetGroup>
       </Sheet>
@@ -623,7 +639,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
       <Sheet visible={logSheet} title="Send log" onClose={() => setLogSheet(false)} maxHeight="88%">
         {log.length ? (
           <SheetGroup>
-            {log.map((e, i) => <SheetRow key={`${e.ts}-${i}`} icon={e.kind === "failed" ? "error-outline" : e.kind === "received" ? "download" : "upload"} label={e.name || "Item"} hint={`${e.kind === "received" ? "Received from" : e.kind === "sent" ? "Sent to" : "Failed to"} ${e.peer || "the other phone"} · ${whenLine(e.ts)}${e.note ? ` · ${e.note}` : ""}`} />)}
+            {log.map((e, i) => <SheetRow key={`${e.ts}-${i}`} icon={e.kind === "failed" ? "error-outline" : e.kind === "received" ? "download" : e.kind === "waiting" ? "schedule" : "upload"} label={e.name || "Item"} hint={`${e.kind === "received" ? "Received from" : e.kind === "sent" ? "Sent to" : e.kind === "queued" ? "Queued for" : e.kind === "waiting" ? "Waiting for" : "Failed to"} ${e.peer || "the other phone"} · ${whenLine(e.ts)}${e.note ? ` · ${e.note}` : ""}`} />)}
           </SheetGroup>
         ) : <Text style={styles.hint}>Nothing yet. Files you send or receive will be listed here.</Text>}
         {log.length ? <SheetGroup><SheetRow icon="delete-outline" label="Clear the log" onPress={() => { clearSendLog(); setLog([]); }} /></SheetGroup> : null}

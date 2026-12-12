@@ -12,6 +12,8 @@ type Native = {
   takeTileRequest(): boolean;
   setOffers(on: boolean): void;
   checkPeer(pid: string): Promise<string>;
+  pullNow(pid: string): Promise<string>;
+  testFile(pid: string): Promise<string>;
   networkInfo(): string;
   batteryOk(): boolean;
   manufacturer(): string;
@@ -377,6 +379,26 @@ export async function checkPeer(peer: Peer): Promise<PeerCheck> {
     return { ...bad, ...JSON.parse((await nativeLink()?.checkPeer(peer.pid)) ?? "{}") };
   } catch {
     return bad;
+  }
+}
+export type TestResult = { ok: boolean; ms: number; error: string };
+/** Sends one tiny file right now and says whether it arrived, and if not, why. */
+export async function sendTestFile(peer: Peer): Promise<TestResult> {
+  try {
+    const r = JSON.parse((await nativeLink()?.testFile(peer.pid)) ?? "{}");
+    return { ok: !!r.ok, ms: Number(r.ms) || 0, error: String(r.error ?? "") };
+  } catch {
+    return { ok: false, ms: 0, error: "This version cannot send a test file." };
+  }
+}
+export type PullResult = { ok: boolean; got: number; error: string; unreachable: boolean };
+/** Asks the other phone (or every paired phone) for the files and notes it has waiting for this one, and fetches them. */
+export async function pullPending(pid = ""): Promise<PullResult> {
+  try {
+    const r = JSON.parse((await nativeLink()?.pullNow(pid)) ?? "{}");
+    return { ok: !!r.ok, got: Number(r.got) || 0, error: String(r.error ?? ""), unreachable: !!r.unreachable };
+  } catch {
+    return { ok: false, got: 0, error: "This version cannot fetch files.", unreachable: false };
   }
 }
 /** This phone's network addresses (Wi-Fi or its own hotspot) and free space. */

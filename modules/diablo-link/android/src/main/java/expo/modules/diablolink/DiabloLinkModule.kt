@@ -105,6 +105,8 @@ class DiabloLinkModule : Module() {
       if (t > 0L) sp.edit().remove("asked").apply()
       return@Function t > 0L && System.currentTimeMillis() - t < 60_000L
     }
+    AsyncFunction("pullNow") { pid: String -> LinkQueue.pullNow(ctx(), pid).toString() }
+    AsyncFunction("testFile") { pid: String -> LinkQueue.testFile(ctx(), pid).toString() }
     Function("queueRetry") { id: String -> LinkQueue.retry(ctx(), id) }
     Function("setSort") { on: Boolean -> ctx(); LinkConfig.setSort(on) }
     Function("setName") { name: String -> ctx(); LinkConfig.setName(name) }

@@ -33,8 +33,8 @@ object LinkClient {
     val sock = Socket()
     Locks.acquire(ctx)
     try {
-      sock.connect(InetSocketAddress(host, port), 4000)
-      sock.soTimeout = 30000
+      sock.connect(InetSocketAddress(host, port), 6000)
+      sock.soTimeout = 60000
       val out = BufferedOutputStream(sock.getOutputStream(), 65536)
       val ins = BufferedInputStream(sock.getInputStream(), 65536)
       val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
@@ -48,14 +48,14 @@ object LinkClient {
       // Carrying on a download that was cut off: ask for the rest, and say which version of the file we have.
       val partFile = if (saveTo.isNotBlank()) File(saveTo + ".part") else null
       val infoFile = if (saveTo.isNotBlank()) File(saveTo + ".part.info") else null
-      if (header.optString("op") == "get" && partFile != null && infoFile != null) {
+      if ((header.optString("op") == "get" || header.optString("op") == "pull") && partFile != null && infoFile != null) {
         val bits = try { infoFile.readText().split(":") } catch (e: Exception) { emptyList() }
         if (partFile.exists() && bits.size == 2 && bits[0].toLongOrNull() != null && bits[1].toLongOrNull() != null) {
           header.put("from", partFile.length()).put("xs", bits[0].toLong()).put("xm", bits[1].toLong())
         } else { partFile.delete(); infoFile.delete() }
       }
+      val body = try { openBody(ctx, bodyUri) } catch (e: Exception) { return JSONObject().put("ok", false).put("error", "Could not read the file on this phone (${e.javaClass.simpleName}).") }
       w.write(header.toString().toByteArray())
-      val body = openBody(ctx, bodyUri)
       if (body != null) body.use { b ->
         // Carrying on an upload: the other phone told us how much it already has.
         var skip = if (header.optString("op") == "put") header.optLong("from", 0) else 0L
@@ -90,11 +90,13 @@ object LinkClient {
     } catch (e: javax.crypto.AEADBadTagException) {
       return JSONObject().put("ok", false).put("error", "The other phone did not accept this connection. Check the code or pair again.")
     } catch (e: java.net.ConnectException) {
-      return JSONObject().put("ok", false).put("error", "Could not reach the other phone. Check that it is on the same Wi-Fi and Diablo is installed there.").put("unreachable", true)
+      return JSONObject().put("ok", false).put("error", "Could not reach the other phone. Check that it is on the same Wi-Fi and Diablo is installed there.").put("detail", "nothing answered at that address").put("unreachable", true)
     } catch (e: SocketTimeoutException) {
-      return JSONObject().put("ok", false).put("error", "The other phone did not answer.").put("unreachable", true)
+      return JSONObject().put("ok", false).put("error", "The other phone did not answer.").put("detail", "timed out").put("unreachable", true)
+    } catch (e: java.io.EOFException) {
+      return JSONObject().put("ok", false).put("error", "The other phone closed the connection.").put("detail", "the other phone hung up without a reason").put("unreachable", true)
     } catch (e: Exception) {
-      return JSONObject().put("ok", false).put("error", e.message ?: "The connection failed.").put("unreachable", true)
+      return JSONObject().put("ok", false).put("error", e.message ?: "The connection failed.").put("detail", (e.javaClass.simpleName + (e.message?.let { ": " + it.take(60) } ?: ""))).put("unreachable", true)
     } finally {
       try { sock.close() } catch (e: Exception) {}
       Locks.release()

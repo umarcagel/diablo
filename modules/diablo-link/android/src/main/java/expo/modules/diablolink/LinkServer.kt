@@ -113,6 +113,12 @@ object LinkServer {
   private fun reply(w: FrameWriter, o: JSONObject) { w.write(o.toString().toByteArray()); w.end() }
   private fun fail(w: FrameWriter, why: String) = reply(w, JSONObject().put("ok", false).put("error", why))
   private fun drain(r: FrameReader) { while (r.read().isNotEmpty()) { } }
+  /** Says why a request was refused, after reading the rest of it so the sender can read the answer. soft = worth trying again later. */
+  private fun refuse(r: FrameReader, w: FrameWriter, why: String, soft: Boolean) {
+    try { drain(r) } catch (e: Exception) {}
+    reply(w, JSONObject().put("ok", false).put("error", why).put("soft", soft))
+  }
+  const val SKEW_MS = 15L * 60 * 1000
 
   fun allowed(path: String): File? {
     return try {
@@ -135,6 +141,10 @@ object LinkServer {
     }
     val d = File(Environment.getExternalStoragePublicDirectory(base), "Diablo Link")
     d.mkdirs()
+    if (d.isDirectory && d.canWrite()) return d
+    // This phone does not let Diablo write there (no all-files access): keep files in Diablo's own folder instead of failing.
+    val own = LinkConfig.ctxApp?.getExternalFilesDir(null) ?: LinkConfig.ctxApp?.filesDir
+    if (own != null) { val f = File(own, "Diablo Link"); f.mkdirs(); if (f.isDirectory) return f }
     return d
   }
   fun safeName(n: String): String {
@@ -165,11 +175,20 @@ object LinkServer {
     return f
   }
 
+  /** A finished file: tell the Gallery, show the notification, log it and hand it to the app. Never lets a failure here undo the save. */
+  fun arrived(ctx: Context, dest: File, dir: File, from: String, written: Long) {
+    try { Arrivals.scan(ctx, dest) } catch (e: Exception) {}
+    try { Arrivals.notify(ctx, from, dest.name, dir) } catch (e: Exception) {}
+    LinkLog.add("received", dest.name, from)
+    Inbox.add(JSONObject().put("kind", "file").put("title", dest.name).put("path", dest.absolutePath).put("size", written).put("from", from))
+  }
+
   private fun handle(ctx: Context, sock: Socket) {
     var isPair = false
+    var wOut: FrameWriter? = null
     Locks.acquire(ctx)
     try {
-      sock.soTimeout = 30000
+      sock.soTimeout = 60000
       val ins = BufferedInputStream(sock.getInputStream(), 65536)
       val out = BufferedOutputStream(sock.getOutputStream(), 65536)
       val pid = hex(readN(ins, 8))
@@ -180,13 +199,19 @@ object LinkServer {
       val key = LinkCrypto.key(secret, salt)
       val r = FrameReader(ins, key, 0)
       val w = FrameWriter(out, key, 1)
+      wOut = w
       val h = JSONObject(String(r.read(), Charsets.UTF_8))
       val now = System.currentTimeMillis()
-      if (abs(now - h.optLong("ts")) > 120000) return
+      val skew = now - h.optLong("ts")
+      if (abs(skew) > SKEW_MS) {
+        val mins = abs(skew) / 60000
+        refuse(r, w, "The clocks of the two phones differ by $mins minutes. Set both to automatic date and time.", true)
+        return
+      }
       val sid = hex(salt)
       synchronized(seen) {
         val iter = seen.entries.iterator()
-        while (iter.hasNext()) if (now - iter.next().value > 300000) iter.remove()
+        while (iter.hasNext()) if (now - iter.next().value > 2 * SKEW_MS + 60000) iter.remove()
         if (seen.containsKey(sid)) return
         seen[sid] = now
       }
@@ -223,6 +248,43 @@ object LinkServer {
           val p = if (tid == null) null else partFile(dir, tid)
           reply(w, JSONObject().put("ok", true).put("have", if (p != null && p.exists()) p.length() else 0L))
         }
+        "pending" -> {
+          drain(r)
+          reply(w, JSONObject().put("ok", true).put("items", LinkQueue.pendingFor(ctx, pid)))
+        }
+        "pull" -> {
+          drain(r)
+          val e = LinkQueue.entry(ctx, h.optString("id"), pid)
+          if (e == null) { fail(w, "That item is no longer waiting."); return }
+          if (e.optString("kind") == "item") {
+            val bytes = e.optString("text").toByteArray()
+            w.write(JSONObject().put("ok", true).put("item", true).put("kind", e.optString("ikind", "text")).put("title", e.optString("title")).put("size", bytes.size).put("from", 0).toString().toByteArray())
+            var off = 0
+            while (off < bytes.size) { val n = minOf(LinkCrypto.FRAME, bytes.size - off); w.write(bytes, off, n); off += n }
+            w.end()
+            return
+          }
+          val f = File(e.optString("uri"))
+          if (!f.isFile) { fail(w, "The file is no longer on that phone."); return }
+          val want = h.optLong("from", 0)
+          val start = if (want > 0 && want < f.length() && h.optLong("xs") == f.length() && h.optLong("xm") == f.lastModified()) want else 0L
+          LinkQueue.markPull(ctx, e.optString("id"))
+          w.write(JSONObject().put("ok", true).put("size", f.length()).put("mt", f.lastModified()).put("from", start).put("name", f.name).toString().toByteArray())
+          Xfer.begin(e.optString("title", f.name), f.length(), "send", from)
+          try {
+            FileInputStream(f).use { fi ->
+              var left = start
+              while (left > 0) { val sk = fi.skip(left); if (sk <= 0) break; left -= sk }
+              w.stream(fi) { n -> Xfer.add(n) }
+            }
+          } finally { Xfer.finish() }
+          w.end()
+        }
+        "done" -> {
+          drain(r)
+          LinkQueue.complete(ctx, h.optString("id"), pid)
+          reply(w, JSONObject().put("ok", true))
+        }
         "put" -> {
           val (dir, clean) = targetDir(h)
           val dest = uniqueFile(dir, clean)
@@ -232,18 +294,27 @@ object LinkServer {
           val declared = h.optLong("size", 0)
           val resumeAt = h.optLong("from", 0)
           val append = tid != null && resumeAt > 0 && part.exists() && part.length() == resumeAt
+          if (declared > 0) {
+            val free = try { dir.usableSpace } catch (e: Exception) { Long.MAX_VALUE }
+            if (free < declared - (if (append) resumeAt else 0L) + 10L * 1024 * 1024) { refuse(r, w, "${LinkConfig.name()} has only ${Fmt.size(free)} free. Free some space there.", true); return }
+          }
+          val fo = try { FileOutputStream(part, append) } catch (e: Exception) { null }
+          if (fo == null) { refuse(r, w, "${LinkConfig.name()} cannot save files in its Diablo Link folder. Open Diablo there, allow file access, then try again.", true); return }
           Xfer.begin(dest.name, declared, "receive", from)
           var written = if (append) resumeAt else 0L
           if (append) Xfer.add(resumeAt.toInt().coerceAtLeast(0))
+          var ioErr: String? = null
           try {
-            FileOutputStream(part, append).use { fo -> r.stream(fo) { n -> written += n; Xfer.add(n) } }
-          } finally { Xfer.finish() }
-          if (declared > 0 && written != declared) { if (tid == null) part.delete(); fail(w, "The file did not arrive completely."); return }
-          if (!part.renameTo(dest)) { part.delete(); fail(w, "Could not save the file."); return }
-          Arrivals.scan(ctx, dest)
-          Arrivals.notify(ctx, from, dest.name, dir)
-          LinkLog.add("received", dest.name, from)
-          Inbox.add(JSONObject().put("kind", "file").put("title", dest.name).put("path", dest.absolutePath).put("size", written).put("from", from))
+            // Keep reading even if writing fails, so the sender can still get the reason.
+            r.stream(object : java.io.OutputStream() {
+              override fun write(b: Int) { write(byteArrayOf(b.toByte()), 0, 1) }
+              override fun write(b: ByteArray, off: Int, len: Int) { if (ioErr == null) try { fo.write(b, off, len) } catch (e: java.io.IOException) { ioErr = e.message ?: "write failed" } }
+            }) { n -> written += n; Xfer.add(n) }
+          } finally { Xfer.finish(); try { fo.close() } catch (e: Exception) {} }
+          if (ioErr != null) { reply(w, JSONObject().put("ok", false).put("soft", true).put("error", "${LinkConfig.name()} could not write the file (${ioErr}). It may be out of space.")); return }
+          if (declared > 0 && written != declared) { if (tid == null) part.delete(); reply(w, JSONObject().put("ok", false).put("soft", true).put("error", "The file did not arrive completely.")); return }
+          if (!part.renameTo(dest)) { part.delete(); reply(w, JSONObject().put("ok", false).put("soft", true).put("error", "${LinkConfig.name()} could not save the finished file.")); return }
+          arrived(ctx, dest, dir, from, written)
           reply(w, JSONObject().put("ok", true).put("path", dest.absolutePath))
         }
         "list" -> {
@@ -286,6 +357,7 @@ object LinkServer {
     } catch (e: javax.crypto.AEADBadTagException) {
       if (isPair && ++pairFails >= 5) { pairingSecret = null; pairFails = 0 }
     } catch (e: Exception) {
+      try { wOut?.let { reply(it, JSONObject().put("ok", false).put("error", "${LinkConfig.name()} had a problem: ${e.javaClass.simpleName}${e.message?.let { ": " + it.take(80) } ?: ""}").put("soft", true)) } } catch (x: Exception) {}
     } finally {
       try { sock.close() } catch (e: Exception) {}
       Locks.release()
