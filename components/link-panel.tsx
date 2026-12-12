@@ -8,8 +8,9 @@ import { QrCode } from "@/components/qr-code";
 import { QrScanner } from "@/components/qr-scanner";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { appAlert } from "@/lib/app-alert";
+import { runReconnect } from "@/lib/reconnect-flow";
 import { copyText } from "@/lib/clipboard";
-import { DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, openFolder, ringPhone, saveReceived, sendFile, sendItem, sendToPc, setSort, startPairing, startPcPairing, stopPairing, stopPcPairing, clipboardNow, listQueue, removeQueued, retryQueued, type Entry, PACK_OVER, batteryOk, checkPeer, pullPending, sendTestFile, clearSendLog, manufacturer, networkInfo, openBatterySettings, packFiles, sendLog, type LogEntry } from "@/lib/link";
+import { DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, openFolder, ringPhone, saveReceived, sendFile, sendItem, sendToPc, setSort, startPairing, startPcPairing, stopPairing, stopPcPairing, clipboardNow, listQueue, removeQueued, retryQueued, type Entry, PACK_OVER, batteryOk, checkPeer, refreshPeer, pullPending, sendTestFile, clearSendLog, manufacturer, networkInfo, openBatterySettings, packFiles, sendLog, type LogEntry } from "@/lib/link";
 import { addNote, addTask, kv } from "@/lib/storage";
 import { contactsVcf, fileSizeOf, removeFile } from "@/lib/link-extras";
 import { VoiceRecorder } from "@/components/note-voice";
@@ -162,6 +163,16 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
   const [checks, setChecks] = useState<{ id: string; icon: keyof typeof MaterialIcons.glyphMap; label: string; hint: string; ok: boolean }[]>([]);
   const [checking, setChecking] = useState(false);
   const [testNote, setTestNote] = useState("");
+  const refreshOne = async (p: { pid: string; name: string }) => {
+    setNote(`Looking for ${p.name}…`);
+    setTestNote(`Looking for ${p.name}…`);
+    const r = await refreshPeer(p);
+    const msg = r.state === "ok" ? `Connected to ${p.name} (${r.ms} ms${r.ver ? `, Diablo ${r.ver}` : ""}). Anything waiting is sent now.` : r.state === "key" ? `${p.name} is there, but the saved connection no longer works.` : `Could not find ${p.name}. Open Diablo there, on the same Wi-Fi or hotspot.${r.error ? ` (${r.error})` : ""}`;
+    setNote(msg);
+    setTestNote(msg);
+    if (r.state === "key") appAlert("Reconnect with a code?", `${p.name} answers but does not accept the saved key. You can reconnect with a matching code. Your waiting files stay.`, [{ text: "Later", style: "cancel" }, { text: "Reconnect", onPress: () => void runReconnect(p.pid, p.name, setNote) }]);
+    void refresh();
+  };
   const testPeer = async (p: { pid: string; name: string }) => {
     setTestNote(`Sending a test file to ${p.name}…`);
     const r = await sendTestFile(p as never);
@@ -513,6 +524,8 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
               <SheetRow icon="notifications-active" label="Find that phone" hint="Rings it loudly, even on silent" onPress={() => { const p = peerSheet; setPeerSheet(null); void guard("Ringing…", () => ringPhone(p), `${p.name} is ringing. It stops by itself after a minute.`); }} />
             </SheetGroup>
             <SheetGroup>
+              <SheetRow icon="sync" label="Refresh connection" hint="Looks for the phone again and keeps everything" onPress={() => { const p = peerSheet; setPeerSheet(null); void refreshOne(p); }} />
+              <SheetRow icon="vpn-key" label="Reconnect with a code" hint="If it stopped working after a reinstall. Both phones show the same code" onPress={() => { const p = peerSheet; setPeerSheet(null); void runReconnect(p.pid, p.name, setNote); }} />
               <SheetRow icon="edit" label="Rename" onPress={() => { setNameIn(peerSheet.name); setRename(peerSheet); setPeerSheet(null); }} />
               <SheetRow icon="link-off" label="Unpair" danger onPress={() => unpair(peerSheet)} />
             </SheetGroup>
@@ -618,6 +631,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
         {queueItem ? (
           <SheetGroup>
             <SheetRow icon="refresh" label="Try again now" onPress={() => { retryQueued(queueItem.id); setQueueItem(null); setQueue(listQueue()); }} />
+            {cfg.peers.find((p) => p.pid === queueItem.pid) ? <SheetRow icon="sync" label="Refresh connection" hint="Look for the phone again, keeping the saved key" onPress={() => { const p = cfg.peers.find((x) => x.pid === queueItem.pid); setQueueItem(null); if (p) void refreshOne(p); }} /> : null}
             <SheetRow icon="close" label="Remove from the list" danger onPress={() => { removeQueued(queueItem.id); setQueueItem(null); setQueue(listQueue()); }} />
           </SheetGroup>
         ) : null}
@@ -630,6 +644,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
         </SheetGroup>
         <SheetGroup>
           {getConfig().peers.map((p) => <SheetRow key={`t${p.pid}`} icon="science" label={`Send a test file to ${p.name}`} hint="A tiny file, sent right now, to see whether files really get through" onPress={() => void testPeer(p)} />)}
+          {getConfig().peers.map((p) => <SheetRow key={`r${p.pid}`} icon="sync" label={`Refresh connection to ${p.name}`} hint="Looks for it again on this network and keeps the saved key" onPress={() => void refreshOne(p)} />)}
           {getConfig().peers.map((p) => <SheetRow key={`g${p.pid}`} icon="download" label={`Get files waiting on ${p.name}`} hint={`This phone fetches anything ${p.name} could not push to it`} onPress={() => void fetchWaiting(p)} />)}
           {testNote ? <SheetRow icon="info-outline" label={testNote} /> : null}
           <SheetRow icon="refresh" label="Check again" onPress={() => void runCheck()} />

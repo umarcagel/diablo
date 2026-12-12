@@ -74,4 +74,21 @@ object Arrivals {
       nm.notify(ID, b.build())
     } catch (e: Exception) {}
   }
+
+  /** A short notification that opens Diablo (a request that needs the user's answer). */
+  @Synchronized fun alert(ctx: Context, title: String, text: String) {
+    try {
+      val app = ctx.applicationContext
+      val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("diablo-prompts", "Questions from your other phone", NotificationManager.IMPORTANCE_DEFAULT))
+      val b = NotificationCompat.Builder(app, "diablo-prompts")
+        .setSmallIcon(app.applicationInfo.icon)
+        .setContentTitle(title)
+        .setContentText(text)
+        .setAutoCancel(true)
+        .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+      openIntent(app, null)?.let { b.setContentIntent(it) }
+      nm.notify(ID + 2, b.build())
+    } catch (e: Exception) {}
+  }
 }

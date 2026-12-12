@@ -57,16 +57,29 @@ class LinkService : Service() {
   }
 
   private var netCb: android.net.ConnectivityManager.NetworkCallback? = null
-  /** When Wi-Fi or a hotspot appears or changes, try the waiting items straight away. */
+  private var apReceiver: android.content.BroadcastReceiver? = null
+  private val kickHandler = android.os.Handler(android.os.Looper.getMainLooper())
+  private val kickRun = Runnable { LinkQueue.retry(applicationContext, "") }
+  /** Wi-Fi or a hotspot came, went or changed. Wait a few seconds (it often flickers), then look for the other phone and send what is waiting. */
+  private fun kick() { kickHandler.removeCallbacks(kickRun); kickHandler.postDelayed(kickRun, 3000) }
   private fun watchNetwork() {
     if (netCb != null) return
     try {
       val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
       val cb = object : android.net.ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: android.net.Network) { LinkQueue.retry(applicationContext, "") }
+        override fun onAvailable(network: android.net.Network) { kick() }
+        override fun onLost(network: android.net.Network) { kick() }
+        override fun onLinkPropertiesChanged(network: android.net.Network, lp: android.net.LinkProperties) { kick() }
       }
       cm.registerNetworkCallback(android.net.NetworkRequest.Builder().build(), cb)
       netCb = cb
+    } catch (e: Exception) {}
+    // This phone's own hotspot being switched on or off does not always raise a network callback.
+    try {
+      val rc = object : android.content.BroadcastReceiver() { override fun onReceive(c: Context?, i: Intent?) { kick() } }
+      val f = android.content.IntentFilter().also { it.addAction("android.net.wifi.WIFI_AP_STATE_CHANGED"); it.addAction("android.net.conn.TETHER_STATE_CHANGED"); it.addAction(android.net.wifi.WifiManager.WIFI_STATE_CHANGED_ACTION) }
+      androidx.core.content.ContextCompat.registerReceiver(this, rc, f, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+      apReceiver = rc
     } catch (e: Exception) {}
   }
 
@@ -145,6 +158,9 @@ class LinkService : Service() {
     NewFileWatcher.stop(this)
     try { netCb?.let { (getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).unregisterNetworkCallback(it) } } catch (e: Exception) {}
     netCb = null
+    try { apReceiver?.let { unregisterReceiver(it) } } catch (e: Exception) {}
+    apReceiver = null
+    kickHandler.removeCallbacks(kickRun)
     LinkServer.stop()
     PcServer.stop()
     super.onDestroy()

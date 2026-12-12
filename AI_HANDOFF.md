@@ -752,3 +752,8 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.6.1 viewer layout
 - `components/file-viewer.tsx`: top bar and bottom action bar are in normal flow with solid background; the media area is measured with onLayout (`area`) instead of overlaying the picture.
+
+## 3.7.0 quick send, network healing, reconnect
+- `components/quick-send.tsx`: index.tsx renders it instead of LinkPanel when a send payload (`linkPending`) exists and a phone is paired (`linkFull` forces the full panel). One phone + no PC sends at once; result sheet has Undo (removeQueued by queue id).
+- LinkService: `kick()` debounces (3 s) network callbacks (available/lost/link properties) and a receiver for WIFI_AP_STATE_CHANGED / TETHER_STATE_CHANGED / WIFI_STATE_CHANGED -> `LinkQueue.retry`. `LinkQueue.refresh(pid)` (state ok|key|unreachable; `hungup` flag set by LinkClient on EOF/bad tag and propagated by `call`), `noteKeyProblem` (2 hang-ups in a row -> Inbox kind keyproblem, at most every 30 min).
+- `LinkReconnect.kt`: pid `ffffffffffffffff` channel framed with a fixed public secret; ops rec/recpoll; ECDH P-256 -> new peer secret = sha256(label+shared), 6-digit SAS from both public keys; `approve` on the asked phone saves the key, `wait` on the asking phone polls then saves. Inbox kind `reconnect` carries pid/title/sas. JS: `lib/reconnect-flow.ts` (runReconnect/askReconnect), `onReconnect` in lib/link.ts, rows in link-panel (peer sheet, waiting item sheet, Connection check). Not device-tested.

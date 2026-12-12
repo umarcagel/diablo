@@ -88,13 +88,13 @@ object LinkClient {
       }
       return resp
     } catch (e: javax.crypto.AEADBadTagException) {
-      return JSONObject().put("ok", false).put("error", "The other phone did not accept this connection. Check the code or pair again.")
+      return JSONObject().put("ok", false).put("error", "The other phone did not accept this connection. Check the code or pair again.").put("hungup", true)
     } catch (e: java.net.ConnectException) {
       return JSONObject().put("ok", false).put("error", "Could not reach the other phone. Check that it is on the same Wi-Fi and Diablo is installed there.").put("detail", "nothing answered at that address").put("unreachable", true)
     } catch (e: SocketTimeoutException) {
       return JSONObject().put("ok", false).put("error", "The other phone did not answer.").put("detail", "timed out").put("unreachable", true)
     } catch (e: java.io.EOFException) {
-      return JSONObject().put("ok", false).put("error", "The other phone closed the connection.").put("detail", "the other phone hung up without a reason").put("unreachable", true)
+      return JSONObject().put("ok", false).put("error", "The other phone closed the connection.").put("detail", "the other phone hung up without a reason").put("unreachable", true).put("hungup", true)
     } catch (e: Exception) {
       return JSONObject().put("ok", false).put("error", e.message ?: "The connection failed.").put("detail", (e.javaClass.simpleName + (e.message?.let { ": " + it.take(60) } ?: ""))).put("unreachable", true)
     } finally {

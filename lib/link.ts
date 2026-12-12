@@ -13,6 +13,10 @@ type Native = {
   setOffers(on: boolean): void;
   checkPeer(pid: string): Promise<string>;
   pullNow(pid: string): Promise<string>;
+  refreshPeer(pid: string): Promise<string>;
+  reconnectStart(pid: string): Promise<string>;
+  reconnectWait(pid: string): Promise<string>;
+  reconnectApprove(pid: string, yes: boolean): boolean;
   testFile(pid: string): Promise<string>;
   networkInfo(): string;
   batteryOk(): boolean;
@@ -277,7 +281,10 @@ export async function pullInbox(): Promise<{ list: Received[]; paired: string[] 
     } catch {}
     void syncPcSnapshot();
   }
-  const items = all.filter((i) => !i.auto);
+  for (const x of all as Array<{ kind?: string; title?: string; text?: string; pid?: string }>) {
+    if (x.kind === "reconnect" || x.kind === "keyproblem") reconnectListener?.({ kind: x.kind === "reconnect" ? "request" : "problem", pid: String(x.pid ?? ""), name: String(x.title ?? "") || "Your other phone", sas: String(x.text ?? "") });
+  }
+  const items = all.filter((i) => !i.auto && i.kind !== "reconnect" && i.kind !== "keyproblem");
   const paired = items.filter((i) => i.kind === "paired").map((i) => String(i.title ?? "Phone"));
   if (!items.length) return { list, paired: [] };
   const next = mergeReceived(list, items);
@@ -381,6 +388,46 @@ export async function checkPeer(peer: Peer): Promise<PeerCheck> {
     return bad;
   }
 }
+export type RefreshResult = { state: "ok" | "key" | "unreachable"; ms: number; ver: string; error: string };
+/** Looks for the phone again (keeping the saved key) and says what it found. */
+export async function refreshPeer(peer: { pid: string }): Promise<RefreshResult> {
+  try {
+    const r = JSON.parse((await nativeLink()?.refreshPeer(peer.pid)) ?? "{}");
+    return { state: r.state === "ok" || r.state === "key" ? r.state : "unreachable", ms: Number(r.ms) || 0, ver: String(r.ver ?? ""), error: String(r.error ?? "") };
+  } catch {
+    return { state: "unreachable", ms: 0, ver: "", error: "" };
+  }
+}
+export async function reconnectStart(pid: string): Promise<{ ok: boolean; sas: string; name: string; error: string }> {
+  try {
+    const r = JSON.parse((await nativeLink()?.reconnectStart(pid)) ?? "{}");
+    return { ok: !!r.ok, sas: String(r.sas ?? ""), name: String(r.name ?? ""), error: String(r.error ?? "") };
+  } catch {
+    return { ok: false, sas: "", name: "", error: "This version cannot reconnect." };
+  }
+}
+export async function reconnectWait(pid: string): Promise<{ ok: boolean; error: string }> {
+  try {
+    const r = JSON.parse((await nativeLink()?.reconnectWait(pid)) ?? "{}");
+    return { ok: !!r.ok, error: String(r.error ?? "") };
+  } catch {
+    return { ok: false, error: "Could not finish." };
+  }
+}
+export const reconnectApprove = (pid: string, yes: boolean): boolean => {
+  try {
+    return !!nativeLink()?.reconnectApprove(pid, yes);
+  } catch {
+    return false;
+  }
+};
+export type ReconnectEvent = { kind: "request" | "problem"; pid: string; name: string; sas: string };
+let reconnectListener: ((e: ReconnectEvent) => void) | null = null;
+/** The chat screen listens here: another phone asked to reconnect, or the saved key with a phone stopped working. */
+export const onReconnect = (fn: ((e: ReconnectEvent) => void) | null): void => {
+  reconnectListener = fn;
+};
+
 export type TestResult = { ok: boolean; ms: number; error: string };
 /** Sends one tiny file right now and says whether it arrived, and if not, why. */
 export async function sendTestFile(peer: Peer): Promise<TestResult> {

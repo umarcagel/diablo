@@ -62,7 +62,9 @@ import { attachmentFromShared, cleanSharedFiles, onShareReceived, takeShare } fr
 import { isImage, isPdf, linkIn, noteFromShare, taskTitleFromShare, type ShareAction, type SharePayload } from "@/shared/share";
 import { setPdfMakerOpener } from "@/lib/pdf-maker-events";
 import { LinkPanel } from "@/components/link-panel";
-import { ensureLink, expandForSend, hasLink, onUpdateOffer, retryQueued, pullInbox as pullLinkInbox, syncPcSnapshot, takeTileRequest } from "@/lib/link";
+import { QuickSend } from "@/components/quick-send";
+import { askReconnect } from "@/lib/reconnect-flow";
+import { ensureLink, expandForSend, getConfig as getLinkConfig, hasLink, onReconnect, onUpdateOffer, retryQueued, pullInbox as pullLinkInbox, syncPcSnapshot, takeTileRequest } from "@/lib/link";
 import { fileSizeOf } from "@/lib/link-extras";
 import { OFFERS_KEY, PhoneStrip, loadUsed, markUsed, useChatState } from "@/components/phone-strip";
 import { phoneCommand, pickExamples } from "@/shared/chat-offers";
@@ -283,6 +285,7 @@ export default function HomeScreen() {
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkPending, setLinkPending] = useState<SharePayload | null>(null);
+  const [linkFull, setLinkFull] = useState(false);
   // Files sent from the Files page are the user's own files: never delete them afterwards (shared-in copies are cleaned up).
   const linkKeep = useRef(false);
   const [linkStart, setLinkStart] = useState<"phone" | "ring" | "clipboard" | "add" | "voice" | undefined>(undefined);
@@ -321,10 +324,11 @@ export default function HomeScreen() {
         { text: "Install", onPress: () => { const r = openItem(u.path, false); if (!r.ok) appAlert("Could not open it", r.error ?? "Open the file from your Diablo Link folder instead."); } },
       ]);
     });
+    onReconnect((e) => askReconnect(e));
     const off = onNotesChanged(() => void syncPcSnapshot());
     const sub = AppState.addEventListener("change", (st) => { if (st === "active") tick(); });
     const timer = setInterval(() => { if (AppState.currentState === "active") void pullLinkInbox(); }, 5000);
-    return () => { off(); onUpdateOffer(null); sub.remove(); clearInterval(timer); };
+    return () => { off(); onUpdateOffer(null); onReconnect(null); sub.remove(); clearInterval(timer); };
   }, []);
   // Back always goes one step: a screen opened from another screen brings that screen back when it closes.
   const returnTo = useRef<(() => void) | null>(null);
@@ -2280,7 +2284,7 @@ export default function HomeScreen() {
         {scoutOpen ? <ScoutPanel settings={settings} onClose={() => finishChild(() => setScoutOpen(false))} /> : null}
         {notesOpen ? <NotesPanel onClose={() => finishChild(() => setNotesOpen(false))} onOpenPhoneNotes={() => goTo(() => setNotesOpen(false), () => setDevNotesOpen(true), () => setNotesOpen(true))} onOpenInbox={() => goTo(() => setNotesOpen(false), () => setInboxOpen(true), () => setNotesOpen(true))} /> : null}
         {filesOpen ? <FilesPanel onClose={() => setFilesOpen(false)} onSend={(files) => { linkKeep.current = true; setLinkPending({ text: "", subject: "", files }); setLinkOpen(true); }} /> : null}
-        {linkOpen ? <LinkPanel start={linkStart} pending={linkPending} onPendingDone={() => { if (linkPending && !linkKeep.current) void cleanSharedFiles(linkPending.files); setLinkPending(null); }} onClose={() => { if (linkPending && !linkKeep.current) void cleanSharedFiles(linkPending.files); linkKeep.current = false; setLinkPending(null); setLinkStart(undefined); chat.reload(); finishChild(() => setLinkOpen(false)); }} /> : null}
+        {linkOpen && linkPending && !linkFull && hasLink() && getLinkConfig().peers.length > 0 ? <QuickSend pending={linkPending} onDone={() => { if (!linkKeep.current) void cleanSharedFiles(linkPending.files); setLinkPending(null); setLinkOpen(false); chat.reload(); }} onOpenPanel={() => { if (!linkKeep.current) void cleanSharedFiles(linkPending.files); setLinkPending(null); setLinkStart(undefined); setLinkFull(true); }} /> : linkOpen ? <LinkPanel start={linkStart} pending={linkPending} onPendingDone={() => { if (linkPending && !linkKeep.current) void cleanSharedFiles(linkPending.files); setLinkPending(null); }} onClose={() => { if (linkPending && !linkKeep.current) void cleanSharedFiles(linkPending.files); linkKeep.current = false; setLinkPending(null); setLinkStart(undefined); chat.reload(); finishChild(() => { setLinkOpen(false); setLinkFull(false); }); }} /> : null}
         {peopleOpen ? <PeoplePanel settings={settings} onSettingsChange={updateSettings} onClose={() => setPeopleOpen(false)} onAsk={(text) => { setPeopleOpen(false); void runTurn(text, "text"); }} /> : null}
         <Sheet visible={displayOpen} title="Display" onClose={() => setDisplayOpen(false)}>
           <SheetGroup>

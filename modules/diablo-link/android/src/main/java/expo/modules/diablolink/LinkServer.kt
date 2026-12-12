@@ -194,7 +194,8 @@ object LinkServer {
       val pid = hex(readN(ins, 8))
       val salt = readN(ins, 16)
       isPair = pid == ZERO
-      val secret = if (isPair) (if (pairingActive()) pairingSecret else null) else LinkConfig.secretFor(pid)
+      val isRec = pid == LinkReconnect.REC_PID
+      val secret = if (isRec) LinkReconnect.recSecret else if (isPair) (if (pairingActive()) pairingSecret else null) else LinkConfig.secretFor(pid)
       if (secret == null) return
       val key = LinkCrypto.key(secret, salt)
       val r = FrameReader(ins, key, 0)
@@ -215,6 +216,7 @@ object LinkServer {
         if (seen.containsKey(sid)) return
         seen[sid] = now
       }
+      if (isRec) { LinkReconnect.serve(ctx, h, sock.inetAddress?.hostAddress ?: "", r, w); return }
       val from = if (isPair) "" else LinkConfig.peerName(pid)
       when (h.optString("op")) {
         "hello" -> { drain(r); reply(w, JSONObject().put("ok", true).put("name", LinkConfig.name()).put("v", Version.code(ctx)).put("ver", Version.name(ctx)).put("free", try { android.os.Environment.getExternalStorageDirectory().usableSpace } catch (e: Exception) { -1L })); if (h.optInt("chk") == 0) LinkQueue.checkSoon() }

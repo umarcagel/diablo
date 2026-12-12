@@ -105,6 +105,10 @@ class DiabloLinkModule : Module() {
       if (t > 0L) sp.edit().remove("asked").apply()
       return@Function t > 0L && System.currentTimeMillis() - t < 60_000L
     }
+    AsyncFunction("refreshPeer") { pid: String -> LinkQueue.refresh(ctx(), pid).toString() }
+    AsyncFunction("reconnectStart") { pid: String -> try { LinkReconnect.start(ctx(), pid).toString() } catch (e: Exception) { JSONObject().put("ok", false).put("error", "Could not start.").toString() } }
+    AsyncFunction("reconnectWait") { pid: String -> try { LinkReconnect.wait(ctx(), pid).toString() } catch (e: Exception) { JSONObject().put("ok", false).put("error", "Could not finish.").toString() } }
+    Function("reconnectApprove") { pid: String, yes: Boolean -> return@Function LinkReconnect.approve(ctx(), pid, yes) }
     AsyncFunction("pullNow") { pid: String -> LinkQueue.pullNow(ctx(), pid).toString() }
     AsyncFunction("testFile") { pid: String -> LinkQueue.testFile(ctx(), pid).toString() }
     Function("queueRetry") { id: String -> LinkQueue.retry(ctx(), id) }

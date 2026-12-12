@@ -273,6 +273,7 @@ object LinkQueue {
   private fun call(c: Context, pid: String, header: JSONObject, body: String): JSONObject {
     val secret = LinkConfig.secretFor(pid) ?: return JSONObject().put("ok", false).put("error", "This phone is no longer paired.")
     var r = LinkClient.exchange(c, secret, pid, LinkConfig.hostOf(pid), LinkConfig.portOf(pid), header, body, "")
+    var hung = r.optBoolean("hungup")
     if (!r.optBoolean("ok") && r.optBoolean("unreachable")) {
       // Its address may have changed: look for it again, first by broadcast, then by trying every address on this network (hotspots often block broadcasts).
       for (round in 0..1) {
@@ -281,7 +282,9 @@ object LinkQueue {
         for (i in 0 until list.length()) {
           val d = list.getJSONObject(i)
           val hello = LinkClient.exchange(c, secret, pid, d.getString("host"), d.getInt("port"), JSONObject().put("op", "hello"), "", "")
+          if (hello.optBoolean("hungup")) hung = true
           if (hello.optBoolean("ok")) {
+            hung = false
             LinkConfig.setHost(pid, d.getString("host"), d.getInt("port"))
             LinkConfig.setPeerVersion(pid, hello.optInt("v", 0), hello.optString("ver", ""))
             r = LinkClient.exchange(c, secret, pid, d.getString("host"), d.getInt("port"), header, body, "")
@@ -292,7 +295,35 @@ object LinkQueue {
         if (found) break
       }
     }
+    if (!r.optBoolean("ok") && hung) r.put("hungup", true)
     return r
+  }
+
+  /** The "Refresh connection" button: look for the phone again, keeping the saved key. state = ok, key (something answers but will not accept our key) or unreachable. */
+  fun refresh(c: Context, pid: String): JSONObject {
+    val t0 = System.currentTimeMillis()
+    val r = try { call(c, pid, JSONObject().put("op", "hello").put("chk", 1), "") } catch (e: Exception) { JSONObject().put("ok", false).put("unreachable", true) }
+    if (r.optBoolean("ok")) {
+      LinkConfig.setPeerVersion(pid, r.optInt("v", 0), r.optString("ver", ""))
+      c.getSharedPreferences("diablo-update", Context.MODE_PRIVATE).edit().putInt("keybad_$pid", 0).apply()
+      retry(c, "")
+      return JSONObject().put("state", "ok").put("ms", System.currentTimeMillis() - t0).put("ver", r.optString("ver", "")).put("free", r.optLong("free", -1L))
+    }
+    if (r.optBoolean("hungup")) return JSONObject().put("state", "key")
+    return JSONObject().put("state", "unreachable").put("error", r.optString("detail", "").ifBlank { r.optString("error", "") })
+  }
+
+  /** Two answers in a row where the other phone is there but hangs up: its key is probably gone. Ask the user once in a while. */
+  private fun noteKeyProblem(c: Context, pid: String, bad: Boolean) {
+    val prefs = c.getSharedPreferences("diablo-update", Context.MODE_PRIVATE)
+    if (!bad) { if (prefs.getInt("keybad_$pid", 0) != 0) prefs.edit().putInt("keybad_$pid", 0).apply(); return }
+    val n = prefs.getInt("keybad_$pid", 0) + 1
+    val now = System.currentTimeMillis()
+    prefs.edit().putInt("keybad_$pid", n).apply()
+    if (n >= 2 && now - prefs.getLong("keycard_$pid", 0L) > 30L * 60 * 1000) {
+      prefs.edit().putLong("keycard_$pid", now).apply()
+      Inbox.add(JSONObject().put("kind", "keyproblem").put("title", LinkConfig.peerName(pid)).put("pid", pid))
+    }
   }
 
   /** A quick hello to one phone for the connection check: reachable or not, how long, its version and free space. */
@@ -319,6 +350,7 @@ object LinkQueue {
     for (pid in LinkConfig.peerIds()) {
       if (LinkConfig.secretFor(pid) == null) continue
       val hello = try { call(c, pid, JSONObject().put("op", "hello").put("chk", 1), "") } catch (e: Exception) { continue }
+      noteKeyProblem(c, pid, !hello.optBoolean("ok") && hello.optBoolean("hungup"))
       if (!hello.optBoolean("ok")) continue
       val v = hello.optInt("v", 0)
       LinkConfig.setPeerVersion(pid, v, hello.optString("ver", ""))
