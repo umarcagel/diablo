@@ -151,9 +151,17 @@ class AlarmService : Service() {
       // use the default below
     }
     if (out.isEmpty()) {
-      out.add("Good morning. It is time to wake up. Take a slow breath, and when you are ready, let us begin.")
-      out.add("Still here. Whenever you are ready, gently sit up. The day is waiting for you.")
-      out.add("A little more now. Please sit up and let your feet find the floor.")
+      val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+      if (hour in 4..10) {
+        out.add("Good morning. It is time to wake up. Take a slow breath, and when you are ready, let us begin.")
+        out.add("Still here. Whenever you are ready, gently sit up. The day is waiting for you.")
+        out.add("A little more now. Please sit up and let your feet find the floor.")
+      } else {
+        val greeting = if (hour in 5..11) "Good morning" else if (hour in 12..16) "Good afternoon" else if (hour >= 17) "Good evening" else "Hello"
+        out.add("$greeting. This is your reminder. Whenever you are ready, please take a moment for it.")
+        out.add("Still here. This reminder is waiting for you.")
+        out.add("One more nudge. Please have a look at your reminder.")
+      }
     }
     return out
   }

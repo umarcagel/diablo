@@ -7,7 +7,7 @@ import type { OfflineCommand } from "../shared/offline";
 import { executeDeviceTool } from "./device-tools";
 import type { PhoneCommand } from "../shared/offline";
 import { recordActivity } from "./activity";
-import { cancelAlarms, createAlarm, loadAlarms } from "./alarm-store";
+import { cancelAlarms, createAlarm, loadAlarms, matchAlarms } from "./alarm-store";
 import { alarmScheduler } from "./alarm-scheduler";
 import { addMemory, addNote, addTask, type KV } from "./storage/store";
 
@@ -26,7 +26,10 @@ export async function runOffline(cmd: OfflineCommand, ctx: OfflineContext, now =
         { hour: cmd.hour, minute: cmd.minute, date: cmd.date, minutesFromNow: cmd.minutesFromNow, repeat: cmd.repeat, label: cmd.label },
         now,
       );
-      if (!res.ok) return res.error;
+      if (!res.ok) {
+        if (res.duplicate) return `You already have an alarm for ${describeAlarm(res.duplicate, now)}, so I didn't add another. Say "cancel the ${formatTime(res.duplicate.hour, res.duplicate.minute)} alarm" if you want to replace it.`;
+        return res.error;
+      }
       const label = res.alarm.label ? ` for “${res.alarm.label}”` : "";
       return cmd.minutesFromNow !== undefined
         ? `Done. I'll ring you at ${formatTime(res.alarm.hour, res.alarm.minute)}${label}.`
@@ -41,6 +44,10 @@ export async function runOffline(cmd: OfflineCommand, ctx: OfflineContext, now =
       const alarms = await loadAlarms(ctx.kv);
       if (!alarms.length) return "You have no alarms to cancel.";
       if (cmd.which === "all" && !(await ctx.confirm(`Cancel all ${alarms.length} of your alarms?`))) return "Okay, I left your alarms as they are.";
+      const found = matchAlarms(alarms, cmd.which);
+      if (found.length > 1 && cmd.which !== "all") {
+        return `More than one alarm matches: ${found.map((a) => describeAlarm(a, now) + (a.label ? ` (${a.label})` : "")).join("; ")}. Tell me which one, for example by its label.`;
+      }
       const gone = await cancelAlarms(ctx.kv, alarmScheduler, cmd.which);
       return gone.length ? `Cancelled ${gone.length} ${gone.length === 1 ? "alarm" : "alarms"}.` : `I couldn't find an alarm called “${cmd.which}”.`;
     }

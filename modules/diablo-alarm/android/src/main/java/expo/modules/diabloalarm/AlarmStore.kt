@@ -48,6 +48,7 @@ object AlarmStore {
 object AlarmScheduler {
   /** Next local time at hour:minute after `from`, skipping weekends for "weekdays". */
   fun nextTrigger(hour: Int, minute: Int, repeat: String, from: Long): Long {
+    if (repeat.startsWith("monthly-")) return nextMonthly(hour, minute, repeat, from)
     val cal = Calendar.getInstance()
     cal.timeInMillis = from
     cal.set(Calendar.HOUR_OF_DAY, hour)
@@ -61,6 +62,44 @@ object AlarmScheduler {
       }
     }
     return cal.timeInMillis
+  }
+
+  /**
+   * Monthly rules, the same as shared/repeat-rules.ts:
+   * monthly-last-<dow>, monthly-nth-<n>-<dow> (dow 0 = Sunday ... 6 = Saturday), monthly-day-<d>, monthly-lastday.
+   */
+  private fun dayInMonth(parts: List<String>, year: Int, month: Int): Int {
+    val first = Calendar.getInstance()
+    first.clear()
+    first.set(year, month, 1)
+    val last = first.getActualMaximum(Calendar.DAY_OF_MONTH)
+    val firstDow = first.get(Calendar.DAY_OF_WEEK) - 1
+    val lastDow = (firstDow + last - 1) % 7
+    return when (parts[1]) {
+      "lastday" -> last
+      "day" -> minOf(parts[2].toInt(), last)
+      "last" -> last - ((lastDow - parts[2].toInt() + 7) % 7)
+      "nth" -> 1 + ((parts[3].toInt() - firstDow + 7) % 7) + 7 * (parts[2].toInt() - 1)
+      else -> last
+    }
+  }
+
+  fun nextMonthly(hour: Int, minute: Int, repeat: String, from: Long): Long {
+    val parts = repeat.split("-")
+    val base = Calendar.getInstance()
+    base.timeInMillis = from
+    for (i in 0..13) {
+      val m = Calendar.getInstance()
+      m.clear()
+      m.set(base.get(Calendar.YEAR), base.get(Calendar.MONTH) + i, 1)
+      val year = m.get(Calendar.YEAR)
+      val month = m.get(Calendar.MONTH)
+      val cal = Calendar.getInstance()
+      cal.clear()
+      cal.set(year, month, dayInMonth(parts, year, month), hour, minute, 0)
+      if (cal.timeInMillis > from) return cal.timeInMillis
+    }
+    return from + 24 * 3600 * 1000L
   }
 
   private fun firePending(c: Context, id: String): PendingIntent {

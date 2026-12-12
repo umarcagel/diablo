@@ -2,7 +2,7 @@
  * Alarm storage and lifecycle. The OS-level scheduling is injected (`Scheduler`),
  * so this logic is tested in Node without React Native.
  */
-import { MAX_ALARMS, nextOneOff, type AlarmItem, type Repeat } from "../shared/alarms";
+import { MAX_ALARMS, describeAlarm, nextOneOff, parseClock, type AlarmItem, type Repeat } from "../shared/alarms";
 import { newId } from "../shared/backup";
 import type { KV } from "./storage/store";
 
@@ -41,14 +41,31 @@ export type NewAlarm = {
   minutesFromNow?: number;
   label?: string;
   repeat?: Repeat;
+  /** Set only after the person said they really want a second alarm at the same time. */
+  allowDuplicate?: boolean;
 };
+
+const sameLabel = (a?: string, b?: string): boolean => {
+  const x = (a ?? "").trim().toLowerCase();
+  const y = (b ?? "").trim().toLowerCase();
+  return !x || !y || x === y;
+};
+
+/** An existing enabled alarm that already rings at this time with the same repeat (and day, for one-offs). */
+export function findDuplicate(alarms: AlarmItem[], c: { hour: number; minute: number; repeat: Repeat; at?: Date | null; label?: string }): AlarmItem | undefined {
+  return alarms.find(
+    (a) =>
+      a.enabled && a.hour === c.hour && a.minute === c.minute && a.repeat === c.repeat && sameLabel(a.label, c.label) &&
+      (c.repeat !== "none" || !c.at || !a.at || new Date(a.at).toDateString() === c.at.toDateString()),
+  );
+}
 
 export async function createAlarm(
   kv: KV,
   sched: Scheduler,
   input: NewAlarm,
   now: Date = new Date(),
-): Promise<{ ok: true; alarm: AlarmItem } | { ok: false; error: string }> {
+): Promise<{ ok: true; alarm: AlarmItem } | { ok: false; error: string; duplicate?: AlarmItem }> {
   const alarms = await loadAlarms(kv);
   if (alarms.length >= MAX_ALARMS) return { ok: false, error: `You already have ${MAX_ALARMS} alarms. Cancel one first.` };
   const repeat: Repeat = input.repeat ?? "none";
@@ -72,6 +89,12 @@ export async function createAlarm(
   } else {
     return { ok: false, error: "Give a time (HH:MM) or minutes_from_now." };
   }
+  if (!input.allowDuplicate && input.minutesFromNow === undefined) {
+    const dup = findDuplicate(alarms, { hour, minute, repeat, at, label: input.label });
+    if (dup) {
+      return { ok: false, duplicate: dup, error: `You already have an alarm for ${describeAlarm(dup)}${dup.label ? ` (${dup.label})` : ""}. Nothing was added. Ask whether to keep it, replace it, or add another one anyway.` };
+    }
+  }
   const alarm: AlarmItem = {
     id: newId("alarm"),
     hour,
@@ -92,11 +115,20 @@ export async function createAlarm(
   return { ok: true, alarm };
 }
 
+/** Which alarms a request such as "all", an id, label words, or a time ("6:30", "6:30am") points at. */
+export function matchAlarms(alarms: AlarmItem[], which: string): AlarmItem[] {
+  const q = which.trim().toLowerCase();
+  const clock = parseClock(q.replace(/^(the\s+)?/, "").replace(/\s*(alarm|o'?clock)$/, ""));
+  return alarms.filter(
+    (a) =>
+      q === "all" || a.id === which.trim() || (a.label ? a.label.toLowerCase().includes(q) : false) ||
+      (clock !== null && a.hour === clock.hour && a.minute === clock.minute),
+  );
+}
+
 export async function cancelAlarms(kv: KV, sched: Scheduler, which: string): Promise<AlarmItem[]> {
   const alarms = await loadAlarms(kv);
-  const q = which.trim().toLowerCase();
-  const hit = (a: AlarmItem) =>
-    q === "all" || a.id === which.trim() || (a.label ? a.label.toLowerCase().includes(q) : false);
+  const hit = (a: AlarmItem) => matchAlarms([a], which).length > 0;
   const gone = alarms.filter(hit);
   for (const a of gone) await sched.cancel(a.notificationIds).catch(() => undefined);
   await saveAlarms(kv, alarms.filter((a) => !hit(a)));

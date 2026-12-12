@@ -19,9 +19,10 @@ import {
   type ToolCall,
   type TraceEntry,
 } from "../shared/agent-tools";
-import { cancelAlarms, createAlarm, loadAlarms } from "./alarm-store";
+import { cancelAlarms, createAlarm, loadAlarms, matchAlarms } from "./alarm-store";
 import { alarmScheduler } from "./alarm-scheduler";
-import { describeAlarm, parseClock } from "../shared/alarms";
+import { describeAlarm, parseClock, type Repeat } from "../shared/alarms";
+import { parseMonthlyPhrase, ruleToRepeat } from "../shared/repeat-rules";
 import {
   addMemory,
   addNote,
@@ -547,17 +548,31 @@ export async function executeDeviceTool(
         if (hour === undefined && typeof a.minutes_from_now !== "number") {
           return fail("Give either time or minutes_from_now.", "Alarm needs a time");
         }
+        let repeat: Repeat = a.repeat === "daily" || a.repeat === "weekdays" ? a.repeat : "none";
+        if (typeof a.monthly === "string" && a.monthly.trim()) {
+          const rule = parseMonthlyPhrase(a.monthly);
+          if (!rule) return fail('I could not read that monthly rule. Use for example "last saturday", "second monday", "15th" or "last day".', "Monthly rule not understood");
+          if (hour === undefined) return fail("Monthly alarms need a clock time.", "Alarm needs a time");
+          repeat = ruleToRepeat(rule);
+        }
         const res = await createAlarm(ctx.kv, alarmScheduler, {
           hour,
           minute,
           date: typeof a.date === "string" ? a.date : undefined,
           minutesFromNow: hour === undefined && typeof a.minutes_from_now === "number" ? a.minutes_from_now : undefined,
           label: typeof a.label === "string" ? a.label : undefined,
-          repeat: a.repeat === "daily" || a.repeat === "weekdays" ? a.repeat : "none",
+          repeat,
+          allowDuplicate: a.allow_duplicate === true,
         });
-        if (!res.ok) return fail(res.error, `Couldn't set alarm: ${res.error}`);
-        const when = describeAlarm(res.alarm);
-        return ok({ id: res.alarm.id, when }, `Alarm set for ${when}`);
+        if (!res.ok) {
+          if (res.duplicate) return fail(res.error, "That alarm already exists, nothing added");
+          return fail(res.error, `Couldn't set alarm: ${res.error}`);
+        }
+        // Read it back from the phone's own list, so what is said is what is stored.
+        const stored = (await loadAlarms(ctx.kv)).find((x) => x.id === res.alarm.id);
+        if (!stored) return fail("The alarm was not saved. Tell the user it did not work.", "Alarm was not saved");
+        const when = describeAlarm(stored);
+        return ok({ id: stored.id, when, total_alarms: (await loadAlarms(ctx.kv)).length }, `Alarm set for ${when}`);
       }
       case "list_alarms": {
         const alarms = await loadAlarms(ctx.kv);
@@ -567,9 +582,19 @@ export async function executeDeviceTool(
         );
       }
       case "cancel_alarm": {
-        const gone = await cancelAlarms(ctx.kv, alarmScheduler, String(a.alarm));
-        if (gone.length === 0) return fail("No alarm matches that.", "No matching alarm found");
-        return ok({ cancelled: gone.length }, `Cancelled ${gone.length} alarm${gone.length === 1 ? "" : "s"}`);
+        const which = String(a.alarm);
+        const all = await loadAlarms(ctx.kv);
+        const found = matchAlarms(all, which);
+        if (found.length === 0) {
+          return fail(`No alarm matches that. The alarms on the phone are: ${all.length ? all.map((x) => `${describeAlarm(x)}${x.label ? ` (${x.label})` : ""}`).join("; ") : "none"}.`, "No matching alarm found");
+        }
+        const isAll = which.trim().toLowerCase() === "all";
+        if (found.length > 1 && !isAll) {
+          return fail(`More than one alarm matches: ${found.map((x) => `${describeAlarm(x)}${x.label ? ` (${x.label})` : ""} [id ${x.id}]`).join("; ")}. Ask the user which one, then cancel by id.`, "Several alarms match, need to ask which");
+        }
+        const gone = await cancelAlarms(ctx.kv, alarmScheduler, isAll ? "all" : found[0].id);
+        const left = await loadAlarms(ctx.kv);
+        return ok({ cancelled: gone.length, remaining: left.map((x) => describeAlarm(x)) }, `Cancelled ${gone.length} alarm${gone.length === 1 ? "" : "s"}`);
       }
       default:
         return fail(`No device implementation for "${call.name}".`, `Tool "${call.name}" is not available`);

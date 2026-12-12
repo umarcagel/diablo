@@ -66,6 +66,7 @@ export async function buildAlarmPayload(alarm: AlarmItem): Promise<{ lines: stri
     alarmId: alarm.id,
     time: formatTime(alarm.hour, alarm.minute),
     label: alarm.label,
+    hour: alarm.hour,
     flavors,
     size: BANK_SIZE,
   });
@@ -91,6 +92,8 @@ async function makeBriefing(alarm: AlarmItem): Promise<string> {
   try {
     const { loadBriefingOn } = await import("./alarm-flavors");
     if (!(await loadBriefingOn())) return "";
+    const { isWakeUp } = await import("../shared/daypart");
+    if (!isWakeUp({ hour: alarm.hour, label: alarm.label })) return ""; // only a morning wake-up gets the morning briefing
     const { buildBriefing } = await import("../shared/briefing");
     const { kv, listTasks, selectMemoryLines } = await import("./storage");
     const tasks = (await listTasks(kv, "open")).slice(0, 3).map((t) => t.title);

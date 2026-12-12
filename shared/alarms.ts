@@ -6,7 +6,11 @@
 export type Persona = "gentle" | "butler" | "coach" | "sarcastic" | "dramatic";
 export const PERSONAS: readonly Persona[] = ["gentle", "butler", "coach", "sarcastic", "dramatic"];
 
-export type Repeat = "none" | "daily" | "weekdays";
+import { greetingFor } from "./daypart";
+import { describeRule, nextMonthly, repeatToRule, shortDate } from "./repeat-rules";
+
+/** "none", "daily", "weekdays", or a monthly rule such as "monthly-last-6" (see repeat-rules.ts). */
+export type Repeat = "none" | "daily" | "weekdays" | `monthly-${string}`;
 
 export type AlarmItem = {
   id: string;
@@ -73,6 +77,11 @@ export function describeAlarm(a: Pick<AlarmItem, "hour" | "minute" | "repeat" | 
   const t = formatTime(a.hour, a.minute);
   if (a.repeat === "daily") return `${t} every day`;
   if (a.repeat === "weekdays") return `${t} every weekday`;
+  const rule = repeatToRule(a.repeat);
+  if (rule) {
+    const next = nextMonthly(rule, a.hour, a.minute, now);
+    return `${t} on ${describeRule(rule)} (next: ${shortDate(next)})`;
+  }
   if (a.at) {
     const d = new Date(a.at);
     const sameDay = d.toDateString() === now.toDateString();
@@ -88,12 +97,49 @@ export function describeAlarm(a: Pick<AlarmItem, "hour" | "minute" | "repeat" | 
 // ---------------------------------------------------------------------------
 // Personalities. Lines escalate: stage 0 first ring, 1 still ringing, 2 insistent.
 
-type Ctx = { time: string; label?: string; tasks?: string[] };
+export type Ctx = {
+  time: string;
+  label?: string;
+  tasks?: string[];
+  /** Hour of the day (0-23) the line is for; picks "good morning/afternoon/evening". */
+  hour?: number;
+  /** True for a reminder (not a wake-up alarm): no "wake up" wording. */
+  reminder?: boolean;
+};
+
+/** Lines for reminders: they greet by the real hour and never talk about waking up. */
+const REMINDER_LINES: Record<Persona, [string[], string[], string[]]> = {
+  gentle: [
+    ["{greeting}. It's {time}. A gentle reminder{for}.", "{greeting}. Just a quiet nudge at {time}{for}."],
+    ["Still here, softly reminding you{for}. It's {time}."],
+    ["I don't want to nag, but this really is important{for}. It's {time}."],
+  ],
+  butler: [
+    ["{greeting}. If I may, it is {time}, and a reminder awaits{for}.", "{greeting}, my lord. The hour of {time} has arrived{for}."],
+    ["Pardon the persistence. A matter still awaits your attention{for}."],
+    ["With the greatest respect, I must insist you attend to this{for}."],
+  ],
+  coach: [
+    ["{greeting}! It's {time}. Time to take action{for}.", "{greeting}. {time} on the dot. Let's get it done{for}."],
+    ["Come on, no excuses. This is still waiting{for}."],
+    ["Final call. Do it now{for}, and then you can relax."],
+  ],
+  sarcastic: [
+    ["{greeting}. It's {time}. I'm told this was important{for}.", "{greeting}. Yes, it's {time}, and yes, this is your reminder{for}."],
+    ["Still ignoring me? Bold choice{for}."],
+    ["I'll keep going all day if I have to{for}."],
+  ],
+  dramatic: [
+    ["{greeting}. The hour of {time} is upon us{for}.", "{greeting}. Destiny calls at {time}{for}."],
+    ["Time slips away, and the matter remains{for}."],
+    ["The fate of this task rests in your hands{for}."],
+  ],
+};
 
 const LINES: Record<Persona, [string[], string[], string[]]> = {
   gentle: [
     [
-      "Good morning. It's {time}. Take a slow breath, and when you're ready, let's begin the day.",
+      "{greeting}. It's {time}. Take a slow breath, and when you're ready, let's begin the day.",
       "Hello there. It's {time}. No rush, but the day is waiting for you.",
       "Time to wake up softly. It's {time}.",
     ],
@@ -123,7 +169,7 @@ const LINES: Record<Persona, [string[], string[], string[]]> = {
   ],
   coach: [
     [
-      "Good morning, champion. It's {time}. Feet on the floor, one big breath, we are doing this.",
+      "{greeting}, champion. It's {time}. Feet on the floor, one big breath, we are doing this.",
       "Rise and shine. It's {time}. Today is yours to win.",
       "It's {time}. Champions rise gently, and then they move.",
     ],
@@ -140,7 +186,7 @@ const LINES: Record<Persona, [string[], string[], string[]]> = {
     [
       "Oh good, you're alive. It's {time}. I'd say the day is young, but we both know it isn't.",
       "It's {time}. Your bed called. It said it's fine to leave now.",
-      "Good morning. Or whatever this is. It's {time}.",
+      "{greeting}. Or whatever this is. It's {time}.",
     ],
     [
       "Still asleep? Bold strategy. It's past {time}.",
@@ -173,7 +219,9 @@ export function stageFor(ringCount: number): 0 | 1 | 2 {
 }
 
 function fill(template: string, ctx: Ctx): string {
-  return template.replace("{time}", ctx.time);
+  const hour = ctx.hour ?? new Date().getHours();
+  const forWhat = ctx.label ? `: ${ctx.label}` : "";
+  return template.replace("{time}", ctx.time).replace("{greeting}", greetingFor(hour)).replace("{for}", forWhat);
 }
 
 /** Pick the persona for this ring: a mix, rotating by alarm id so each alarm has its own voice. */
@@ -185,9 +233,9 @@ export function personaFor(seed: string, ringCount: number): Persona {
 
 /** A built-in line (also the offline fallback when the AI can't be reached). */
 export function pickLine(persona: Persona, ringCount: number, ctx: Ctx, rand: () => number = Math.random): string {
-  const pool = LINES[persona][stageFor(ringCount)];
+  const pool = (ctx.reminder ? REMINDER_LINES : LINES)[persona][stageFor(ringCount)];
   let line = fill(pool[Math.floor(rand() * pool.length)], ctx);
-  if (ringCount === 0) {
+  if (ringCount === 0 && !ctx.reminder) {
     if (ctx.label) line += ` Reminder: ${ctx.label}.`;
     if (ctx.tasks?.length) line += ` You have ${ctx.tasks.length} open ${ctx.tasks.length === 1 ? "task" : "tasks"}, starting with ${ctx.tasks[0]}.`;
   }
@@ -197,11 +245,15 @@ export function pickLine(persona: Persona, ringCount: number, ctx: Ctx, rand: ()
 /** Prompt that asks the AI for one fresh spoken line. */
 export function aiLinePrompt(persona: Persona, ringCount: number, ctx: Ctx & { memories?: string[] }): string {
   const stage = stageFor(ringCount);
-  const mood = ["a first wake-up", "a firmer second attempt", "an insistent final push"][stage];
+  const mood = ctx.reminder
+    ? ["a first reminder", "a firmer second reminder", "an insistent final reminder"][stage]
+    : ["a first wake-up", "a firmer second attempt", "an insistent final push"][stage];
   const lines = [
     `Write ONE spoken alarm message of 2 to 4 sentences (about 40 to 60 words, long enough to be heard by someone half asleep) for ${mood}.`,
     `Personality: ${persona}. It is ${ctx.time}.`,
   ];
+  if (ctx.hour !== undefined) lines.push(`If you greet, use "${greetingFor(ctx.hour)}" (never say good morning unless that is the greeting).`);
+  if (ctx.reminder) lines.push("This is a reminder, not a wake-up call: do not mention waking up, sleeping or getting out of bed.");
   if (ctx.label) lines.push(`The alarm is for: ${ctx.label}.`);
   if (ctx.tasks?.length) lines.push(`Open tasks: ${ctx.tasks.slice(0, 3).join("; ")}.`);
   if (ctx.memories?.length) lines.push(`Things you know about the user: ${ctx.memories.slice(0, 3).join("; ")}.`);
@@ -248,6 +300,8 @@ export function parseAlarmCommand(raw: string): AlarmCommand {
 
 /** Next ring time of a repeating alarm (daily, or weekdays only), after `now`. */
 export function nextRepeatTime(hour: number, minute: number, repeat: Repeat, now: Date): Date {
+  const rule = repeatToRule(repeat);
+  if (rule) return nextMonthly(rule, hour, minute, now);
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute, 0, 0);
   if (d.getTime() <= now.getTime()) d.setDate(d.getDate() + 1);
   if (repeat === "weekdays") while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);

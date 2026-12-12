@@ -766,3 +766,9 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 - LinkQueue: `process()` starts one worker thread per peer (`busyPeers`), `processPeer` sends items and small files first; failed entries retry on `FAIL_WAITS` (10 min, 1 h, 6 h, daily; fields fails/failAt); size check from 1 MB; a file that changed while sending is re-queued with a new tid; `tidy()` every 6 h (old `.part`, orphan outbox copies, cache leftovers); `selfCheck(pid)` (JS `runSelfCheck`, rows in Connection check); `LinkLog.problem(where, e)` for formerly silent catches (kind "problem").
 - LinkServer.safeName: shortens by bytes, never ends in .part/.tmp/.bak. packZip fails loudly if any file is missing.
 - tests/send-contract.test.ts: behaviour tests for `toFullPath` plus source-contract tests that guard the Kotlin safety nets (no Kotlin compile or unit tests run in CI). Not device-tested.
+
+## 3.9.0 alarm truthfulness, monthly repeats, greetings
+- `shared/repeat-rules.ts`: monthly rules in `repeat` text (`monthly-last-6`, `monthly-nth-2-1`, `monthly-day-15`, `monthly-lastday`; dow 0 = Sunday). `nextRepeatTime`/`describeAlarm` use it. Kotlin `AlarmScheduler.nextMonthly` mirrors the algorithm; the notification fallback schedules one DATE trigger. Re-armed by AlarmReceiver after each ring.
+- `lib/alarm-store.ts`: `findDuplicate` (createAlarm returns `{ok:false,duplicate}` unless `allowDuplicate`), `matchAlarms` (all, id, label, clock time). Tool `set_alarm` has `monthly` and `allow_duplicate`; results are read back from the stored list; `cancel_alarm` asks when several match.
+- `shared/daypart.ts`: `greetingFor(hour)`, `isWakeUp`. Not a wake-up (hour outside 4-10 or a non-wake label) means reminder lines (`REMINDER_LINES` in alarms.ts), reminder AI prompt, no briefing. `persona.dress` FAILED regex extended so refusals get no "Done".
+- tests/alarm-monthly.test.ts. Not device-tested; Kotlin compiled only by CI.

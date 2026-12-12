@@ -1279,7 +1279,7 @@ export const TOOLS: readonly ToolSpec[] = [
   {
     name: "set_alarm",
     description:
-      "Set a talking alarm or timer on the user's phone. Give either time (24-hour HH:MM in the user's local time, e.g. 06:30) or minutes_from_now (for timers). Use repeat for daily or weekday alarms. Confirm the time back to the user.",
+      "Set a talking alarm or timer on the user's phone. Give either time (24-hour HH:MM in the user's local time, e.g. 06:30) or minutes_from_now (for timers). Use repeat for daily or weekday alarms, or monthly for rules like the last Saturday of every month. If the result says the alarm already exists, tell the user and ask whether to keep it, replace it (cancel the old one first) or add another (allow_duplicate true). Only say it is set if the result says so.",
     where: "device",
     confirm: "none",
     params: {
@@ -1288,6 +1288,8 @@ export const TOOLS: readonly ToolSpec[] = [
       minutes_from_now: { type: "integer", description: "Use instead of time for timers, e.g. 20.", min: 1, max: 1440 },
       label: { type: "string", description: "What the alarm is for, e.g. gym or call mum.", maxLength: 80 },
       repeat: { type: "string", description: "none (default), daily or weekdays.", enum: ["none", "daily", "weekdays"] },
+      monthly: { type: "string", description: 'Monthly rule instead of repeat: "last saturday", "second monday", "15th" or "last day".', maxLength: 30 },
+      allow_duplicate: { type: "boolean", description: "True only after the user confirmed they want a second alarm at the same time." },
     },
   },
   {
@@ -1299,11 +1301,11 @@ export const TOOLS: readonly ToolSpec[] = [
   },
   {
     name: "cancel_alarm",
-    description: "Cancel an alarm. Identify it by id from list_alarms, by words from its label, or pass 'all'.",
+    description: "Cancel (remove, delete) an alarm. Identify it by id from list_alarms, by its time such as 6:30am, by words from its label, or pass 'all'. If several match you get a list: ask the user which.",
     where: "device",
     confirm: "none",
     params: {
-      alarm: { type: "string", description: "Alarm id, label words, or 'all'.", required: true, maxLength: 80 },
+      alarm: { type: "string", description: "Alarm id, time like 6:30am, label words, or 'all'.", required: true, maxLength: 80 },
     },
   },
   {

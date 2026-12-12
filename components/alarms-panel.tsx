@@ -17,6 +17,7 @@ import { loadStyle, saveStyle, type AlarmStyle } from "@/lib/alarm-style";
 import { DEFAULT_INTENSITY, INTENSITIES, MELODIES } from "@/shared/alarm-style";
 import { kv } from "@/lib/storage";
 import { describeAlarm, formatTime, type AlarmItem, type Repeat } from "@/shared/alarms";
+import { DOW_NAMES, describeRule, repeatToRule, ruleToRepeat, shortDate, upcomingMonthly } from "@/shared/repeat-rules";
 
 type Props = { onClose: () => void; onTestNow: () => void };
 
@@ -31,12 +32,15 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
   const [h12, setH12] = useState(7);
   const [min, setMin] = useState(0);
   const [pm, setPm] = useState(false);
-  const [rep, setRep] = useState<Repeat>("none");
+  const [mode, setMode] = useState<"none" | "daily" | "weekdays" | "monthly">("none");
+  const [mWeek, setMWeek] = useState<"last" | 1 | 2 | 3 | 4>("last");
+  const [mDow, setMDow] = useState(6);
+  const rep: Repeat = mode === "monthly" ? ruleToRepeat(mWeek === "last" ? { kind: "last", dow: mDow } : { kind: "nth", n: mWeek, dow: mDow }) : mode;
   const [newLabel, setNewLabel] = useState("");
   const hour24 = (h12 % 12) + (pm ? 12 : 0);
   const addManual = async () => {
     const r = await createAlarm(kv, alarmScheduler, { hour: hour24, minute: min, repeat: rep, label: newLabel });
-    setNote(r.ok ? `Alarm set for ${describeAlarm(r.alarm)}.` : r.error);
+    setNote(r.ok ? `Alarm set for ${describeAlarm(r.alarm)}.` : r.duplicate ? `You already have an alarm for ${describeAlarm(r.duplicate)}. Nothing was added.` : r.error);
     if (r.ok) setNewLabel("");
     refresh();
   };
@@ -143,12 +147,33 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
                 </View>
               </View>
               <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
-                {([["none", "Once"], ["daily", "Daily"], ["weekdays", "Weekdays"]] as const).map(([id, text]) => (
-                  <Pressable android_disableSound key={id} accessibilityRole="button" onPress={() => setRep(id)} style={[styles.chipBtn, rep === id && styles.chipOn]}>
-                    <Text numberOfLines={1} style={[styles.btnText, rep === id && { color: LOOK.card }]}>{text}</Text>
+                {([["none", "Once"], ["daily", "Daily"], ["weekdays", "Weekdays"], ["monthly", "Monthly"]] as const).map(([id, text]) => (
+                  <Pressable android_disableSound key={id} accessibilityRole="button" accessibilityState={{ selected: mode === id }} onPress={() => setMode(id)} style={[styles.chipBtn, mode === id && styles.chipOn]}>
+                    <Text numberOfLines={1} style={[styles.btnText, mode === id && { color: LOOK.card }]}>{text}</Text>
                   </Pressable>
                 ))}
               </View>
+              {mode === "monthly" ? (
+                <>
+                  <View style={{ flexDirection: "row", gap: 4, marginTop: 8 }}>
+                    {(["last", 1, 2, 3, 4] as const).map((w) => (
+                      <Pressable android_disableSound key={String(w)} accessibilityRole="button" accessibilityState={{ selected: mWeek === w }} onPress={() => setMWeek(w)} style={[styles.chipBtn, mWeek === w && styles.chipOn]}>
+                        <Text numberOfLines={1} style={[styles.btnText, mWeek === w && { color: LOOK.card }]}>{w === "last" ? "Last" : w === 1 ? "1st" : w === 2 ? "2nd" : w === 3 ? "3rd" : "4th"}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                  <View style={{ flexDirection: "row", gap: 4, marginTop: 8 }}>
+                    {DOW_NAMES.map((n, d) => (
+                      <Pressable android_disableSound key={n} accessibilityLabel={n} accessibilityRole="button" accessibilityState={{ selected: mDow === d }} onPress={() => setMDow(d)} style={[styles.chipBtn, mDow === d && styles.chipOn]}>
+                        <Text numberOfLines={1} style={[styles.btnText, mDow === d && { color: LOOK.card }]}>{n.slice(0, 3)}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                  <Text style={styles.note}>
+                    {`${describeRule(repeatToRule(rep)!)}. Next: ${upcomingMonthly(repeatToRule(rep)!, hour24, min, new Date(), 3).map(shortDate).join(", ")}.`}
+                  </Text>
+                </>
+              ) : null}
               <View style={{ alignItems: "center", flexDirection: "row", gap: 8, marginTop: 10 }}>
                 <TextInput accessibilityLabel="Alarm label" onChangeText={setNewLabel} placeholder="Label (optional)" placeholderTextColor={LOOK.faint} style={[styles.labelInput, { flex: 1 }]} value={newLabel} />
                 <Pressable tick android_disableSound accessibilityRole="button" onPress={() => void addManual()} style={styles.primary}>

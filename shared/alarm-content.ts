@@ -7,6 +7,7 @@
  * lyrics are used. Spoken by the phone's voice, so "songs" are verses read in rhythm.
  */
 import { personaFor, pickLine, stageFor, type Persona } from "./alarms";
+import { isWakeUp } from "./daypart";
 import { MORE_LONG_LINES } from "./alarm-content-long";
 import { MORE_POEMS, MORE_QUOTES, MORE_SONGS } from "./alarm-content-more-a";
 import { MORE_GRATITUDE, MORE_MINDFUL, MORE_PROVERBS, MORE_RIDDLES, MORE_STORIES } from "./alarm-content-more-b";
@@ -270,6 +271,8 @@ export type BankOptions = {
   flavors?: Flavor[];
   size?: number;
   rand?: () => number;
+  /** Hour (0-23) the alarm rings at. When it is not a wake-up alarm the lines are reminder lines. */
+  hour?: number;
 };
 
 function shuffle<T>(arr: T[], rand: () => number): T[] {
@@ -302,6 +305,13 @@ export function personaLine(opts: BankOptions, i: number, useLong: boolean): str
 export function assembleBank(opts: BankOptions): string[] {
   const rand = opts.rand ?? Math.random;
   const size = opts.size ?? 10;
+  if (opts.hour !== undefined && !isWakeUp({ hour: opts.hour, label: opts.label })) {
+    const out: string[] = [];
+    for (let i = 0; i < size; i++) {
+      out.push(pickLine(personaFor(opts.alarmId, i), Math.min(i, 3), { time: opts.time, label: opts.label, hour: opts.hour, reminder: true }, rand));
+    }
+    return out;
+  }
   const enabled = (opts.flavors ?? DEFAULT_FLAVORS).filter((f): f is Flavor => f in { ...POOLS, long: 1 });
   const useLong = enabled.includes("long");
   const flavorIds = enabled.filter((f): f is Exclude<Flavor, "long"> => f !== "long");

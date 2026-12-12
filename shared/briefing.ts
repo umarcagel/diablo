@@ -8,12 +8,14 @@ export type BriefingInput = {
   memories?: string[];
 };
 
+import { greetingFor } from "./daypart";
+
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 export function buildBriefing(i: BriefingInput): string {
   const d = i.now;
-  const parts = [`Good morning. It is ${formatTime(d.getHours(), d.getMinutes())} on ${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}.`];
+  const parts = [`${greetingFor(d.getHours())}. It is ${formatTime(d.getHours(), d.getMinutes())} on ${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}.`];
   if (i.label) parts.push(`Your reminder: ${i.label}.`);
   const tasks = (i.tasks ?? []).filter(Boolean).slice(0, 3);
   if (tasks.length === 1) parts.push(`You have one open task: ${tasks[0]}.`);

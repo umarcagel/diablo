@@ -6,7 +6,7 @@
  * minutes until dismissed. Repeating alarms use the system's daily/weekly triggers.
  */
 import type { AlarmItem } from "../shared/alarms";
-import { describeAlarm, formatTime } from "../shared/alarms";
+import { describeAlarm, formatTime, nextRepeatTime } from "../shared/alarms";
 import type { Scheduler } from "./alarm-store";
 import { NATIVE_PREFIX, nativeAlarm, nativeScheduler } from "./alarm-native";
 
@@ -75,6 +75,14 @@ export const notificationScheduler: Scheduler = {
         await Notifications.scheduleNotificationAsync({
           content: content(alarm, 0),
           trigger: { type: T.DAILY, hour: alarm.hour, minute: alarm.minute, channelId: ALARM_CHANNEL },
+        }),
+      );
+    } else if (alarm.repeat.startsWith("monthly-")) {
+      // One notification for the next date; it is set again when the app next opens or the alarm is re-armed.
+      ids.push(
+        await Notifications.scheduleNotificationAsync({
+          content: content(alarm, 0),
+          trigger: { type: T.DATE, date: nextRepeatTime(alarm.hour, alarm.minute, alarm.repeat, new Date()), channelId: ALARM_CHANNEL },
         }),
       );
     } else {

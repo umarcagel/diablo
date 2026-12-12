@@ -1,5 +1,6 @@
 /** One fresh spoken alarm line from the AI, with a built-in line as the offline fallback. */
 import { aiLinePrompt, cleanSpokenLine, formatTime, personaFor, pickLine, type AlarmItem } from "../shared/alarms";
+import { isWakeUp } from "../shared/daypart";
 import { directStep } from "./direct";
 import type { DiabloSettings } from "./settings";
 import { kv, listTasks, selectMemoryLines } from "./storage";
@@ -23,7 +24,9 @@ export async function nextAlarmLine(
   } catch {
     /* context is optional */
   }
-  const ctx = { time, label: alarm.label, tasks };
+  const hour = atAlarmTime ? alarm.hour : new Date().getHours();
+  const reminder = !isWakeUp({ hour: alarm.hour, label: alarm.label });
+  const ctx = { time, label: alarm.label, tasks: reminder ? [] : tasks, hour, reminder };
   try {
     const result = await Promise.race([
       directStep(

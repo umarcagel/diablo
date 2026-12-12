@@ -106,7 +106,7 @@ export function waitingLine(style: PersonaStyle, address: string, rand: () => nu
   return style === "full" ? fill(rotate(WAIT_FULL, rand), cleanAddress(address)) : "Thinking…";
 }
 
-const FAILED = /\b(error|failed|fail|couldn'?t|could not|can'?t|cannot|unable|rate limit|denied|not allowed|no key|sorry|isn'?t available|not available)\b/i;
+const FAILED = /\b(error|failed|fail|couldn'?t|could not|can'?t|cannot|unable|rate limit|denied|not allowed|no key|sorry|isn'?t available|not available|already (?:have|exists?)|didn'?t|did not|nothing was|no (?:alarms?|matching)|more than one|not saved|wasn'?t)\b/i;
 const SERIOUS = /\b(warning|security|accessibility|permission|confirm|delete|deleted|spend|credits?|payment|pay|money|price|balance|health|safety|danger|risk|risky|emergency|medication)\b|[$€£₦]/i;
 
 /**

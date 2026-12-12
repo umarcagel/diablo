@@ -4,6 +4,7 @@
  * Pure text in, a small command out.
  */
 import { parseClock, type Repeat } from "./alarms";
+import { parseMonthlyPhrase, ruleToRepeat } from "./repeat-rules";
 import { UNIT_WORD } from "./convert";
 import { CURRENCY_WORDS, currencyCode } from "./currency";
 
@@ -103,8 +104,9 @@ export function parseOffline(input: string, now: Date = new Date()): OfflineComm
 
   const alarmish = /\b(alarm|wake me|wake up|timer|remind me|reminder)\b/.test(t);
   if (alarmish) {
-    const repeat: Repeat = /\b(every ?day|daily|each day)\b/.test(t) ? "daily" : /\b(weekdays?|every weekday|monday to friday)\b/.test(t) ? "weekdays" : "none";
-    const label = labelFrom(t.replace(/^remind me (?:in [^ ]+(?: [^ ]+)? |at [^ ]+(?: [ap]m)? )?/, "to ").replace(/^(set |make |create )?(an? )?(alarm|timer)( for| at| in)?/, ""));
+    const monthly = monthlyFrom(t);
+    const repeat: Repeat = monthly ? ruleToRepeat(monthly) : /\b(every ?day|daily|each day)\b/.test(t) ? "daily" : /\b(weekdays?|every weekday|monday to friday)\b/.test(t) ? "weekdays" : "none";
+    const label = labelFrom(t.replace(/\b(?:on )?(?:the )?(?:(?:last|first|second|third|fourth|\d{1,2}(?:st|nd|rd|th)?)(?: [a-z]+day)? of )?(?:every|each) month(?: on the \d{1,2}(?:st|nd|rd|th)?)?\b/g, "").replace(/^remind me (?:in [^ ]+(?: [^ ]+)? |at [^ ]+(?: [ap]m)? )?/, "to ").replace(/^(set |make |create )?(an? )?(alarm|timer)( for| at| in)?/, ""));
     const reminderOnly = /\bremind me\b/.test(t);
     const mins = durationMinutes(t);
     const clock = clockFrom(t);
@@ -334,3 +336,16 @@ export function parsePhoneControl(raw: string): PhoneCommand | null {
   return null;
 }
 
+
+
+/** "on the last Saturday of every month", "every month on the 15th", "on the last day of each month". */
+export function monthlyFrom(t: string) {
+  const m =
+    /\b((?:last|first|second|third|fourth|1st|2nd|3rd|4th) (?:sun|mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?)[a-z]*)\b.{0,12}\b(?:every|each) month\b/.exec(t) ??
+    /\b(?:every|each) month\b.{0,12}\b((?:last|first|second|third|fourth|1st|2nd|3rd|4th) (?:sun|mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?)[a-z]*)\b/.exec(t);
+  if (m) return parseMonthlyPhrase(m[1]);
+  const d = /\b(?:on )?the (\d{1,2})(?:st|nd|rd|th)? of (?:every|each) month\b/.exec(t) ?? /\b(?:every|each) month on the (\d{1,2})(?:st|nd|rd|th)?\b/.exec(t);
+  if (d) return parseMonthlyPhrase(d[1]);
+  if (/\b(last day of (?:every|each) month|end of (?:every|each) month)\b/.test(t)) return parseMonthlyPhrase("last day");
+  return null;
+}
