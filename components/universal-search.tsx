@@ -9,6 +9,10 @@ import { Press as Pressable } from "@/components/press";
 import { LOOK } from "@/constants/look";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { openItem, trashItem } from "@/lib/files-api";
+import { loadContacts } from "@/lib/people";
+import { findApp, launchApp, openDialer } from "@/lib/phone-actions";
+import { nativeBool } from "@/lib/phone-control";
+import { matchPeople, matchSettings, type PersonHit, type SettingsHit } from "@/shared/quick-search";
 import { searchEverything, type EverythingResult } from "@/lib/phone-search";
 import { kv } from "@/lib/storage";
 import { docKind } from "@/shared/docs";
@@ -117,6 +121,8 @@ export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks, filesOnly =
   const [viewer, setViewer] = useState<{ items: ViewItem[]; index: number } | null>(null);
   const [docView, setDocView] = useState<{ path: string; name: string } | null>(null);
   const [note, setNote] = useState("");
+  const [quick, setQuick] = useState<{ settings: SettingsHit[]; apps: { label: string; pkg: string }[]; people: PersonHit[] }>({ settings: [], apps: [], people: [] });
+  const contactsRef = useRef<Awaited<ReturnType<typeof loadContacts>> | null>(null);
   const ticket = useRef(0);
 
   const opts: SearchOptions = useMemo(() => ({ q, kind, place, where, sort, days, under: inFolder ? folder : "", limit: 60 }), [q, kind, place, where, sort, days, inFolder, folder]);
@@ -169,6 +175,31 @@ export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks, filesOnly =
     return () => clearTimeout(t);
   }, [run]);
 
+  // Settings pages, apps and people answer as you type, next to files, notes and tasks.
+  useEffect(() => {
+    const t = q.trim();
+    if (filesOnly || scope !== "everything" || t.length < 2) {
+      setQuick({ settings: [], apps: [], people: [] });
+      return;
+    }
+    let live = true;
+    const id = setTimeout(async () => {
+      try {
+        if (!contactsRef.current) contactsRef.current = await loadContacts();
+        const app = await findApp(t);
+        if (!live) return;
+        setQuick({ settings: matchSettings(t), apps: app ? [app] : [], people: matchPeople(contactsRef.current ?? [], t) });
+      } catch {
+        if (live) setQuick({ settings: matchSettings(t), apps: [], people: [] });
+      }
+    }, 220);
+    return () => {
+      live = false;
+      clearTimeout(id);
+    };
+  }, [q, scope, filesOnly]);
+  const hasQuick = quick.settings.length + quick.apps.length + quick.people.length > 0;
+
   const files = res?.files?.items ?? [];
 
   const openHit = (h: SearchHit) => {
@@ -208,7 +239,7 @@ export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks, filesOnly =
       },
     ]);
 
-  const nothing = res && !files.length && !res.notes.length && !res.tasks.length;
+  const nothing = res && !files.length && !res.notes.length && !res.tasks.length && !hasQuick;
 
   return (
     <View style={styles.panel}>
@@ -223,7 +254,7 @@ export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks, filesOnly =
             autoFocus
             value={q}
             onChangeText={setQ}
-            placeholder="Search files, notes and tasks"
+            placeholder={filesOnly ? "Search files" : "Search files, notes, people, apps"}
             placeholderTextColor={LOOK.faint}
             returnKeyType="search"
             onSubmitEditing={() => { remember(q); void run(); }}
@@ -295,7 +326,34 @@ export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks, filesOnly =
         keyExtractor={(h) => h.path}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
-          res && (res.notes.length || res.tasks.length) ? (
+          <View style={{ gap: 8 }}>
+            {hasQuick ? (
+              <View style={{ gap: 8 }}>
+                <Text style={styles.group}>On this phone</Text>
+                {quick.apps.map((a) => (
+                  <Pressable key={a.pkg} accessibilityRole="button" onPress={() => { remember(q); if (!launchApp(a.pkg)) setNote("That app could not be opened."); }} style={styles.row}>
+                    <MaterialIcons name="apps" size={24} color={LOOK.accent} />
+                    <Text style={[styles.name, { flex: 1 }]} numberOfLines={1}>Open {a.label}</Text>
+                  </Pressable>
+                ))}
+                {quick.people.map((p) => (
+                  <Pressable key={`${p.name}${p.number}`} accessibilityRole="button" onPress={() => { remember(q); void openDialer(p.number); }} style={styles.row}>
+                    <MaterialIcons name="call" size={24} color={LOOK.accent} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.name} numberOfLines={1}>{p.name}</Text>
+                      <Text style={styles.meta} numberOfLines={1}>{p.number} · opens the dialer</Text>
+                    </View>
+                  </Pressable>
+                ))}
+                {quick.settings.map((st) => (
+                  <Pressable key={st.screen} accessibilityRole="button" onPress={() => { remember(q); if (!nativeBool("openScreen", st.screen)) setNote("That settings page could not be opened."); }} style={styles.row}>
+                    <MaterialIcons name="settings" size={24} color={LOOK.accent} />
+                    <Text style={[styles.name, { flex: 1 }]} numberOfLines={1}>{st.label} settings</Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
+          {res && (res.notes.length || res.tasks.length) ? (
             <View style={{ gap: 8 }}>
               {res.notes.length ? <Text style={styles.group}>Notes ({res.notes.length})</Text> : null}
               {res.notes.map((n) => (
@@ -318,7 +376,8 @@ export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks, filesOnly =
             </View>
           ) : files.length ? (
             <Text style={styles.group}>Files ({res?.files?.totalMatches ?? files.length})</Text>
-          ) : null
+          ) : null}
+          </View>
         }
         renderItem={({ item: h }) => (
           <Pressable accessibilityRole="button" onPress={() => openHit(h)} style={styles.row}>

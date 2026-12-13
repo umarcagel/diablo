@@ -791,3 +791,11 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 - Old Office basic text view: `shared/legacy-text.ts`, `readLegacy` in lib/files-api.ts; `docKind` maps .doc/.xls/.ppt to "docx".
 - StoragePage shows per-volume cards (SD/USB) via `volumes` prop.
 - file-viewer: Rotate, Slideshow (3.5 s), window ±200 siblings. RAR5 not added (library unverified). Unzip still lacks progress/cancel.
+
+## 3.13.0
+- Custom instructions: `shared/instructions.ts`, setting `customInstructions` (lib/settings.ts), UI in components/voice-panel.tsx, sent as a persona line after the prime directive in app/(tabs)/index.tsx.
+- Chat share: `formatChat` in shared/chat-export.ts, Share action in components/chats-panel.tsx. (Full-text chat search already existed in lib/chats.ts searchChats.)
+- Search: `shared/quick-search.ts` (settings, people), apps via `findApp`; shown as "On this phone" in components/universal-search.tsx.
+- Snooze rules: `shared/snooze.ts`, native `SnoozeRules` (AlarmStore.kt), per-alarm `snoozed` count in AlarmService.kt, functions setSnoozeRules/getSnoozeRules live in DiabloFilesModule (NOT DiabloAlarmModule), JS in lib/alarm-style.ts and components/alarms-panel.tsx.
+- Launcher shortcuts: config plugin `plugins/with-shortcuts.js` (writes res/xml/shortcuts.xml + strings + manifest meta-data; links are <scheme>://shortcut/<kind>), route `app/shortcut/[kind].tsx`, `lib/shortcut.ts`, handler in index.tsx. If the build fails in prebuild, check this plugin first.
+- First-run tips: `shared/welcome.ts`.

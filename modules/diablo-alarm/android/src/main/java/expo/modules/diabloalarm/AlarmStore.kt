@@ -154,6 +154,23 @@ object AlarmStyle {
   }
 }
 
+/** Snooze length in minutes and the most snoozes one alarm may use (0 = no limit). */
+object SnoozeRules {
+  private fun prefs(c: Context) = c.getSharedPreferences("diablo_ai_alarm_style", Context.MODE_PRIVATE)
+  fun minutes(c: Context): Int = prefs(c).getInt("snooze_min", 10).let { if (it in intArrayOf(5, 10, 15, 20)) it else 10 }
+  fun max(c: Context): Int = prefs(c).getInt("snooze_max", 0).coerceIn(0, 10)
+  fun set(c: Context, minutes: Int, max: Int) {
+    prefs(c).edit().putInt("snooze_min", minutes).putInt("snooze_max", max.coerceIn(0, 10)).apply()
+  }
+  /** True when this alarm may still be snoozed. */
+  fun left(c: Context, id: String): Boolean {
+    val max = max(c)
+    if (max <= 0) return true
+    val used = try { AlarmStore.get(c, id)?.optInt("snoozed", 0) ?: 0 } catch (e: Exception) { 0 }
+    return used < max
+  }
+}
+
 /** Plays one melody once so the user can choose, at a moderate volume. Not used while an alarm is ringing. */
 object AlarmPreview {
   private var player: android.media.MediaPlayer? = null

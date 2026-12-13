@@ -13,7 +13,8 @@ import { alarmScheduler } from "@/lib/alarm-scheduler";
 import { nativeAlarm } from "@/lib/alarm-native";
 import { loadBriefingOn, loadFlavors, saveBriefingOn, saveFlavors } from "@/lib/alarm-flavors";
 import { FLAVORS, type Flavor } from "@/shared/alarm-content";
-import { loadStyle, saveStyle, type AlarmStyle } from "@/lib/alarm-style";
+import { loadSnooze, loadStyle, saveSnooze, saveStyle, type AlarmStyle } from "@/lib/alarm-style";
+import { DEFAULT_SNOOZE, SNOOZE_LENGTHS, SNOOZE_LIMITS, limitLabel, type SnoozeRules } from "@/shared/snooze";
 import { DEFAULT_INTENSITY, INTENSITIES, MELODIES } from "@/shared/alarm-style";
 import { kv } from "@/lib/storage";
 import { describeAlarm, formatTime, type AlarmItem, type Repeat } from "@/shared/alarms";
@@ -58,6 +59,12 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
   const [style, setStyle] = useState<AlarmStyle>({ intensity: DEFAULT_INTENSITY, melody: 0 });
   const [keepReady, setKeepReady] = useState(false);
   useEffect(() => void loadStyle().then(setStyle), []);
+  const [snooze, setSnooze] = useState<SnoozeRules>({ ...DEFAULT_SNOOZE });
+  useEffect(() => void loadSnooze().then(setSnooze), []);
+  const changeSnooze = (next: SnoozeRules) => {
+    setSnooze(next);
+    void saveSnooze(next);
+  };
   useEffect(() => {
     try {
       setKeepReady(native?.keepAliveEnabled() ?? false);
@@ -257,6 +264,26 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
             </View>
           </SheetGroup>
           <Text style={styles.note}>{INTENSITIES.find((x) => x.id === style.intensity)?.hint} Applies to every alarm, including ones already set.</Text>
+
+          <SheetGroup title="Snooze length">
+            <View style={[styles.pad, { flexDirection: "row", gap: 8 }]}>
+              {SNOOZE_LENGTHS.map((n) => (
+                <Pressable android_disableSound key={n} accessibilityRole="button" accessibilityState={{ selected: snooze.minutes === n }} onPress={() => changeSnooze({ ...snooze, minutes: n })} style={[styles.chipBtn, snooze.minutes === n && styles.chipOn]}>
+                  <Text style={[styles.btnText, snooze.minutes === n && { color: LOOK.card }]}>{n} min</Text>
+                </Pressable>
+              ))}
+            </View>
+          </SheetGroup>
+          <SheetGroup title="How many snoozes">
+            <View style={[styles.pad, { flexDirection: "row", flexWrap: "wrap", gap: 8 }]}>
+              {SNOOZE_LIMITS.map((n) => (
+                <Pressable android_disableSound key={n} accessibilityRole="button" accessibilityState={{ selected: snooze.max === n }} onPress={() => changeSnooze({ ...snooze, max: n })} style={[styles.chipBtn, { flexGrow: 1, flexBasis: "30%" }, snooze.max === n && styles.chipOn]}>
+                  <Text style={[styles.btnText, snooze.max === n && { color: LOOK.card }]}>{limitLabel(n)}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </SheetGroup>
+          <Text style={styles.note}>After the last snooze the Snooze button disappears, so the alarm can only be stopped. Applies to every alarm.</Text>
 
           <SheetGroup title="Melody">
             <SheetRow label="Mix" hint="Starts gentle and gets more urgent the longer it rings" selected={style.melody === 0} onPress={() => changeStyle({ ...style, melody: 0 })} />

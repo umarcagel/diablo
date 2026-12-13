@@ -95,6 +95,7 @@ export default function RootLayout() {
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="oauth/callback" />
+            <Stack.Screen name="shortcut/[kind]" />
           </Stack>
           <StatusBar style="dark" />
           <AlertHost />

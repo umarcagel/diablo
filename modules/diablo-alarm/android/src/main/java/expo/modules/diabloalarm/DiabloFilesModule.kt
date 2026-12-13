@@ -11,6 +11,8 @@ class DiabloFilesModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("DiabloFiles")
 
+    Function("setSnoozeRules") { minutes: Int, max: Int -> SnoozeRules.set(ctx(), minutes, max) }
+    Function("getSnoozeRules") { return@Function "${SnoozeRules.minutes(ctx())},${SnoozeRules.max(ctx())}" }
     AsyncFunction("jobConflicts") { pathsJson: String, toFolder: String, move: Boolean -> return@AsyncFunction FileJobs.conflicts(pathsJson, toFolder, move) }
     AsyncFunction("jobStart") { kind: String, pathsJson: String, toFolder: String, policy: String, name: String -> return@AsyncFunction FileJobs.start(ctx(), kind, pathsJson, toFolder, policy, name) }
     Function("jobStatus") { id: String -> return@Function FileJobs.status(id) }

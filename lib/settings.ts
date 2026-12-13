@@ -2,6 +2,7 @@ import { DEFAULT_STEP_CAP, clampCap } from "../shared/browser-act";
 import { DEFAULT_EFFORT, isEffort, type EffortId } from "../shared/effort";
 import { DEFAULT_ENABLED_SKILLS, getSkill } from "../shared/skills";
 import { DEFAULT_ADDRESS, DEFAULT_STYLE, cleanAddress, isPersonaStyle, type PersonaStyle } from "../shared/persona";
+import { cleanInstructions } from "../shared/instructions";
 import { isProviderId, type ProviderId } from "../shared/providers";
 import type { KV } from "./storage/store";
 
@@ -16,6 +17,8 @@ export type DiabloSettings = {
   personaStyle: PersonaStyle;
   /** What Diablo calls you. */
   personaAddress: string;
+  /** The person's own standing notes on how Diablo should answer. */
+  customInstructions: string;
   /** Slower, lower voice (applies in Full mode). */
   deeperVoice: boolean;
   /** The most actions Diablo may take in the browser for one request before it stops and asks. */
@@ -42,6 +45,7 @@ export const defaultSettings: DiabloSettings = {
   speakReplies: true,
   personaStyle: DEFAULT_STYLE,
   personaAddress: DEFAULT_ADDRESS,
+  customInstructions: "",
   deeperVoice: true,
   browserStepCap: DEFAULT_STEP_CAP,
   effort: DEFAULT_EFFORT,
@@ -72,6 +76,7 @@ export async function loadSettings(kv: KV): Promise<DiabloSettings> {
       speakReplies: parsed.speakReplies !== false,
       personaStyle: isPersonaStyle(parsed.personaStyle) ? parsed.personaStyle : DEFAULT_STYLE,
       personaAddress: cleanAddress(parsed.personaAddress),
+      customInstructions: cleanInstructions(parsed.customInstructions),
       deeperVoice: parsed.deeperVoice !== false,
       browserStepCap: parsed.browserStepCap === undefined ? DEFAULT_STEP_CAP : clampCap(parsed.browserStepCap),
       effort: isEffort(parsed.effort) ? parsed.effort : DEFAULT_EFFORT,

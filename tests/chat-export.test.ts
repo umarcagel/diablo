@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayKey, formatDay, groupByDay } from "../shared/chat-export";
+import { dayKey, formatChat, formatDay, groupByDay } from "../shared/chat-export";
 
 const m = (id: string, role: "user" | "assistant", text: string, iso: string, kind = "text") => ({ id, role, text, createdAt: iso, kind }) as never;
 
@@ -24,5 +24,12 @@ describe("chat library", () => {
   it("skips errors and handles bad dates", () => {
     expect(formatDay("2026-11-02", [m("e", "assistant", "oops", new Date(2026, 10, 2).toISOString(), "error")]).includes("oops")).toBe(false);
     expect(dayKey("not a date")).toBe("unknown-date");
+  });
+  it("formats a whole chat across days with a title", () => {
+    const t = formatChat("My chat", list);
+    expect(t.startsWith("My chat\n=======")).toBe(true);
+    expect(t.includes("Monday, 2 November 2026")).toBe(true);
+    expect(t.includes("Tuesday, 3 November 2026")).toBe(true);
+    expect(t.indexOf("Hi") < t.indexOf("Next day")).toBe(true);
   });
 });

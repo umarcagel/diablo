@@ -2,7 +2,7 @@ import { ScreenFade } from "@/components/screen-fade";
 import { appAlert } from "@/lib/app-alert";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useState } from "react";
-import { BackHandler, FlatList, StyleSheet, Text, TextInput, View } from "react-native";
+import { BackHandler, FlatList, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { Press as Pressable } from "@/components/press";
 
 import { LOOK } from "@/constants/look";
@@ -11,7 +11,8 @@ import { loadPins, removePin } from "@/lib/pins";
 import { copyText } from "@/lib/clipboard";
 import { plainText } from "@/shared/message-actions";
 import type { Pin } from "@/shared/pins";
-import { deleteChat, listChats, renameChat, saveChat, searchChats, takeChat } from "@/lib/chats";
+import { deleteChat, listChats, loadChat, renameChat, saveChat, searchChats, takeChat } from "@/lib/chats";
+import { formatChat } from "@/shared/chat-export";
 import type { StoredMessage } from "@/shared/backup";
 import { dayLabel, worthSaving, type ChatMeta } from "@/shared/chats";
 
@@ -104,6 +105,19 @@ export function ChatsPanel({ current, busy, onSwitch, onRead, onClose }: Props) 
       { text: "Cancel", style: "cancel" },
       { text: "Delete", style: "destructive", onPress: () => void deleteChat(c.id).then(refresh) },
     ]);
+
+  const shareChat = async (c: ChatMeta) => {
+    try {
+      const body = await loadChat(c.id);
+      if (!body || !body.length) {
+        appAlert("Nothing to share", "That chat has no messages.");
+        return;
+      }
+      await Share.share({ title: c.title, message: formatChat(c.title, body) });
+    } catch {
+      appAlert("That did not work.", "The chat could not be shared.");
+    }
+  };
 
   const saveName = async (id: string) => {
     await renameChat(id, name);
@@ -229,6 +243,10 @@ export function ChatsPanel({ current, busy, onSwitch, onRead, onClose }: Props) 
                     <Pressable accessibilityRole="button" onPress={() => { setName(c.title); setRenaming(c.id); }} style={styles.action}>
                       <MaterialIcons name="edit" size={18} color={LOOK.soft} />
                       <Text style={styles.actionText}>Rename</Text>
+                    </Pressable>
+                    <Pressable accessibilityRole="button" onPress={() => void shareChat(c)} style={styles.action}>
+                      <MaterialIcons name="ios-share" size={18} color={LOOK.soft} />
+                      <Text style={styles.actionText}>Share</Text>
                     </Pressable>
                     <Pressable accessibilityRole="button" onPress={() => remove(c)} style={styles.action}>
                       <MaterialIcons name="delete-outline" size={18} color={LOOK.danger} />

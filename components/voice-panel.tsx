@@ -9,6 +9,7 @@ import { downloadOfflineSpeech, offlineSpeechSupported } from "@/lib/native-stt"
 
 import { trpc } from "@/lib/trpc";
 import { PERSONA_STYLES, cleanAddress } from "@/shared/persona";
+import { INSTRUCTIONS_MAX, INSTRUCTION_PRESETS, addPreset, cleanInstructions } from "@/shared/instructions";
 import type { DiabloSettings } from "@/lib/settings";
 import { recentVoiceDiagnostics } from "@/lib/voice/diagnostics";
 
@@ -150,6 +151,31 @@ export function VoicePanel({ directMode, directLabel, settings, onChange, onClos
           placeholderTextColor="#85817B"
           style={{ backgroundColor: "#FFFFFF", borderColor: "#E7E4DE", borderRadius: 12, borderWidth: 1, color: "#1F1D1B", fontSize: 15, marginTop: 6, paddingHorizontal: 12, paddingVertical: 8 }}
         />
+        <Text style={[styles.hint, { marginTop: 12 }]}>How should Diablo answer?</Text>
+        <TextInput
+          key={settings.customInstructions}
+          accessibilityLabel="How should Diablo answer?"
+          defaultValue={settings.customInstructions}
+          maxLength={INSTRUCTIONS_MAX}
+          multiline
+          onEndEditing={(e) => onChange({ ...settings, customInstructions: cleanInstructions(e.nativeEvent.text) })}
+          placeholder="For example: keep answers short and use plain words."
+          placeholderTextColor="#85817B"
+          style={{ backgroundColor: "#FFFFFF", borderColor: "#E7E4DE", borderRadius: 12, borderWidth: 1, color: "#1F1D1B", fontSize: 15, marginTop: 6, minHeight: 72, paddingHorizontal: 12, paddingVertical: 8, textAlignVertical: "top" }}
+        />
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
+          {INSTRUCTION_PRESETS.map((p) => (
+            <Pressable
+              key={p.id}
+              android_disableSound
+              accessibilityRole="button"
+              onPress={() => onChange({ ...settings, customInstructions: addPreset(settings.customInstructions, p.text) })}
+              style={{ backgroundColor: "#F0EEE9", borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 }}
+            >
+              <Text style={{ color: "#1F1D1B", fontSize: 14 }}>{p.label}</Text>
+            </Pressable>
+          ))}
+        </View>
         <View style={styles.switchRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.value}>Deeper, slower voice</Text>

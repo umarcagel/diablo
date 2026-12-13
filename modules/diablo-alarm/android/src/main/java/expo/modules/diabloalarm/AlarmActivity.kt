@@ -112,7 +112,7 @@ class AlarmActivity : Activity() {
 
     val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
     val lp = { LinearLayout.LayoutParams(0, px(58), 1f).apply { marginStart = px(6); marginEnd = px(6) } }
-    row.addView(button("Snooze 10 min", "#3A2022", "#F3E3E1", AlarmService.ACTION_SNOOZE), lp())
+    if (AlarmState.snoozeLeft) row.addView(button("Snooze ${AlarmState.snoozeMinutes} min", "#3A2022", "#F3E3E1", AlarmService.ACTION_SNOOZE), lp())
     row.addView(button("I'm up", "#A31621", "#FFFFFF", AlarmService.ACTION_STOP), lp())
     root.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 

@@ -122,6 +122,9 @@ import type { AgentStepResult, WireMessage } from "@/shared/agent-tools";
 import { newId, type MessageKind, type MessageRole, type StoredMessage } from "@/shared/backup";
 import { chunkForSpeechFast, parseVoiceCommand } from "@/shared/voice-commands";
 import { primeDirectiveLine } from "@/shared/prime-directive";
+import { instructionLine } from "@/shared/instructions";
+import { WELCOME_TIPS } from "@/shared/welcome";
+import { onShortcut, takeShortcut, type ShortcutKind } from "@/lib/shortcut";
 import { wantsFilesScreen } from "@/shared/files";
 import { wantsPdfMaker } from "@/shared/pdf-maker";
 import { SpeechQueue, type SpeechEngine } from "@/shared/speech-queue";
@@ -956,7 +959,7 @@ export default function HomeScreen() {
         memoryLines,
         allowedTools: priv ? [] : allowedToolsFor(settingsRef.current.enabledSkills),
         skillLines: priv ? [] : skillPrompt(settingsRef.current.enabledSkills),
-        personaLines: priv ? [] : [primeDirectiveLine(), ...personaPromptLines(settingsRef.current.personaStyle, settingsRef.current.personaAddress, lastAssistantReply())],
+        personaLines: priv ? [] : [primeDirectiveLine(), ...instructionLine(settingsRef.current.customInstructions), ...personaPromptLines(settingsRef.current.personaStyle, settingsRef.current.personaAddress, lastAssistantReply())],
         onProgress: (p) => (touchTurn.current?.(), narrateStep(p), setProgress(p.phase === "tool" ? `${p.label}…` : waitingLine(settingsRef.current.personaStyle, settingsRef.current.personaAddress))),
       }).finally(stopNarration);
       const traceMessages = result.trace
@@ -1189,6 +1192,19 @@ export default function HomeScreen() {
   };
   const openAttachMenu = () => setAttachSheetOpen(true);
   const [quickOpen, setQuickOpen] = useState(false);
+  // Long-press shortcuts on the Diablo icon: open the matching screen (cold start or already open).
+  const shortcutRun = useRef<(k: ShortcutKind) => void>(() => undefined);
+  shortcutRun.current = (k) => {
+    if (k === "notes") setNotesOpen(true);
+    else if (k === "alarm") setAlarmsOpen(true);
+    else if (k === "files") setFilesOpen(true);
+    else if (hasLink()) openPhone(chat.paired ? "phone" : "add");
+  };
+  useEffect(() => {
+    const check = () => void takeShortcut().then((k) => (k ? shortcutRun.current(k) : undefined));
+    check();
+    return onShortcut(check);
+  }, []);
   const quick = (run: () => void) => { setQuickOpen(false); run(); };
   const deletePath = (path: string, name: string) =>
     appAlert("Delete?", `“${name}” will go to the recycle folder, where it stays for 30 days.`, [
@@ -1800,6 +1816,12 @@ export default function HomeScreen() {
                 Diablo needs a free AI key to think. After you tap Get Started, create one with these buttons, then paste it in the menu under AI providers.
               </Text>
               <KeyLinks />
+            </View>
+
+            <View className="mb-6 gap-2">
+              {WELCOME_TIPS.map((t) => (
+                <Text key={t} className="text-base leading-6 text-[#77736D]">{`• ${t}`}</Text>
+              ))}
             </View>
 
             <Pressable android_disableSound

@@ -1,3 +1,4 @@
+import { loadSnooze } from "@/lib/alarm-style";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useKeepAwake } from "expo-keep-awake";
 import * as Speech from "expo-speech";
@@ -21,6 +22,8 @@ const GAP_AFTER_SPEECH_MS = 9000;
 export function AlarmScreen({ alarm, settings, onDismiss, onSnooze }: Props) {
   useKeepAwake();
   const [line, setLine] = useState("Waking up…");
+  const [snoozeMin, setSnoozeMin] = useState(10);
+  useEffect(() => void loadSnooze().then((r) => setSnoozeMin(r.minutes)), []);
   const [heard, setHeard] = useState("");
   const [listening, setListening] = useState(false);
   const alive = useRef(true);
@@ -127,8 +130,8 @@ export function AlarmScreen({ alarm, settings, onDismiss, onSnooze }: Props) {
       <Text style={styles.hint}>{listening ? "Listening… say “I'm up” or “snooze 10 minutes”" : "Tap the mic, or use the buttons"}</Text>
 
       <View style={styles.buttons}>
-        <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Snooze 10 minutes" onPress={() => { stopAll(); onSnooze(10); }} style={[styles.btn, styles.snooze]}>
-          <Text style={[styles.btnText, { color: "#A31621" }]}>Snooze 10 min</Text>
+        <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={`Snooze ${snoozeMin} minutes`} onPress={() => { stopAll(); onSnooze(snoozeMin); }} style={[styles.btn, styles.snooze]}>
+          <Text style={[styles.btnText, { color: "#A31621" }]}>{`Snooze ${snoozeMin} min`}</Text>
         </Pressable>
         <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="I'm up, stop the alarm" onPress={() => { stopAll(); onDismiss(); }} style={[styles.btn, styles.up]}>
           <Text style={styles.btnText}>I'm up</Text>

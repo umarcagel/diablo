@@ -39,6 +39,8 @@ object AlarmState {
   @Volatile var line: String = ""
   @Volatile var label: String = ""
   @Volatile var id: String = ""
+  @Volatile var snoozeLeft: Boolean = true
+  @Volatile var snoozeMinutes: Int = 10
   /** True while the lock-screen page is on screen (the microphone may only be used then). */
   @Volatile var visible: Boolean = false
 }
@@ -100,7 +102,7 @@ class AlarmService : Service() {
         return START_NOT_STICKY
       }
       ACTION_SNOOZE -> {
-        finishRinging(true)
+        if (SnoozeRules.left(this, currentId)) finishRinging(true)
         return START_NOT_STICKY
       }
       else -> beginRinging(intent?.getStringExtra("id") ?: "")
@@ -112,6 +114,8 @@ class AlarmService : Service() {
     if (started) cleanup()
     started = true
     currentId = id
+    AlarmState.snoozeLeft = SnoozeRules.left(this, id)
+    AlarmState.snoozeMinutes = SnoozeRules.minutes(this)
     val alarm: JSONObject? = AlarmStore.get(this, id)
     val label = alarm?.optString("label", "") ?: ""
     lines = readLines(alarm)
@@ -183,7 +187,7 @@ class AlarmService : Service() {
     }
     val open = PendingIntent.getActivity(this, 1, activityIntent(), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     val time = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
-    return NotificationCompat.Builder(this, CHANNEL)
+    val b = NotificationCompat.Builder(this, CHANNEL)
       .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
       .setContentTitle(if (label.isNotEmpty()) "Diablo AI · $label" else "Diablo AI alarm")
       .setContentText("It's $time. Tap to open.")
@@ -193,9 +197,9 @@ class AlarmService : Service() {
       .setOngoing(true)
       .setFullScreenIntent(open, true)
       .setContentIntent(open)
-      .addAction(0, "Snooze 10 min", servicePending(ACTION_SNOOZE, 2))
       .addAction(0, "I'm up", servicePending(ACTION_STOP, 3))
-      .build()
+    if (AlarmState.snoozeLeft) b.addAction(0, "Snooze ${AlarmState.snoozeMinutes} min", servicePending(ACTION_SNOOZE, 2))
+    return b.build()
   }
 
   private fun startForegroundCompat(n: Notification) {
@@ -359,8 +363,11 @@ class AlarmService : Service() {
       val t = raw.lowercase(Locale.getDefault()).replace(Regex("[.!?,]"), " ").trim()
       if (t.isEmpty()) continue
       if (Regex("\\b(snooze|five more|more minutes|later|sleep)\\b").containsMatchIn(t)) {
-        finishRinging(true)
-        return
+        if (SnoozeRules.left(this, currentId)) {
+          finishRinging(true)
+          return
+        }
+        continue
       }
       if (Regex("\\b(i'?m up|i am up|awake|stop|dismiss|turn it off|turn off|okay|good morning|got it|enough)\\b").containsMatchIn(t)) {
         dismissWithBriefing()
@@ -499,11 +506,15 @@ class AlarmService : Service() {
       val a = AlarmStore.get(this, id)
       if (a != null) {
         if (snooze) {
-          a.put("at", System.currentTimeMillis() + SNOOZE_MS)
+          a.put("at", System.currentTimeMillis() + SnoozeRules.minutes(this) * 60_000L)
+          a.put("snoozed", a.optInt("snoozed", 0) + 1)
           AlarmStore.upsert(this, a)
           AlarmScheduler.set(this, a)
         } else if (a.optString("repeat", "none") == "none") {
           AlarmStore.remove(this, id)
+        } else if (a.optInt("snoozed", 0) != 0) {
+          a.put("snoozed", 0)
+          AlarmStore.upsert(this, a)
         }
       }
     } catch (e: Exception) {

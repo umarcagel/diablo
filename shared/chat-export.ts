@@ -42,3 +42,12 @@ export function formatDay(day: string, messages: StoredMessage[]): string {
   }
   return `${lines.join("\n").trimEnd()}\n`;
 }
+
+/** A whole chat as one readable text: a title line, then each day in order. */
+export function formatChat(title: string, messages: StoredMessage[]): string {
+  const days = groupByDay(messages);
+  const parts: string[] = [];
+  for (const [day, list] of days) parts.push(formatDay(day, list).trimEnd());
+  const head = title.trim() ? `${title.trim()}\n${"=".repeat(Math.min(40, title.trim().length))}\n\n` : "";
+  return `${head}${parts.join("\n\n")}\n`;
+}
