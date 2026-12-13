@@ -1,6 +1,11 @@
 {
-  "platforms": ["android"],
+  "platforms": [
+    "android"
+  ],
   "android": {
-    "modules": ["expo.modules.diabloalarm.DiabloAlarmModule"]
+    "modules": [
+      "expo.modules.diabloalarm.DiabloAlarmModule",
+      "expo.modules.diabloalarm.DiabloFilesModule"
+    ]
   }
 }

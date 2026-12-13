@@ -7,11 +7,26 @@ import { nativeAlarm } from "./alarm-native";
 
 type Native = Record<string, (...args: never[]) => unknown>;
 const native = (): Native | null => nativeAlarm() as unknown as Native | null;
+/** The newer file functions live in a second native module, DiabloFiles. */
+export const nativeFiles = (): Native | null => {
+  try {
+    return ((globalThis as unknown as { expo?: { modules?: { DiabloFiles?: Native } } }).expo?.modules?.DiabloFiles ?? null) as Native | null;
+  } catch {
+    return null;
+  }
+};
+/** The module that has the function: DiabloAlarm first, then DiabloFiles. */
+export function nativeFor(name: string): { mod: Native; fn: (...a: unknown[]) => unknown } | null {
+  for (const m of [native(), nativeFiles()]) {
+    const fn = m?.[name] as ((...a: unknown[]) => unknown) | undefined;
+    if (m && fn) return { mod: m, fn };
+  }
+  return null;
+}
 const call = (name: string, ...args: unknown[]): unknown => {
-  const n = native();
-  const fn = n?.[name] as ((...a: unknown[]) => unknown) | undefined;
-  if (!fn) throw new Error("This build of the app cannot do that yet.");
-  return fn.apply(n, args);
+  const t = nativeFor(name);
+  if (!t) throw new Error("This build of the app cannot do that yet.");
+  return t.fn.apply(t.mod, args);
 };
 
 export type NativeResult = { ok: boolean; data?: Record<string, unknown>; error?: string; needs?: "write_settings" | "dnd" | "all_files" | "usage_access" };

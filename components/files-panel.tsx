@@ -1,6 +1,7 @@
 import { ScreenFade } from "@/components/screen-fade";
 import { Sheet, SheetGroup, SheetRow } from "@/components/sheet";
 import { appAlert } from "@/lib/app-alert";
+import { ArchiveSheet } from "@/components/archive-sheet";
 import { JobBar, UndoBar } from "@/components/job-bar";
 import { findConflicts, runJob, type JobHandle } from "@/lib/file-jobs";
 import { conflictText, type JobKind, type JobStatus, type Policy } from "@/shared/file-jobs";
@@ -30,6 +31,8 @@ import {
   saveGrid,
   saveText,
   unzipItem,
+  unpackSelected,
+  sevenZipPaths,
   zipPaths,
   zipWithPassword,
   canUseFiles,
@@ -108,7 +111,8 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
   const [viewer, setViewer] = useState<{ items: ViewItem[]; index: number } | null>(null);
   const [wifi, setWifi] = useState(false);
   const [vaultPending, setVaultPending] = useState<string[] | null>(null);
-  const [pwAsk, setPwAsk] = useState<{ kind: "unpack" | "zip"; paths: string[]; error?: string } | null>(null);
+  const [archive, setArchive] = useState<{ path: string; name: string; password: string } | null>(null);
+  const [pwAsk, setPwAsk] = useState<{ kind: "unpack" | "zip" | "look"; paths: string[]; error?: string } | null>(null);
   const [detailsPath, setDetailsPath] = useState<string | null>(null);
   const [apkRows, setApkRows] = useState<ApkRow[] | null>(null);
   const [apkSel, setApkSel] = useState<string[]>([]);
@@ -310,6 +314,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
     if (isArchive(i.name)) {
       appAlert(i.name, "What would you like to do with this archive?", [
         { text: "Unzip here", onPress: () => void unzipHere(i.path) },
+        { text: "Look inside", onPress: () => setArchive({ path: i.path, name: i.name, password: "" }) },
         { text: "Other app", onPress: () => void openItem(i.path, false) },
         { text: "Cancel", style: "cancel" },
       ]);
@@ -356,9 +361,29 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
     refreshHere();
   };
 
+  const sevenZip = async (paths: string[]) => {
+    setBusy(true);
+    const r = await sevenZipPaths(paths);
+    setBusy(false);
+    setNote(r.ok ? `Made “${String(r.data?.path ?? "").split("/").pop()}” with ${Number(r.data?.files ?? 0)} file${Number(r.data?.files ?? 0) === 1 ? "" : "s"}.` : r.error ?? "That did not work.");
+    refreshHere();
+  };
+
+  /** Takes the picked entries (or everything) out of the archive that is open. */
+  const extractFrom = async (a: { path: string; password: string }, names: string[]) => {
+    setBusy(true);
+    const r = names.length ? await unpackSelected(a.path, names, a.password) : await unzipItem(a.path, a.password);
+    setBusy(false);
+    const n = Number(r.data?.files ?? 0);
+    setNote(r.ok ? `Unzipped ${n} file${n === 1 ? "" : "s"} into the folder “${String(r.data?.path ?? "").split("/").pop()}”.` : r.error ?? "That did not work.");
+    if (r.ok) setArchive(null);
+    refreshHere();
+  };
+
   const zipChoice = (paths: string[]) => {
     appAlert("Zip", "Make a normal zip, or one that needs a password to open?", [
       { text: "Normal zip", onPress: () => void zip(paths) },
+      { text: "7z (smaller)", onPress: () => void sevenZip(paths) },
       { text: "With a password", onPress: () => setPwAsk({ kind: "zip", paths }) },
       { text: "Cancel", style: "cancel" },
     ]);
@@ -1111,17 +1136,28 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
             onDelete={(p) => remove([p], () => setViewer(null))}
           />
         ) : null}
+        {archive ? (
+          <ArchiveSheet
+            path={archive.path}
+            name={archive.name}
+            password={archive.password}
+            onNeedPassword={(wrong) => setPwAsk({ kind: "look", paths: [archive.path], error: wrong ? "That password did not work." : undefined })}
+            onExtract={(names) => void extractFrom(archive, names)}
+            onClose={() => setArchive(null)}
+          />
+        ) : null}
         {pwAsk ? (
           <PasswordPrompt
-            title={pwAsk.kind === "unpack" ? "This archive needs a password" : "Choose a password for the zip"}
+            title={pwAsk.kind !== "zip" ? "This archive needs a password" : "Choose a password for the zip"}
             hint={pwAsk.kind === "zip" ? "Anyone opening the zip needs it. It cannot be recovered if forgotten." : undefined}
-            button={pwAsk.kind === "unpack" ? "Open" : "Make zip"}
+            button={pwAsk.kind !== "zip" ? "Open" : "Make zip"}
             error={pwAsk.error}
             onCancel={() => setPwAsk(null)}
             onSubmit={(pw) => {
               const a = pwAsk;
               setPwAsk(null);
               if (a.kind === "unpack") void unzipHere(a.paths[0], pw);
+              else if (a.kind === "look") setArchive((cur) => (cur ? { ...cur, password: pw } : cur));
               else void zipProtected(a.paths, pw);
             }}
           />

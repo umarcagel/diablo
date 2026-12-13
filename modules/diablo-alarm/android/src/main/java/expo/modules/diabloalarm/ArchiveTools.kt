@@ -56,7 +56,10 @@ object ArchiveTools {
     }
   }
 
-  fun unpack(path: String, password: String): String {
+  fun unpack(path: String, password: String): String = unpackSome(path, password, null)
+
+  /** Opens the whole archive, or only the entries named in `only` (a name matches itself and, for a folder, everything inside it). */
+  fun unpackSome(path: String, password: String, only: List<String>?): String {
     if (!PhoneControl.hasAllFiles()) return err("needs_all_files")
     val src = PhoneControl.safe(path) ?: return err("That file is not available to Diablo AI.")
     if (!src.isFile) return err("That is not a file.")
@@ -66,12 +69,15 @@ object ArchiveTools {
     val out = PhoneControl.uniqueTarget(parent, src.nameWithoutExtension)
     out.mkdirs()
     val sink = Sink(out)
+    val want: (String) -> Boolean = { n ->
+      only == null || only.any { sel -> val c = sel.trimEnd('/'); n.trimEnd('/') == c || n.startsWith("$c/") }
+    }
     var failure: String? = null
     try {
       when (ext) {
-        "zip" -> unzip(src, password, sink)
-        "7z" -> sevenZ(src, password, sink)
-        else -> rar(src, password, sink)
+        "zip" -> unzip(src, password, sink, want)
+        "7z" -> sevenZ(src, password, sink, want)
+        else -> rar(src, password, sink, want)
       }
     } catch (e: NeedPassword) {
       failure = "password_needed"
@@ -92,21 +98,21 @@ object ArchiveTools {
   private class NeedPassword : Exception()
   private class WrongPassword : Exception()
 
-  private fun unzip(src: File, password: String, sink: Sink) {
+  private fun unzip(src: File, password: String, sink: Sink, want: (String) -> Boolean) {
     val z = ZipFile(src)
     if (z.isEncrypted) {
       if (password.isEmpty()) throw NeedPassword()
       z.setPassword(password.toCharArray())
     }
     try {
-      for (h in z.fileHeaders) sink.write(h.fileName, h.isDirectory) { z.getInputStream(h) }
+      for (h in z.fileHeaders) { if (want(h.fileName)) sink.write(h.fileName, h.isDirectory) { z.getInputStream(h) } }
     } catch (e: net.lingala.zip4j.exception.ZipException) {
       if (e.type == net.lingala.zip4j.exception.ZipException.Type.WRONG_PASSWORD) throw WrongPassword()
       throw e
     }
   }
 
-  private fun sevenZ(src: File, password: String, sink: Sink) {
+  private fun sevenZ(src: File, password: String, sink: Sink, want: (String) -> Boolean) {
     val sz = try {
       if (password.isEmpty()) SevenZFile(src) else SevenZFile(src, password.toCharArray())
     } catch (e: PasswordRequiredException) {
@@ -118,6 +124,7 @@ object ArchiveTools {
     sz.use { arc ->
       while (true) {
         val e = arc.nextEntry ?: break
+        if (!want(e.name)) continue
         try {
           sink.write(e.name, e.isDirectory) {
             object : InputStream() {
@@ -136,7 +143,7 @@ object ArchiveTools {
     }
   }
 
-  private fun rar(src: File, password: String, sink: Sink) {
+  private fun rar(src: File, password: String, sink: Sink, want: (String) -> Boolean) {
     val a = try {
       if (password.isEmpty()) com.github.junrar.Archive(src) else com.github.junrar.Archive(src, password)
     } catch (e: Exception) {
@@ -147,6 +154,7 @@ object ArchiveTools {
     a.use { arc ->
       if (arc.mainHeader?.isEncrypted == true && password.isEmpty()) throw NeedPassword()
       for (h in arc.fileHeaders) {
+        if (!want(h.fileName)) continue
         if (h.isEncrypted && password.isEmpty()) throw NeedPassword()
         try {
           sink.write(h.fileName, h.isDirectory) { arc.getInputStream(h) }
@@ -158,6 +166,86 @@ object ArchiveTools {
           throw x
         }
       }
+    }
+  }
+
+  /** The entries inside an archive, without opening them: [{name, size, dir}]. */
+  fun list(path: String, password: String): String {
+    if (!PhoneControl.hasAllFiles()) return err("needs_all_files")
+    val src = PhoneControl.safe(path) ?: return err("That file is not available to Diablo AI.")
+    if (!src.isFile) return err("That is not a file.")
+    val ext = src.extension.lowercase()
+    val arr = JSONArray()
+    var total = 0
+    fun add(name: String, size: Long, dir: Boolean) {
+      total++
+      if (arr.length() < 20000) arr.put(JSONObject().put("name", name.replace('\\', '/').trimEnd('/')).put("size", if (dir) 0L else size).put("dir", dir))
+    }
+    try {
+      when (ext) {
+        "zip" -> {
+          val z = ZipFile(src)
+          if (z.isEncrypted && password.isNotEmpty()) z.setPassword(password.toCharArray())
+          for (h in z.fileHeaders) add(h.fileName, h.uncompressedSize, h.isDirectory)
+        }
+        "7z" -> {
+          val sz = if (password.isEmpty()) SevenZFile(src) else SevenZFile(src, password.toCharArray())
+          sz.use { a -> for (e in a.entries) add(e.name, e.size, e.isDirectory) }
+        }
+        "rar" -> {
+          val a = if (password.isEmpty()) com.github.junrar.Archive(src) else com.github.junrar.Archive(src, password)
+          a.use { arc ->
+            if (arc.mainHeader?.isEncrypted == true && password.isEmpty()) throw NeedPassword()
+            for (h in arc.fileHeaders) add(h.fileName, h.fullUnpackSize, h.isDirectory)
+          }
+        }
+        else -> return err("Only .zip, .7z and .rar files can be opened here.")
+      }
+    } catch (e: NeedPassword) {
+      return err("password_needed")
+    } catch (e: PasswordRequiredException) {
+      return err("password_needed")
+    } catch (e: Throwable) {
+      return err(if (e.javaClass.simpleName.contains("V5")) "This RAR file uses the newer RAR5 format, which Diablo cannot open yet." else if (password.isNotEmpty()) "wrong_password" else "That archive could not be read. It may be damaged.")
+    }
+    return JSONObject().put("ok", true).put("entries", arr).put("total", total).toString()
+  }
+
+  /** Makes one new .7z (no password) next to the first file. */
+  fun sevenZip(pathsJson: String, name: String): String {
+    if (!PhoneControl.hasAllFiles()) return err("needs_all_files")
+    val list = try { JSONArray(pathsJson) } catch (e: Exception) { return err("The list of files was not understood.") }
+    val srcs = ArrayList<File>()
+    for (i in 0 until list.length()) { val f = PhoneControl.safe(list.optString(i)) ?: continue; if (f.exists()) srcs.add(f) }
+    if (srcs.isEmpty()) return err("There is nothing to compress.")
+    val base = name.trim().ifEmpty { if (srcs.size == 1) srcs[0].nameWithoutExtension else "Archive" }.removeSuffix(".7z").replace("/", "_")
+    val out = PhoneControl.uniqueTarget(srcs[0].parentFile ?: PhoneControl.root, "$base.7z")
+    var files = 0
+    return try {
+      org.apache.commons.compress.archivers.sevenz.SevenZOutputFile(out).use { o ->
+        fun add(f: File, prefix: String) {
+          val entryName = prefix + f.name
+          if (f.isDirectory) {
+            o.putArchiveEntry(o.createArchiveEntry(f, "$entryName/"))
+            o.closeArchiveEntry()
+            for (k in f.listFiles() ?: emptyArray()) add(k, "$entryName/")
+          } else {
+            if (f.canonicalPath == out.canonicalPath) return
+            o.putArchiveEntry(o.createArchiveEntry(f, entryName))
+            f.inputStream().use { i ->
+              val buf = ByteArray(64 * 1024)
+              while (true) { val n = i.read(buf); if (n < 0) break; o.write(buf, 0, n) }
+            }
+            o.closeArchiveEntry()
+            files++
+          }
+        }
+        for (f in srcs) add(f, "")
+      }
+      JSONObject().put("ok", true).put("path", PhoneControl.relOf(out)).put("files", files).toString()
+    } catch (e: Throwable) {
+      try { out.delete() } catch (x: Exception) { }
+      err("The 7z file could not be made. There may not be enough space.")
     }
   }
 

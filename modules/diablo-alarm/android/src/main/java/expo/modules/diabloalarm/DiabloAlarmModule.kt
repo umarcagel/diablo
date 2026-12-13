@@ -221,13 +221,7 @@ class DiabloAlarmModule : Module() {
       return@AsyncFunction PhoneControl.search(q, kind, minBytes.toLong(), sinceDays, folder, limit)
     }
     AsyncFunction("findDuplicates") { limit: Int -> return@AsyncFunction PhoneControl.duplicates(limit) }
-    AsyncFunction("jobConflicts") { pathsJson: String, toFolder: String, move: Boolean -> return@AsyncFunction FileJobs.conflicts(pathsJson, toFolder, move) }
-    AsyncFunction("jobStart") { kind: String, pathsJson: String, toFolder: String, policy: String, name: String -> return@AsyncFunction FileJobs.start(ctx(), kind, pathsJson, toFolder, policy, name) }
-    Function("jobStatus") { id: String -> return@Function FileJobs.status(id) }
-    Function("jobCancel") { id: String -> return@Function FileJobs.cancel(id) }
-    Function("jobClear") { id: String -> return@Function FileJobs.clear(id) }
     AsyncFunction("moveFile") { from: String, to: String -> return@AsyncFunction PhoneControl.move(from, to) }
-    AsyncFunction("browseFolderAsync") { path: String, showHidden: Boolean -> return@AsyncFunction PhoneControl.browse(path, showHidden) }
     Function("browseFolder") { path: String, showHidden: Boolean -> return@Function PhoneControl.browse(path, showHidden) }
     Function("makeFolder") { parent: String, name: String -> return@Function PhoneControl.makeFolder(parent, name) }
     AsyncFunction("transferMany") { pathsJson: String, toFolder: String, copy: Boolean -> return@AsyncFunction PhoneControl.transferMany(pathsJson, toFolder, copy) }
@@ -304,7 +298,6 @@ class DiabloAlarmModule : Module() {
     Function("wifiShareStatus") { return@Function WifiShare.status() }
     Function("fileProperties") { path: String -> return@Function FileTools.properties(path) }
     AsyncFunction("fileChecksum") { path: String -> return@AsyncFunction FileTools.checksum(path) }
-    AsyncFunction("thumbnail") { path: String, px: Int -> return@AsyncFunction FileTools.thumb(ctx(), path, px) }
     AsyncFunction("apkIcon") { path: String -> return@AsyncFunction FileTools.apkIcon(ctx(), path) }
     AsyncFunction("unzipToCache") { uri: String -> return@AsyncFunction FileTools.unzipToCache(ctx(), uri) }
     Function("contentUri") { uri: String -> return@Function FileTools.contentUri(ctx(), uri) }

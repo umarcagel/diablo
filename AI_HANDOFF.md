@@ -784,3 +784,5 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 - Pinned and recent: `Favorite.dir`, `toggleFavorite(list,path,dir)`, `pushRecent`, Sheet in files-panel; Home shows only folder pins.
 - Editor: `shared/text-edit.ts` (find/replace/undo logic) used by TextEditor in files-overlays.
 - Pull to refresh on the file list. Swipe-back left to the phone's own gesture (BackHandler/goUp already steps back one level).
+- 3.11.0 also: archive browsing (`ArchiveTools.list/unpackSome/sevenZip`, `shared/archive-view.ts`, `components/archive-sheet.tsx`) and 7z creation.
+- IMPORTANT: DiabloAlarmModule.definition() hit the JVM 64 KB method limit ("Method too large") at 3.11.0. New native functions now go in the second module `DiabloFilesModule` (registered in modules/diablo-alarm/expo-module.config.json). JS finds a function in either module via `nativeFor` in lib/phone-control.ts. Do not add more functions to DiabloAlarmModule.

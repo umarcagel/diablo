@@ -1,17 +1,15 @@
 /** Thin wrapper around the native file functions for the Files screen and the AI tools. Instant copy and move; deleting always goes through the recycle folder. */
 import { addOp, canUndo, describeTransfer, lastUndoableMove, planRename, undoAction, undoGroups, type FileItem, type FileOp, type Favorite, type RenameOptions, type RenameStep } from "../shared/files";
-import { hasModule, nativeBool, nativeJson, parseNative, type NativeResult } from "./phone-control";
-import { nativeAlarm } from "./alarm-native";
+import type { ArchiveEntry } from "../shared/archive-view";
+import { hasModule, nativeBool, nativeFor, nativeJson, parseNative, type NativeResult } from "./phone-control";
 
 const OPS_KEY = "diablo.fileops.v1";
 
-type Native = Record<string, (...args: never[]) => unknown>;
 export async function callAsync(name: string, ...args: unknown[]): Promise<NativeResult> {
-  const n = nativeAlarm() as unknown as Native | null;
-  const fn = n?.[name] as ((...a: unknown[]) => unknown) | undefined;
-  if (!fn) return { ok: false, error: "This build of the app cannot do that yet." };
+  const t = nativeFor(name);
+  if (!t) return { ok: false, error: "This build of the app cannot do that yet." };
   try {
-    return parseNative(await fn.apply(n, args));
+    return parseNative(await t.fn.apply(t.mod, args));
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "That did not work." };
   }
@@ -242,6 +240,22 @@ export function storageLine(): { free: number; total: number } | null {
 export async function unzipItem(path: string, password = ""): Promise<NativeResult> {
   const r = await callAsync("unpackArchive", path, password);
   if (r.ok && r.data?.path) await record("unzip", [[path, String(r.data.path)]], 0);
+  return synced(r, [r.data?.path as string | undefined]);
+}
+export async function archiveEntries(path: string, password = ""): Promise<{ ok: true; entries: ArchiveEntry[]; total: number } | { ok: false; error: string }> {
+  const r = await callAsync("archiveList", path, password);
+  if (!r.ok) return { ok: false, error: r.error ?? "That archive could not be read." };
+  return { ok: true, entries: (r.data?.entries ?? []) as ArchiveEntry[], total: Number(r.data?.total ?? 0) };
+}
+/** Takes only the chosen files and folders out of an archive, into a new folder beside it. */
+export async function unpackSelected(path: string, names: string[], password = ""): Promise<NativeResult> {
+  const r = await callAsync("unpackSome", path, password, JSON.stringify(names));
+  if (r.ok && r.data?.path) await record("unzip", [[path, String(r.data.path)]], 0);
+  return synced(r, [r.data?.path as string | undefined]);
+}
+export async function sevenZipPaths(paths: string[], name = ""): Promise<NativeResult> {
+  const r = await callAsync("sevenZip", JSON.stringify(paths), name);
+  if (r.ok && r.data?.path) await record("zip", [[paths[0] ?? "", String(r.data.path)]], 0);
   return synced(r, [r.data?.path as string | undefined]);
 }
 export async function zipWithPassword(paths: string[], password: string, name = ""): Promise<NativeResult> {

@@ -1,0 +1,25 @@
+package expo.modules.diabloalarm
+
+import android.content.Context
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+
+/** The newer file functions (background jobs, thumbnails, archive browsing). Kept apart from DiabloAlarm so neither module grows too big to compile. */
+class DiabloFilesModule : Module() {
+  private fun ctx(): Context = appContext.reactContext ?: throw IllegalStateException("The app is not ready yet.")
+
+  override fun definition() = ModuleDefinition {
+    Name("DiabloFiles")
+
+    AsyncFunction("jobConflicts") { pathsJson: String, toFolder: String, move: Boolean -> return@AsyncFunction FileJobs.conflicts(pathsJson, toFolder, move) }
+    AsyncFunction("jobStart") { kind: String, pathsJson: String, toFolder: String, policy: String, name: String -> return@AsyncFunction FileJobs.start(ctx(), kind, pathsJson, toFolder, policy, name) }
+    Function("jobStatus") { id: String -> return@Function FileJobs.status(id) }
+    Function("jobCancel") { id: String -> return@Function FileJobs.cancel(id) }
+    Function("jobClear") { id: String -> return@Function FileJobs.clear(id) }
+    AsyncFunction("browseFolderAsync") { path: String, showHidden: Boolean -> return@AsyncFunction PhoneControl.browse(path, showHidden) }
+    AsyncFunction("thumbnail") { path: String, px: Int -> return@AsyncFunction FileTools.thumb(ctx(), path, px) }
+    AsyncFunction("archiveList") { path: String, password: String -> return@AsyncFunction ArchiveTools.list(path, password) }
+    AsyncFunction("unpackSome") { path: String, password: String, entriesJson: String -> return@AsyncFunction ArchiveTools.unpackSome(path, password, try { val j = org.json.JSONArray(entriesJson); (0 until j.length()).map { j.optString(it) } } catch (e: Exception) { emptyList() }) }
+    AsyncFunction("sevenZip") { pathsJson: String, name: String -> return@AsyncFunction ArchiveTools.sevenZip(pathsJson, name) }
+  }
+}
