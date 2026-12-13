@@ -23,7 +23,7 @@ function uriFor(path: string): string {
 }
 
 /** A picture you can pinch to zoom, drag around when zoomed, and double-tap to zoom in and out. */
-function Picture({ uri, w, h }: { uri: string; w: number; h: number }) {
+function Picture({ uri, w, h, rot = 0 }: { uri: string; w: number; h: number; rot?: number }) {
   const scale = useSharedValue(1);
   const saved = useSharedValue(1);
   const tx = useSharedValue(0);
@@ -77,7 +77,11 @@ function Picture({ uri, w, h }: { uri: string; w: number; h: number }) {
   return (
     <GestureDetector gesture={Gesture.Simultaneous(pinch, pan, dbl)}>
       <Animated.View style={[{ height: h, width: w }, style]}>
-        <Image source={{ uri }} resizeMode="contain" style={{ height: h, width: w }} />
+        <Image
+          source={{ uri }}
+          resizeMode="contain"
+          style={{ height: rot % 2 ? w : h, width: rot % 2 ? h : w, transform: [{ rotate: `${rot * 90}deg` }] }}
+        />
       </Animated.View>
     </GestureDetector>
   );
@@ -151,6 +155,21 @@ export function FileViewer({
   const [at, setAt] = useState(index);
   const ref = useRef<FlatList<ViewItem>>(null);
   const cur = items[at];
+  const [rots, setRots] = useState<Record<string, number>>({});
+  const [show, setShow] = useState(false);
+  const isPic = !!cur && kindOf({ name: cur.name, dir: false }) === "image";
+  useEffect(() => {
+    if (!show) return;
+    const t = setTimeout(() => {
+      if (at >= items.length - 1) {
+        setShow(false);
+        return;
+      }
+      ref.current?.scrollToIndex({ index: at + 1, animated: true });
+      setAt(at + 1);
+    }, 3500);
+    return () => clearTimeout(t);
+  }, [show, at, items.length]);
   const uris = useMemo(() => items.map((i) => uriFor(i.path)), [items]);
   return (
     <Modal animationType="slide" statusBarTranslucent onRequestClose={onClose}>
@@ -176,14 +195,15 @@ export function FileViewer({
         keyExtractor={(i) => i.path}
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={(e) => setAt(Math.round(e.nativeEvent.contentOffset.x / width))}
-        windowSize={3}
+        onScrollBeginDrag={() => setShow(false)}
+        windowSize={5}
         renderItem={({ item, index: i }) => {
           const k = kindOf({ name: item.name, dir: false });
           const near = Math.abs(i - at) <= 1;
           return (
             <View style={{ alignItems: "center", height, justifyContent: "center", width }}>
               {!near ? null : k === "image" ? (
-                <Picture uri={uris[i]} w={width} h={height} />
+                <Picture uri={uris[i]} w={width} h={height} rot={rots[item.path] ?? 0} />
               ) : k === "video" ? (
                 i === at ? <Clip uri={uris[i]} w={width} h={height} active /> : null
               ) : (
@@ -195,6 +215,18 @@ export function FileViewer({
       /> : null}
       </View>
       <View style={styles.bottom}>
+        {isPic ? (
+          <Pressable accessibilityRole="button" onPress={() => cur && setRots((r) => ({ ...r, [cur.path]: ((r[cur.path] ?? 0) + 1) % 4 }))} style={styles.act}>
+            <MaterialIcons name="rotate-right" size={22} color="#FFFFFF" />
+            <Text style={styles.actText}>Rotate</Text>
+          </Pressable>
+        ) : null}
+        {isPic && items.length > 1 ? (
+          <Pressable accessibilityRole="button" onPress={() => setShow((v) => !v)} style={styles.act}>
+            <MaterialIcons name={show ? "pause" : "slideshow"} size={22} color="#FFFFFF" />
+            <Text style={styles.actText}>{show ? "Stop" : "Slideshow"}</Text>
+          </Pressable>
+        ) : null}
         {onSend ? (
           <Pressable accessibilityRole="button" onPress={() => cur && onSend(cur.path)} style={styles.act}>
             <MaterialIcons name="send" size={22} color="#FFFFFF" />

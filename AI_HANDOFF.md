@@ -786,3 +786,8 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 - Pull to refresh on the file list. Swipe-back left to the phone's own gesture (BackHandler/goUp already steps back one level).
 - 3.11.0 also: archive browsing (`ArchiveTools.list/unpackSome/sevenZip`, `shared/archive-view.ts`, `components/archive-sheet.tsx`) and 7z creation.
 - IMPORTANT: DiabloAlarmModule.definition() hit the JVM 64 KB method limit ("Method too large") at 3.11.0. New native functions now go in the second module `DiabloFilesModule` (registered in modules/diablo-alarm/expo-module.config.json). JS finds a function in either module via `nativeFor` in lib/phone-control.ts. Do not add more functions to DiabloAlarmModule.
+
+## 3.12.0
+- Old Office basic text view: `shared/legacy-text.ts`, `readLegacy` in lib/files-api.ts; `docKind` maps .doc/.xls/.ppt to "docx".
+- StoragePage shows per-volume cards (SD/USB) via `volumes` prop.
+- file-viewer: Rotate, Slideshow (3.5 s), window ±200 siblings. RAR5 not added (library unverified). Unzip still lacks progress/cancel.

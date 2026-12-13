@@ -138,6 +138,7 @@ export function StoragePage(p: {
   onLarge: () => void;
   onDups: () => void;
   onApps: () => void;
+  volumes?: { name: string; free: number; total: number }[];
 }) {
   if (!p.stats || !p.space) return <Text style={styles.hint}>Counting your files…</Text>;
   const used = p.space.total - p.space.free;
@@ -146,6 +147,7 @@ export function StoragePage(p: {
   return (
     <ScrollView showsVerticalScrollIndicator={false}>
       <View style={styles.group}>
+        <Text style={styles.hint}>{p.volumes?.length ? "Phone storage" : "Storage"}</Text>
         <Text style={styles.big}>{o.usedPct}% used</Text>
         <Text style={styles.hint}>{formatBytes(used)} / {formatBytes(p.space.total)}</Text>
         <View style={styles.bar}>
@@ -176,6 +178,19 @@ export function StoragePage(p: {
         </Pressable>
         <Text style={styles.fine}>Without the usage-access switch Diablo can only see your own files, so apps and the system show as one leftover line. “What each app uses” shows the apps when you allow it.</Text>
       </View>
+
+      {(p.volumes ?? []).map((v) => (
+        <View key={v.name} style={styles.group}>
+          <Text style={styles.hint}>{v.name}</Text>
+          <Text style={styles.big}>{v.total ? `${Math.round(((v.total - v.free) / v.total) * 100)}% used` : "In use"}</Text>
+          <Text style={styles.hint}>{v.total ? `${formatBytes(v.total - v.free)} / ${formatBytes(v.total)} · ${formatBytes(v.free)} free` : "Size not available"}</Text>
+          {v.total ? (
+            <View style={styles.track}>
+              <View style={[styles.fill, { width: `${Math.max(2, Math.round(((v.total - v.free) / v.total) * 100))}%` }]} />
+            </View>
+          ) : null}
+        </View>
+      ))}
 
       <View style={styles.pair}>
         <Pressable accessibilityRole="button" onPress={p.onDups} style={[styles.group, styles.half]}>

@@ -1,6 +1,7 @@
 /** Thin wrapper around the native file functions for the Files screen and the AI tools. Instant copy and move; deleting always goes through the recycle folder. */
 import { addOp, canUndo, describeTransfer, lastUndoableMove, planRename, undoAction, undoGroups, type FileItem, type FileOp, type Favorite, type RenameOptions, type RenameStep } from "../shared/files";
 import type { ArchiveEntry } from "../shared/archive-view";
+import { base64ToBytes, extractLegacyText, isLegacyOffice, LEGACY_MAX_BYTES } from "../shared/legacy-text";
 import { hasModule, nativeBool, nativeFor, nativeJson, parseNative, type NativeResult } from "./phone-control";
 
 const OPS_KEY = "diablo.fileops.v1";
@@ -435,7 +436,26 @@ export type DocData =
   | { kind: "xlsx"; sheets: { name: string; rows: string[][]; totalRows: number }[]; truncated: boolean }
   | { kind: "pptx"; slides: { n: number; lines: string[] }[] };
 
+/** An older .doc, .xls or .ppt: a basic view of the text found inside, with no formatting. */
+async function readLegacy(path: string): Promise<{ ok: boolean; doc?: DocData; error?: string }> {
+  try {
+    const FileSystem = await import("expo-file-system/legacy");
+    const uri = fileUriFor(path);
+    const info = await FileSystem.getInfoAsync(uri);
+    if (!info.exists) return { ok: false, error: "That file could not be opened." };
+    if ("size" in info && info.size > LEGACY_MAX_BYTES) return { ok: false, error: "This older file is too large to show inside Diablo. Open it in another app." };
+    const b64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
+    const lines = extractLegacyText(base64ToBytes(b64));
+    if (!lines.length) return { ok: false, error: "I could not find any readable text in this older file. Open it in another app." };
+    const blocks: DocBlock[] = [{ t: "p", x: "Basic view of an older file: only the text that could be found, with no formatting. Open it in another app for the full document." }, ...lines.map((x) => ({ t: "p" as const, x }))];
+    return { ok: true, doc: { kind: "docx", blocks, truncated: lines.length >= 20000, pictures: 0 } };
+  } catch {
+    return { ok: false, error: "That older file could not be read." };
+  }
+}
+
 export async function readDocument(path: string): Promise<{ ok: boolean; doc?: DocData; error?: string }> {
+  if (isLegacyOffice(path)) return readLegacy(path);
   const r = await callAsync("docRead", path);
   return r.ok ? { ok: true, doc: r.data as unknown as DocData } : { ok: false, error: r.error };
 }

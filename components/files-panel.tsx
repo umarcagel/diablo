@@ -326,8 +326,8 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
     if (vk === "image" || vk === "video" || vk === "audio") {
       const sib = shown.filter((x) => !x.dir && kindOf(x) === vk);
       const at = Math.max(0, sib.findIndex((x) => x.path === i.path));
-      const from = Math.max(0, at - 30);
-      const win = sib.slice(from, at + 31);
+      const from = Math.max(0, at - 200);
+      const win = sib.slice(from, at + 201);
       setViewer({ items: win.map((x) => ({ path: x.path, name: x.name })), index: at - from });
       return;
     }
@@ -790,6 +790,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
           <StoragePage
             stats={stats}
             space={space}
+            volumes={volumes}
             largeBytes={largeBytes}
             dupBytes={dupBytes}
             loadingDups={dupLoading}

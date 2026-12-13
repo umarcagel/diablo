@@ -3,6 +3,7 @@ export type DocKind = "pdf" | "docx" | "xlsx" | "pptx";
 
 export function docKind(name: string): DocKind | null {
   const e = name.toLowerCase().split(".").pop() ?? "";
+  if (e === "doc" || e === "xls" || e === "ppt") return "docx"; // older files open as plain text in the same viewer
   return e === "pdf" || e === "docx" || e === "xlsx" || e === "pptx" ? e : null;
 }
 

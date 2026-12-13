@@ -7,7 +7,7 @@ describe("document viewer helpers", () => {
     expect(docKind("cv.docx")).toBe("docx");
     expect(docKind("b.xlsx")).toBe("xlsx");
     expect(docKind("c.pptx")).toBe("pptx");
-    expect(docKind("old.doc")).toBe(null);
+    expect(docKind("old.doc")).toBe("docx");
     expect(docKind("noext")).toBe(null);
   });
   it("steps through sizes without leaving the list", () => {
