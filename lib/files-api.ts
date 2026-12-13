@@ -1,5 +1,5 @@
 /** Thin wrapper around the native file functions for the Files screen and the AI tools. Instant copy and move; deleting always goes through the recycle folder. */
-import { addOp, canUndo, describeTransfer, lastUndoableMove, planRename, undoGroups, type FileItem, type FileOp, type Favorite, type RenameOptions, type RenameStep } from "../shared/files";
+import { addOp, canUndo, describeTransfer, lastUndoableMove, planRename, undoAction, undoGroups, type FileItem, type FileOp, type Favorite, type RenameOptions, type RenameStep } from "../shared/files";
 import { hasModule, nativeBool, nativeJson, parseNative, type NativeResult } from "./phone-control";
 import { nativeAlarm } from "./alarm-native";
 
@@ -40,7 +40,11 @@ async function saveOps(ops: FileOp[]): Promise<void> {
 }
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-async function record(kind: "copy" | "move" | "rename", pairs: [string, string][], failed: number): Promise<void> {
+export async function recordOp(kind: FileOp["kind"], pairs: [string, string][], failed: number): Promise<void> {
+  return record(kind, pairs, failed);
+}
+
+async function record(kind: FileOp["kind"], pairs: [string, string][], failed: number): Promise<void> {
   if (pairs.length === 0) return;
   await saveOps(addOp(await loadOps(), { at: Date.now(), kind, pairs, failed }, newId));
 }
@@ -66,6 +70,17 @@ export type Browse = { ok: true; path: string; items: FileItem[] } | { ok: false
 export function browse(path: string, showHidden: boolean): Browse {
   try {
     const r = nativeJson("browseFolder", path, showHidden);
+    if (!r.ok) return { ok: false, error: r.error ?? "That folder could not be opened." };
+    return { ok: true, path: String(r.data?.path ?? ""), items: (r.data?.items ?? []) as FileItem[] };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "That folder could not be opened." };
+  }
+}
+
+/** The same as `browse`, but read off the screen's thread so a huge folder never freezes the app. */
+export async function browseAsync(path: string, showHidden: boolean): Promise<Browse> {
+  try {
+    const r = await callAsync("browseFolderAsync", path, showHidden);
     if (!r.ok) return { ok: false, error: r.error ?? "That folder could not be opened." };
     return { ok: true, path: String(r.data?.path ?? ""), items: (r.data?.items ?? []) as FileItem[] };
   } catch (e) {
@@ -118,6 +133,24 @@ export async function undoOp(id: string): Promise<TransferResult> {
   if (!op || !canUndo(op)) return { ok: false, done: 0, failed: 0, text: "That cannot be undone.", error: "That cannot be undone." };
   let done = 0;
   let failed = 0;
+  const action = undoAction(op);
+  if (action === "restore") {
+    for (const [, recycled] of op.pairs) {
+      if (restoreItem(recycled).ok) done++;
+      else failed++;
+    }
+    await saveOps(ops.map((o) => (o.id === id ? { ...o, undone: true } : o)));
+    return { ok: done > 0, done, failed, text: `Put ${done} item${done === 1 ? "" : "s"} back${failed ? `; ${failed} could not be put back` : ""}.` };
+  }
+  if (action === "trash-created") {
+    // Undoing a copy, zip or unzip: what it made goes to the recycle folder (so even this can be brought back).
+    for (const [, made] of op.pairs) {
+      if (trashItem(made).ok) done++;
+      else failed++;
+    }
+    await saveOps(ops.map((o) => (o.id === id ? { ...o, undone: true } : o)));
+    return { ok: done > 0, done, failed, text: `Removed ${done} item${done === 1 ? "" : "s"} that ${op.kind === "copy" ? "the copy" : op.kind === "zip" ? "the zip" : "the unzip"} made${failed ? `; ${failed} could not be removed` : ""}. They are in the recycle folder.` };
+  }
   if (op.kind === "rename") {
     for (const [from, to] of op.pairs) {
       const back = renameItem(to, from.split("/").pop() ?? from);
@@ -164,6 +197,23 @@ export const zipItem = async (path: string): Promise<NativeResult> => {
   return synced(r, [r.data?.path as string | undefined]);
 };
 export const trashItem = (path: string): NativeResult => synced(nativeJson("trashFile", path), [path]);
+/** Deletes (to the recycle folder) and logs it, so one tap on Undo puts everything back. */
+export async function trashMany(paths: string[]): Promise<{ gone: string[]; failed: number; opId?: string }> {
+  const gone: string[] = [];
+  const pairs: [string, string][] = [];
+  let failed = 0;
+  for (const p of paths) {
+    const r = trashItem(p);
+    if (r.ok) {
+      gone.push(p);
+      pairs.push([p, String(r.data?.recycled ?? "")]);
+    } else failed++;
+  }
+  const withName = pairs.filter((p) => p[1]);
+  const ops = withName.length ? addOp(await loadOps(), { at: Date.now(), kind: "trash", pairs: withName, failed }, newId) : null;
+  if (ops) await saveOps(ops);
+  return { gone, failed, opId: ops?.[0]?.id };
+}
 export const openItem = (path: string, share: boolean): NativeResult => nativeJson("openFile", path, share);
 export type RecycleItem = { name: string; size: number; modified: number; origin?: string };
 export const listRecycle = (): RecycleItem[] => {
@@ -191,6 +241,7 @@ export function storageLine(): { free: number; total: number } | null {
 
 export async function unzipItem(path: string, password = ""): Promise<NativeResult> {
   const r = await callAsync("unpackArchive", path, password);
+  if (r.ok && r.data?.path) await record("unzip", [[path, String(r.data.path)]], 0);
   return synced(r, [r.data?.path as string | undefined]);
 }
 export async function zipWithPassword(paths: string[], password: string, name = ""): Promise<NativeResult> {

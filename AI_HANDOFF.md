@@ -772,3 +772,8 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 - `lib/alarm-store.ts`: `findDuplicate` (createAlarm returns `{ok:false,duplicate}` unless `allowDuplicate`), `matchAlarms` (all, id, label, clock time). Tool `set_alarm` has `monthly` and `allow_duplicate`; results are read back from the stored list; `cancel_alarm` asks when several match.
 - `shared/daypart.ts`: `greetingFor(hour)`, `isWakeUp`. Not a wake-up (hour outside 4-10 or a non-wake label) means reminder lines (`REMINDER_LINES` in alarms.ts), reminder AI prompt, no briefing. `persona.dress` FAILED regex extended so refusals get no "Done".
 - tests/alarm-monthly.test.ts. Not device-tested; Kotlin compiled only by CI.
+
+## 3.10.0 Files operations
+- Native `FileJobs.kt`: copy, move, zip as background jobs (start/status/cancel/clear, `jobConflicts`), policy keep/skip/replace (replace trashes the old file first), wake lock and a notification after 3 s. JS: `lib/file-jobs.ts` (`runJob`, `findConflicts`), pure words in `shared/file-jobs.ts`, `components/job-bar.tsx` (JobBar, UndoBar).
+- `FileOp` kinds now include trash/zip/unzip; `undoAction` decides the undo (restore, trash what was made, move/rename back). `trashMany` logs deletes. `browseFolderAsync` + load token in files-panel; per-folder sort memory (`rememberSort`, `diablo.files.sort.v1`).
+- Not device-tested; Kotlin compiled only by CI. APK/duplicate delete pages still use the old trashItem loop (no undo bar yet). Unzip has no progress or cancel yet.

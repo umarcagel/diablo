@@ -119,10 +119,10 @@ describe("zip, text, favorites", () => {
     expect(l.length).toBe(0);
     expect(toggleFavorite([], "")[0].label).toBe("Phone");
   });
-  it("undoes moves and renames only once", () => {
+  it("undoes each operation only once", () => {
     expect(canUndo({ id: "1", at: 1, kind: "rename", pairs: [["a", "b"]] })).toBe(true);
     expect(canUndo({ id: "1", at: 1, kind: "rename", undone: true, pairs: [["a", "b"]] })).toBe(false);
-    expect(canUndo({ id: "1", at: 1, kind: "copy", pairs: [["a", "b"]] })).toBe(false);
+    expect(canUndo({ id: "1", at: 1, kind: "copy", pairs: [["a", "b"]] })).toBe(true);
   });
 });
 

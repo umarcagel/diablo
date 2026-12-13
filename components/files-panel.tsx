@@ -1,6 +1,9 @@
 import { ScreenFade } from "@/components/screen-fade";
 import { Sheet } from "@/components/sheet";
 import { appAlert } from "@/lib/app-alert";
+import { JobBar, UndoBar } from "@/components/job-bar";
+import { findConflicts, runJob, type JobHandle } from "@/lib/file-jobs";
+import { conflictText, type JobKind, type JobStatus, type Policy } from "@/shared/file-jobs";
 import { MaterialIcons } from "@expo/vector-icons";
 import type { ComponentProps } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -10,6 +13,7 @@ import { LOOK } from "@/constants/look";
 
 import {
   browse,
+  browseAsync,
   createText,
   folderSize,
   loadFavorites,
@@ -37,11 +41,12 @@ import {
   storageLine,
   transfer,
   trashItem,
+  trashMany,
   type RecycleItem,
   undoOp,
   apkIconUri,
 } from "@/lib/files-api";
-import { canUndo, crumbs, describeItem, isEditable, isFavorite, isArchive, toggleFavorite, type Favorite, type RenameOptions, filterItems, ICONS, joinPath, kindOf, opSummary, parentOf, sortItems, toggleIn, validName, type FileItem, type FileOp, type Kind, type SortKey } from "@/shared/files";
+import { canUndo, rememberSort, sortFor, type SortMemory, crumbs, describeItem, isEditable, isFavorite, isArchive, toggleFavorite, type Favorite, type RenameOptions, filterItems, ICONS, joinPath, kindOf, opSummary, parentOf, sortItems, toggleIn, validName, type FileItem, type FileOp, type Kind, type SortKey } from "@/shared/files";
 import { formatBytes } from "@/shared/phone-format";
 import { expandForSend } from "@/lib/link";
 import type { SharedFile } from "@/shared/share";
@@ -129,6 +134,8 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
   const [recycle, setRecycle] = useState<RecycleItem[]>([]);
   const [ops, setOps] = useState<FileOp[]>([]);
   const [busy, setBusy] = useState(false);
+  const [job, setJob] = useState<{ status: JobStatus | null; handle: JobHandle; cancelling: boolean } | null>(null);
+  const [undo, setUndo] = useState<{ text: string; opId: string } | null>(null);
   /** Free space and the home-page counts, read again right after any change so they are never out of date. */
   const refreshNumbers = () => {
     setSpace(storageLine());
@@ -143,17 +150,41 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
   const listRef = useRef<FlatList<FileItem>>(null);
   const resume = useResume(lens ? `lens:${lens.title}` : path ? `dir:${path}` : null, (y) => listRef.current?.scrollToOffset({ offset: y, animated: false }));
 
+  // Sort and order are remembered for each folder.
+  const sortMem = useRef<SortMemory>({});
+  useEffect(() => {
+    void kv.getItem("diablo.files.sort.v1").then((v) => {
+      if (v) sortMem.current = JSON.parse(v) as SortMemory;
+    }).catch(() => undefined);
+  }, []);
+  const chooseSort = (key: SortKey, d: boolean) => {
+    setSort(key);
+    setDesc(d);
+    sortMem.current = rememberSort(sortMem.current, path, key, d);
+    void kv.setItem("diablo.files.sort.v1", JSON.stringify(sortMem.current)).catch(() => undefined);
+  };
+  const loadToken = useRef(0);
+  const [loading, setLoading] = useState(false);
+
   const load = useCallback(
     (p: string) => {
-      const r = browse(p, hidden);
-      if (r.ok) {
-        setItems(r.items);
-        setPath(r.path);
-        setError("");
-      } else setError(r.error);
-      setSelected([]);
-      setQuery("");
-      setFound(null);
+      const token = ++loadToken.current;
+      setLoading(true);
+      void browseAsync(p, hidden).then((r) => {
+        if (token !== loadToken.current) return; // a newer folder was asked for meanwhile
+        setLoading(false);
+        if (r.ok) {
+          setItems(r.items);
+          setPath(r.path);
+          setError("");
+          const s = sortFor(sortMem.current, r.path);
+          setSort(s.key);
+          setDesc(s.desc);
+        } else setError(r.error);
+        setSelected([]);
+        setQuery("");
+        setFound(null);
+      });
     },
     [hidden],
   );
@@ -290,7 +321,13 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
       setPwAsk({ kind: "unpack", paths: [p], error: r.error === "wrong_password" ? "That password did not work." : undefined });
       return;
     }
-    setNote(r.ok ? `Unzipped ${Number(r.data?.files ?? 0)} file${Number(r.data?.files ?? 0) === 1 ? "" : "s"} into the folder “${String(r.data?.path ?? "").split("/").pop()}”.` : r.error ?? "That did not work.");
+    const text = r.ok ? `Unzipped ${Number(r.data?.files ?? 0)} file${Number(r.data?.files ?? 0) === 1 ? "" : "s"} into the folder “${String(r.data?.path ?? "").split("/").pop()}”.` : r.error ?? "That did not work.";
+    setNote(text);
+    if (r.ok) {
+      const list = await loadOps();
+      setOps(list);
+      if (list[0] && list[0].kind === "unzip") setUndo({ text, opId: list[0].id });
+    }
     refreshHere();
   };
 
@@ -336,8 +373,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
     }
     setBusy(false);
     setNote("Folder sizes are shown. Sort by Size to see the biggest folders first.");
-    setSort("size");
-    setDesc(true);
+    chooseSort("size", true);
   };
 
   const toggleFav = () => {
@@ -505,14 +541,35 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
     ]);
   };
 
+  /** Runs a copy, move or zip as a background job with a progress bar, a Cancel button and an Undo bar afterwards. */
+  const startJob = async (kind: JobKind, paths: string[], dest: string, policy: Policy) => {
+    const handle = runJob(kind, paths, dest, policy, (status) => setJob((j) => (j ? { ...j, status } : j)));
+    setJob({ status: null, handle, cancelling: false });
+    const r = await handle.done;
+    setJob(null);
+    setNote(r.text);
+    if (r.ok) {
+      const ops = await loadOps();
+      setOps(ops);
+      const last = ops[0];
+      if (last && !last.undone && last.pairs.length > 0) setUndo({ text: r.text, opId: last.id });
+    }
+    refreshHere();
+  };
+
   const paste = async () => {
     if (!clip) return;
-    setBusy(true);
-    const r = await transfer(clip.kind, clip.paths, path);
-    setBusy(false);
-    setNote(r.text);
+    const c = clip;
     setClip(null);
-    refreshHere();
+    const names = await findConflicts(c.paths, path, c.kind === "move");
+    if (!names.length) return void startJob(c.kind, c.paths, path, "keep");
+    const q = conflictText(names, c.kind);
+    appAlert(q.title, q.message, [
+      { text: "Cancel", style: "cancel", onPress: () => setClip(c) },
+      { text: "Skip", onPress: () => void startJob(c.kind, c.paths, path, "skip") },
+      { text: "Keep both", onPress: () => void startJob(c.kind, c.paths, path, "keep") },
+      { text: "Replace", style: "destructive", onPress: () => void startJob(c.kind, c.paths, path, "replace") },
+    ]);
   };
 
   const askName = (title: string, initial: string, ok: string, run: (v: string) => void) => {
@@ -536,13 +593,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
       refreshHere();
     });
 
-  const zip = async (paths: string[]) => {
-    setBusy(true);
-    const r = await zipPaths(paths);
-    setBusy(false);
-    setNote(r.ok ? `Made “${String(r.data?.path ?? "").split("/").pop()}” with ${Number(r.data?.files ?? 0)} file${Number(r.data?.files ?? 0) === 1 ? "" : "s"}.` : r.error ?? "That did not work.");
-    refreshHere();
-  };
+  const zip = async (paths: string[]) => startJob("zip", paths, path, "keep");
 
   // Deleting is the one action that always asks first. Files go to the recycle folder and stay for 30 days.
   const remove = (paths: string[], then?: () => void) => {
@@ -553,13 +604,19 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
         text: "Delete",
         style: "destructive",
         onPress: () => {
-          const gone: string[] = [];
-          for (const p of paths) if (trashItem(p).ok) gone.push(p);
-          setNote(`Moved ${gone.length} to the recycle folder.`);
-          if (lens?.kind === "static") setFound((cur) => (cur ? cur.filter((i) => !gone.includes(i.path)) : cur));
-          setSelected([]);
-          refreshHere();
-          then?.();
+          void (async () => {
+            const { gone, opId } = await trashMany(paths);
+            const text = `Moved ${gone.length} to the recycle folder.`;
+            setNote(text);
+            if (opId && gone.length) {
+              setOps(await loadOps());
+              setUndo({ text, opId });
+            }
+            if (lens?.kind === "static") setFound((cur) => (cur ? cur.filter((i) => !gone.includes(i.path)) : cur));
+            setSelected([]);
+            refreshHere();
+            then?.();
+          })();
         },
       },
     ]);
@@ -861,8 +918,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
                     onPress={() => {
                       const at = SORTS.findIndex((x) => x.key === sort);
                       const next = SORTS[(at + 1) % SORTS.length];
-                      setSort(next.key);
-                      setDesc(next.key !== "name" && next.key !== "type");
+                      chooseSort(next.key, next.key !== "name" && next.key !== "type");
                     }}
                     style={styles.viewBtn}
                   >
@@ -870,7 +926,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
                     <Text style={styles.sortText}>{SORTS.find((x) => x.key === sort)?.label ?? "Name"}</Text>
                   </Pressable>
                   <View style={styles.sortDivider} />
-                  <Pressable accessibilityRole="button" accessibilityLabel="Reverse the order" onPress={() => setDesc(!desc)} style={styles.viewBtn}>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Reverse the order" onPress={() => chooseSort(sort, !desc)} style={styles.viewBtn}>
                     <MaterialIcons name={desc ? "arrow-downward" : "arrow-upward"} size={20} color={LOOK.soft} />
                   </Pressable>
                 </>
@@ -952,7 +1008,32 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
             <Text style={styles.noteText}>{note}</Text>
           </Pressable>
         ) : null}
-        {busy ? <Text style={[styles.hint, { textAlign: "center" }]}>Working…</Text> : null}
+        {job ? (
+          <JobBar
+            status={job.status}
+            cancelling={job.cancelling}
+            onCancel={() => {
+              job.handle.cancel();
+              setJob((j) => (j ? { ...j, cancelling: true } : j));
+            }}
+          />
+        ) : null}
+        {(busy && !job) || (loading && items.length === 0) ? <Text style={[styles.hint, { textAlign: "center" }]}>{loading ? "Opening…" : "Working…"}</Text> : null}
+        {undo && !job ? (
+          <UndoBar
+            text={undo.text}
+            onClose={() => setUndo(null)}
+            onUndo={() => {
+              const id = undo.opId;
+              setUndo(null);
+              void undoOp(id).then(async (r) => {
+                setNote(r.text);
+                setOps(await loadOps());
+                refreshHere();
+              });
+            }}
+          />
+        ) : null}
 
         {access && page === "files" && clip ? (
           <View style={styles.bar}>

@@ -103,7 +103,7 @@ export const validName = (name: string): boolean => {
 
 // ---- operations log (what was copied or moved, so it can be seen and moves undone) ----
 
-export type FileOp = { id: string; at: number; kind: "copy" | "move" | "rename"; pairs: [string, string][]; failed?: number; undone?: boolean };
+export type FileOp = { id: string; at: number; kind: "copy" | "move" | "rename" | "trash" | "zip" | "unzip"; pairs: [string, string][]; failed?: number; undone?: boolean };
 
 export const MAX_OPS = 100;
 export const MAX_PAIRS_KEPT = 5000;
@@ -118,12 +118,20 @@ export function opSummary(op: FileOp): string {
   const dest = n ? parentOf(op.pairs[0][1]) || "Phone" : "";
   const what = n === 1 ? op.pairs[0][1].split("/").pop() : `${n} files`;
   if (op.kind === "rename") return n === 1 ? `Renamed ${op.pairs[0][0].split("/").pop()} to ${what}` : `Renamed ${n} files`;
+  if (op.kind === "trash") return n === 1 ? `Deleted ${op.pairs[0][0].split("/").pop()}` : `Deleted ${n} items`;
+  if (op.kind === "zip") return `Zipped into ${op.pairs[0]?.[1].split("/").pop() ?? "a zip"}`;
+  if (op.kind === "unzip") return `Unzipped ${op.pairs[0]?.[0].split("/").pop() ?? "an archive"}`;
   return `${op.kind === "copy" ? "Copied" : "Moved"} ${what}${dest ? ` to ${dest}` : ""}`;
 }
 
+/** What Undo does for each kind of operation. */
+export type UndoAction = "move-back" | "rename-back" | "trash-created" | "restore";
+export const undoAction = (o: FileOp): UndoAction =>
+  o.kind === "move" ? "move-back" : o.kind === "rename" ? "rename-back" : o.kind === "trash" ? "restore" : "trash-created";
+
 /** The newest move that has not been undone yet. */
 export const lastUndoableMove = (log: FileOp[]): FileOp | undefined => log.find((o) => o.kind === "move" && !o.undone && o.pairs.length > 0);
-export const canUndo = (o: FileOp): boolean => (o.kind === "move" || o.kind === "rename") && !o.undone && o.pairs.length > 0;
+export const canUndo = (o: FileOp): boolean => !o.undone && o.pairs.length > 0;
 
 /** To undo a move, each moved item goes back into the folder it came from. Grouped so each folder is one call. */
 export function undoGroups(op: FileOp): { folder: string; paths: string[] }[] {
@@ -222,4 +230,22 @@ export const favLabel = (path: string): string => (path ? path.split("/").filter
 export const isFavorite = (list: Favorite[], path: string): boolean => list.some((f) => f.path === path);
 export function toggleFavorite(list: Favorite[], path: string): Favorite[] {
   return isFavorite(list, path) ? list.filter((f) => f.path !== path) : [...list, { path, label: favLabel(path) }].slice(0, 30);
+}
+
+
+// ---- sort remembered per folder ----
+
+export type SortMemory = Record<string, { key: SortKey; desc: boolean }>;
+export const SORT_MEMORY_MAX = 200;
+export const DEFAULT_SORT = { key: "name" as SortKey, desc: false };
+
+export const sortFor = (mem: SortMemory, folder: string): { key: SortKey; desc: boolean } => mem[folder] ?? mem[""] ?? DEFAULT_SORT;
+
+/** Remembers the choice for one folder; the oldest entries drop out past the limit. The top folder's choice is the default. */
+export function rememberSort(mem: SortMemory, folder: string, key: SortKey, desc: boolean): SortMemory {
+  const rest = Object.fromEntries(Object.entries(mem).filter(([k]) => k !== folder));
+  const next: SortMemory = { ...rest, [folder]: { key, desc } };
+  const keys = Object.keys(next);
+  if (keys.length <= SORT_MEMORY_MAX) return next;
+  return Object.fromEntries(keys.slice(keys.length - SORT_MEMORY_MAX).map((k) => [k, next[k]]));
 }
