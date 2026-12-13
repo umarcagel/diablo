@@ -6,6 +6,7 @@ import { apkStatus, apkTitle, STATUS_TEXT, type ApkRow } from "@/shared/apk";
 import { totalSaving, type CleanupCard } from "@/shared/cleanup";
 import { CATEGORIES, categoryLabel, fitSegments, HIDDEN_COLOR, LARGE_BYTES, overview, reclaimable, sumBytes, wipesAGroup, type CategoryId, type DupGroup, type Stats } from "@/shared/storage-view";
 import { formatBytes } from "@/shared/phone-format";
+import { themedLook, themedStyles, useFilesLook } from "@/lib/files-theme";
 
 type IconName = ComponentProps<typeof MaterialIcons>["name"];
 export type Space = { free: number; total: number } | null;
@@ -343,7 +344,7 @@ export function ApksPage({
 
 export { LARGE_BYTES, categoryLabel };
 
-const styles = StyleSheet.create({
+const styles = themedStyles(StyleSheet.create({
   tiles: { flexDirection: "row", justifyContent: "space-between", marginTop: 6 },
   tile: { alignItems: "center", flex: 1, gap: 4 },
   circle: { alignItems: "center", borderRadius: 999, height: 58, justifyContent: "center", width: 58 },
@@ -372,4 +373,4 @@ const styles = StyleSheet.create({
   chipTextOn: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
   dupGroup: { backgroundColor: "#F9F8F5", borderRadius: 16, marginTop: 10, padding: 12 },
   dupRow: { alignItems: "center", flexDirection: "row", gap: 12, minHeight: 46 },
-});
+}));

@@ -9,6 +9,7 @@ import { backupSummary, totalAppBytes, visibleApps } from "@/shared/app-backup";
 import { toggleIn } from "@/shared/files";
 import { appTotal, passwordProblem, sortApps, takeOutSummary, vaultShownName } from "@/shared/vault";
 import { formatBytes } from "@/shared/phone-format";
+import { themedLook, themedStyles, useFilesLook } from "@/lib/files-theme";
 
 /** Share the phone's files with a computer browser on the same Wi-Fi or hotspot. */
 export function WifiSharePanel({ onClose, onNeedAccess }: { onClose: () => void; onNeedAccess: () => void }) {
@@ -468,7 +469,7 @@ export function AppSizesPage() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(StyleSheet.create({
   full: { ...StyleSheet.absoluteFillObject, backgroundColor: "#FFFFFF", padding: 16, paddingTop: 16 + (StatusBar.currentHeight ?? 24) },
   head: { alignItems: "center", flexDirection: "row", gap: 12, marginBottom: 14 },
   round: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
@@ -495,4 +496,4 @@ const styles = StyleSheet.create({
   chipTextOn: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
   field: { backgroundColor: "#F9F8F5", borderRadius: 12, color: "#1F1D1B", fontSize: 15, marginTop: 10, paddingHorizontal: 12, paddingVertical: 10 },
   appRow: { alignItems: "center", flexDirection: "row", gap: 12, minHeight: 52, paddingVertical: 6 },
-});
+}));

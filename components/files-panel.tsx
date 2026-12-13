@@ -1,5 +1,5 @@
 import { ScreenFade } from "@/components/screen-fade";
-import { Sheet } from "@/components/sheet";
+import { Sheet, SheetGroup, SheetRow } from "@/components/sheet";
 import { appAlert } from "@/lib/app-alert";
 import { JobBar, UndoBar } from "@/components/job-bar";
 import { findConflicts, runJob, type JobHandle } from "@/lib/file-jobs";
@@ -9,11 +9,17 @@ import type { ComponentProps } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, BackHandler, FlatList, Image, ScrollView, StatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { Press as Pressable } from "@/components/press";
-import { LOOK } from "@/constants/look";
+import { LOOK as LOOK_BASE } from "@/constants/look";
+import { themedLook, themedStyles, useFilesLook } from "@/lib/files-theme";
+
+const LOOK = themedLook(LOOK_BASE);
 
 import {
   browse,
   browseAsync,
+  loadRecents,
+  saveRecents,
+  thumbUri,
   createText,
   folderSize,
   loadFavorites,
@@ -46,7 +52,7 @@ import {
   undoOp,
   apkIconUri,
 } from "@/lib/files-api";
-import { canUndo, rememberSort, sortFor, type SortMemory, crumbs, describeItem, isEditable, isFavorite, isArchive, toggleFavorite, type Favorite, type RenameOptions, filterItems, ICONS, joinPath, kindOf, opSummary, parentOf, sortItems, toggleIn, validName, type FileItem, type FileOp, type Kind, type SortKey } from "@/shared/files";
+import { canUndo, pushRecent, rememberSort, sortFor, type SortMemory, crumbs, describeItem, isEditable, isFavorite, isArchive, toggleFavorite, type Favorite, type RenameOptions, filterItems, ICONS, joinPath, kindOf, opSummary, parentOf, sortItems, toggleIn, validName, type FileItem, type FileOp, type Kind, type SortKey } from "@/shared/files";
 import { formatBytes } from "@/shared/phone-format";
 import { expandForSend } from "@/lib/link";
 import type { SharedFile } from "@/shared/share";
@@ -62,6 +68,8 @@ import { docKind } from "@/shared/docs";
 import { FileIcon } from "@/components/art-icons";
 import { rememberPosition, savedPosition, useResume } from "@/lib/position";
 import { kv } from "@/lib/storage";
+import { getAppearance, getTextSize, loadFilesLook, setAppearance, setTextSize } from "@/lib/files-theme";
+import { appearanceLabel, nextAppearance, nextTextSize, textSizeLabel } from "@/shared/files-theme";
 import { recycleFolder, recycleTitle, recycleWhen } from "@/shared/recycle";
 import { BatchRename, MoreMenu, TextEditor } from "./files-overlays";
 import { AppSizesPage, BackupPage, DetailsSheet, PasswordPrompt, VaultPage, WifiSharePanel } from "./files-extras";
@@ -78,12 +86,17 @@ const SORTS: { key: SortKey; label: string }[] = [
   { key: "size", label: "Size" },
   { key: "type", label: "Type" },
 ];
-const ROOT_URI = "file:///storage/emulated/0/";
 const EMPTY_CLEAN: CleanupInput = { dupCount: 0, dupBytes: 0, oldVideos: { count: 0, bytes: 0 }, oldScreenshots: { count: 0, bytes: 0 }, oldDownloads: { count: 0, bytes: 0 }, apks: { count: 0, bytes: 0 }, junk: { count: 0, bytes: 0 }, emptyFolders: 0 };
 
 export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pick?: (item: FileItem) => void; /** Sends files to the user's other phone or PC (opens the send sheet). */ onSend?: (files: SharedFile[]) => void }) {
+  useFilesLook();
   const { width } = useWindowDimensions();
   const [favs, setFavs] = useState<Favorite[]>([]);
+  const [recents, setRecents] = useState<Favorite[]>([]);
+  const [drawer, setDrawer] = useState(false);
+  useEffect(() => {
+    void loadRecents().then(setRecents);
+  }, []);
   const [grid, setGrid] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [usearch, setUsearch] = useState(false);
@@ -134,6 +147,9 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
   const [recycle, setRecycle] = useState<RecycleItem[]>([]);
   const [ops, setOps] = useState<FileOp[]>([]);
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void loadFilesLook();
+  }, []);
   const [job, setJob] = useState<{ status: JobStatus | null; handle: JobHandle; cancelling: boolean } | null>(null);
   const [undo, setUndo] = useState<{ text: string; opId: string } | null>(null);
   /** Free space and the home-page counts, read again right after any change so they are never out of date. */
@@ -177,6 +193,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
           setItems(r.items);
           setPath(r.path);
           setError("");
+          if (r.path) setRecents((cur) => { const n = pushRecent(cur, r.path); void saveRecents(n); return n; });
           const s = sortFor(sortMem.current, r.path);
           setSort(s.key);
           setDesc(s.desc);
@@ -376,6 +393,21 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
     chooseSort("size", true);
   };
 
+  /** Pins or unpins one file or folder, so it is one tap away in the Pinned and recent list. */
+  const togglePin = (i: FileItem) => {
+    const next = toggleFavorite(favs, i.path, i.dir);
+    setFavs(next);
+    void saveFavorites(next);
+    setNote(isFavorite(next, i.path) ? `Pinned “${i.name}”.` : `Unpinned “${i.name}”.`);
+  };
+  const openPinned = (f: Favorite) => {
+    setDrawer(false);
+    if (f.dir === false) {
+      const known = byPath(f.path);
+      open(known ?? { path: f.path, name: f.path.slice(f.path.lastIndexOf("/") + 1), dir: false, size: 0 });
+    } else goFolder(f.path);
+  };
+
   const toggleFav = () => {
     const next = toggleFavorite(favs, path);
     setFavs(next);
@@ -485,7 +517,6 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
     if (c.id === "empty") return openStatic(c.title, [...(cleanLists.current.empty ?? []), ...(cleanLists.current.zero ?? [])]);
     openStatic(c.title, cleanLists.current[c.id] ?? []);
   };
-  const thumbOk = (p: string) => !volumes.some((v) => p === v.name || p.startsWith(`${v.name}/`));
 
   // A "lens" is a list of files of one kind from anywhere on the phone (Images, Recent files, Large files…).
   const openLens = (l: Omit<Lens, "total"> | Lens, keepPage = false) => {
@@ -684,6 +715,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
           </View>
           {page === "files" && !lens && access ? (
             <>
+              <ToolBtn icon="bookmarks" label="Pinned and recent" onPress={() => setDrawer(true)} />
               <ToolBtn icon="search" label="Search" onPress={() => setUsearch(true)} />
               <ToolBtn icon="more-vert" label="More" onPress={() => setMore(true)} />
             </>
@@ -726,7 +758,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
             onBrowse={() => goFolder("")}
             onRecycle={showRecycle}
             onHistory={() => void showHistory()}
-            favs={favs}
+            favs={favs.filter((f) => f.dir !== false)}
             onFav={goFolder}
           />
         ) : page === "storage" ? (
@@ -944,6 +976,8 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
               key={grid ? "grid" : "list"}
               numColumns={grid ? 3 : 1}
               ref={listRef}
+              refreshing={false}
+              onRefresh={refreshHere}
               onScroll={resume.onScroll}
               scrollEventThrottle={resume.scrollEventThrottle}
               onContentSizeChange={resume.onContentSizeChange}
@@ -965,8 +999,8 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
                   const cell = Math.floor((width - 36) / 3);
                   return (
                     <Pressable accessibilityRole="button" onPress={() => open(i)} onLongPress={() => setSelected(toggleIn(selected, i.path))} style={[styles.cell, { width: cell }, on && styles.rowOn]}>
-                      {k === "image" && thumbOk(i.path) ? (
-                        <Image source={{ uri: ROOT_URI + i.path }} resizeMethod="resize" style={{ backgroundColor: "#F0EEE9", borderRadius: 12, height: cell - 14, width: cell - 14 }} />
+                      {k === "image" || k === "video" ? (
+                        <Thumb item={i} kind={k} fallbackSize={52} style={{ backgroundColor: "#F0EEE9", borderRadius: 12, height: cell - 14, width: cell - 14 }} />
                       ) : (
                         <View style={{ alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 12, height: cell - 14, justifyContent: "center", width: cell - 14 }}>
                           <FileIcon kind={k} size={52} />
@@ -986,8 +1020,8 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
                   >
                     {selected.length ? (
                       <MaterialIcons name={on ? "check-circle" : "radio-button-unchecked"} size={24} color={on ? "#A31621" : "#A19D96"} />
-                    ) : k === "image" && thumbOk(i.path) ? (
-                      <Image source={{ uri: ROOT_URI + i.path }} resizeMethod="resize" style={styles.thumb} />
+                    ) : k === "image" || k === "video" ? (
+                      <Thumb item={i} kind={k} fallbackSize={30} style={styles.thumb} />
                     ) : (
                       <FileGlyph item={i} kind={k} />
                     )}
@@ -1060,6 +1094,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
             {single ? <BarBtn icon="drive-file-rename-outline" label="Rename" onPress={() => rename(single)} /> : null}
             {sel.length > 1 && !lens ? <BarBtn icon="drive-file-rename-outline" label="Rename all" onPress={() => setBatch(true)} /> : null}
             {single && !single.dir ? <BarBtn icon="share" label="Share" onPress={() => openItem(single.path, true)} /> : null}
+            {single ? <BarBtn icon={isFavorite(favs, single.path) ? "star" : "star-border"} label={isFavorite(favs, single.path) ? "Unpin" : "Pin"} onPress={() => togglePin(single)} /> : null}
             {single ? <BarBtn icon="info-outline" label="Details" onPress={() => details(single)} /> : null}
             <BarBtn icon="delete-outline" label="Delete" onPress={() => remove(selected)} />
           </View>
@@ -1093,6 +1128,18 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
         ) : null}
         {usearch ? <UniversalSearch filesOnly folder={page === "files" ? path : ""} onClose={() => setUsearch(false)} onSend={onSend ? (h) => { setUsearch(false); sendItems([{ path: h.path, name: h.name, dir: false, size: h.size, modified: h.modified }]); } : undefined} /> : null}
         {docView ? <DocViewer path={docView.path} name={docView.name} onClose={() => setDocView(null)} onSend={onSend ? () => sendPaths([docView.path], () => setDocView(null)) : undefined} onShare={() => void openItem(docView.path, true)} onOther={() => void openItem(docView.path, false)} onDelete={() => remove([docView.path], () => setDocView(null))} /> : null}
+        {drawer ? (
+          <Sheet visible title="Pinned and recent" onClose={() => setDrawer(false)}>
+            <SheetGroup>
+              {favs.length ? favs.map((f) => <SheetRow key={`p${f.path}`} icon={f.dir === false ? "push-pin" : "folder"} label={f.label} hint={parentOf(f.path) || "Phone"} onPress={() => openPinned(f)} />) : <SheetRow icon="push-pin" label="Nothing pinned yet" hint="Select a file or folder, then tap Pin" />}
+            </SheetGroup>
+            {recents.length ? (
+              <SheetGroup>
+                {recents.map((f) => <SheetRow key={`r${f.path}`} icon="history" label={f.label} hint={parentOf(f.path) || "Phone"} onPress={() => openPinned({ ...f, dir: true })} />)}
+              </SheetGroup>
+            ) : null}
+          </Sheet>
+        ) : null}
         {more ? (
           <MoreMenu
             onClose={() => setMore(false)}
@@ -1102,6 +1149,17 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
               { icon: "note-add", label: "New text file", onPress: newTextFile },
               { icon: "data-usage", label: "Show folder sizes", onPress: () => void calcSizes() },
               { icon: grid ? "view-list" : "grid-view", label: grid ? "Show as a list" : "Show as a grid", onPress: () => { setGrid(!grid); void saveGrid(!grid); } },
+              {
+                icon: "dark-mode",
+                label: "Look and text size",
+                onPress: () =>
+                  appAlert("Look and text size", `Look: ${appearanceLabel(getAppearance())}. Text: ${textSizeLabel(getTextSize())}.`, [
+                    { text: "Light", onPress: () => setAppearance("light") },
+                    { text: "Dark", onPress: () => setAppearance("dark") },
+                    { text: "Follow the phone", onPress: () => setAppearance("auto") },
+                    { text: `Text: ${textSizeLabel(nextTextSize(getTextSize()))}`, onPress: () => setTextSize(nextTextSize(getTextSize())) },
+                  ]),
+              },
               { icon: hidden ? "visibility-off" : "visibility", label: hidden ? "Hide hidden files" : "Show hidden files", onPress: () => setHidden(!hidden) },
               { icon: "wifi", label: "Share files over Wi-Fi", onPress: () => setWifi(true) },
               { icon: "delete-outline", label: "Recycle folder", onPress: showRecycle },
@@ -1182,6 +1240,24 @@ function FileGlyph({ item, kind }: { item: FileItem; kind: Kind }) {
   );
 }
 
+/** A picture for a photo or video: from the app's thumbnail cache, with the plain icon until it loads or if there is none. */
+function Thumb({ item, kind, style, fallbackSize }: { item: FileItem; kind: Kind; style: object; fallbackSize: number }) {
+  const [uri, setUri] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void thumbUri(item.path, item.modified).then((u) => live && setUri(u)).catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [item.path, item.modified]);
+  if (uri) return <Image source={{ uri }} style={style} />;
+  return (
+    <View style={[style, { alignItems: "center", justifyContent: "center" }]}>
+      <FileIcon kind={kind} size={fallbackSize} />
+    </View>
+  );
+}
+
 /** The real icon of the app inside an .apk, with the plain Android icon until it loads or if there is none. */
 function ApkGlyph({ path }: { path: string }) {
   const [uri, setUri] = useState<string | null>(null);
@@ -1217,7 +1293,7 @@ function BarBtn({ icon, label, onPress }: { icon: IconName; label: string; onPre
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.28)" },
   panel: { backgroundColor: LOOK.bg, bottom: 0, left: 0, paddingBottom: 8, paddingHorizontal: 16, paddingTop: (StatusBar.currentHeight ?? 24) + 6, position: "absolute", right: 0, top: 0 },
   header: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 6, minHeight: 48 },
@@ -1272,4 +1348,4 @@ const styles = StyleSheet.create({
   promptWrap: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.35)", justifyContent: "center", padding: 24 },
   promptCard: { backgroundColor: "#FFFFFF", borderRadius: 16, elevation: 6, padding: 18 },
   promptInput: { borderBottomColor: "#A31621", borderBottomWidth: 2, color: "#1F1D1B", fontSize: 16, marginTop: 10, paddingVertical: 6 },
-});
+}));

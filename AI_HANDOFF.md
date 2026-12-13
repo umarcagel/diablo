@@ -777,3 +777,10 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 - Native `FileJobs.kt`: copy, move, zip as background jobs (start/status/cancel/clear, `jobConflicts`), policy keep/skip/replace (replace trashes the old file first), wake lock and a notification after 3 s. JS: `lib/file-jobs.ts` (`runJob`, `findConflicts`), pure words in `shared/file-jobs.ts`, `components/job-bar.tsx` (JobBar, UndoBar).
 - `FileOp` kinds now include trash/zip/unzip; `undoAction` decides the undo (restore, trash what was made, move/rename back). `trashMany` logs deletes. `browseFolderAsync` + load token in files-panel; per-folder sort memory (`rememberSort`, `diablo.files.sort.v1`).
 - Not device-tested; Kotlin compiled only by CI. APK/duplicate delete pages still use the old trashItem loop (no undo bar yet). Unzip has no progress or cancel yet.
+
+## 3.11.0 Files look and feel
+- Dark mode and text size: `shared/files-theme.ts` (colour maps, `mapStyle`) + `lib/files-theme.ts` (store, `themedStyles` Proxy, `themedLook`). The four Files components wrap their StyleSheet in `themedStyles` and use `LOOK = themedLook(LOOK_BASE)`; FilesPanel calls `useFilesLook()` to re-render. Default is light, so nothing changes until chosen. Dark colours were not seen on a device; adjust the maps if any surface blends in.
+- Thumbnails: native `FileTools.thumb` (cache folder `thumbs`, max 400) + `thumbUri` + `Thumb` in files-panel (images, video, SD card).
+- Pinned and recent: `Favorite.dir`, `toggleFavorite(list,path,dir)`, `pushRecent`, Sheet in files-panel; Home shows only folder pins.
+- Editor: `shared/text-edit.ts` (find/replace/undo logic) used by TextEditor in files-overlays.
+- Pull to refresh on the file list. Swipe-back left to the phone's own gesture (BackHandler/goUp already steps back one level).

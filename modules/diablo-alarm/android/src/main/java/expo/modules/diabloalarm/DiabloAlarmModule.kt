@@ -304,6 +304,7 @@ class DiabloAlarmModule : Module() {
     Function("wifiShareStatus") { return@Function WifiShare.status() }
     Function("fileProperties") { path: String -> return@Function FileTools.properties(path) }
     AsyncFunction("fileChecksum") { path: String -> return@AsyncFunction FileTools.checksum(path) }
+    AsyncFunction("thumbnail") { path: String, px: Int -> return@AsyncFunction FileTools.thumb(ctx(), path, px) }
     AsyncFunction("apkIcon") { path: String -> return@AsyncFunction FileTools.apkIcon(ctx(), path) }
     AsyncFunction("unzipToCache") { uri: String -> return@AsyncFunction FileTools.unzipToCache(ctx(), uri) }
     Function("contentUri") { uri: String -> return@Function FileTools.contentUri(ctx(), uri) }

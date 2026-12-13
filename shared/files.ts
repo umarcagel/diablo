@@ -225,11 +225,18 @@ export function planRename(items: { path: string; name: string; modified?: numbe
 
 // ---- favorites ----
 
-export type Favorite = { path: string; label: string };
+export type Favorite = { path: string; label: string; /** False for a pinned file; folders (the default) open as a folder. */ dir?: boolean };
 export const favLabel = (path: string): string => (path ? path.split("/").filter(Boolean).pop() ?? "Phone" : "Phone");
 export const isFavorite = (list: Favorite[], path: string): boolean => list.some((f) => f.path === path);
-export function toggleFavorite(list: Favorite[], path: string): Favorite[] {
-  return isFavorite(list, path) ? list.filter((f) => f.path !== path) : [...list, { path, label: favLabel(path) }].slice(0, 30);
+export function toggleFavorite(list: Favorite[], path: string, dir = true): Favorite[] {
+  return isFavorite(list, path) ? list.filter((f) => f.path !== path) : [...list, dir ? { path, label: favLabel(path) } : { path, label: favLabel(path), dir: false }].slice(0, 30);
+}
+
+/** The folders opened most recently, newest first, without repeats. The top of the phone is not worth listing. */
+export const MAX_RECENT_PLACES = 8;
+export function pushRecent(list: Favorite[], path: string): Favorite[] {
+  if (!path) return list;
+  return [{ path, label: favLabel(path) }, ...list.filter((f) => f.path !== path)].slice(0, MAX_RECENT_PLACES);
 }
 
 

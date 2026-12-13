@@ -300,6 +300,23 @@ export async function saveFavorites(list: Favorite[]): Promise<void> {
     /* a convenience only */
   }
 }
+const RECENT_KEY = "diablo.files.recent.v1";
+export async function loadRecents(): Promise<Favorite[]> {
+  try {
+    const raw = await (await kvStore()).getItem(RECENT_KEY);
+    const v = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(v) ? (v as Favorite[]) : [];
+  } catch {
+    return [];
+  }
+}
+export async function saveRecents(list: Favorite[]): Promise<void> {
+  try {
+    await (await kvStore()).setItem(RECENT_KEY, JSON.stringify(list));
+  } catch {
+    /* a convenience only */
+  }
+}
 const VIEW_KEY = "diablo.files.grid";
 export async function loadGrid(): Promise<boolean> {
   try {
@@ -351,6 +368,18 @@ export async function apkIconUri(path: string): Promise<string | null> {
   const r = await callAsync("apkIcon", path);
   const uri = r.ok && r.data?.path ? `file://${String(r.data.path)}` : null;
   iconCache.set(path, uri);
+  return uri;
+}
+
+const thumbCache = new Map<string, string | null>();
+/** A small cached picture for a photo or video (also on the SD card). Null when none can be made. */
+export async function thumbUri(path: string, modified: number | undefined, px = 160): Promise<string | null> {
+  const key = `${path}|${modified ?? 0}|${px}`;
+  if (thumbCache.has(key)) return thumbCache.get(key) ?? null;
+  if (thumbCache.size > 600) thumbCache.clear();
+  const r = await callAsync("thumbnail", path, px);
+  const uri = r.ok && r.data?.path ? `file://${String(r.data.path)}` : null;
+  thumbCache.set(key, uri);
   return uri;
 }
 
