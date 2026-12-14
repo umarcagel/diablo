@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, Tray, Menu, Notification, dialog, ipcMain, shell, nativeImage, safeStorage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, Notification, dialog, ipcMain, shell, nativeImage, safeStorage, clipboard, globalShortcut } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -7,10 +7,11 @@ const { Config } = require('./config');
 const { createServer } = require('./server');
 const { createPhones } = require('./phones');
 const { startResponder } = require('./discovery');
+const { createOutbox } = require('./outbox');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
-let win = null; let tray = null; let config = null; let phones = null; let server = null; let responder = null;
+let outbox = null; let win = null; let tray = null; let config = null; let phones = null; let server = null; let responder = null;
 const recent = [];
 let busy = { state: 'idle' };
 let quitting = false;
@@ -31,7 +32,7 @@ function state() {
     sort: !!config.data.sort,
     autoStart: app.getLoginItemSettings().openAtLogin,
     roots: config.data.roots || [],
-    phones: config.peerIds().map((pid) => ({ pid, name: config.peerName(pid) })),
+    phones: config.peerIds().map((pid) => ({ pid, name: config.peerName(pid), waiting: outbox ? outbox.count(pid) : 0 })),
     recent,
     version: app.getVersion(),
   };
@@ -53,13 +54,23 @@ function buildTray() {
   tray = new Tray(icon().resize({ width: 16, height: 16 }));
   tray.setToolTip('Diablo');
   tray.on('click', showWindow);
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Open Diablo', click: showWindow },
-    { label: 'Open received files', click: () => shell.openPath(config.receiveDir) },
-    { type: 'separator' },
-    { label: 'Quit', click: () => { quitting = true; app.quit(); } },
-  ]));
+  tray.on('right-click', () => { tray.setContextMenu(trayMenu()); tray.popUpContextMenu(); });
+  tray.setContextMenu(trayMenu());
 }
+
+function trayMenu() {
+  const items = [{ label: 'Open Diablo', click: showWindow }];
+  for (const pid of config.peerIds()) {
+    const n = config.peerName(pid) || 'phone';
+    items.push({ label: 'Send files to ' + n + '…', click: async () => { const r = await dialog.showOpenDialog({ title: 'Send to ' + n, properties: ['openFile', 'multiSelections'] }); if (!r.canceled && r.filePaths.length) report(n, await sendMany(pid, r.filePaths)); } });
+    items.push({ label: 'Send clipboard text to ' + n, click: async () => { const t = clipboard.readText(); if (!t) return notify('Clipboard is empty', 'Copy some text first.'); const r = await phones.sendText(pid, t, t.slice(0, 40), 'text'); notify(r.ok ? 'Sent to ' + n : 'Could not send', r.ok ? t.slice(0, 60) : (r.error || '')); } });
+    items.push({ label: 'Ring ' + n, click: () => phones.ring(pid) });
+  }
+  items.push({ type: 'separator' }, { label: 'Open received files', click: () => shell.openPath(config.receiveDir) }, { label: 'Quit', click: () => { quitting = true; app.quit(); } });
+  return Menu.buildFromTemplate(items);
+}
+
+function report(n, r) { if (r.total) notify(r.ok ? 'Sent to ' + n : 'Not all sent', r.queued ? `${r.queued} waiting until ${n} is reachable` : r.ok ? `${r.sent} file${r.sent === 1 ? '' : 's'}` : (r.error || '')); }
 
 function sendersTo(pid) { return (f, rel) => phones.sendFile(pid, f, { rel, onBytes: (n) => { busy = { ...busy, state: 'sending', done: (busy.done || 0) + n }; push(); } }); }
 
@@ -72,16 +83,18 @@ async function sendMany(pid, files) {
     else list.push({ p, rel });
   };
   for (const f of files) add(f, '');
-  let ok = 0; let err = '';
+  let ok = 0; let err = ''; let queued = 0;
   for (let i = 0; i < list.length; i++) {
     const { p, rel } = list[i];
     busy = { state: 'sending', name: path.basename(p), size: fs.statSync(p).size, done: 0, index: i + 1, total: list.length };
     push();
     const r = await sendersTo(pid)(p, rel);
-    if (r.ok) ok++; else { err = r.error || 'failed'; break; }
+    if (r.ok) ok++;
+    else if (r.unreachable) { for (let j = i; j < list.length; j++) outbox.add(pid, list[j].p, list[j].rel); queued = list.length - i; break; }
+    else { err = r.error || 'failed'; break; }
   }
   busy = { state: 'idle' }; push();
-  return { ok: !err, sent: ok, total: list.length, error: err };
+  return { ok: !err, sent: ok, total: list.length, queued, error: err };
 }
 
 function ipc() {
@@ -98,6 +111,7 @@ function ipc() {
   ipcMain.handle('pair', (e, code) => phones.pair(String(code)).then((r) => ({ ...r, state: state() })));
   ipcMain.handle('removePhone', (e, pid) => { config.removePeer(String(pid)); return state(); });
   ipcMain.handle('check', (e, pid) => phones.hello(String(pid)));
+  ipcMain.handle('sendClipboard', async (e, pid) => { const t = clipboard.readText(); if (!t) return { ok: false, error: 'The clipboard is empty. Copy some text first.' }; return phones.sendText(String(pid), t, t.slice(0, 40), 'text'); });
   ipcMain.handle('ring', (e, pid) => phones.ring(String(pid)));
   ipcMain.handle('pickAndSend', async (e, pid) => {
     const r = await dialog.showOpenDialog(win, { title: 'Send to phone', properties: ['openFile', 'multiSelections'] });
@@ -137,8 +151,9 @@ app.whenReady().then(async () => {
   if (first) { config.save(); app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] }); }
   try { fs.mkdirSync(config.receiveDir, { recursive: true }); } catch (e) { /* chosen later */ }
   phones = createPhones(config);
+  outbox = createOutbox(config, phones, () => { if (win && !win.isDestroyed()) win.webContents.send('recent'); });
   server = createServer({
-    config, version: app.getVersion(), roots: () => config.data.roots || [],
+    outbox, config, version: app.getVersion(), roots: () => config.data.roots || [],
     onBusy: (b) => { busy = b; push(); },
     onReceived: (i) => { recent.unshift({ name: i.name, path: i.path, from: i.from, at: Date.now() }); recent.length = Math.min(recent.length, 30); notify('Received from ' + (i.from || 'phone'), i.name); if (win && !win.isDestroyed()) win.webContents.send('recent'); },
     onItem: (i) => { notify((i.from || 'Phone') + ' sent you ' + (i.kind || 'text'), i.title || i.text.slice(0, 80)); },
@@ -149,6 +164,9 @@ app.whenReady().then(async () => {
   ipc();
   buildTray();
   createWindow();
+  try { globalShortcut.register('Control+Alt+D', showWindow); } catch (e) { /* hotkey taken */ }
+  setTimeout(() => outbox.flush(), 5000);
+  setInterval(() => { if (outbox.count()) outbox.flush().then((n) => { if (n) notify('Sent', n + ' waiting file' + (n === 1 ? '' : 's') + ' delivered'); }); }, 60000);
 });
 
-app.on('before-quit', () => { quitting = true; try { server && server.stop(); responder && responder.close(); } catch (e) { /* ignore */ } });
+app.on('before-quit', () => { quitting = true; try { globalShortcut.unregisterAll(); } catch (e) { /* ignore */ } try { server && server.stop(); responder && responder.close(); } catch (e) { /* ignore */ } });

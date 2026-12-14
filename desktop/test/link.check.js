@@ -127,3 +127,22 @@ test('outbox: pending, pull, done', async () => {
   assert.deepEqual(done, ['k1']);
   t.srv.stop();
 });
+
+test('outbox queue: add, pending, flush sends and empties', async () => {
+  const { createOutbox } = require('../src/outbox');
+  const dir = tmp();
+  const config = new Config(path.join(dir, 'c.json'), { name: 'PC' });
+  config.addPeer('1122334455667788', crypto.randomBytes(32), 'Phone');
+  const f = path.join(dir, 'a.txt'); fs.writeFileSync(f, 'x');
+  let online = false; const sentTo = [];
+  const phones = { sendFile: async (pid, file) => (online ? (sentTo.push(file), { ok: true }) : { ok: false, unreachable: true }) };
+  const ob = createOutbox(config, phones);
+  ob.add('1122334455667788', f, '');
+  assert.equal(ob.count(), 1);
+  assert.equal(ob.pending('1122334455667788')[0].name, 'a.txt');
+  assert.equal(await ob.flush(), 0); assert.equal(ob.count(), 1);
+  online = true;
+  assert.equal(await ob.flush(), 1); assert.equal(ob.count(), 0); assert.deepEqual(sentTo, [f]);
+  const again = new Config(path.join(dir, 'c.json'), { name: 'PC' });
+  assert.equal((again.data.queue || []).length, 0);
+});

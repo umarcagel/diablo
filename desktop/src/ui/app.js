@@ -14,8 +14,8 @@ function render() {
   ph.innerHTML = st.phones.length ? '' : '<p class="hint">No phone yet. Add one below.</p>';
   st.phones.forEach((p) => {
     const d = document.createElement('div'); d.className = 'card';
-    d.innerHTML = `<div><span class="dot" id="dot-${p.pid}"></span><span class="name">${esc(p.name)}</span> <span class="small" id="info-${p.pid}">checking…</span></div>
-      <div class="row"><button data-a="send">Send files</button><button data-a="folder">Send folder</button><button data-a="look">Look in its files</button><button data-a="ring">Ring</button><button data-a="rm">Remove</button></div>
+    d.innerHTML = `<div><span class="dot" id="dot-${p.pid}"></span><span class="name">${esc(p.name)}</span> <span class="small" id="info-${p.pid}">checking…</span></div>${p.waiting ? `<div class="small">${p.waiting} file${p.waiting === 1 ? '' : 's'} waiting to be sent</div>` : ''}
+      <div class="row"><button data-a="send">Send files</button><button data-a="folder">Send folder</button><button data-a="look">Look in its files</button><button data-a="clip">Send clipboard</button><button data-a="ring">Ring</button><button data-a="rm">Remove</button></div>
       <div class="small" id="msg-${p.pid}"></div>`;
     d.addEventListener('click', (e) => { const a = e.target.dataset && e.target.dataset.a; if (a) act(p, a); });
     d.addEventListener('mouseenter', () => { target = p.pid; });
@@ -42,7 +42,7 @@ async function act(p, a) {
   const say = (t) => { msg.textContent = t; };
   if (a === 'send' || a === 'folder') {
     const r = await (a === 'send' ? api.pickAndSend(p.pid) : api.pickFolderAndSend(p.pid));
-    say(r.total === 0 ? '' : r.ok ? `Sent ${r.sent} file${r.sent === 1 ? '' : 's'}.` : r.error);
+    say(r.total === 0 ? '' : r.queued ? `Phone not reachable. ${r.queued} waiting, will send when it is back.` : r.ok ? `Sent ${r.sent} file${r.sent === 1 ? '' : 's'}.` : r.error);
   } else if (a === 'ring') { const r = await api.ring(p.pid); say(r.ok ? 'Ringing the phone.' : (r.error || 'Could not ring.')); }
   else if (a === 'rm') { if (confirm('Remove ' + p.name + '? You can pair again later.')) { st = await api.removePhone(p.pid); render(); } }
   else if (a === 'look') openBrowse(p);
@@ -98,7 +98,7 @@ window.addEventListener('drop', async (e) => {
   const pid = st.phones.length === 1 ? st.phones[0].pid : target;
   if (!pid) return;
   const files = [...e.dataTransfer.files].map((f) => api.pathOf(f)).filter(Boolean);
-  if (files.length) { const r = await api.sendPaths(pid, files); const m = $('msg-' + pid); if (m) m.textContent = r.ok ? `Sent ${r.sent} file${r.sent === 1 ? '' : 's'}.` : r.error; }
+  if (files.length) { const r = await api.sendPaths(pid, files); const m = $('msg-' + pid); if (m) m.textContent = r.queued ? `Phone not reachable. ${r.queued} waiting.` : r.ok ? `Sent ${r.sent} file${r.sent === 1 ? '' : 's'}.` : r.error; }
 });
 
 (async () => { st = await api.state(); render(); setInterval(async () => { st = await api.state(); }, 30000); })();
