@@ -118,6 +118,14 @@ object LinkServer {
     try { drain(r) } catch (e: Exception) {}
     reply(w, JSONObject().put("ok", false).put("error", why).put("soft", soft))
   }
+  /** This phone's battery level (0 to 100), or -1 when it cannot be read. */
+  private fun batteryPercent(ctx: Context): Int = try {
+    (ctx.getSystemService(Context.BATTERY_SERVICE) as android.os.BatteryManager).getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+  } catch (e: Exception) { -1 }
+  private fun isCharging(ctx: Context): Boolean = try {
+    (ctx.getSystemService(Context.BATTERY_SERVICE) as android.os.BatteryManager).isCharging
+  } catch (e: Exception) { false }
+
   const val SKEW_MS = 15L * 60 * 1000
 
   fun allowed(path: String): File? {
@@ -225,7 +233,7 @@ object LinkServer {
       if (isRec) { LinkReconnect.serve(ctx, h, sock.inetAddress?.hostAddress ?: "", r, w); return }
       val from = if (isPair) "" else LinkConfig.peerName(pid)
       when (h.optString("op")) {
-        "hello" -> { drain(r); reply(w, JSONObject().put("ok", true).put("name", LinkConfig.name()).put("v", Version.code(ctx)).put("ver", Version.name(ctx)).put("free", try { android.os.Environment.getExternalStorageDirectory().usableSpace } catch (e: Exception) { -1L })); if (h.optInt("chk") == 0) LinkQueue.checkSoon() }
+        "hello" -> { drain(r); reply(w, JSONObject().put("ok", true).put("name", LinkConfig.name()).put("v", Version.code(ctx)).put("ver", Version.name(ctx)).put("free", try { android.os.Environment.getExternalStorageDirectory().usableSpace } catch (e: Exception) { -1L }).put("bat", batteryPercent(ctx)).put("chg", isCharging(ctx))); if (h.optInt("chk") == 0) LinkQueue.checkSoon() }
         "pair" -> {
           drain(r)
           if (!isPair) { fail(w, "Not in pairing mode."); return }

@@ -102,6 +102,8 @@ class DiabloLinkModule : Module() {
       }
     }
     Function("setOffers") { on: Boolean -> NewFileWatcher.setEnabled(ctx(), on) }
+    Function("setAutoSend") { mode: String -> NewFileWatcher.setAutoMode(ctx(), mode) }
+    Function("getAutoSend") { return@Function NewFileWatcher.autoMode(ctx()) }
     Function("takeTileRequest") { ->
       val sp = ctx().getSharedPreferences("diablo-tile", android.content.Context.MODE_PRIVATE)
       val t = sp.getLong("asked", 0L)

@@ -804,3 +804,9 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 - App lock: native `Unlock.kt` (framework BiometricPrompt, biometric weak + device credential, API 30+; USE_BIOMETRIC permission) exposed as `unlock`/`unlockAvailable` in DiabloFilesModule; JS `lib/app-lock.ts`, `shared/app-lock.ts`, overlay `components/lock-screen.tsx`, switch in Data panel (Privacy), AppState handling in index.tsx. No phone screen lock -> never traps the person (answers "none" and opens).
 - Notes: `locked` and `archivedAt` on NoteItem (backup.ts readNote keeps them); `shared/notes.ts` openNotes/archivedNotes/archive/lock helpers; `setNoteState` in lib/storage/store.ts; assistant, search, inbox use `openNotes`; noteTitle of a locked note without a title is "Locked note". UI: editor tools menu (Lock/Unlock, Archive), Archived notes page, gate on open in notes-panel. Locking is not encryption (Drive sync still sends the text).
 - Browser: desktop-site prop in DiabloWebView/DiabloBrowserModule (UA swap + reload), pop-ups without a user gesture blocked in onCreateWindow. "Open in app" links were already blocked (non-http schemes), downloads already use Android's DownloadManager (notification progress/retry).
+
+## 3.15.0
+- Browsing the other phone's shared folders already existed (ops "list"/"get", `browse`/`fetchFile` in lib/link.ts). Added multi-pick (long-press, "Get N files") in components/link-panel.tsx.
+- Speed/ETA: `shared/transfer-speed.ts` fed from the 1.5 s progress poll in link-panel.
+- Battery: `hello` reply now carries `bat` and `chg` (LinkServer.kt); link-panel asks `hello` when the phone sheet opens. Older versions give no battery, so no row.
+- Auto-send: `NewFileWatcher.autoMode` ("off"|"shots"|"all", default off) queues new screenshots (and DCIM/Camera photos) for every paired phone through LinkQueue.addFile; JS `getAutoSend`/`setAutoSend` in lib/link.ts; Sheet in link-panel.

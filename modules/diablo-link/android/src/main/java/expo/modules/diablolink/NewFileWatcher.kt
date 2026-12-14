@@ -23,6 +23,13 @@ object NewFileWatcher {
   fun enabled(ctx: Context) = ctx.getSharedPreferences("diablo-offers", Context.MODE_PRIVATE).getBoolean("on", true)
   fun setEnabled(ctx: Context, on: Boolean) { ctx.getSharedPreferences("diablo-offers", Context.MODE_PRIVATE).edit().putBoolean("on", on).apply() }
 
+  /** "off", "shots" (new screenshots go across by themselves) or "all" (camera photos too). */
+  fun autoMode(ctx: Context): String = ctx.getSharedPreferences("diablo-offers", Context.MODE_PRIVATE).getString("auto", "off") ?: "off"
+  fun setAutoMode(ctx: Context, mode: String) {
+    val m = if (mode == "shots" || mode == "all") mode else "off"
+    ctx.getSharedPreferences("diablo-offers", Context.MODE_PRIVATE).edit().putString("auto", m).apply()
+  }
+
   private val check = Runnable { val c = app; if (c != null) Thread { try { scan(c) } catch (e: Exception) {} }.start() }
 
   fun start(ctx: Context) {
@@ -44,7 +51,8 @@ object NewFileWatcher {
 
   @Suppress("DEPRECATION")
   private fun scan(c: Context) {
-    if (!enabled(c)) return
+    val mode = autoMode(c)
+    if (!enabled(c) && mode == "off") return
     val pid = LinkConfig.peerIds().firstOrNull() ?: return
     val since = System.currentTimeMillis() / 1000 - 120
     val prefs = c.getSharedPreferences("diablo-offers", Context.MODE_PRIVATE)
@@ -67,6 +75,7 @@ object NewFileWatcher {
           low.endsWith(".apk") -> "install file"
           low.endsWith(".pdf") -> "PDF"
           mime.startsWith("image/") && "/screenshots/" in low -> "screenshot"
+          mode == "all" && mime.startsWith("image/") && "/dcim/camera/" in low -> "photo"
           else -> continue
         }
         val f = File(path)
@@ -74,8 +83,17 @@ object NewFileWatcher {
         val key = path + ":" + f.length()
         if (key in seen) continue
         seen.add(key)
-        notify(c, pid, f, kind)
-        shown++
+        if (mode != "off" && (kind == "screenshot" || kind == "photo")) {
+          // The person chose automatic sending: put it on the send list for every paired phone.
+          for (p in LinkConfig.peerIds()) {
+            LinkQueue.addFile(c, p, path, f.name, f.length(), "", f.lastModified(), "u" + LinkConfig.randomHex(15))
+            LinkLog.add("queued", f.name, LinkConfig.peerName(p))
+          }
+          LinkQueue.checkSoon()
+        } else if (enabled(c) && kind != "photo") {
+          notify(c, pid, f, kind)
+          shown++
+        }
       }
     }
     prefs.edit().putString("seen", seen.takeLast(80).joinToString("\n")).apply()

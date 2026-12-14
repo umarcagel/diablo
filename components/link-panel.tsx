@@ -10,7 +10,8 @@ import { SCREEN_PANEL } from "@/constants/screen";
 import { appAlert } from "@/lib/app-alert";
 import { runReconnect } from "@/lib/reconnect-flow";
 import { copyText } from "@/lib/clipboard";
-import { DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, openFolder, ringPhone, saveReceived, sendFile, sendItem, sendToPc, setSort, startPairing, startPcPairing, stopPairing, stopPcPairing, clipboardNow, listQueue, removeQueued, retryQueued, type Entry, PACK_OVER, batteryOk, checkPeer, runSelfCheck, refreshPeer, pullPending, sendTestFile, clearSendLog, manufacturer, networkInfo, openBatterySettings, packFiles, sendLog, type LogEntry } from "@/lib/link";
+import { nextSample, speedText, type Sample } from "@/shared/transfer-speed";
+import { DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, openFolder, ringPhone, hello, getAutoSend, setAutoSend, saveReceived, sendFile, sendItem, sendToPc, setSort, startPairing, startPcPairing, stopPairing, stopPcPairing, clipboardNow, listQueue, removeQueued, retryQueued, type Entry, PACK_OVER, batteryOk, checkPeer, runSelfCheck, refreshPeer, pullPending, sendTestFile, clearSendLog, manufacturer, networkInfo, openBatterySettings, packFiles, sendLog, type LogEntry } from "@/lib/link";
 import { addNote, addTask, kv } from "@/lib/storage";
 import { contactsVcf, fileSizeOf, removeFile } from "@/lib/link-extras";
 import { VoiceRecorder } from "@/components/note-voice";
@@ -28,6 +29,22 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState("");
   const [bar, setBar] = useState({ name: "", total: 0, done: 0, active: false });
+  const sampleRef = useRef<Sample | null>(null);
+  const [speed, setSpeed] = useState("");
+  useEffect(() => {
+    if (!bar.active || !bar.total) {
+      sampleRef.current = null;
+      setSpeed("");
+      return;
+    }
+    sampleRef.current = nextSample(sampleRef.current, Date.now(), bar.done, bar.name);
+    setSpeed(speedText(sampleRef.current, bar.total));
+  }, [bar.done, bar.name, bar.active, bar.total]);
+  // Ticked files in the other phone's folders (long-press a file to start picking).
+  const [picked, setPicked] = useState<string[]>([]);
+  const [battery, setBattery] = useState<{ pid: string; text: string } | null>(null);
+  const [auto, setAuto] = useState<"off" | "shots" | "all">("off");
+  const [autoSheet, setAutoSheet] = useState(false);
 
   const [peerSheet, setPeerSheet] = useState<Peer | null>(null);
   const [addSheet, setAddSheet] = useState(false);
@@ -144,7 +161,8 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
 
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (view) {
+      if (picked.length) setPicked([]);
+      else if (view) {
         if (view.stack.length) void openBrowse(view.peer, view.stack[view.stack.length - 1], view.stack.slice(0, -1));
         else setView(null);
       } else onClose();
@@ -157,6 +175,19 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
   const openBattery = () => {
     if (!openBatterySettings()) void Linking.sendIntent("android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS").catch(() => Linking.openSettings());
   };
+  useEffect(() => {
+    if (!peerSheet) return;
+    let live = true;
+    void hello(peerSheet).then((r) => {
+      if (!live) return;
+      const b = Number(r.bat);
+      if (r.ok && Number.isFinite(b) && b >= 0) setBattery({ pid: peerSheet.pid, text: `Battery ${Math.round(b)}%${r.chg ? ", charging" : ""}` });
+    });
+    return () => {
+      live = false;
+    };
+  }, [peerSheet]);
+  useEffect(() => setAuto(getAutoSend()), []);
   const [checkSheet, setCheckSheet] = useState(false);
   const [logSheet, setLogSheet] = useState(false);
   const [log, setLog] = useState<LogEntry[]>([]);
@@ -382,6 +413,25 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
     setNote(r.ok ? `Saved ${e.n} in Downloads › Diablo Link.` : (r.error as string) ?? "Could not get that file.");
   };
 
+  const downloadPicked = async (peer: Peer, entries: Entry[]) => {
+    const chosen = entries.filter((e) => !e.d && picked.includes(e.p));
+    setPicked([]);
+    let ok = 0;
+    let err = "";
+    for (let i = 0; i < chosen.length; i++) {
+      setBusy(`Getting ${chosen[i].n} (${i + 1} of ${chosen.length})…`);
+      const r = await fetchFile(peer, chosen[i]);
+      if (!r.ok) {
+        err = (r.error as string) ?? `Could not get ${chosen[i].n}.`;
+        break;
+      }
+      ok++;
+    }
+    setBusy("");
+    setBar(progress());
+    setNote(err ? `${err} ${ok} of ${chosen.length} saved.` : `Saved ${ok} file${ok === 1 ? "" : "s"} in Downloads › Diablo Link.`);
+  };
+
   const downloadFolder = async (peer: Peer, path: string) => {
     setBusy("Copying the folder…");
     const r = await fetchFolder(peer, { n: fileNameOf(path) || "Folder", d: true, s: 0, p: path }, (n, c) => setBusy(`Copying ${n} (${c + 1})…`));
@@ -424,7 +474,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
       <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.backdrop} />
       <View style={styles.panel}>
         <View style={styles.header}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={view ? () => (view.stack.length ? void openBrowse(view.peer, view.stack[view.stack.length - 1], view.stack.slice(0, -1)) : setView(null)) : onClose} style={styles.backBtn}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={picked.length ? () => setPicked([]) : view ? () => (view.stack.length ? void openBrowse(view.peer, view.stack[view.stack.length - 1], view.stack.slice(0, -1)) : setView(null)) : onClose} style={styles.backBtn}>
             <MaterialIcons name="arrow-back" size={26} color="#A31621" />
           </Pressable>
           <Text numberOfLines={1} style={styles.title}>{view ? view.path ? fileNameOf(view.path) : view.peer.name : "My other phone"}</Text>
@@ -434,7 +484,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
 
         {busy || (bar.active && bar.total > 0) ? (
           <View style={styles.progress}>
-            <Text numberOfLines={1} style={styles.hint}>{busy || bar.name}{bar.active && bar.total ? ` · ${humanSize(bar.done)} of ${humanSize(bar.total)}` : ""}</Text>
+            <Text numberOfLines={1} style={styles.hint}>{busy || bar.name}{bar.active && bar.total ? ` · ${humanSize(bar.done)} of ${humanSize(bar.total)}` : ""}{speed ? ` · ${speed}` : ""}</Text>
             {bar.active && bar.total ? (
               <View style={styles.track}>
                 <View style={[styles.fill, { width: `${pct}%` }]} />
@@ -455,13 +505,29 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
                 </View>
               </Pressable>
             ) : null}
+            {picked.length ? (
+              <Pressable accessibilityRole="button" onPress={() => void downloadPicked(view.peer, view.entries)} style={styles.row}>
+                <MaterialIcons name="download" size={24} color="#A31621" />
+                <View style={{ flex: 1 }}>
+                  <Text numberOfLines={1} style={styles.value}>{`Get ${picked.length} file${picked.length === 1 ? "" : "s"}`}</Text>
+                  <Text style={styles.tiny}>Back clears the ticks</Text>
+                </View>
+              </Pressable>
+            ) : null}
             {view.entries.length === 0 ? <Text style={styles.empty}>{view.path ? "This folder is empty." : "No folders are shared on that phone. Open Share folders there and switch some on."}</Text> : null}
             {view.entries.map((e) => (
-              <Pressable key={e.p} accessibilityRole="button" onPress={() => (e.d ? void openBrowse(view.peer, e.p, [...view.stack, view.path]) : void download(view.peer, e))} style={styles.row}>
-                <MaterialIcons name={e.d ? "folder" : "insert-drive-file"} size={24} color={e.d ? "#A31621" : "#77736D"} />
+              <Pressable
+                key={e.p}
+                accessibilityRole="button"
+                accessibilityState={{ selected: picked.includes(e.p) }}
+                onLongPress={() => !e.d && setPicked((p) => (p.includes(e.p) ? p.filter((x) => x !== e.p) : [...p, e.p]))}
+                onPress={() => (e.d ? void openBrowse(view.peer, e.p, [...view.stack, view.path]) : picked.length ? setPicked((p) => (p.includes(e.p) ? p.filter((x) => x !== e.p) : [...p, e.p])) : void download(view.peer, e))}
+                style={styles.row}
+              >
+                <MaterialIcons name={e.d ? "folder" : picked.includes(e.p) ? "check-circle" : picked.length ? "radio-button-unchecked" : "insert-drive-file"} size={24} color={e.d ? "#A31621" : picked.includes(e.p) ? "#A31621" : "#77736D"} />
                 <View style={{ flex: 1 }}>
                   <Text numberOfLines={1} style={styles.value}>{e.n}</Text>
-                  {!e.d ? <Text style={styles.tiny}>{humanSize(e.s)} · tap to get</Text> : null}
+                  {!e.d ? <Text style={styles.tiny}>{humanSize(e.s)} · {picked.length ? "tap to tick" : "tap to get, hold to pick several"}</Text> : null}
                 </View>
               </Pressable>
             ))}
@@ -476,6 +542,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
                 <SheetRow icon="wifi-tethering" label={cfg.peers.length + cfg.pcs.length ? "Always connected" : "Not connected yet"} hint={cfg.peers.length + cfg.pcs.length ? "Stays connected on its own, even after a restart. A small silent notification keeps it alive." : "Add a phone or a PC below"} />
               )}
               {cfg.peers.length + cfg.pcs.length ? <SheetRow icon="battery-charging-full" label={batteryOk() ? "Battery: Unrestricted" : "Battery: tap to allow Diablo"} hint={batteryOk() ? "Android will not pause the connection" : "Choose Diablo, then Unrestricted, so Android never pauses the connection"} onPress={openBattery} /> : null}
+              {cfg.peers.length ? <SheetRow icon="photo-camera" label="Send new pictures automatically" hint={auto === "off" ? "Off. Screenshots are only offered" : auto === "shots" ? "New screenshots go to your other phone" : "Screenshots and camera photos go to your other phone"} onPress={() => setAutoSheet(true)} /> : null}
               {cfg.peers.length ? <SheetRow icon="download" label="Get pending files" hint="Fetch what your other phone could not send here" onPress={() => { setCheckSheet(true); void fetchWaiting(); }} /> : null}
               {cfg.peers.length + cfg.pcs.length ? <SheetRow icon="network-check" label="Connection check" hint="Network, background, space and whether the other phone answers" onPress={() => { setCheckSheet(true); void runCheck(); }} /> : null}
               {cfg.peers.length + cfg.pcs.length ? <SheetRow icon="history" label="Send log" hint="What was sent and received, and what went wrong" onPress={() => { setLog(sendLog(100)); setLogSheet(true); }} /> : null}
@@ -520,10 +587,19 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
         )}
       </View>
 
+      <Sheet visible={autoSheet} title="Send new pictures automatically" onClose={() => setAutoSheet(false)}>
+        <SheetGroup>
+          {([["off", "Off", "Diablo only offers to send a new screenshot"], ["shots", "Screenshots", "Sent without asking, using the send list"], ["all", "Screenshots and camera photos", "Uses more data on the other phone and more battery"]] as const).map(([id, label, hint]) => (
+            <SheetRow key={id} icon={auto === id ? "radio-button-checked" : "radio-button-unchecked"} label={label} hint={hint} onPress={() => { setAuto(id); setAutoSend(id); setAutoSheet(false); }} />
+          ))}
+        </SheetGroup>
+      </Sheet>
+
       <Sheet visible={!!peerSheet} title={peerSheet?.name ?? ""} onClose={() => setPeerSheet(null)}>
         {peerSheet ? (
           <>
             <SheetGroup>
+              {battery && battery.pid === peerSheet.pid ? <SheetRow icon="battery-std" label={battery.text} hint="Of that phone, right now" /> : null}
               <SheetRow icon="upload-file" label="Send files" hint="Any size, any type" onPress={() => void pickFiles(peerSheet)} />
               <SheetRow icon="edit" label="Send a note, link or text" onPress={() => { setTextSheet(peerSheet); setText(""); setPeerSheet(null); }} />
               <SheetRow icon="mic" label="Voice message" hint="Record and send" onPress={() => { setVoiceTo(peerSheet); setPeerSheet(null); }} />

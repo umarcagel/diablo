@@ -12,6 +12,8 @@ type Native = {
   config(): string;
   takeTileRequest(): boolean;
   setOffers(on: boolean): void;
+  setAutoSend?(mode: string): void;
+  getAutoSend?(): string;
   checkPeer(pid: string): Promise<string>;
   pullNow(pid: string): Promise<string>;
   refreshPeer(pid: string): Promise<string>;
@@ -539,5 +541,23 @@ export const setOffersNative = (on: boolean): void => {
     nativeLink()?.setOffers?.(on);
   } catch {
     /* older build */
+  }
+};
+
+/** Whether new screenshots (and camera photos) are sent to the other phone without asking. */
+export type AutoSend = "off" | "shots" | "all";
+export const getAutoSend = (): AutoSend => {
+  try {
+    const v = nativeLink()?.getAutoSend?.();
+    return v === "shots" || v === "all" ? v : "off";
+  } catch {
+    return "off";
+  }
+};
+export const setAutoSend = (mode: AutoSend): void => {
+  try {
+    nativeLink()?.setAutoSend?.(mode);
+  } catch {
+    /* an older build */
   }
 };
