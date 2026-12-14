@@ -147,7 +147,7 @@ class DiabloLinkModule : Module() {
     Function("pairingStart") { code: String ->
       ctx()
       LinkServer.pairingSecret = pairSecret(code)
-      LinkServer.pairingUntil = System.currentTimeMillis() + 120000
+      LinkServer.pairingUntil = System.currentTimeMillis() + 180000
       service(LinkService.ACTION_START)
     }
     Function("pairingStop") { ->

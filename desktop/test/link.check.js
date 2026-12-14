@@ -164,3 +164,29 @@ test('AI: fails over between providers and checks keys', async () => {
   const bad = await askAI([{ id: 'groq', apiKey: 'gsk_abcdefgh' }], [{ role: 'user', content: 'x' }], async () => ({ ok: false, status: 401, json: async () => ({ error: { message: 'bad key' } }) }));
   assert.equal(bad.ok, false); assert.match(bad.error, /bad key/);
 });
+
+test('this PC can host pairing: a phone joins with the code, then talks with its own key', async () => {
+  const { pairJoin } = require('../src/client');
+  const dir = tmp();
+  const config = new Config(path.join(dir, 'c.json'), { name: 'Host PC', receiveDir: path.join(dir, 'in') });
+  let active = true; let paired = null; let fails = 0;
+  const srv = createServer({ config, version: '1.0.0', roots: () => [], pairingSecret: () => (active ? codeSecret('K7M29QPX') : null), onPaired: (i) => { paired = i; active = false; }, onPairFail: () => { fails++; } });
+  const port = await srv.start();
+  const wrong = await pairJoin('AAAAAAAA', '127.0.0.1', port, 'My Phone');
+  assert.equal(wrong.ok, false); assert.equal(fails, 1);
+  const r = await pairJoin('k7m2-9qpx', '127.0.0.1', port, 'My Phone');
+  assert.equal(r.ok, true); assert.equal(r.name, 'Host PC'); assert.equal(paired.name, 'My Phone');
+  assert.equal(config.peerName(r.pid), 'My Phone');
+  const h = await exchange(r.secret, r.pid, '127.0.0.1', port, { op: 'hello' });
+  assert.equal(h.ok, true);
+  const again = await pairJoin('K7M29QPX', '127.0.0.1', port, 'Other');
+  assert.equal(again.ok, false);
+  srv.stop();
+});
+
+let hasQr = true; try { require.resolve('qrcode'); } catch (e) { hasQr = false; }
+test('QR code library is installed and draws a picture', { skip: !hasQr }, async () => {
+  const QRCode = require('qrcode');
+  const url = await QRCode.toDataURL('diablo://phone?h=192.168.1.5&p=8765&c=K7M29QPX', { margin: 1, width: 220 });
+  assert.match(url, /^data:image\/png;base64,/);
+});

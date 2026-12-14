@@ -274,10 +274,12 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
     if (!r) return setNote("This version cannot connect a PC.");
     const ip = nativeLink()?.localIp() ?? "";
     if (!ip) setNote("Connect to Wi-Fi first (or switch on your hotspot and join it from the PC).");
+    nativeLink()?.pairingStart(r.pin);
     setPcAdd({ pin: r.pin, url: `http://${ip || "phone-address"}:${r.port}` });
   };
   const closePcAdd = () => {
     stopPcPairing();
+    stopPairing();
     setPcAdd(null);
     void refresh();
   };
@@ -577,7 +579,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
               {cfg.pcs.map((c) => (
                 <SheetRow key={c.id} icon="computer" label={c.name} hint="Tap to send things or disconnect" onPress={() => setPcSheet(c)} />
               ))}
-              <SheetRow icon="add" label="Add a PC" hint="Pair once, then just open the address in a browser" onPress={startPcAdd} />
+              <SheetRow icon="add" label="Add a PC" hint="Diablo for Windows, or any PC browser" onPress={startPcAdd} />
             </SheetGroup>
 
             {received.length ? (
@@ -639,7 +641,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
         <Text style={styles.hint}>Open Diablo on both phones, on the same Wi-Fi (or one phone's hotspot). On the first phone choose “Show a code”. On the other choose “Enter a code”.</Text>
         <SheetGroup>
           <SheetRow icon="qr-code-scanner" label="Scan a QR code" hint="Scan the code on the other phone's screen" onPress={() => setScanning(true)} />
-          <SheetRow icon="pin" label="Show a code" hint="Shows a QR code and a code for two minutes" onPress={startShowCode} />
+          <SheetRow icon="pin" label="Show a code" hint="Shows a QR code and a code for three minutes" onPress={startShowCode} />
           <SheetRow icon="keyboard" label="Enter a code" hint="Find the phone that is showing one" onPress={() => void startFind()} />
         </SheetGroup>
       </Sheet>
@@ -647,7 +649,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
       <Sheet visible={codeSheet !== null} title="Your code" onClose={closeCode}>
         <Text style={styles.code}>{formatCode(codeSheet ?? "")}</Text>
         {codeSheet ? <QrCode text={phoneQrText(nativeLink()?.localIp() ?? "", receiving().port || 8765, codeSheet)} /> : null}
-        <Text style={styles.hint}>On your other phone, open Diablo → My other phone → Add a phone → Scan a QR code and point it here. No camera? Choose Enter a code instead and type the code below. It works for two minutes, for one phone.</Text>
+        <Text style={styles.hint}>On your other phone, open Diablo → My other phone → Add a phone → Scan a QR code and point it here. No camera? Choose Enter a code instead and type the code below. It works for three minutes, for one phone.</Text>
       </Sheet>
 
       <Sheet visible={findSheet} title="Enter a code" onClose={() => setFindSheet(false)} maxHeight="88%">
@@ -707,14 +709,14 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
       </Sheet>
 
       <Sheet visible={!!pcAdd && !scanning} title="Add a PC" onClose={closePcAdd}>
-        <Text style={styles.hint}>On the PC, join the same Wi-Fi (or this phone's hotspot) and open this address in any browser. The page shows a QR code.</Text>
+        <Text style={styles.hint}>Using Diablo for Windows? Open the app, tap Add a phone, and type this code. It works for three minutes.</Text>
+        <Text style={styles.code}>{formatPin(pcAdd?.pin ?? "")}</Text>
+        <Text style={styles.hint}>Or use any browser: join the same Wi-Fi (or this phone's hotspot) and open this address. The page shows a QR code, or you can type the same code there.</Text>
         <Text selectable style={styles.addr}>{pcAdd?.url ?? ""}</Text>
         <SheetGroup>
-          <SheetRow icon="qr-code-scanner" label="Scan to connect" hint="Point this phone at the QR code on the PC screen" onPress={() => setScanning(true)} />
+          <SheetRow icon="qr-code-scanner" label="Scan to connect" hint="Point this phone at the QR code on the PC page" onPress={() => setScanning(true)} />
         </SheetGroup>
-        <Text style={styles.hint}>No camera? Type this code on the page instead. It works for three minutes.</Text>
-        <Text style={styles.code}>{formatPin(pcAdd?.pin ?? "")}</Text>
-        <Text style={styles.hint}>After that the PC just opens the same address, no code. Tip: bookmark it. If the address ever changes, set the router to always give this phone the same address.</Text>
+        <Text style={styles.hint}>After the first time the PC browser just opens the same address, no code. Tip: bookmark it.</Text>
       </Sheet>
 
       <Sheet visible={!!queueItem} title={queueItem?.title ?? ""} onClose={() => setQueueItem(null)}>

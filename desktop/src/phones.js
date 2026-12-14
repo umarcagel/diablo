@@ -13,6 +13,14 @@ function createPhones(config) {
     return exchange(secret, pid, host, port, header, opts);
   }
 
+  /** A cheap "is it there?" check: the last known address, then one UDP question. No network scan. */
+  async function quick(pid) {
+    const p = config.peer(pid); if (!p) return null;
+    if (p.host) { const r = await call(pid, p.host, p.port || TCP_PORT, { op: 'hello' }); if (r.ok) return { host: p.host, port: p.port || TCP_PORT }; }
+    for (const d of await discover(1200)) { const r = await call(pid, d.host, d.port, { op: 'hello' }); if (r.ok) { config.setHost(pid, d.host, d.port); return { host: d.host, port: d.port }; } }
+    return null;
+  }
+
   /** Finds a paired phone on the network again (its address can change). Resolves to {host, port} or null. */
   async function find(pid) {
     const p = config.peer(pid);
@@ -81,48 +89,24 @@ function createPhones(config) {
   }
 
   /** Looks for a phone that is showing a pairing code, and joins it. */
-  async function pair(code) {
-    let list = (await discover(2200)).filter((d) => d.pairing);
-    if (!list.length) list = (await scan()).map((d) => ({ ...d, name: 'Phone' }));
-    if (!list.length) return { ok: false, error: 'No phone is waiting for a code. On the phone open Diablo, My other phone, Add a phone, and keep that screen open.' };
+  async function pair(rawCode) {
+    const code = String(rawCode).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length < 4) return { ok: false, error: 'Type the code shown on the phone.' };
+    const showing = (await discover(2200)).filter((d) => d.pairing);
+    let list = showing; let viaScan = false;
+    if (!list.length) { list = (await scan()).map((d) => ({ ...d, name: 'Phone' })); viaScan = true; }
+    if (!list.length) return { ok: false, error: 'No phone found on this Wi-Fi. Check that the phone and this PC are on the same Wi-Fi (or the phone\'s hotspot).' };
     let last = null;
     for (const d of list) {
       const r = await pairJoin(code, d.host, d.port, config.name);
       if (r.ok) { config.addPeer(r.pid, r.secret, r.name || d.name || 'Phone', d.host, d.port); return { ok: true, pid: r.pid, name: r.name || d.name }; }
       last = r;
     }
-    return { ok: false, error: last && last.hungup ? 'The code was not accepted. Check the code on the phone.' : (last && last.error) || 'Could not pair.' };
+    if (last && last.hungup) return { ok: false, error: viaScan ? 'I found your phone, but it is not showing a code. On the phone open Diablo → My other phone → Add a PC, keep that screen open, and type the code shown there.' : 'I found the phone showing a code, but this code did not match. Check the code on the phone.' };
+    return { ok: false, error: (last && last.error) || 'Could not pair.' };
   }
 
-  /** The phone's notes, tasks and alarms as Diablo last saved them for computers. */
-  async function snap(pid) {
-    const loc = await find(pid);
-    if (!loc) return { ok: false, error: 'Could not find that phone. Is it on the same Wi-Fi?', unreachable: true };
-    return call(pid, loc.host, loc.port, { op: 'snap' });
-  }
-
-  /** A change for the phone: note, noteedit, task, taskdone, alarm, alarmdel. */
-  async function change(pid, payload) {
-    const loc = await find(pid);
-    if (!loc) return { ok: false, error: 'Could not find that phone. Is it on the same Wi-Fi?', unreachable: true };
-    return call(pid, loc.host, loc.port, { op: 'change', ...payload });
-  }
-
-  /** Asks the phone for the AI keys. The phone only sends them after the person taps Allow there. */
-  async function requestKeys(pid) {
-    const loc = await find(pid);
-    if (!loc) return { ok: false, error: 'Could not find that phone. Is it on the same Wi-Fi?', unreachable: true };
-    return call(pid, loc.host, loc.port, { op: 'keyreq' });
-  }
-
-  /** A simple command: cmd is 'say' or 'openapp'. Needs the switch on the phone. */
-  async function command(pid, cmd, text) {
-    const loc = await find(pid);
-    if (!loc) return { ok: false, error: 'Could not find that phone. Is it on the same Wi-Fi?', unreachable: true };
-    return call(pid, loc.host, loc.port, { op: 'command', cmd, text: String(text || '').slice(0, 500) });
-  }
-
-  return { requestKeys, command, snap, change, find, hello, sendFile, list, fetchFile, sendText, ring, pair };
+  return { quick, requestKeys, command, snap, change, find, hello, sendFile, list, fetchFile, sendText, ring, pair };
 }
 
 module.exports = { createPhones };

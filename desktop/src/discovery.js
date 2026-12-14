@@ -26,8 +26,8 @@ function startResponder(getInfo) {
   s.on('error', () => { /* port busy: phones can still find us by scanning */ });
   s.on('message', (msg, rinfo) => {
     if (!msg.toString().startsWith('DLQ')) return;
-    const { name, port } = getInfo();
-    const reply = Buffer.from(`DLR|${String(name).replace(/\|/g, ' ')}|${port}|0`);
+    const { name, port, pairing } = getInfo();
+    const reply = Buffer.from(`DLR|${String(name).replace(/\|/g, ' ')}|${port}|${pairing ? 1 : 0}`);
     s.send(reply, rinfo.port, rinfo.address);
   });
   try { s.bind(UDP_PORT); } catch (e) { /* ignore */ }

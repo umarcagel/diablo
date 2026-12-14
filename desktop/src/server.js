@@ -62,13 +62,15 @@ function createServer(ctx) {
     sock.setNoDelay(true);
     sock.setTimeout(60000, () => sock.destroy());
     const reader = new SocketReader(sock);
-    let w = null;
+    let w = null; let pairSock = false;
     try {
       const head = await reader.readN(24);
       const pid = head.subarray(0, 8).toString('hex');
       const salt = head.subarray(8);
-      const secret = ctx.config.secretFor(pid);
+      const isPair = pid === '0000000000000000';
+      const secret = isPair ? (ctx.pairingSecret ? ctx.pairingSecret() : null) : ctx.config.secretFor(pid);
       if (!secret) { sock.destroy(); return; }
+      pairSock = isPair;
       const key = deriveKey(secret, salt);
       const r = new FrameReader(reader, key, 0);
       w = new FrameWriter(sock, key, 1);
@@ -81,9 +83,20 @@ function createServer(ctx) {
       for (const [k, t] of seen) if (now - t > 2 * SKEW_MS + 60000) seen.delete(k);
       if (seen.has(sid)) { sock.destroy(); return; }
       seen.set(sid, now);
-      const from = ctx.config.peerName(pid);
+      const from = isPair ? '' : ctx.config.peerName(pid);
+      if (isPair && h.op !== 'pair') { await r.drain().catch(() => {}); await reply({ ok: false, error: 'Not in pairing mode.' }); return; }
       const fail = (why, soft) => reply({ ok: false, error: why, soft: !!soft });
       switch (h.op) {
+        case 'pair': {
+          await r.drain();
+          const newPid = crypto.randomBytes(8).toString('hex');
+          const sec = crypto.randomBytes(32);
+          const name = String(h.name || 'Phone').slice(0, 40) || 'Phone';
+          ctx.config.addPeer(newPid, sec, name, sock.remoteAddress ? sock.remoteAddress.replace(/^::ffff:/, '') : '', 0);
+          await reply({ ok: true, name: ctx.config.name, pid: newPid, secret: sec.toString('base64') });
+          if (ctx.onPaired) ctx.onPaired({ pid: newPid, name });
+          break;
+        }
         case 'hello': {
           await r.drain();
           let free = -1; try { const s = fs.statfsSync(ctx.config.receiveDir || '.'); free = Number(s.bavail) * Number(s.bsize); } catch (e) { /* ignore */ }
@@ -193,6 +206,7 @@ function createServer(ctx) {
         default: { await r.drain(); await fail('Unknown request.'); }
       }
     } catch (e) {
+      if (pairSock && /Unsupported state|auth/i.test(String(e.message)) && ctx.onPairFail) ctx.onPairFail();
       try { if (w && !sock.destroyed && e.code !== 'EOF' && !/Unsupported state|auth/i.test(String(e.message))) { await w.json({ ok: false, soft: true, error: `${ctx.config.name} had a problem: ${String(e.message).slice(0, 80)}` }); await w.end(); } } catch (x) { /* ignore */ }
     } finally { sock.end(); setTimeout(() => sock.destroy(), 2000).unref(); }
   }

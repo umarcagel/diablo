@@ -3,7 +3,8 @@ import { fileNameOf, formatCode, humanSize, isShared, isValidCode, mergeReceived
 
 describe("pairing codes", () => {
   it("formats, normalises and validates", () => {
-    expect(formatCode("k7m29qpx")).toBe("K7M2-9QPX");
+    expect(formatCode("k7m29qpx")).toBe("K7M29QPX");
+    expect(formatCode("K7M2-9QPX")).toBe("K7M29QPX");
     expect(normalizeCode(" k7m2-9qpx ")).toBe("K7M29QPX");
     expect(isValidCode("K7M2-9QPX")).toBe(true);
     expect(isValidCode("K7M2-9QP")).toBe(false);
@@ -82,7 +83,8 @@ describe("PC page and always-connected", () => {
     expect(shareOn("0")).toBe(false);
   });
   it("formats the PIN and offers Everything", () => {
-    expect(formatPin("123456")).toBe("123 456");
+    expect(formatPin("123456")).toBe("123456");
+    expect(formatPin("123 456")).toBe("123456");
     expect(SHARE_CHOICES.some((c) => c.id === "all" && c.path === "/storage/emulated/0")).toBe(true);
   });
   it("parses PCs", () => {

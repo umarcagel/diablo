@@ -1,18 +1,20 @@
 {
   "name": "diablo-pc",
   "productName": "Diablo",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Diablo for Windows: receive files from your phone, send files to it, look in its folders.",
   "main": "src/main.js",
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/link.check.js",
-    "dist": "electron-builder --win nsis --x64 --publish never"
+    "test": "node scripts/copy-assets.js && node --test test/link.check.js",
+    "dist": "node scripts/copy-assets.js && electron-builder --win nsis --x64 --publish never",
+    "prestart": "node scripts/copy-assets.js"
   },
   "devDependencies": {
     "electron": "33.2.1",
-    "electron-builder": "25.1.8"
+    "electron-builder": "25.1.8",
+    "material-icons": "1.13.12"
   },
   "build": {
     "appId": "com.diablo.pc",
@@ -45,5 +47,8 @@
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false
     }
+  },
+  "dependencies": {
+    "qrcode": "1.5.4"
   }
 }

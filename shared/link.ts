@@ -13,7 +13,7 @@ export const isValidCode = (s: string): boolean => {
 };
 export const formatCode = (s: string): string => {
   const c = normalizeCode(s);
-  return c.length > 4 ? `${c.slice(0, 4)}-${c.slice(4, 8)}` : c;
+  return c.slice(0, 8);
 };
 
 export function parseConfig(raw: string): LinkConfig {
@@ -103,7 +103,8 @@ export function titleOf(text: string, fallback = "Note"): string {
 export const fileNameOf = (path: string): string => path.split("/").filter(Boolean).pop() ?? path;
 
 /** "123456" -> "123 456". */
-export const formatPin = (p: string): string => (p.length === 6 ? `${p.slice(0, 3)} ${p.slice(3)}` : p);
+/** Codes are shown as one straight run of characters, never with a space or dash. */
+export const formatPin = (p: string): string => p.replace(/\s+/g, "");
 
 type Stamp = string | number;
 const ms = (x: Stamp | undefined): number => (typeof x === "number" ? x : x ? Date.parse(x) || 0 : 0);
