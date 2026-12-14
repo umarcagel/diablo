@@ -112,6 +112,16 @@ function ipc() {
   ipcMain.handle('removePhone', (e, pid) => { config.removePeer(String(pid)); return state(); });
   ipcMain.handle('check', (e, pid) => phones.hello(String(pid)));
   ipcMain.handle('sendClipboard', async (e, pid) => { const t = clipboard.readText(); if (!t) return { ok: false, error: 'The clipboard is empty. Copy some text first.' }; return phones.sendText(String(pid), t, t.slice(0, 40), 'text'); });
+  ipcMain.handle('snap', (e, pid) => phones.snap(String(pid)));
+  ipcMain.handle('change', (e, pid, payload) => {
+    const p = payload || {};
+    const kinds = ['note', 'task', 'noteedit', 'taskdone', 'alarm', 'alarmdel'];
+    if (!kinds.includes(p.kind)) return { ok: false, error: 'Unknown change.' };
+    const clean = { kind: p.kind, title: String(p.title || '').slice(0, 300), text: String(p.text || '').slice(0, 200000) };
+    for (const k of ['id', 'due', 'time', 'repeat']) if (p[k]) clean[k] = String(p[k]).slice(0, 80);
+    if (Number(p.base) > 0) clean.base = Number(p.base);
+    return phones.change(String(pid), clean);
+  });
   ipcMain.handle('ring', (e, pid) => phones.ring(String(pid)));
   ipcMain.handle('pickAndSend', async (e, pid) => {
     const r = await dialog.showOpenDialog(win, { title: 'Send to phone', properties: ['openFile', 'multiSelections'] });

@@ -107,13 +107,16 @@ export const formatPin = (p: string): string => (p.length === 6 ? `${p.slice(0, 
 
 type Stamp = string | number;
 const ms = (x: Stamp | undefined): number => (typeof x === "number" ? x : x ? Date.parse(x) || 0 : 0);
-type SnapNote = { id?: string; title?: string; text: string; createdAt: Stamp; updatedAt?: Stamp; pinned?: boolean; deletedAt?: Stamp; erased?: boolean };
+type SnapNote = { id?: string; title?: string; text: string; createdAt: Stamp; updatedAt?: Stamp; pinned?: boolean; deletedAt?: Stamp; erased?: boolean; locked?: boolean; archivedAt?: Stamp };
+export type SnapAlarm = { id: string; hour: number; minute: number; label?: string; repeat?: string; enabled: boolean; at?: string };
 type SnapTask = { id?: string; title: string; done: boolean; due?: string; dueDate?: string; dropped?: boolean; createdAt: Stamp };
 /** What the PC page shows of the notes and tasks: no deleted items, newest first, capped so the file stays small. */
-export function buildSnapshot(notes: SnapNote[], tasks: SnapTask[], now = Date.now()): string {
+export function buildSnapshot(notes: SnapNote[], tasks: SnapTask[], now = Date.now(), extra: { alarms?: SnapAlarm[]; off?: boolean } = {}): string {
+  // Switched off on the phone: nothing is shared, and the phone refuses changes from computers.
+  if (extra.off) return JSON.stringify({ at: now, off: true, notes: [], tasks: [], alarms: [] });
   const at = (x: SnapNote) => ms(x.updatedAt) || ms(x.createdAt);
   const n = notes
-    .filter((x) => !x.deletedAt && !x.erased && (x.text || x.title))
+    .filter((x) => !x.deletedAt && !x.erased && !x.locked && !x.archivedAt && (x.text || x.title))
     .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || at(b) - at(a))
     .slice(0, 300)
     .map((x) => ({ id: x.id ?? "", title: (x.title ?? "").slice(0, 200), text: x.text.slice(0, 20000), at: at(x) }));
@@ -122,7 +125,8 @@ export function buildSnapshot(notes: SnapNote[], tasks: SnapTask[], now = Date.n
     .sort((a, b) => ms(b.createdAt) - ms(a.createdAt))
     .slice(0, 300)
     .map((x) => ({ id: x.id ?? "", title: x.title.slice(0, 300), done: false, due: x.dueDate ?? x.due ?? "" }));
-  return JSON.stringify({ at: now, notes: n, tasks: t });
+  const al = (extra.alarms ?? []).slice(0, 60).map((a) => ({ id: a.id, time: `${String(a.hour).padStart(2, "0")}:${String(a.minute).padStart(2, "0")}`, label: (a.label ?? "").slice(0, 120), repeat: a.repeat ?? "none", on: !!a.enabled, at: a.at ?? "" }));
+  return JSON.stringify({ at: now, notes: n, tasks: t, alarms: al });
 }
 
 export type Scan = { kind: "pc"; token: string } | { kind: "phone"; host: string; port: number; code: string };
@@ -235,3 +239,14 @@ export function whenLine(ts: number, now = Date.now()): string {
   if (diff === 1) return `Yesterday ${t}`;
   return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${t}`;
 }
+
+/** A note edited on the computer: replace the text only if the phone's copy has not changed since the computer read it. Otherwise keep both. */
+export function planNoteEdit(current: { updatedAt?: number } | undefined, base: number | undefined): "update" | "copy" | "missing" {
+  if (!current) return "missing";
+  if (base === undefined || base <= 0) return "update";
+  return (current.updatedAt ?? 0) > base + 1000 ? "copy" : "update";
+}
+
+/** The switch on the phone for letting paired computers see and change notes, tasks and alarms. On unless turned off. */
+export const SHARE_KEY = "diablo.link.share-notes";
+export const shareOn = (raw: string | null | undefined): boolean => raw !== "0";

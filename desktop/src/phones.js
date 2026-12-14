@@ -94,7 +94,21 @@ function createPhones(config) {
     return { ok: false, error: last && last.hungup ? 'The code was not accepted. Check the code on the phone.' : (last && last.error) || 'Could not pair.' };
   }
 
-  return { find, hello, sendFile, list, fetchFile, sendText, ring, pair };
+  /** The phone's notes, tasks and alarms as Diablo last saved them for computers. */
+  async function snap(pid) {
+    const loc = await find(pid);
+    if (!loc) return { ok: false, error: 'Could not find that phone. Is it on the same Wi-Fi?', unreachable: true };
+    return call(pid, loc.host, loc.port, { op: 'snap' });
+  }
+
+  /** A change for the phone: note, noteedit, task, taskdone, alarm, alarmdel. */
+  async function change(pid, payload) {
+    const loc = await find(pid);
+    if (!loc) return { ok: false, error: 'Could not find that phone. Is it on the same Wi-Fi?', unreachable: true };
+    return call(pid, loc.host, loc.port, { op: 'change', ...payload });
+  }
+
+  return { snap, change, find, hello, sendFile, list, fetchFile, sendText, ring, pair };
 }
 
 module.exports = { createPhones };

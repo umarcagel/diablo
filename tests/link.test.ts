@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileNameOf, formatCode, humanSize, isShared, isValidCode, mergeReceived, normalizeCode, parseConfig, parseNearby, parseReceived, percent, titleOf, toggleShared, buildSnapshot, formatPin, SHARE_CHOICES, parseScan, phoneQrText, destFolder, folderUri, transferId, parseQueue, queueLine, whenLine, updateVersionOf } from "../shared/link";
+import { fileNameOf, formatCode, humanSize, isShared, isValidCode, mergeReceived, normalizeCode, parseConfig, parseNearby, parseReceived, percent, titleOf, toggleShared, buildSnapshot, planNoteEdit, shareOn, formatPin, SHARE_CHOICES, parseScan, phoneQrText, destFolder, folderUri, transferId, parseQueue, queueLine, whenLine, updateVersionOf } from "../shared/link";
 
 describe("pairing codes", () => {
   it("formats, normalises and validates", () => {
@@ -64,6 +64,22 @@ describe("PC page and always-connected", () => {
     expect(snap.notes.length).toBe(2);
     expect(snap.notes[0].title).toBe("pin");
     expect(snap.tasks.map((t: { title: string }) => t.title)).toEqual(["t1"]);
+  });
+  it("snapshot hides locked and archived notes, lists alarms, and can be switched off", () => {
+    const snap = JSON.parse(buildSnapshot([{ text: "a", createdAt: 1 }, { text: "secret", createdAt: 2, locked: true }, { text: "old", createdAt: 3, archivedAt: 4 }], [], 9, { alarms: [{ id: "x", hour: 6, minute: 5, label: "Run", enabled: true }] }));
+    expect(snap.notes.length).toBe(1);
+    expect(snap.alarms[0].time).toBe("06:05");
+    const off = JSON.parse(buildSnapshot([{ text: "a", createdAt: 1 }], [{ title: "t", done: false, createdAt: 1 }], 9, { off: true }));
+    expect(off.off).toBe(true);
+    expect(off.notes.length).toBe(0);
+  });
+  it("note edits from a computer never overwrite newer phone edits", () => {
+    expect(planNoteEdit(undefined, 5)).toBe("missing");
+    expect(planNoteEdit({ updatedAt: 5000 }, 5000)).toBe("update");
+    expect(planNoteEdit({ updatedAt: 9000 }, 5000)).toBe("copy");
+    expect(planNoteEdit({ updatedAt: 9000 }, undefined)).toBe("update");
+    expect(shareOn(null)).toBe(true);
+    expect(shareOn("0")).toBe(false);
   });
   it("formats the PIN and offers Everything", () => {
     expect(formatPin("123456")).toBe("123 456");

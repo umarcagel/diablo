@@ -11,7 +11,7 @@ import { appAlert } from "@/lib/app-alert";
 import { runReconnect } from "@/lib/reconnect-flow";
 import { copyText } from "@/lib/clipboard";
 import { nextSample, speedText, type Sample } from "@/shared/transfer-speed";
-import { DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, openFolder, ringPhone, hello, getAutoSend, setAutoSend, saveReceived, sendFile, sendItem, sendToPc, setSort, startPairing, startPcPairing, stopPairing, stopPcPairing, clipboardNow, listQueue, removeQueued, retryQueued, type Entry, PACK_OVER, batteryOk, checkPeer, runSelfCheck, refreshPeer, pullPending, sendTestFile, clearSendLog, manufacturer, networkInfo, openBatterySettings, packFiles, sendLog, type LogEntry } from "@/lib/link";
+import { DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, openFolder, ringPhone, hello, getShareNotes, setShareNotes, getAutoSend, setAutoSend, saveReceived, sendFile, sendItem, sendToPc, setSort, startPairing, startPcPairing, stopPairing, stopPcPairing, clipboardNow, listQueue, removeQueued, retryQueued, type Entry, PACK_OVER, batteryOk, checkPeer, runSelfCheck, refreshPeer, pullPending, sendTestFile, clearSendLog, manufacturer, networkInfo, openBatterySettings, packFiles, sendLog, type LogEntry } from "@/lib/link";
 import { addNote, addTask, kv } from "@/lib/storage";
 import { contactsVcf, fileSizeOf, removeFile } from "@/lib/link-extras";
 import { VoiceRecorder } from "@/components/note-voice";
@@ -188,6 +188,8 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
     };
   }, [peerSheet]);
   useEffect(() => setAuto(getAutoSend()), []);
+  const [shareNotes, setShare] = useState(true);
+  useEffect(() => { void getShareNotes().then(setShare); }, []);
   const [checkSheet, setCheckSheet] = useState(false);
   const [logSheet, setLogSheet] = useState(false);
   const [log, setLog] = useState<LogEntry[]>([]);
@@ -542,6 +544,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
                 <SheetRow icon="wifi-tethering" label={cfg.peers.length + cfg.pcs.length ? "Always connected" : "Not connected yet"} hint={cfg.peers.length + cfg.pcs.length ? "Stays connected on its own, even after a restart. A small silent notification keeps it alive." : "Add a phone or a PC below"} />
               )}
               {cfg.peers.length + cfg.pcs.length ? <SheetRow icon="battery-charging-full" label={batteryOk() ? "Battery: Unrestricted" : "Battery: tap to allow Diablo"} hint={batteryOk() ? "Android will not pause the connection" : "Choose Diablo, then Unrestricted, so Android never pauses the connection"} onPress={openBattery} /> : null}
+              {cfg.peers.length ? <SheetRow icon={shareNotes ? "check-box" : "check-box-outline-blank"} label="Let my computer see notes, tasks and alarms" hint={shareNotes ? "On. Locked and archived notes are never shared" : "Off. Computers see nothing and cannot change anything"} onPress={() => { const v = !shareNotes; setShare(v); void setShareNotes(v); }} /> : null}
               {cfg.peers.length ? <SheetRow icon="photo-camera" label="Send new pictures automatically" hint={auto === "off" ? "Off. Screenshots are only offered" : auto === "shots" ? "New screenshots go to your other phone" : "Screenshots and camera photos go to your other phone"} onPress={() => setAutoSheet(true)} /> : null}
               {cfg.peers.length ? <SheetRow icon="download" label="Get pending files" hint="Fetch what your other phone could not send here" onPress={() => { setCheckSheet(true); void fetchWaiting(); }} /> : null}
               {cfg.peers.length + cfg.pcs.length ? <SheetRow icon="network-check" label="Connection check" hint="Network, background, space and whether the other phone answers" onPress={() => { setCheckSheet(true); void runCheck(); }} /> : null}

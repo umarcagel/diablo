@@ -368,6 +368,28 @@ object LinkServer {
           } finally { Xfer.finish() }
           w.end()
         }
+        "snap" -> {
+          drain(r)
+          // The notes, tasks and alarms Diablo last wrote for computers (written by the app; see syncPcSnapshot).
+          val snap = try { JSONObject(File(ctx.filesDir, "pc-snapshot.json").readText()) } catch (e: Exception) { JSONObject() }
+          reply(w, JSONObject().put("ok", true).put("at", snap.optLong("at")).put("off", snap.optBoolean("off")).put("notes", snap.optJSONArray("notes") ?: JSONArray()).put("tasks", snap.optJSONArray("tasks") ?: JSONArray()).put("alarms", snap.optJSONArray("alarms") ?: JSONArray()))
+        }
+        "change" -> {
+          drain(r)
+          val snap = try { JSONObject(File(ctx.filesDir, "pc-snapshot.json").readText()) } catch (e: Exception) { JSONObject() }
+          val kind = h.optString("kind").take(12)
+          if (snap.optBoolean("off")) { fail(w, "Sharing notes, tasks and alarms with computers is switched off on the phone."); return }
+          if (kind !in setOf("note", "task", "noteedit", "taskdone", "alarm", "alarmdel")) { fail(w, "Unknown change."); return }
+          val o = JSONObject().put("kind", kind).put("auto", true).put("from", from)
+            .put("title", h.optString("title").take(300)).put("text", h.optString("text").take(200000))
+          if (h.has("id")) o.put("id", h.optString("id").take(80))
+          if (h.has("due")) o.put("due", h.optString("due").take(40))
+          if (h.has("base")) o.put("base", h.optLong("base"))
+          if (h.has("time")) o.put("time", h.optString("time").take(8))
+          if (h.has("repeat")) o.put("repeat", h.optString("repeat").take(12))
+          Inbox.add(o)
+          reply(w, JSONObject().put("ok", true))
+        }
         else -> { drain(r); fail(w, "Unknown request.") }
       }
     } catch (e: javax.crypto.AEADBadTagException) {

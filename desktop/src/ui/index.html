@@ -35,6 +35,12 @@
   <div class="row"><button id="back">← Back</button><div id="bTitle" class="path"></div></div>
   <div id="bList"></div>
 </main>
+<main id="notes" hidden>
+  <div class="row"><button id="nBack">← Back</button><div id="nTitle" class="path"></div><button id="nRefresh">Refresh</button></div>
+  <div class="tabs"><button data-t="notes" class="on">Notes</button><button data-t="tasks">Tasks</button><button data-t="alarms">Alarms</button></div>
+  <p id="nInfo" class="hint"></p>
+  <div id="nBody"></div>
+</main>
 <div id="drop" hidden>Drop files to send</div>
 <script src="app.js"></script>
 </body></html>

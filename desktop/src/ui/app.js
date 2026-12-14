@@ -15,7 +15,7 @@ function render() {
   st.phones.forEach((p) => {
     const d = document.createElement('div'); d.className = 'card';
     d.innerHTML = `<div><span class="dot" id="dot-${p.pid}"></span><span class="name">${esc(p.name)}</span> <span class="small" id="info-${p.pid}">checking…</span></div>${p.waiting ? `<div class="small">${p.waiting} file${p.waiting === 1 ? '' : 's'} waiting to be sent</div>` : ''}
-      <div class="row"><button data-a="send">Send files</button><button data-a="folder">Send folder</button><button data-a="look">Look in its files</button><button data-a="clip">Send clipboard</button><button data-a="ring">Ring</button><button data-a="rm">Remove</button></div>
+      <div class="row"><button data-a="send">Send files</button><button data-a="folder">Send folder</button><button data-a="look">Look in its files</button><button data-a="notes">Notes &amp; tasks</button><button data-a="clip">Send clipboard</button><button data-a="ring">Ring</button><button data-a="rm">Remove</button></div>
       <div class="small" id="msg-${p.pid}"></div>`;
     d.addEventListener('click', (e) => { const a = e.target.dataset && e.target.dataset.a; if (a) act(p, a); });
     d.addEventListener('mouseenter', () => { target = p.pid; });
@@ -46,6 +46,7 @@ async function act(p, a) {
   } else if (a === 'ring') { const r = await api.ring(p.pid); say(r.ok ? 'Ringing the phone.' : (r.error || 'Could not ring.')); }
   else if (a === 'rm') { if (confirm('Remove ' + p.name + '? You can pair again later.')) { st = await api.removePhone(p.pid); render(); } }
   else if (a === 'look') openBrowse(p);
+  else if (a === 'notes') openNotes(p);
 }
 
 async function openBrowse(p) { browsing = { pid: p.pid, name: p.name, path: '', stack: [] }; $('home').hidden = true; $('browse').hidden = false; await loadDir(''); }
@@ -65,6 +66,70 @@ async function loadDir(path) {
   });
 }
 $('back').onclick = () => { if (browsing.stack.length) loadDir(browsing.stack.pop()); else { $('browse').hidden = true; $('home').hidden = false; } };
+
+// ---- Notes, tasks and alarms of the phone ----
+let nt = { pid: '', name: '', tab: 'notes', data: null, edit: null };
+async function openNotes(p) { nt = { pid: p.pid, name: p.name, tab: 'notes', data: null, edit: null }; $('home').hidden = true; $('notes').hidden = false; await loadSnap(); }
+async function loadSnap() {
+  $('nTitle').textContent = nt.name; $('nInfo').textContent = 'Loading…'; $('nBody').innerHTML = '';
+  const r = await api.snap(nt.pid);
+  if (!r.ok) { $('nInfo').textContent = r.error || 'Could not load.'; return; }
+  nt.data = r; paintNotes();
+}
+function ago(ms) { if (!ms) return 'not yet saved by the phone — open Diablo on the phone once'; const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : new Date(ms).toLocaleString(); }
+async function push(payload, okText) {
+  const r = await api.change(nt.pid, payload);
+  $('nInfo').textContent = r.ok ? okText : (r.error || 'Could not send.');
+  return r.ok;
+}
+function paintNotes() {
+  const d = nt.data; const body = $('nBody');
+  document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === nt.tab));
+  $('nInfo').textContent = d.off ? 'Sharing is switched off on the phone (My other phone → Let my computer see notes, tasks and alarms).' : 'Phone last updated its list ' + ago(d.at) + '. Changes you make are applied when Diablo is open on the phone.';
+  body.innerHTML = '';
+  if (d.off) return;
+  if (nt.tab === 'notes') {
+    if (nt.edit) {
+      const n = nt.edit;
+      body.innerHTML = '<textarea id="nText"></textarea><div class="row"><button class="primary" id="nSave">Save</button><button id="nCancel">Cancel</button></div>';
+      $('nText').value = n.text || '';
+      $('nCancel').onclick = () => { nt.edit = null; paintNotes(); };
+      $('nSave').onclick = async () => {
+        const text = $('nText').value;
+        const ok = n.id ? await push({ kind: 'noteedit', id: n.id, text, base: n.at }, 'Saved. The phone keeps both versions if the note changed there meanwhile.') : await push({ kind: 'note', title: '', text }, 'Note sent to the phone.');
+        if (ok) { nt.edit = null; paintNotes(); }
+      };
+      return;
+    }
+    const add = document.createElement('button'); add.className = 'primary'; add.textContent = 'New note'; add.onclick = () => { nt.edit = { id: '', text: '' }; paintNotes(); }; body.appendChild(add);
+    (d.notes || []).forEach((n) => {
+      const el = document.createElement('div'); el.className = 'item click';
+      el.innerHTML = `<div class="t"><div>${esc(n.title || (n.text || '').split('\n')[0] || 'Empty note')}</div><small>${esc((n.text || '').replace(/\s+/g, ' ').slice(0, 90))}</small></div>`;
+      el.onclick = () => { nt.edit = n; paintNotes(); }; body.appendChild(el);
+    });
+  } else if (nt.tab === 'tasks') {
+    body.innerHTML = '<div class="row"><input id="tNew" placeholder="New task"><button class="primary" id="tAdd">Add</button></div>';
+    $('tAdd').onclick = async () => { const t = $('tNew').value.trim(); if (!t) return; if (await push({ kind: 'task', title: t }, 'Task sent to the phone.')) { $('tNew').value = ''; (nt.data.tasks = nt.data.tasks || []).unshift({ id: '', title: t, done: false }); paintNotes(); } };
+    (d.tasks || []).forEach((t) => {
+      const el = document.createElement('div'); el.className = 'item';
+      el.innerHTML = `<div class="t">${esc(t.title)}${t.due ? `<small>due ${esc(t.due)}</small>` : ''}</div>${t.id ? '<button>Done</button>' : ''}`;
+      const b = el.querySelector('button'); if (b) b.onclick = async () => { if (await push({ kind: 'taskdone', id: t.id }, 'Marked done on the phone.')) { nt.data.tasks = nt.data.tasks.filter((x) => x !== t); paintNotes(); } };
+      body.appendChild(el);
+    });
+  } else {
+    body.innerHTML = '<div class="row"><input id="aTime" type="time" value="07:00"><input id="aLabel" placeholder="Label (optional)"><select id="aRep"><option value="none">Once</option><option value="daily">Every day</option><option value="weekdays">Weekdays</option></select><button class="primary" id="aAdd">Add</button></div>';
+    $('aAdd').onclick = async () => { if (await push({ kind: 'alarm', time: $('aTime').value, title: $('aLabel').value.trim(), repeat: $('aRep').value }, 'Alarm sent to the phone.')) { $('aLabel').value = ''; } };
+    (d.alarms || []).forEach((a) => {
+      const el = document.createElement('div'); el.className = 'item';
+      el.innerHTML = `<div class="t">${esc(a.time)} ${a.on ? '' : '(off)'}<small>${esc([a.label, a.repeat && a.repeat !== 'none' ? a.repeat : ''].filter(Boolean).join(' · '))}</small></div><button>Delete</button>`;
+      el.querySelector('button').onclick = async () => { if (await push({ kind: 'alarmdel', id: a.id }, 'Alarm removed on the phone.')) { nt.data.alarms = nt.data.alarms.filter((x) => x !== a); paintNotes(); } };
+      body.appendChild(el);
+    });
+  }
+}
+document.querySelectorAll('.tabs button').forEach((b) => { b.onclick = () => { nt.tab = b.dataset.t; nt.edit = null; if (nt.data) paintNotes(); }; });
+$('nRefresh').onclick = loadSnap;
+$('nBack').onclick = () => { if (nt.edit) { nt.edit = null; paintNotes(); } else { $('notes').hidden = true; $('home').hidden = false; } };
 
 $('pairBtn').onclick = async () => {
   const code = $('code').value.trim(); if (!code) return;

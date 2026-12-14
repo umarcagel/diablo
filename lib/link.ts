@@ -6,7 +6,7 @@ import { absolutePath } from "./storage-api";
 import type { SharedFile } from "../shared/share";
 
 import { kv } from "./storage";
-import { buildSnapshot, destFolder, isFullPath, toFullPath, parseSelfCheck, type SelfStep, folderUri, parseQueue, transferId, updateVersionOf, type QueueEntry, mergeReceived, parseConfig, parseNearby, parseReceived, RECEIVED_KEY, type LinkConfig, type Nearby, type Peer, type Received } from "../shared/link";
+import { buildSnapshot, planNoteEdit, shareOn, SHARE_KEY, destFolder, isFullPath, toFullPath, parseSelfCheck, type SelfStep, folderUri, parseQueue, transferId, updateVersionOf, type QueueEntry, mergeReceived, parseConfig, parseNearby, parseReceived, RECEIVED_KEY, type LinkConfig, type Nearby, type Peer, type Received } from "../shared/link";
 
 type Native = {
   config(): string;
@@ -262,15 +262,32 @@ export async function pullInbox(): Promise<{ list: Received[]; paired: string[] 
   } catch {
     raw = [];
   }
-  const all = Array.isArray(raw) ? (raw as Array<{ kind?: string; title?: string; text?: string; auto?: boolean; due?: string; id?: string }>) : [];
+  const all = Array.isArray(raw) ? (raw as Array<{ kind?: string; title?: string; text?: string; auto?: boolean; due?: string; id?: string; base?: number; time?: string; repeat?: string }>) : [];
   // Notes and tasks typed on the PC go straight into Diablo.
-  const auto = all.filter((i) => i.auto && (i.kind === "note" || i.kind === "task" || i.kind === "noteedit" || i.kind === "taskdone"));
+  const auto = all.filter((i) => i.auto && (i.kind === "note" || i.kind === "task" || i.kind === "noteedit" || i.kind === "taskdone" || i.kind === "alarm" || i.kind === "alarmdel"));
   if (auto.length) {
-    const { addNote, addTask, updateNote, completeTask, loadTasks } = await import("./storage");
+    const { addNote, addTask, updateNote, completeTask, loadTasks, loadNotes } = await import("./storage");
     for (const a of auto) {
       const text = String(a.text ?? "") || String(a.title ?? "");
       if (a.kind === "noteedit") {
-        if (a.id) await updateNote(kv, String(a.id), { text: String(a.text ?? "") });
+        if (!a.id) continue;
+        const cur = (await loadNotes(kv)).find((x) => x.id === String(a.id));
+        if (cur?.locked) continue;
+        const stamp = cur ? Number(cur.updatedAt) || Date.parse(String(cur.updatedAt ?? "")) || 0 : 0;
+        const plan = planNoteEdit(cur ? { updatedAt: stamp } : undefined, typeof a.base === "number" ? a.base : undefined);
+        // Changed on the phone since the computer read it: keep both, never lose either.
+        if (plan === "copy" || plan === "missing") await addNote(kv, String(a.text ?? ""), `${cur?.title || "Note"} (from computer)`);
+        else await updateNote(kv, String(a.id), { text: String(a.text ?? "") });
+        continue;
+      }
+      if (a.kind === "alarm" || a.kind === "alarmdel") {
+        const { createAlarm, cancelAlarms } = await import("./alarm-store");
+        const { alarmScheduler } = await import("./alarm-scheduler");
+        if (a.kind === "alarmdel") { if (a.id) await cancelAlarms(kv, alarmScheduler, String(a.id)); continue; }
+        const m = /^(\d{1,2}):(\d{2})$/.exec(String(a.time ?? ""));
+        if (!m) continue;
+        const rep = String(a.repeat ?? "none");
+        await createAlarm(kv, alarmScheduler, { hour: Number(m[1]), minute: Number(m[2]), label: String(a.title ?? "") || undefined, repeat: rep === "daily" || rep === "weekdays" ? rep : "none" });
         continue;
       }
       if (a.kind === "taskdone") {
@@ -343,11 +360,19 @@ export const sendToPc = (kind: "note" | "link" | "text" | "file", title: string,
 /** Keeps the PC page's Notes and Tasks view up to date. */
 export async function syncPcSnapshot(): Promise<void> {
   const n = nativeLink();
-  if (!n || getConfig().pcs.length === 0) return;
+  if (!n || (getConfig().pcs.length === 0 && getConfig().peers.length === 0)) return;
   try {
     const { loadNotes, loadTasks } = await import("./storage");
-    n.setSnapshot(buildSnapshot(await loadNotes(kv), await loadTasks(kv)));
+    const { loadAlarms } = await import("./alarm-store");
+    const off = !shareOn(await kv.getItem(SHARE_KEY));
+    n.setSnapshot(buildSnapshot(await loadNotes(kv), await loadTasks(kv), Date.now(), { off, alarms: off ? [] : await loadAlarms(kv) }));
   } catch {}
+}
+
+export const getShareNotes = async (): Promise<boolean> => shareOn(await kv.getItem(SHARE_KEY));
+export async function setShareNotes(on: boolean): Promise<void> {
+  await kv.setItem(SHARE_KEY, on ? "1" : "0");
+  await syncPcSnapshot();
 }
 
 const MAX_SEND_FILES = 5000;
