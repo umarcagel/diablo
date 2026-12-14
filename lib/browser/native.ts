@@ -8,6 +8,7 @@ export type DiabloWebViewProps = ViewProps & {
   url?: string;
   command?: string;
   active?: boolean;
+  desktop?: boolean;
   onLoadStart?: (e: NativeEvent<TabState>) => void;
   onLoadEnd?: (e: NativeEvent<TabState>) => void;
   onTitle?: (e: NativeEvent<{ title: string; url: string }>) => void;

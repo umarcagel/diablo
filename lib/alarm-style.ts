@@ -51,7 +51,7 @@ export async function loadSnooze(): Promise<SnoozeRules> {
 
 export async function saveSnooze(r: SnoozeRules): Promise<void> {
   try {
-    nativeFor("setSnoozeRules")?.fn(r.minutes, r.max);
+    nativeFor("setSnoozeRules")?.fn.call(nativeFor("setSnoozeRules")?.mod, r.minutes, r.max);
   } catch {
     /* an older build: nothing to tell */
   }
@@ -74,7 +74,7 @@ export async function alarmStartupCheck(): Promise<string | null> {
   }
   try {
     const r = await loadSnooze();
-    nativeFor("setSnoozeRules")?.fn(r.minutes, r.max);
+    nativeFor("setSnoozeRules")?.fn.call(nativeFor("setSnoozeRules")?.mod, r.minutes, r.max);
   } catch {
     /* ignore */
   }

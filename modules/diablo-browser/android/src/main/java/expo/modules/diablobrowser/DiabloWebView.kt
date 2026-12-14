@@ -20,6 +20,8 @@ import org.json.JSONObject
 class DiabloWebView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
   companion object {
     private val live = java.util.Collections.newSetFromMap(java.util.WeakHashMap<WebView, Boolean>())
+    const val DESKTOP_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+
     fun clearCaches() {
       for (w in live.toList()) {
         try { w.clearCache(true); w.clearHistory() } catch (e: Exception) { /* view is going away */ }
@@ -97,6 +99,11 @@ class DiabloWebView(context: Context, appContext: AppContext) : ExpoView(context
 
       // Links that want a new window become a new tab in the app.
       override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
+        // A window the page opens by itself (a pop-up) is blocked; only taps open new tabs.
+        if (!isUserGesture) {
+          onBlocked(mapOf("url" to "popup"))
+          return false
+        }
         val temp = WebView(view.context)
         temp.webViewClient = object : WebViewClient() {
           override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
@@ -119,6 +126,16 @@ class DiabloWebView(context: Context, appContext: AppContext) : ExpoView(context
     webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, length ->
       onDownload(mapOf("url" to url, "userAgent" to userAgent, "contentDisposition" to (contentDisposition ?: ""), "mimeType" to (mimeType ?: ""), "length" to length))
     }
+  }
+
+  private var desktop = false
+
+  /** Asks sites for their desktop version (and back again). The page is reloaded so the change shows. */
+  fun setDesktop(on: Boolean) {
+    if (on == desktop) return
+    desktop = on
+    webView.settings.userAgentString = if (on) DESKTOP_UA else null
+    webView.reload()
   }
 
   fun openUrl(url: String?) {

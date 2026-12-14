@@ -124,6 +124,9 @@ import { chunkForSpeechFast, parseVoiceCommand } from "@/shared/voice-commands";
 import { primeDirectiveLine } from "@/shared/prime-directive";
 import { instructionLine } from "@/shared/instructions";
 import { WELCOME_TIPS } from "@/shared/welcome";
+import { lockEnabled } from "@/lib/app-lock";
+import { needsLock } from "@/shared/app-lock";
+import { LockScreen } from "@/components/lock-screen";
 import { onShortcut, takeShortcut, type ShortcutKind } from "@/lib/shortcut";
 import { wantsFilesScreen } from "@/shared/files";
 import { wantsPdfMaker } from "@/shared/pdf-maker";
@@ -1192,6 +1195,21 @@ export default function HomeScreen() {
   };
   const openAttachMenu = () => setAttachSheetOpen(true);
   const [quickOpen, setQuickOpen] = useState(false);
+  // App lock: ask for the phone's fingerprint or PIN at start and after being away 30 seconds.
+  const [appLocked, setAppLocked] = useState(false);
+  useEffect(() => {
+    let leftAt: number | null = null;
+    void lockEnabled().then((on) => on && setAppLocked(true));
+    const sub = AppState.addEventListener("change", (st) => {
+      if (st === "background") leftAt = Date.now();
+      else if (st === "active" && leftAt !== null) {
+        const t = leftAt;
+        leftAt = null;
+        void lockEnabled().then((on) => needsLock(on, t, Date.now()) && setAppLocked(true));
+      }
+    });
+    return () => sub.remove();
+  }, []);
   // Long-press shortcuts on the Diablo icon: open the matching screen (cold start or already open).
   const shortcutRun = useRef<(k: ShortcutKind) => void>(() => undefined);
   shortcutRun.current = (k) => {
@@ -2331,6 +2349,7 @@ export default function HomeScreen() {
             <SheetRow icon="folder-open" label="Find files" onPress={() => quick(() => setFilesOpen(true))} />
           </SheetGroup>
         </Sheet>
+        {appLocked ? <LockScreen onOpen={() => setAppLocked(false)} /> : null}
         {sharePayload ? <SharePanel payload={sharePayload} canSendToPhone={hasLink()} onChoose={(a) => void chooseShare(a)} onClose={() => closeShare()} /> : null}
 
         {alarmsOpen ? (

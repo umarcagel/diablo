@@ -55,6 +55,10 @@ class DiabloBrowserModule : Module() {
         view.runCommand(command)
       }
 
+      Prop("desktop") { view: DiabloWebView, on: Boolean? ->
+        view.setDesktop(on == true)
+      }
+
       Prop("active") { view: DiabloWebView, active: Boolean? ->
         view.setActive(active != false)
       }

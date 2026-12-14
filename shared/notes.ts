@@ -14,9 +14,10 @@ const ms = (iso: string | undefined) => (iso ? Date.parse(iso) : NaN);
 const clean = (s: string, n: number) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").slice(0, n);
 
 // ---------- the model ----------
-export function noteTitle(n: Pick<NoteItem, "title" | "text">): string {
+export function noteTitle(n: Pick<NoteItem, "title" | "text"> & { locked?: boolean }): string {
   const t = n.title?.trim();
   if (t) return t.slice(0, 80);
+  if (n.locked) return "Locked note"; // never show a line of the hidden text
   const first = n.text.split(/\r?\n/).find((l) => l.trim()) ?? "";
   const line = first.trim().replace(/\s+/g, " ");
   return (line.length > 60 ? `${line.slice(0, 59)}…` : line) || "Untitled";
@@ -81,12 +82,37 @@ export function purgeBin(notes: NoteItem[], now: Date = new Date()): { notes: No
 }
 
 export const isDeleted = (n: NoteItem) => Boolean(n.deletedAt);
+
+/** Notes the assistant, search results and the inbox may read: never the locked ones. */
+export const openNotes = (notes: NoteItem[]): NoteItem[] => notes.filter((n) => !n.locked);
+
+/** Archived notes, most recently changed first (deleted ones stay in the bin). */
+export const archivedNotes = (notes: NoteItem[]): NoteItem[] =>
+  notes.filter((n) => n.archivedAt && !isDeleted(n) && !n.erased).sort((a, b) => ms(lastChanged(b)) - ms(lastChanged(a)));
+
+const stamp = (n: NoteItem, now: Date): NoteItem => ({ ...n, updatedAt: now.toISOString() });
+export function archiveNote(n: NoteItem, now: Date = new Date()): NoteItem {
+  return { ...stamp(n, now), archivedAt: now.toISOString() };
+}
+export function unarchiveNote(n: NoteItem, now: Date = new Date()): NoteItem {
+  const out = stamp(n, now);
+  delete out.archivedAt;
+  return out;
+}
+export function lockNote(n: NoteItem, now: Date = new Date()): NoteItem {
+  return { ...stamp(n, now), locked: true };
+}
+export function unlockNote(n: NoteItem, now: Date = new Date()): NoteItem {
+  const out = stamp(n, now);
+  delete out.locked;
+  return out;
+}
 export const lastChanged = (n: NoteItem) => n.updatedAt ?? n.createdAt;
 
 /** Pinned first, then most recently changed. */
 export function visibleNotes(notes: NoteItem[]): NoteItem[] {
   return notes
-    .filter((n) => !isDeleted(n))
+    .filter((n) => !isDeleted(n) && !n.archivedAt)
     .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || ms(lastChanged(b)) - ms(lastChanged(a)));
 }
 export const binNotes = (notes: NoteItem[]) => notes.filter((n) => isDeleted(n) && !n.erased).sort((a, b) => ms(b.deletedAt) - ms(a.deletedAt));
@@ -97,7 +123,7 @@ export function searchNotesIn(notes: NoteItem[], query: string, limit = 10): Not
   return visibleNotes(notes)
     .map((n) => {
       const title = noteTitle(n).toLowerCase();
-      const body = `${n.text}\n${(n.tags ?? []).join(" ")}`.toLowerCase();
+      const body = n.locked ? "" : `${n.text}\n${(n.tags ?? []).join(" ")}`.toLowerCase();
       let s = 0;
       for (const w of words) s += (title.includes(w) ? 3 : 0) + (body.includes(w) ? 1 : 0);
       return { n, s };

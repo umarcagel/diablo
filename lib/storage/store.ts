@@ -33,7 +33,7 @@ import {
 } from "../../shared/backup";
 import { addNotebook, emptyState as emptyNbState, parseState as parseNbState, type NbState } from "../../shared/notebooks";
 import { makeMeta as makeChatMeta, parseIndex as parseChatIndex, upsertMeta as upsertChatMeta } from "../../shared/chats";
-import { createNote, editNote, purgeBin, restoreNote, searchNotesIn, trashNote, visibleNotes } from "../../shared/notes";
+import { archiveNote, createNote, editNote, lockNote, openNotes, purgeBin, restoreNote, searchNotesIn, trashNote, unarchiveNote, unlockNote, visibleNotes } from "../../shared/notes";
 
 export type KV = {
   getItem(key: string): Promise<string | null>;
@@ -301,6 +301,17 @@ export async function binNote(kv: KV, id: string): Promise<NoteItem | null> {
   return items[at];
 }
 
+/** Archive, unarchive, lock or unlock one note. */
+export async function setNoteState(kv: KV, id: string, change: "archive" | "unarchive" | "lock" | "unlock"): Promise<NoteItem | null> {
+  const items = await loadNotes(kv);
+  const at = items.findIndex((n) => n.id === id);
+  if (at < 0) return null;
+  const f = { archive: archiveNote, unarchive: unarchiveNote, lock: lockNote, unlock: unlockNote }[change];
+  items[at] = f(items[at]);
+  await saveList(kv, "notes", items);
+  return items[at];
+}
+
 export async function unbinNote(kv: KV, id: string): Promise<void> {
   const items = await loadNotes(kv);
   await saveList(kv, "notes", items.map((n) => (n.id === id ? restoreNote(n) : n)));
@@ -333,11 +344,11 @@ export async function purgeOldBin(kv: KV): Promise<number> {
 }
 
 export async function listNotes(kv: KV, limit = 10): Promise<NoteItem[]> {
-  return visibleNotes(await loadNotes(kv)).slice(0, limit);
+  return openNotes(visibleNotes(await loadNotes(kv))).slice(0, limit);
 }
 
 export async function searchNotes(kv: KV, query: string): Promise<NoteItem[]> {
-  return searchNotesIn(await loadNotes(kv), query);
+  return openNotes(searchNotesIn(await loadNotes(kv), query));
 }
 
 // Tasks ---------------------------------------------------------------------

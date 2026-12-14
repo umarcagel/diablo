@@ -1,5 +1,7 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { appAlert } from "@/lib/app-alert";
+import { askUnlock } from "@/lib/app-lock";
+import { lockMessage } from "@/shared/app-lock";
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
@@ -24,7 +26,7 @@ import { NAV_PAD } from "@/constants/nav";
 import { LOOK } from "@/constants/look";
 import { copyText } from "@/lib/clipboard";
 import { notesChanged } from "@/lib/notes-events";
-import { addNote, addTask, binNote, kv, updateNote } from "@/lib/storage";
+import { addNote, addTask, binNote, kv, setNoteState, updateNote } from "@/lib/storage";
 import type { NoteItem } from "@/shared/backup";
 import { headings, insertBlock, onTyping, toggleCheck, toggleInline, toggleLine, type LineKind, type Sel } from "@/shared/note-format";
 import { TEXT_PX, type NotesPrefs } from "@/shared/notes-prefs";
@@ -89,6 +91,19 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
   const [keys, setKeys] = useState(false);
   const [copied, setCopied] = useState(false);
   const savedId = useRef<string | null>(note?.id ?? null);
+  const lockedNow = Boolean(notes.find((n) => n.id === savedId.current)?.locked);
+  const toggleLock = async () => {
+    const r = await askUnlock(lockedNow ? "Unlock this note" : "Lock this note");
+    if (r !== "ok") {
+      const m = lockMessage(r);
+      if (m) appAlert("Lock", m);
+      return;
+    }
+    await setNoteState(kv, savedId.current!, lockedNow ? "unlock" : "lock");
+    setPick(null);
+    notesChanged();
+    onDone();
+  };
   const latest = useRef({ title, text, pinned, notebook, tags });
   latest.current = { title, text, pinned, notebook, tags };
   const dirty = useRef(false);
@@ -480,6 +495,12 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
                 { icon: "history", label: "Earlier versions", run: () => void openHistory() },
                 { icon: "share", label: "Share", run: () => (setPick(null), void Share.share({ message: fullText })) },
                 { icon: copied ? "check" : "content-copy", label: "Copy text", run: () => void copyText(fullText).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500))) },
+                ...(savedId.current
+                  ? [
+                      { icon: lockedNow ? "lock-open" : "lock-outline", label: lockedNow ? "Unlock this note" : "Lock this note", run: () => void toggleLock() },
+                      { icon: "archive", label: "Archive note", run: () => void setNoteState(kv, savedId.current!, "archive").then(() => (setPick(null), notesChanged(), onDone())) },
+                    ]
+                  : []),
                 ...(savedId.current
                   ? [{ icon: "delete-outline", label: "Delete note", run: () => (setPick(null), appAlert("Delete?", "This note will go to the recycle bin, where it stays for 30 days.", [{ text: "Cancel", style: "cancel" }, { text: "Delete", style: "destructive", onPress: () => void binNote(kv, savedId.current!).then(() => (notesChanged(), onDone())) }])) }]
                   : []),

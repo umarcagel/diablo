@@ -8,6 +8,8 @@ import { MaterialIcons } from "@expo/vector-icons";
 
 import { clearShortcuts, learningOn, loadShortcuts, setLearningOn } from "@/lib/learned";
 import { Switch } from "react-native";
+import { askUnlock, lockEnabled, setLockEnabled } from "@/lib/app-lock";
+import { lockMessage } from "@/shared/app-lock";
 import { readBackupFile, saveBackupFile } from "@/lib/backup-file";
 import { chatFolder, chooseChatFolder, lastSaved, saveEverything, stopSaving } from "@/lib/chat-folder";
 import { relevance } from "@/shared/search";
@@ -42,6 +44,18 @@ export function DataPanel({ onClose, onConversationChanged, onOpenProactive, onO
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [memQuery, setMemQuery] = useState("");
   const [learn, setLearn] = useState(true);
+  const [locked, setLocked] = useState(false);
+  useEffect(() => void lockEnabled().then(setLocked), []);
+  const toggleLock = async (v: boolean) => {
+    const r = await askUnlock(v ? "Turn on the Diablo lock" : "Turn off the Diablo lock");
+    if (r !== "ok") {
+      const m = lockMessage(r);
+      if (m) appAlert("Lock", m);
+      return;
+    }
+    setLocked(v);
+    await setLockEnabled(v);
+  };
   const [learnedN, setLearnedN] = useState(0);
   useEffect(() => {
     void learningOn().then(setLearn);
@@ -250,6 +264,12 @@ export function DataPanel({ onClose, onConversationChanged, onOpenProactive, onO
               ) : null}
             </View>
           ) : null}
+
+          <Text style={styles.section}>Privacy</Text>
+          <View style={{ alignItems: "center", flexDirection: "row", gap: 12 }}>
+            <Text style={[styles.body, { flex: 1 }]}>Ask for your fingerprint, face or screen PIN when Diablo is opened. It locks again after you leave the app for 30 seconds.</Text>
+            <Switch accessibilityLabel="Lock Diablo" value={locked} onValueChange={(v) => void toggleLock(v)} />
+          </View>
 
           <Text style={styles.section}>Quick learning</Text>
           <View style={{ alignItems: "center", flexDirection: "row", gap: 12 }}>

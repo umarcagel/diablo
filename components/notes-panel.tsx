@@ -1,5 +1,7 @@
 import { ScreenFade } from "@/components/screen-fade";
 import { appAlert } from "@/lib/app-alert";
+import { askUnlock } from "@/lib/app-lock";
+import { lockMessage } from "@/shared/app-lock";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, FlatList, StyleSheet, Switch, Text, TextInput, View } from "react-native";
@@ -25,14 +27,14 @@ import { notesChanged, onNotesChanged } from "@/lib/notes-events";
 import { syncNotesNow } from "@/lib/notes-autosync";
 import { loadNotesPrefs, saveNotesPrefs } from "@/lib/notes-prefs";
 import { lastNotesSync, notesSyncEnabled, setNotesSync, syncStatusLine } from "@/lib/notes-sync";
-import { addNote, emptyNoteBin, eraseNote, kv, loadNbState, loadNotes, saveNbState, saveNotes, unbinNote, updateNote } from "@/lib/storage";
+import { addNote, emptyNoteBin, eraseNote, kv, loadNbState, loadNotes, saveNbState, saveNotes, setNoteState, unbinNote, updateNote } from "@/lib/storage";
 import type { NoteItem } from "@/shared/backup";
 import { snippetOf } from "@/shared/note-format";
-import { binNotes, noteTitle, searchNotesIn } from "@/shared/notes";
+import { archivedNotes, binNotes, noteTitle, searchNotesIn } from "@/shared/notes";
 import { emptyState, filterNotes, moveOut, notebookIdOf, type NbState, type NoteFilter } from "@/shared/notebooks";
 import { DEFAULT_PREFS, SIZES, SORTS, sortedNotes, type NotesPrefs } from "@/shared/notes-prefs";
 
-type Page = { page: "list" } | { page: "bin" } | { page: "edit"; id: string | null };
+type Page = { page: "list" } | { page: "bin" } | { page: "archive" } | { page: "edit"; id: string | null };
 type Tab = "home" | "notes" | "books";
 type Sheet = null | "sort" | "more" | { move: string };
 
@@ -109,7 +111,7 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       if (sheet) setSheet(null);
-      else if (page.page === "bin") setPage({ page: "list" });
+      else if (page.page === "bin" || page.page === "archive") setPage({ page: "list" });
       else if (page.page === "list" && searching) (setSearching(false), setQuery(""));
       else if (page.page === "list" && (filter.notebook || filter.tag)) setFilter({});
       else if (page.page === "list" && tab !== "home") setTab("home");
@@ -129,13 +131,20 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
 
   const all = sortedNotes(filterNotes(notes, filter, nb), prefs.sort);
   const attHits = query.trim() ? searchAttachments(atts, query) : [];
-  const shown = query.trim() ? [...searchNotesIn(notes, query, 100), ...notes.filter((n) => attHits.includes(n.id) && !n.deletedAt && !n.erased && !searchNotesIn(notes, query, 100).some((x) => x.id === n.id))] : all;
-  const open = (id: string) => setPage({ page: "edit", id });
+  const shown = query.trim() ? [...searchNotesIn(notes, query, 100), ...notes.filter((n) => attHits.includes(n.id) && !n.deletedAt && !n.archivedAt && !n.erased && !searchNotesIn(notes, query, 100).some((x) => x.id === n.id))] : all;
+  const open = (id: string) => {
+    if (!notes.find((n) => n.id === id)?.locked) return setPage({ page: "edit", id });
+    void askUnlock("Open this note").then((r) => {
+      if (r === "ok") setPage({ page: "edit", id });
+      else if (lockMessage(r)) appAlert("Lock", lockMessage(r));
+    });
+  };
   const showFilter = (f: NoteFilter) => (setFilter(f), setQuery(""), setSearching(false), setTab("notes"));
   const filterName = filter.notebook ? nb.notebooks.find((b) => b.id === filter.notebook)?.name : filter.tag;
   const tabTo = (t: Tab) => (setFilter({}), setQuery(""), setSearching(false), setTab(t));
   const newNote = () => setPage({ page: "edit", id: null });
   const bin = binNotes(notes);
+  const archived = archivedNotes(notes);
 
   const eraseOne = (n: NoteItem) =>
     appAlert("Delete for good?", `“${noteTitle(n)}” will be gone and cannot be restored.`, [
@@ -165,6 +174,38 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
             setPage({ page: "list" });
             void refresh();
           }}
+        />
+      </View>
+    );
+  }
+
+  if (page.page === "archive") {
+    return (
+      <View style={styles.panel}>
+        <ScreenFade />
+        <View style={styles.header}>
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Back to notes" onPress={() => setPage({ page: "list" })} style={styles.iconBtn}>
+            <MaterialIcons name="arrow-back" size={26} color={LOOK.accent} />
+          </Pressable>
+          <Text style={styles.screenTitle}>Archived notes</Text>
+        </View>
+        <Text style={styles.hint}>Archived notes are out of the way but not deleted.</Text>
+        <FlatList
+          data={archived}
+          keyExtractor={(n) => n.id}
+          contentContainerStyle={{ paddingBottom: NAV_PAD + 16 }}
+          ListEmptyComponent={<Text style={[styles.hint, { marginTop: 16 }]}>Nothing archived.</Text>}
+          renderItem={({ item: n }) => (
+            <View style={styles.binRow}>
+              <Pressable android_disableSound accessibilityRole="button" onPress={() => open(n.id)} style={{ flex: 1 }}>
+                <Text style={styles.rowTitle} numberOfLines={1}>{noteTitle(n)}</Text>
+                <Text style={styles.hint}>{n.locked ? "Locked" : `Archived ${day(n.archivedAt)}`}</Text>
+              </Pressable>
+              <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Move back to notes" onPress={() => void setNoteState(kv, n.id, "unarchive").then(() => (notesChanged(), refresh()))} style={styles.chip}>
+                <Text style={styles.chipText}>Unarchive</Text>
+              </Pressable>
+            </View>
+          )}
         />
       </View>
     );
@@ -263,11 +304,12 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
         ListHeaderComponent={<Text style={styles.count}>{filterName && !query.trim() ? `${filterName.toUpperCase()} · ${all.length}` : query.trim() ? `${shown.length} RESULT${shown.length === 1 ? "" : "S"}` : `${all.length} NOTE${all.length === 1 ? "" : "S"}`}</Text>}
         ListEmptyComponent={<Text style={[styles.hint, { marginTop: 24, textAlign: "center" }]}>{query.trim() ? "No notes match." : "No notes yet. Tap the + button, or tell Diablo: “note down …”."}</Text>}
         renderItem={({ item: n }) => {
-          const snip = prefs.snippets ? snippetOf(n) : "";
+          const snip = n.locked ? "Locked" : prefs.snippets ? snippetOf(n) : "";
           return (
             <Pressable android_disableSound accessibilityRole="button" onPress={() => open(n.id)} onLongPress={() => setSheet({ move: n.id })} style={styles.row}>
               <View style={{ flexDirection: "row", gap: 8 }}>
                 <Text style={[styles.rowTitle, { flex: 1 }]} numberOfLines={1}>{noteTitle(n)}</Text>
+                {n.locked ? <MaterialIcons name="lock-outline" size={16} color={LOOK.muted} /> : null}
                 {n.pinned ? <MaterialIcons name="push-pin" size={16} color={LOOK.accent} /> : null}
               </View>
               {snip ? <Text style={styles.rowBody} numberOfLines={3}>{snip}</Text> : null}
@@ -398,6 +440,10 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
                 >
                   <MaterialIcons name="file-upload" size={22} color={LOOK.soft} />
                   <Text style={styles.sheetText}>Import notes (Evernote, Markdown, HTML, text)</Text>
+                </Pressable>
+                <Pressable android_disableSound accessibilityRole="button" onPress={() => (setSheet(null), setPage({ page: "archive" }))} style={styles.sheetRow}>
+                  <MaterialIcons name="archive" size={22} color={LOOK.soft} />
+                  <Text style={styles.sheetText}>{archived.length ? `Archived notes (${archived.length})` : "Archived notes"}</Text>
                 </Pressable>
                 <Pressable android_disableSound accessibilityRole="button" onPress={() => (setSheet(null), setPage({ page: "bin" }))} style={styles.sheetRow}>
                   <MaterialIcons name="delete-outline" size={22} color={LOOK.soft} />

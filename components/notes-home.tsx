@@ -45,7 +45,7 @@ export function NotesHome({ notes, nb, onScratch, onSaveScratch, onOpen, onOpenN
         {items.map((n) => (
           <Pressable key={n.id} android_disableSound accessibilityRole="button" onPress={() => onOpen(n.id)} style={styles.note}>
             <Text style={styles.noteTitle} numberOfLines={1}>{noteTitle(n)}</Text>
-            <Text style={styles.noteBody} numberOfLines={2}>{snippetOf(n)}</Text>
+            <Text style={styles.noteBody} numberOfLines={2}>{n.locked ? "Locked" : snippetOf(n)}</Text>
           </Pressable>
         ))}
       </View>

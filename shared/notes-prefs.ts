@@ -32,7 +32,7 @@ const ms = (s: string) => Date.parse(s) || 0;
 
 /** Pinned notes first, then the chosen order. */
 export function sortedNotes(notes: NoteItem[], sort: NoteSort): NoteItem[] {
-  const list = notes.filter((n) => !isDeleted(n));
+  const list = notes.filter((n) => !isDeleted(n) && !n.archivedAt);
   const by =
     sort === "created" ? (a: NoteItem, b: NoteItem) => ms(b.createdAt) - ms(a.createdAt)
     : sort === "title" ? (a: NoteItem, b: NoteItem) => noteTitle(a).localeCompare(noteTitle(b), undefined, { sensitivity: "base" })

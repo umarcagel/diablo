@@ -7,7 +7,7 @@ import { SNAPSHOT_JS } from "../../shared/browser-js";
 import { newBudget, type Budget, CHECKPOINT_EVERY } from "../../shared/browser-act";
 import { type GuardState, guardCheck, newGuard } from "../../shared/browser-guard";
 
-export type Tab = { id: string; url: string; title: string; loading: boolean; canGoBack: boolean; canGoForward: boolean; /** what to load next (set by open / navigate) */ target: string; };
+export type Tab = { id: string; url: string; title: string; loading: boolean; canGoBack: boolean; canGoForward: boolean; /** ask sites for their desktop version */ desktop?: boolean; /** what to load next (set by open / navigate) */ target: string; };
 export type BrowserState = {
   visible: boolean;
   tabs: Tab[];

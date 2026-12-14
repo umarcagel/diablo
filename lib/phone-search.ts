@@ -2,7 +2,7 @@ import { loadNotes, listTasks, type KV } from "./storage/store";
 import { callAsync } from "./files-api";
 import { nativeBool, nativeJson } from "./phone-control";
 import { noteTitle } from "../shared/notes";
-import { visibleNotes } from "../shared/notes";
+import { openNotes, visibleNotes } from "../shared/notes";
 import { coverageLine, describeSearch, parseResult, rankTextHits, toNativeOptions, type SearchOptions, type SearchResult, type TextHit } from "../shared/phone-search";
 
 export type { SearchOptions, SearchResult } from "../shared/phone-search";
@@ -28,7 +28,7 @@ export type NotesAndTasks = { notes: TextHit[]; tasks: TextHit[] };
 /** Diablo's own notes and tasks. */
 export async function searchNotesAndTasks(kv: KV, q: string, limit = 15): Promise<NotesAndTasks> {
   if (!q.trim()) return { notes: [], tasks: [] };
-  const notes = visibleNotes(await loadNotes(kv));
+  const notes = openNotes(visibleNotes(await loadNotes(kv)));
   const tasks = await listTasks(kv, "all");
   return {
     notes: rankTextHits(q, notes, (n) => ({ title: noteTitle(n), body: n.text }), limit),

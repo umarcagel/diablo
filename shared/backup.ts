@@ -59,6 +59,10 @@ export type NoteItem = {
   /** Notebook id (see shared/notebooks.ts). Missing means the default notebook. */
   notebook?: string;
   tags?: string[];
+  /** Hidden behind the phone's fingerprint or PIN; kept away from search, the assistant and the inbox. */
+  locked?: boolean;
+  /** Put away without deleting: out of the main list, kept in "Archived". */
+  archivedAt?: string;
 };
 
 export type TaskItem = {
@@ -167,7 +171,7 @@ function readMemory(v: unknown, where: string, errs: Errors): MemoryItem | null 
 
 function readNote(v: unknown, where: string, errs: Errors): NoteItem | null {
   if (!isRec(v)) return errs.add(`${where}: not an object`), null;
-  const { id, text, createdAt, title, updatedAt, pinned, deletedAt, notebook, tags } = v;
+  const { id, text, createdAt, title, updatedAt, pinned, deletedAt, notebook, tags, locked, archivedAt } = v;
   if (typeof id !== "string" || !id || id.length > 100)
     return errs.add(`${where}: missing id`), null;
   const t = typeof title === "string" ? title.slice(0, LIMITS.noteTitle) : undefined;
@@ -179,6 +183,8 @@ function readNote(v: unknown, where: string, errs: Errors): NoteItem | null {
   if (isIso(updatedAt)) out.updatedAt = updatedAt;
   if (pinned === true) out.pinned = true;
   if (isIso(deletedAt)) out.deletedAt = deletedAt;
+  if (locked === true) out.locked = true;
+  if (isIso(archivedAt)) out.archivedAt = archivedAt;
   if (typeof notebook === "string" && notebook && notebook.length <= 60) out.notebook = notebook;
   if (Array.isArray(tags)) {
     const t = tags.filter((x): x is string => typeof x === "string" && !!x.trim() && x.length <= 30).slice(0, 30);

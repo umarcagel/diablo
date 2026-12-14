@@ -229,7 +229,7 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
         text: "Download",
         onPress: () => {
           const name = nativeBrowser()?.download(e.url, e.userAgent, e.contentDisposition, e.mimeType);
-          say(name ? `Downloading ${name}` : "This build can't download files yet.");
+          say(name ? `Downloading ${name}. Progress shows in your notifications; if it stops, tap Retry there.` : "This build can't download files yet.");
         },
       },
     ]);
@@ -312,6 +312,7 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
                   style={{ flex: 1 }}
                   url={tab.target}
                   active={isActive}
+                  desktop={Boolean(tab.desktop)}
                   command={state.command?.tabId === tab.id ? state.command.json : undefined}
                   onLoadStart={(e) => browser.update(tab.id, { loading: true, url: e.nativeEvent.url || tab.url })}
                   onLoadEnd={(e) => {
@@ -325,7 +326,7 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
                   }}
                   onDownload={(e) => askDownload(tab, e.nativeEvent)}
                   onResult={(e) => browser.deliver(e.nativeEvent.id, e.nativeEvent.value)}
-                  onBlocked={() => say("A page tried to open another app. Blocked.")}
+                  onBlocked={(e) => say(e.nativeEvent.url === "popup" ? "A pop-up was blocked." : "A page tried to open another app. Blocked.")}
                 />
               </View>
             );
@@ -544,6 +545,7 @@ export function BrowserPanel({ onAsk, voice, stepCap, onStepCap }: Props) {
         <SheetGroup title="This page">
           <SheetRow icon="volume-up" label="Read aloud" hint="The phone's own voice, no AI" onPress={() => pick(() => void readAloud())} />
           <SheetRow icon="article" label="Page text" hint="Copy, share, save" onPress={() => pick(() => void openReader())} />
+          <SheetRow icon={active?.desktop ? "smartphone" : "desktop-windows"} label={active?.desktop ? "Mobile site" : "Desktop site"} hint="Reloads the page" onPress={() => pick(() => { if (active) browser.update(active.id, { desktop: !active.desktop }); })} />
           <SheetRow icon="search" label="Find in page" onPress={() => pick(() => setFindOpen(true))} />
           <SheetRow icon="star-outline" label="Bookmark" onPress={() => pick(() => void addMark())} />
           <SheetRow icon="phone-android" label="Continue on my other phone" hint="Sends this page there" onPress={() => pick(() => { if (active) void continueOnOtherPhone(active.title, active.url, say); })} />

@@ -62,7 +62,7 @@ const publicRuntime = {
 const config: ExpoConfig = {
   name: env.appName,
   slug: env.appSlug,
-  version: "3.13.0",
+  version: "3.14.0",
   extra: publicRuntime,
   orientation: "portrait",
   icon: "./assets/images/icon.png",
@@ -84,7 +84,7 @@ const config: ExpoConfig = {
     },
     predictiveBackGestureEnabled: false,
     package: env.androidPackage,
-    versionCode: 3940,
+    versionCode: 3950,
     permissions: [
       "POST_NOTIFICATIONS",
       "RECORD_AUDIO",
@@ -93,6 +93,7 @@ const config: ExpoConfig = {
       "USE_FULL_SCREEN_INTENT",
       "VIBRATE",
       "WAKE_LOCK",
+      "USE_BIOMETRIC",
       "RECEIVE_BOOT_COMPLETED",
       "READ_CONTACTS",
       "MANAGE_EXTERNAL_STORAGE",

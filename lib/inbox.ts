@@ -1,7 +1,7 @@
 import { mergeSuggestions, scanNote, simpleHash, type Suggestion } from "../shared/inbox";
 import { isSensitive, parseShots, shotTitle } from "../shared/screenshots";
 import { nativeBool, nativeJson } from "./phone-control";
-import { visibleNotes } from "../shared/notes";
+import { openNotes, visibleNotes } from "../shared/notes";
 import { addTask, loadNotes, removeTask, type KV } from "./storage/store";
 import { rescheduleReminders } from "./reminders";
 
@@ -53,7 +53,7 @@ async function screenshotSuggestions(kv: KV, now: Date): Promise<Suggestion[]> {
 /** Look through notes and new screenshots for dates. Only creates suggestions, never tasks. */
 export async function scanNotesForTasks(kv: KV): Promise<number> {
   const now = new Date();
-  const notes = visibleNotes(await loadNotes(kv));
+  const notes = openNotes(visibleNotes(await loadNotes(kv)));
   const fresh = [...notes.flatMap((n) => scanNote(n, now)), ...(await screenshotSuggestions(kv, now)), ...(await (await import("./devnotes")).deviceNoteSuggestions(kv, now).catch(() => []))];
   const before = await loadInbox(kv);
   const merged = mergeSuggestions(before, fresh, now);
