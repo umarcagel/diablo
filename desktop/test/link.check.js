@@ -146,3 +146,21 @@ test('outbox queue: add, pending, flush sends and empties', async () => {
   const again = new Config(path.join(dir, 'c.json'), { name: 'PC' });
   assert.equal((again.data.queue || []).length, 0);
 });
+
+test('AI: fails over between providers and checks keys', async () => {
+  const { askAI, validKeys } = require('../src/ai');
+  assert.equal(validKeys([{ id: 'groq', apiKey: 'short' }, { id: 'evil', apiKey: 'abcdefghijk' }, { id: 'groq', apiKey: 'gsk_abcdefgh' }]).length, 1);
+  const calls = [];
+  const f = async (url, o) => {
+    calls.push(url);
+    if (url.includes('openrouter')) return { ok: false, status: 429, json: async () => ({ error: { message: 'busy' } }) };
+    if (url.includes('generativelanguage')) { assert.equal(o.headers['x-goog-api-key'], 'AIzaabcdefgh'); return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'hi from gemini' }] } }] }) }; }
+    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'other' } }] }) };
+  };
+  const keys = [{ id: 'gemini', apiKey: 'AIzaabcdefgh' }, { id: 'openrouter', apiKey: 'sk-or-v1-abcdef' }];
+  const r = await askAI(keys, [{ role: 'user', content: 'hello' }], f);
+  assert.equal(r.text, 'hi from gemini'); assert.equal(r.provider, 'Gemini'); assert.ok(calls[0].includes('openrouter'));
+  assert.equal((await askAI([], [{ role: 'user', content: 'x' }], f)).nokeys, true);
+  const bad = await askAI([{ id: 'groq', apiKey: 'gsk_abcdefgh' }], [{ role: 'user', content: 'x' }], async () => ({ ok: false, status: 401, json: async () => ({ error: { message: 'bad key' } }) }));
+  assert.equal(bad.ok, false); assert.match(bad.error, /bad key/);
+});

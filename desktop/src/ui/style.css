@@ -19,3 +19,4 @@ textarea{font:inherit;color:var(--text);background:var(--card);border:1px solid 
 .item.click{cursor:pointer}.item .t{flex:1;min-width:0}.item .t small{display:block;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 select{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px}
 [hidden]{display:none!important}
+#cIn{min-height:0;height:56px;flex:1}.msg{margin:8px 0;padding:8px 12px;border-radius:12px;white-space:pre-wrap;word-break:break-word}.msg.u{background:var(--card);border:1px solid var(--line);margin-left:36px}.msg.a{margin-right:36px}.msg small{display:block;color:var(--muted);margin-top:4px}

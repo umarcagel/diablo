@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
 <title>Diablo</title><link rel="stylesheet" href="style.css"></head>
 <body>
-<header><h1>Diablo</h1><span id="ver"></span></header>
+<header><h1>Diablo</h1><span id="ver"></span><span style="flex:1"></span><button id="askBtn">Ask Diablo</button></header>
 <div id="bar" hidden><div id="barText"></div><div class="track"><div id="barFill"></div></div></div>
 <main id="home">
   <section>
@@ -29,6 +29,7 @@
   </section>
   <section>
     <label class="check"><input type="checkbox" id="auto"> Start with Windows</label>
+    <button id="forgetKeys" hidden>Forget the AI keys on this PC</button>
   </section>
 </main>
 <main id="browse" hidden>
@@ -40,6 +41,12 @@
   <div class="tabs"><button data-t="notes" class="on">Notes</button><button data-t="tasks">Tasks</button><button data-t="alarms">Alarms</button></div>
   <p id="nInfo" class="hint"></p>
   <div id="nBody"></div>
+</main>
+<main id="chat" hidden>
+  <div class="row"><button id="cBack">← Back</button><div class="path">Ask Diablo</div><button id="cClear">New chat</button></div>
+  <div id="cKeys" class="card" hidden></div>
+  <div id="cLog"></div>
+  <div class="row"><textarea id="cIn" rows="2" placeholder="Type a question. Enter sends, Shift+Enter adds a line."></textarea><button id="cSend" class="primary">Send</button></div>
 </main>
 <div id="drop" hidden>Drop files to send</div>
 <script src="app.js"></script>

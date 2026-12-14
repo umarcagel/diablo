@@ -368,6 +368,21 @@ object LinkServer {
           } finally { Xfer.finish() }
           w.end()
         }
+        "keyreq" -> {
+          drain(r)
+          // A computer asks for the AI keys. Nothing moves until the person taps Allow in Diablo (see pullInbox).
+          Inbox.add(JSONObject().put("kind", "keyrequest").put("pid", pid).put("title", from).put("from", from))
+          reply(w, JSONObject().put("ok", true))
+        }
+        "command" -> {
+          drain(r)
+          val snap = try { JSONObject(File(ctx.filesDir, "pc-snapshot.json").readText()) } catch (e: Exception) { JSONObject() }
+          if (!snap.optBoolean("cmds")) { fail(w, "Commands from computers are switched off on the phone."); return }
+          val what = h.optString("cmd").take(12)
+          if (what != "say" && what != "openapp") { fail(w, "Unknown command."); return }
+          Inbox.add(JSONObject().put("kind", "command").put("auto", true).put("cmd", what).put("text", h.optString("text").take(500)).put("from", from))
+          reply(w, JSONObject().put("ok", true))
+        }
         "snap" -> {
           drain(r)
           // The notes, tasks and alarms Diablo last wrote for computers (written by the app; see syncPcSnapshot).

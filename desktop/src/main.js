@@ -8,10 +8,11 @@ const { createServer } = require('./server');
 const { createPhones } = require('./phones');
 const { startResponder } = require('./discovery');
 const { createOutbox } = require('./outbox');
+const { askAI, validKeys } = require('./ai');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
-let outbox = null; let win = null; let tray = null; let config = null; let phones = null; let server = null; let responder = null;
+let keysWaitUntil = 0; let outbox = null; let win = null; let tray = null; let config = null; let phones = null; let server = null; let responder = null;
 const recent = [];
 let busy = { state: 'idle' };
 let quitting = false;
@@ -35,6 +36,8 @@ function state() {
     phones: config.peerIds().map((pid) => ({ pid, name: config.peerName(pid), waiting: outbox ? outbox.count(pid) : 0 })),
     recent,
     version: app.getVersion(),
+    hasKeys: config.getAi().length > 0,
+    waitingKeys: Date.now() < keysWaitUntil,
   };
 }
 
@@ -122,6 +125,14 @@ function ipc() {
     if (Number(p.base) > 0) clean.base = Number(p.base);
     return phones.change(String(pid), clean);
   });
+  ipcMain.handle('requestKeys', async (e, pid) => {
+    const r = await phones.requestKeys(String(pid));
+    if (r.ok) keysWaitUntil = Date.now() + 10 * 60 * 1000;
+    return r;
+  });
+  ipcMain.handle('clearKeys', () => { config.clearAi(); keysWaitUntil = 0; return state(); });
+  ipcMain.handle('command', (e, pid, cmd, text) => (cmd === 'say' || cmd === 'openapp') ? phones.command(String(pid), cmd, String(text || '')) : { ok: false, error: 'Unknown command.' });
+  ipcMain.handle('chat', (e, messages) => askAI(config.getAi(), Array.isArray(messages) ? messages : []));
   ipcMain.handle('ring', (e, pid) => phones.ring(String(pid)));
   ipcMain.handle('pickAndSend', async (e, pid) => {
     const r = await dialog.showOpenDialog(win, { title: 'Send to phone', properties: ['openFile', 'multiSelections'] });
@@ -166,7 +177,19 @@ app.whenReady().then(async () => {
     outbox, config, version: app.getVersion(), roots: () => config.data.roots || [],
     onBusy: (b) => { busy = b; push(); },
     onReceived: (i) => { recent.unshift({ name: i.name, path: i.path, from: i.from, at: Date.now() }); recent.length = Math.min(recent.length, 30); notify('Received from ' + (i.from || 'phone'), i.name); if (win && !win.isDestroyed()) win.webContents.send('recent'); },
-    onItem: (i) => { notify((i.from || 'Phone') + ' sent you ' + (i.kind || 'text'), i.title || i.text.slice(0, 80)); },
+    onItem: (i) => {
+      if (i.kind === 'keys') {
+        // Only accepted when this PC asked for them a moment ago.
+        if (Date.now() > keysWaitUntil) return;
+        try {
+          const list = validKeys((JSON.parse(i.text) || {}).providers);
+          if (!list.length) return;
+          config.setAi(list); keysWaitUntil = 0;
+          notify('AI keys received', 'You can now chat with Diablo on this PC.');
+          if (win && !win.isDestroyed()) win.webContents.send('recent');
+        } catch (e) { /* ignore a bad package */ }
+        return;
+      } notify((i.from || 'Phone') + ' sent you ' + (i.kind || 'text'), i.title || i.text.slice(0, 80)); },
     onRing: (i) => { shell.beep(); notify((i.from || 'Phone') + ' is looking for you', 'Rang this PC'); showWindow(); },
   });
   const port = await server.start();
@@ -175,6 +198,7 @@ app.whenReady().then(async () => {
   buildTray();
   createWindow();
   try { globalShortcut.register('Control+Alt+D', showWindow); } catch (e) { /* hotkey taken */ }
+  try { globalShortcut.register('Control+Alt+Space', () => { showWindow(); if (win) win.webContents.send('goto-chat'); }); } catch (e) { /* hotkey taken */ }
   setTimeout(() => outbox.flush(), 5000);
   setInterval(() => { if (outbox.count()) outbox.flush().then((n) => { if (n) notify('Sent', n + ' waiting file' + (n === 1 ? '' : 's') + ' delivered'); }); }, 60000);
 });

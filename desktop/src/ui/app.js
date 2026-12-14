@@ -9,13 +9,13 @@ const size = (n) => (n > 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : n > 
 function render() {
   $('ver').textContent = st.version;
   $('dir').textContent = st.receiveDir || 'Not chosen yet';
-  $('sort').checked = st.sort; $('auto').checked = st.autoStart;
+  $('sort').checked = st.sort; $('forgetKeys').hidden = !st.hasKeys; $('auto').checked = st.autoStart;
   const ph = $('phones');
   ph.innerHTML = st.phones.length ? '' : '<p class="hint">No phone yet. Add one below.</p>';
   st.phones.forEach((p) => {
     const d = document.createElement('div'); d.className = 'card';
     d.innerHTML = `<div><span class="dot" id="dot-${p.pid}"></span><span class="name">${esc(p.name)}</span> <span class="small" id="info-${p.pid}">checking…</span></div>${p.waiting ? `<div class="small">${p.waiting} file${p.waiting === 1 ? '' : 's'} waiting to be sent</div>` : ''}
-      <div class="row"><button data-a="send">Send files</button><button data-a="folder">Send folder</button><button data-a="look">Look in its files</button><button data-a="notes">Notes &amp; tasks</button><button data-a="clip">Send clipboard</button><button data-a="ring">Ring</button><button data-a="rm">Remove</button></div>
+      <div class="row"><button data-a="send">Send files</button><button data-a="folder">Send folder</button><button data-a="look">Look in its files</button><button data-a="notes">Notes &amp; tasks</button></div><div class="row"><input id="cmd-${p.pid}" placeholder="Say or open on the phone"><button data-a="say">Say</button><button data-a="openapp">Open app</button><button data-a="clip">Send clipboard</button><button data-a="ring">Ring</button><button data-a="rm">Remove</button></div>
       <div class="small" id="msg-${p.pid}"></div>`;
     d.addEventListener('click', (e) => { const a = e.target.dataset && e.target.dataset.a; if (a) act(p, a); });
     d.addEventListener('mouseenter', () => { target = p.pid; });
@@ -47,6 +47,10 @@ async function act(p, a) {
   else if (a === 'rm') { if (confirm('Remove ' + p.name + '? You can pair again later.')) { st = await api.removePhone(p.pid); render(); } }
   else if (a === 'look') openBrowse(p);
   else if (a === 'notes') openNotes(p);
+  else if (a === 'say' || a === 'openapp') {
+    const t = $('cmd-' + p.pid).value.trim(); if (!t) return say('Type what to say, or the name of an app.');
+    const r = await api.command(p.pid, a, t); say(r.ok ? 'Sent. It works while Diablo is open on the phone.' : (r.error || 'Could not send.'));
+  }
 }
 
 async function openBrowse(p) { browsing = { pid: p.pid, name: p.name, path: '', stack: [] }; $('home').hidden = true; $('browse').hidden = false; await loadDir(''); }
@@ -130,6 +134,47 @@ function paintNotes() {
 document.querySelectorAll('.tabs button').forEach((b) => { b.onclick = () => { nt.tab = b.dataset.t; nt.edit = null; if (nt.data) paintNotes(); }; });
 $('nRefresh').onclick = loadSnap;
 $('nBack').onclick = () => { if (nt.edit) { nt.edit = null; paintNotes(); } else { $('notes').hidden = true; $('home').hidden = false; } };
+
+// ---- Chat with the AI ----
+let chatMsgs = [];
+function chatPaint() {
+  const log = $('cLog'); log.innerHTML = '';
+  chatMsgs.forEach((m) => { const d = document.createElement('div'); d.className = 'msg ' + (m.role === 'user' ? 'u' : 'a'); d.textContent = m.content; if (m.via) { const s = document.createElement('small'); s.textContent = m.via; d.appendChild(s); } log.appendChild(d); });
+  window.scrollTo(0, document.body.scrollHeight);
+}
+async function openChat() {
+  $('home').hidden = true; $('browse').hidden = true; $('notes').hidden = true; $('chat').hidden = false;
+  st = await api.state(); const k = $('cKeys');
+  if (st.hasKeys) { k.hidden = true; }
+  else {
+    k.hidden = false;
+    if (!st.phones.length) { k.textContent = 'Pair a phone first. Then Diablo can ask it for your AI keys.'; }
+    else {
+      k.innerHTML = '<div>To chat, this PC needs your AI keys. Diablo asks your phone, and sends nothing until you tap Allow on the phone.</div><div class="row"><button class="primary" id="kGet">Get keys from my phone</button></div><div id="kMsg" class="hint"></div>';
+      $('kGet').onclick = async () => {
+        const r = await api.requestKeys(st.phones[0].pid);
+        $('kMsg').textContent = r.ok ? 'Now open Diablo on the phone and tap Allow. Waiting…' : (r.error || 'Could not ask the phone.');
+        if (r.ok) { const t = setInterval(async () => { st = await api.state(); if (st.hasKeys) { clearInterval(t); k.hidden = true; } }, 2000); setTimeout(() => clearInterval(t), 600000); }
+      };
+    }
+  }
+  $('cIn').focus();
+}
+async function chatSend() {
+  const text = $('cIn').value.trim(); if (!text) return;
+  $('cIn').value = ''; chatMsgs.push({ role: 'user', content: text }); chatMsgs.push({ role: 'assistant', content: 'Thinking…' }); chatPaint();
+  const r = await api.chat(chatMsgs.slice(0, -1).map((m) => ({ role: m.role, content: m.content })));
+  chatMsgs.pop();
+  chatMsgs.push(r.ok ? { role: 'assistant', content: r.text, via: r.provider } : { role: 'assistant', content: r.error || 'Something went wrong.' });
+  chatPaint();
+}
+$('askBtn').onclick = openChat;
+$('forgetKeys').onclick = async () => { if (confirm('Forget the AI keys on this PC? You can get them from the phone again.')) { st = await api.clearKeys(); render(); } };
+$('cSend').onclick = chatSend;
+$('cIn').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); chatSend(); } });
+$('cClear').onclick = () => { chatMsgs = []; chatPaint(); };
+$('cBack').onclick = () => { $('chat').hidden = true; $('home').hidden = false; };
+api.onGotoChat(openChat);
 
 $('pairBtn').onclick = async () => {
   const code = $('code').value.trim(); if (!code) return;

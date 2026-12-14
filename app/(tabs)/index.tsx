@@ -64,7 +64,8 @@ import { setPdfMakerOpener } from "@/lib/pdf-maker-events";
 import { LinkPanel } from "@/components/link-panel";
 import { QuickSend } from "@/components/quick-send";
 import { askReconnect } from "@/lib/reconnect-flow";
-import { ensureLink, expandForSend, getConfig as getLinkConfig, hasLink, onReconnect, onUpdateOffer, retryQueued, pullInbox as pullLinkInbox, syncPcSnapshot, takeTileRequest } from "@/lib/link";
+import { ensureLink, expandForSend, getConfig as getLinkConfig, hasLink, onKeyRequest, onPcCommand, onReconnect, onUpdateOffer, retryQueued, pullInbox as pullLinkInbox, syncPcSnapshot, takeTileRequest } from "@/lib/link";
+import { findApp, launchApp } from "@/lib/phone-actions";
 import { fileSizeOf } from "@/lib/link-extras";
 import { OFFERS_KEY, PhoneStrip, loadUsed, markUsed, useChatState } from "@/components/phone-strip";
 import { phoneCommand, pickExamples } from "@/shared/chat-offers";
@@ -331,10 +332,15 @@ export default function HomeScreen() {
       ]);
     });
     onReconnect((e) => askReconnect(e));
+    onKeyRequest((m) => confirmWithUser(m));
+    onPcCommand((cmd, text) => {
+      if (cmd === "say" && text.trim()) Speech.speak(text.slice(0, 500));
+      else if (cmd === "openapp" && text.trim()) void findApp(text.trim().slice(0, 60)).then((a) => { if (a) launchApp(a.pkg); });
+    });
     const off = onNotesChanged(() => void syncPcSnapshot());
     const sub = AppState.addEventListener("change", (st) => { if (st === "active") tick(); });
     const timer = setInterval(() => { if (AppState.currentState === "active") void pullLinkInbox(); }, 5000);
-    return () => { off(); onUpdateOffer(null); onReconnect(null); sub.remove(); clearInterval(timer); };
+    return () => { off(); onUpdateOffer(null); onReconnect(null); onKeyRequest(null); onPcCommand(null); sub.remove(); clearInterval(timer); };
   }, []);
   // Back always goes one step: a screen opened from another screen brings that screen back when it closes.
   const returnTo = useRef<(() => void) | null>(null);

@@ -111,9 +111,9 @@ type SnapNote = { id?: string; title?: string; text: string; createdAt: Stamp; u
 export type SnapAlarm = { id: string; hour: number; minute: number; label?: string; repeat?: string; enabled: boolean; at?: string };
 type SnapTask = { id?: string; title: string; done: boolean; due?: string; dueDate?: string; dropped?: boolean; createdAt: Stamp };
 /** What the PC page shows of the notes and tasks: no deleted items, newest first, capped so the file stays small. */
-export function buildSnapshot(notes: SnapNote[], tasks: SnapTask[], now = Date.now(), extra: { alarms?: SnapAlarm[]; off?: boolean } = {}): string {
+export function buildSnapshot(notes: SnapNote[], tasks: SnapTask[], now = Date.now(), extra: { alarms?: SnapAlarm[]; off?: boolean; cmds?: boolean } = {}): string {
   // Switched off on the phone: nothing is shared, and the phone refuses changes from computers.
-  if (extra.off) return JSON.stringify({ at: now, off: true, notes: [], tasks: [], alarms: [] });
+  if (extra.off) return JSON.stringify({ at: now, off: true, cmds: !!extra.cmds, notes: [], tasks: [], alarms: [] });
   const at = (x: SnapNote) => ms(x.updatedAt) || ms(x.createdAt);
   const n = notes
     .filter((x) => !x.deletedAt && !x.erased && !x.locked && !x.archivedAt && (x.text || x.title))
@@ -126,7 +126,7 @@ export function buildSnapshot(notes: SnapNote[], tasks: SnapTask[], now = Date.n
     .slice(0, 300)
     .map((x) => ({ id: x.id ?? "", title: x.title.slice(0, 300), done: false, due: x.dueDate ?? x.due ?? "" }));
   const al = (extra.alarms ?? []).slice(0, 60).map((a) => ({ id: a.id, time: `${String(a.hour).padStart(2, "0")}:${String(a.minute).padStart(2, "0")}`, label: (a.label ?? "").slice(0, 120), repeat: a.repeat ?? "none", on: !!a.enabled, at: a.at ?? "" }));
-  return JSON.stringify({ at: now, notes: n, tasks: t, alarms: al });
+  return JSON.stringify({ at: now, cmds: !!extra.cmds, notes: n, tasks: t, alarms: al });
 }
 
 export type Scan = { kind: "pc"; token: string } | { kind: "phone"; host: string; port: number; code: string };
@@ -250,3 +250,12 @@ export function planNoteEdit(current: { updatedAt?: number } | undefined, base: 
 /** The switch on the phone for letting paired computers see and change notes, tasks and alarms. On unless turned off. */
 export const SHARE_KEY = "diablo.link.share-notes";
 export const shareOn = (raw: string | null | undefined): boolean => raw !== "0";
+
+/** Switch for simple commands from a computer (say something, open an app). Off unless turned on. */
+export const CMDS_KEY = "diablo.link.pc-commands";
+export const cmdsOn = (raw: string | null | undefined): boolean => raw === "1";
+
+/** What a computer's key request is allowed to take: only keys the person has saved, in a fixed small shape. */
+export function keyPackage(keys: Array<{ id: string; apiKey: string; model?: string }>): string {
+  return JSON.stringify({ v: 1, providers: keys.filter((k) => k.id && k.apiKey).slice(0, 8).map((k) => ({ id: k.id, apiKey: k.apiKey, model: k.model ?? "" })) });
+}

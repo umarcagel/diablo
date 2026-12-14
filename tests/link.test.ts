@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileNameOf, formatCode, humanSize, isShared, isValidCode, mergeReceived, normalizeCode, parseConfig, parseNearby, parseReceived, percent, titleOf, toggleShared, buildSnapshot, planNoteEdit, shareOn, formatPin, SHARE_CHOICES, parseScan, phoneQrText, destFolder, folderUri, transferId, parseQueue, queueLine, whenLine, updateVersionOf } from "../shared/link";
+import { fileNameOf, formatCode, humanSize, isShared, isValidCode, mergeReceived, normalizeCode, parseConfig, parseNearby, parseReceived, percent, titleOf, toggleShared, buildSnapshot, planNoteEdit, shareOn, cmdsOn, keyPackage, formatPin, SHARE_CHOICES, parseScan, phoneQrText, destFolder, folderUri, transferId, parseQueue, queueLine, whenLine, updateVersionOf } from "../shared/link";
 
 describe("pairing codes", () => {
   it("formats, normalises and validates", () => {
@@ -155,5 +155,16 @@ describe("whenLine and updateVersionOf", () => {
     expect(updateVersionOf("Diablo-3.2.0.apk")).toBe("3.2.0");
     expect(updateVersionOf("Diablo-3.2.0 (1).apk")).toBe("3.2.0");
     expect(updateVersionOf("app-release.apk")).toBe("");
+  });
+});
+
+describe("computer commands and key package", () => {
+  it("commands are off unless switched on, and keys keep a small fixed shape", () => {
+    expect(cmdsOn(null)).toBe(false);
+    expect(cmdsOn("1")).toBe(true);
+    const k = JSON.parse(keyPackage([{ id: "groq", apiKey: "gsk_x", model: "m" }, { id: "", apiKey: "y" }, { id: "gemini", apiKey: "" }]));
+    expect(k.providers.length).toBe(1);
+    expect(Object.keys(k.providers[0]).sort()).toEqual(["apiKey", "id", "model"]);
+    expect(JSON.parse(buildSnapshot([], [], 1, { cmds: true })).cmds).toBe(true);
   });
 });

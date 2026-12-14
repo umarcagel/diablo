@@ -108,7 +108,21 @@ function createPhones(config) {
     return call(pid, loc.host, loc.port, { op: 'change', ...payload });
   }
 
-  return { snap, change, find, hello, sendFile, list, fetchFile, sendText, ring, pair };
+  /** Asks the phone for the AI keys. The phone only sends them after the person taps Allow there. */
+  async function requestKeys(pid) {
+    const loc = await find(pid);
+    if (!loc) return { ok: false, error: 'Could not find that phone. Is it on the same Wi-Fi?', unreachable: true };
+    return call(pid, loc.host, loc.port, { op: 'keyreq' });
+  }
+
+  /** A simple command: cmd is 'say' or 'openapp'. Needs the switch on the phone. */
+  async function command(pid, cmd, text) {
+    const loc = await find(pid);
+    if (!loc) return { ok: false, error: 'Could not find that phone. Is it on the same Wi-Fi?', unreachable: true };
+    return call(pid, loc.host, loc.port, { op: 'command', cmd, text: String(text || '').slice(0, 500) });
+  }
+
+  return { requestKeys, command, snap, change, find, hello, sendFile, list, fetchFile, sendText, ring, pair };
 }
 
 module.exports = { createPhones };

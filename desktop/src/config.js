@@ -29,6 +29,10 @@ class Config {
   setHost(pid, host, port) { const p = this.data.peers[pid]; if (p) { p.host = host; p.port = port; this.save(); } }
   secretFor(pid) { const p = this.data.peers[pid]; if (!p) return null; try { return Buffer.from(this.unprotect(p.secret), 'base64'); } catch (e) { return null; } }
   peerName(pid) { const p = this.data.peers[pid]; return p ? p.name : ''; }
+  /** The AI keys handed over by the phone, locked to the Windows account. */
+  setAi(list) { this.data.ai = { at: Date.now(), providers: list.map((k) => ({ id: k.id, model: k.model || '', key: this.protect(k.apiKey) })) }; this.save(); }
+  getAi() { const a = this.data.ai; if (!a) return []; const out = []; for (const k of a.providers || []) { try { out.push({ id: k.id, model: k.model, apiKey: this.unprotect(k.key) }); } catch (e) { /* skip */ } } return out; }
+  clearAi() { delete this.data.ai; this.save(); }
   peerIds() { return Object.keys(this.data.peers); }
   peer(pid) { return this.data.peers[pid] || null; }
 }

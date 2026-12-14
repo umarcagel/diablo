@@ -6,7 +6,7 @@ import { absolutePath } from "./storage-api";
 import type { SharedFile } from "../shared/share";
 
 import { kv } from "./storage";
-import { buildSnapshot, planNoteEdit, shareOn, SHARE_KEY, destFolder, isFullPath, toFullPath, parseSelfCheck, type SelfStep, folderUri, parseQueue, transferId, updateVersionOf, type QueueEntry, mergeReceived, parseConfig, parseNearby, parseReceived, RECEIVED_KEY, type LinkConfig, type Nearby, type Peer, type Received } from "../shared/link";
+import { buildSnapshot, planNoteEdit, shareOn, SHARE_KEY, CMDS_KEY, cmdsOn, keyPackage, destFolder, isFullPath, toFullPath, parseSelfCheck, type SelfStep, folderUri, parseQueue, transferId, updateVersionOf, type QueueEntry, mergeReceived, parseConfig, parseNearby, parseReceived, RECEIVED_KEY, type LinkConfig, type Nearby, type Peer, type Received } from "../shared/link";
 
 type Native = {
   config(): string;
@@ -252,6 +252,10 @@ export async function saveReceived(list: Received[]): Promise<void> {
   await kv.setItem(RECEIVED_KEY, JSON.stringify(list));
 }
 /** Moves what other phones sent (kept by the phone while Diablo was closed) into the Received list. Returns the list and whether a new phone was paired. */
+let keyRequestHandler: ((message: string) => Promise<boolean>) | null = null;
+export const onKeyRequest = (fn: ((message: string) => Promise<boolean>) | null): void => { keyRequestHandler = fn; };
+let commandHandler: ((cmd: string, text: string) => void) | null = null;
+export const onPcCommand = (fn: ((cmd: string, text: string) => void) | null): void => { commandHandler = fn; };
 export async function pullInbox(): Promise<{ list: Received[]; paired: string[] }> {
   const n = nativeLink();
   const list = await loadReceived();
@@ -264,7 +268,7 @@ export async function pullInbox(): Promise<{ list: Received[]; paired: string[] 
   }
   const all = Array.isArray(raw) ? (raw as Array<{ kind?: string; title?: string; text?: string; auto?: boolean; due?: string; id?: string; base?: number; time?: string; repeat?: string }>) : [];
   // Notes and tasks typed on the PC go straight into Diablo.
-  const auto = all.filter((i) => i.auto && (i.kind === "note" || i.kind === "task" || i.kind === "noteedit" || i.kind === "taskdone" || i.kind === "alarm" || i.kind === "alarmdel"));
+  const auto = all.filter((i) => i.auto && (i.kind === "note" || i.kind === "task" || i.kind === "noteedit" || i.kind === "taskdone" || i.kind === "alarm" || i.kind === "alarmdel" || i.kind === "command"));
   if (auto.length) {
     const { addNote, addTask, updateNote, completeTask, loadTasks, loadNotes } = await import("./storage");
     for (const a of auto) {
@@ -280,6 +284,7 @@ export async function pullInbox(): Promise<{ list: Received[]; paired: string[] 
         else await updateNote(kv, String(a.id), { text: String(a.text ?? "") });
         continue;
       }
+      if (a.kind === "command") { commandHandler?.(String((a as { cmd?: string }).cmd ?? ""), String(a.text ?? "")); continue; }
       if (a.kind === "alarm" || a.kind === "alarmdel") {
         const { createAlarm, cancelAlarms } = await import("./alarm-store");
         const { alarmScheduler } = await import("./alarm-scheduler");
@@ -305,10 +310,12 @@ export async function pullInbox(): Promise<{ list: Received[]; paired: string[] 
     } catch {}
     void syncPcSnapshot();
   }
+  const keyReqs = all.filter((i) => i.kind === "keyrequest").map((i) => ({ pid: String((i as { pid?: string }).pid ?? ""), name: String(i.title ?? "") }));
+  if (keyReqs.length && keyRequestHandler) void answerKeyRequests(keyReqs, keyRequestHandler);
   for (const x of all as Array<{ kind?: string; title?: string; text?: string; pid?: string }>) {
     if (x.kind === "reconnect" || x.kind === "keyproblem") reconnectListener?.({ kind: x.kind === "reconnect" ? "request" : "problem", pid: String(x.pid ?? ""), name: String(x.title ?? "") || "Your other phone", sas: String(x.text ?? "") });
   }
-  const items = all.filter((i) => !i.auto && i.kind !== "reconnect" && i.kind !== "keyproblem");
+  const items = all.filter((i) => !i.auto && i.kind !== "reconnect" && i.kind !== "keyproblem" && i.kind !== "keyrequest");
   const paired = items.filter((i) => i.kind === "paired").map((i) => String(i.title ?? "Phone"));
   if (!items.length) return { list, paired: [] };
   const next = mergeReceived(list, items);
@@ -365,8 +372,40 @@ export async function syncPcSnapshot(): Promise<void> {
     const { loadNotes, loadTasks } = await import("./storage");
     const { loadAlarms } = await import("./alarm-store");
     const off = !shareOn(await kv.getItem(SHARE_KEY));
-    n.setSnapshot(buildSnapshot(await loadNotes(kv), await loadTasks(kv), Date.now(), { off, alarms: off ? [] : await loadAlarms(kv) }));
+    n.setSnapshot(buildSnapshot(await loadNotes(kv), await loadTasks(kv), Date.now(), { off, cmds: cmdsOn(await kv.getItem(CMDS_KEY)), alarms: off ? [] : await loadAlarms(kv) }));
   } catch {}
+}
+
+export const getCommands = async (): Promise<boolean> => cmdsOn(await kv.getItem(CMDS_KEY));
+export async function setCommands(on: boolean): Promise<void> {
+  await kv.setItem(CMDS_KEY, on ? "1" : "0");
+  await syncPcSnapshot();
+}
+
+/** A computer asked for the AI keys: ask the person, and only on Allow send them back over the encrypted link. */
+let keyAsking = false;
+export async function answerKeyRequests(reqs: Array<{ pid: string; name: string }>, confirm: (message: string) => Promise<boolean>): Promise<void> {
+  if (keyAsking || !reqs.length) return;
+  keyAsking = true;
+  try {
+    const seen = new Set<string>();
+    for (const rq of reqs) {
+      if (seen.has(rq.pid)) continue;
+      seen.add(rq.pid);
+      const peer = getConfig().peers.find((p) => p.pid === rq.pid);
+      if (!peer) continue;
+      const ok = await confirm(`${peer.name} wants to use your AI keys (Gemini, Groq and so on) so it can chat with Diablo's AI. The keys are sent only to that paired computer, over the private link. Allow?`);
+      if (!ok) continue;
+      const { loadSettings } = await import("./settings");
+      const { PROVIDER_ORDER } = await import("../shared/providers");
+      const { getKey } = await import("./providers-store");
+      const settings = await loadSettings(kv);
+      const keys: Array<{ id: string; apiKey: string; model?: string }> = [];
+      for (const id of PROVIDER_ORDER) { const k = await getKey(id); if (k) keys.push({ id, apiKey: k, model: settings.models[id] }); }
+      if (!keys.length) { await confirm("You have not saved any AI keys on this phone yet, so there is nothing to send."); continue; }
+      await ask(peer, { op: "item", kind: "keys", title: "", text: keyPackage(keys) });
+    }
+  } finally { keyAsking = false; }
 }
 
 export const getShareNotes = async (): Promise<boolean> => shareOn(await kv.getItem(SHARE_KEY));
