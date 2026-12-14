@@ -6,6 +6,9 @@ on:
   workflow_dispatch: {}
   push:
     branches: [main]
+    paths-ignore:
+      - "desktop/**"
+      - ".github/workflows/build-desktop.yml"
 
 permissions:
   contents: write

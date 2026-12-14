@@ -65,3 +65,7 @@ Thumbs.db
 
 # Webdev artifacts (checkpoint zips, migrations, etc.)
 .webdev/
+
+# Windows app
+desktop/node_modules/
+desktop/dist/

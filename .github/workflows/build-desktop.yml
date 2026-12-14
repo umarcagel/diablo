@@ -1,0 +1,43 @@
+name: Build Diablo for Windows
+
+# Builds the Windows app (Diablo-PC-Setup.exe) in GitHub's cloud and keeps it at one fixed download link:
+# https://github.com/umarcagel/diablo/releases/download/windows-latest/Diablo-PC-Setup.exe
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - ".github/workflows/build-desktop.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: npm install --no-audit --no-fund
+      - name: Check the phone link
+        run: npm test
+      - name: Build the installer
+        run: npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Publish (fixed direct link)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-latest
+          name: Diablo for Windows
+          body: "Download Diablo-PC-Setup.exe and run it. Windows may say 'Windows protected your PC': click More info, then Run anyway (the app is not code-signed)."
+          make_latest: false
+          files: desktop/dist/Diablo-PC-Setup.exe

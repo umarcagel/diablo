@@ -810,3 +810,11 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 - Speed/ETA: `shared/transfer-speed.ts` fed from the 1.5 s progress poll in link-panel.
 - Battery: `hello` reply now carries `bat` and `chg` (LinkServer.kt); link-panel asks `hello` when the phone sheet opens. Older versions give no battery, so no row.
 - Auto-send: `NewFileWatcher.autoMode` ("off"|"shots"|"all", default off) queues new screenshots (and DCIM/Camera photos) for every paired phone through LinkQueue.addFile; JS `getAutoSend`/`setAutoSend` in lib/link.ts; Sheet in link-panel.
+
+## Diablo for Windows (desktop/, started 2026-12-14)
+- Electron app (plain JavaScript, no build step), Windows only, installer `Diablo-PC-Setup.exe` built by `.github/workflows/build-desktop.yml` on windows-latest and published to the fixed release tag `windows-latest` (link: `releases/download/windows-latest/Diablo-PC-Setup.exe`). Unsigned (SmartScreen: More info, Run anyway). The APK workflow ignores `desktop/**`.
+- The PC is a normal *peer* of the phones: it speaks the same encrypted link protocol (`src/crypto.js` = LinkCrypto.kt, `src/server.js` = LinkServer.kt ops hello/item/ring/have/put/pending/pull/done/list/get, `src/client.js` = LinkClient.kt, `src/discovery.js` = UDP 8766 "DLQ" + TCP 8765 scan). It reports version code 9999999 so phones never offer it an APK.
+- Pairing: phone shows the code (My other phone > Add a phone), PC types it (`phones.pair`: discover phones with pairing flag, pid 0000..., `pair` op). Secrets are stored with Electron safeStorage (locked to the Windows account).
+- Tests: `cd desktop && npm test` (node:test, `test/link.check.js`; both ends are our own code, so Kotlin compatibility rests on reading the Kotlin source, not on a cross-test). Never run on real Windows yet.
+- Done: Stage 1 (tray, autostart, receive into chosen folder, sort by type, notifications), Stage 2 basics (PC sends files/folders to phone, phone shared-folder browser with Get, PC folders shared read-only to phone via `list/get`, ring). Left: auto-send photos, notes/tasks sync, AI chat on PC, phone commands (see roadmap in memory/plan).
+- Phone side: the phone's "Look in its files" works against the PC through ops list/get. Not changed in the APK.

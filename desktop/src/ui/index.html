@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+<title>Diablo</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><h1>Diablo</h1><span id="ver"></span></header>
+<div id="bar" hidden><div id="barText"></div><div class="track"><div id="barFill"></div></div></div>
+<main id="home">
+  <section>
+    <h2>Your phones</h2>
+    <div id="phones"></div>
+    <details id="pairBox"><summary>Add a phone</summary>
+      <p class="hint">On the phone open Diablo → My other phone → Add a phone. Keep that screen open, type the code here.</p>
+      <div class="row"><input id="code" placeholder="Code from the phone" autocomplete="off" maxlength="12"><button id="pairBtn" class="primary">Pair</button></div>
+      <p id="pairMsg" class="hint"></p>
+    </details>
+  </section>
+  <section>
+    <h2>Files you receive</h2>
+    <div class="card"><div class="small">Saved in</div><div id="dir" class="path"></div>
+      <div class="row"><button id="chDir">Change</button><button id="openDir">Open</button></div></div>
+    <label class="check"><input type="checkbox" id="sort"> Sort into Pictures, Videos, Music</label>
+    <div id="recent"></div>
+  </section>
+  <section>
+    <h2>Folders your phone can look in</h2>
+    <p class="hint">Read only. The phone can see and copy these, never change them.</p>
+    <div id="roots"></div>
+    <button id="addRoot">Share a folder</button>
+  </section>
+  <section>
+    <label class="check"><input type="checkbox" id="auto"> Start with Windows</label>
+  </section>
+</main>
+<main id="browse" hidden>
+  <div class="row"><button id="back">← Back</button><div id="bTitle" class="path"></div></div>
+  <div id="bList"></div>
+</main>
+<div id="drop" hidden>Drop files to send</div>
+<script src="app.js"></script>
+</body></html>

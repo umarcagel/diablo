@@ -1,0 +1,12 @@
+'use strict';
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
+const call = (n) => (...a) => ipcRenderer.invoke(n, ...a);
+contextBridge.exposeInMainWorld('diablo', {
+  state: call('state'), chooseReceive: call('chooseReceive'), openReceive: call('openReceive'), showItem: call('showItem'),
+  setAutoStart: call('setAutoStart'), setSort: call('setSort'), pair: call('pair'), removePhone: call('removePhone'),
+  check: call('check'), ring: call('ring'), pickAndSend: call('pickAndSend'), pickFolderAndSend: call('pickFolderAndSend'),
+  sendPaths: call('sendPaths'), browse: call('browse'), download: call('download'), addRoot: call('addRoot'), removeRoot: call('removeRoot'),
+  pathOf: (f) => webUtils.getPathForFile(f),
+  onBusy: (cb) => ipcRenderer.on('busy', (e, b) => cb(b)),
+  onRecent: (cb) => ipcRenderer.on('recent', () => cb()),
+});

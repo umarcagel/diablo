@@ -1,0 +1,129 @@
+'use strict';
+// Checks the PC's side of the link against the format the phones use. Run: node --test test/
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+const net = require('net');
+const { deriveKey, codeSecret, SocketReader, FrameWriter, FrameReader } = require('../src/crypto');
+const { exchange, ZERO } = require('../src/client');
+const { createServer } = require('../src/server');
+const { Config } = require('../src/config');
+const { safeName } = require('../src/names');
+
+function tmp() { return fs.mkdtempSync(path.join(os.tmpdir(), 'dl-')); }
+
+test('key derivation matches the phones (fixed vector)', () => {
+  // HMAC-SHA256(secret, "diablo-link-v1" || salt)
+  const secret = Buffer.alloc(32, 7); const salt = Buffer.alloc(16, 9);
+  const want = crypto.createHmac('sha256', secret).update(Buffer.concat([Buffer.from('diablo-link-v1'), salt])).digest();
+  assert.deepEqual(deriveKey(secret, salt), want);
+  assert.equal(codeSecret('ab-12 cd').toString('hex'), crypto.createHash('sha256').update('diablo-pair-v1:AB12CD').digest('hex'));
+});
+
+test('safe names', () => {
+  assert.equal(safeName('a/b:c.txt'), 'a_b_c.txt');
+  assert.equal(safeName('CON.txt'), '_CON.txt');
+  assert.equal(safeName('..x. '), 'x');
+  assert.equal(safeName('x.part'), 'x.part.file');
+});
+
+async function setup(extra = {}) {
+  const dir = tmp();
+  const config = new Config(path.join(dir, 'c.json'), { name: 'Test PC', receiveDir: path.join(dir, 'in') });
+  const secret = crypto.randomBytes(32);
+  config.addPeer('aabbccddeeff0011', secret, 'Phone');
+  const shared = path.join(dir, 'shared'); fs.mkdirSync(path.join(shared, 'sub'), { recursive: true });
+  fs.writeFileSync(path.join(shared, 'hi.txt'), 'hello');
+  const got = []; const items = [];
+  const srv = createServer({ config, version: '1.0.0', roots: () => [shared], onReceived: (i) => got.push(i), onItem: (i) => items.push(i), ...extra });
+  const port = await srv.start();
+  return { dir, config, secret, srv, port, shared, got, items, pid: 'aabbccddeeff0011' };
+}
+
+test('hello, item, list, get', async () => {
+  const t = await setup();
+  const h = await exchange(t.secret, t.pid, '127.0.0.1', t.port, { op: 'hello' });
+  assert.equal(h.ok, true); assert.equal(h.name, 'Test PC'); assert.ok(h.v > 100000);
+  const it = await exchange(t.secret, t.pid, '127.0.0.1', t.port, { op: 'item', kind: 'text', title: 'T', text: 'body' });
+  assert.equal(it.ok, true); assert.equal(t.items[0].text, 'body'); assert.equal(t.items[0].from, 'Phone');
+  const roots = await exchange(t.secret, t.pid, '127.0.0.1', t.port, { op: 'list', path: '' });
+  assert.equal(roots.entries[0].n, 'shared');
+  const inner = await exchange(t.secret, t.pid, '127.0.0.1', t.port, { op: 'list', path: t.shared });
+  assert.deepEqual(inner.entries.map((e) => e.n), ['sub', 'hi.txt']);
+  const out = path.join(t.dir, 'dl', 'hi.txt');
+  const g = await exchange(t.secret, t.pid, '127.0.0.1', t.port, { op: 'get', path: path.join(t.shared, 'hi.txt') }, { saveTo: out });
+  assert.equal(g.ok, true); assert.equal(fs.readFileSync(out, 'utf8'), 'hello');
+  const bad = await exchange(t.secret, t.pid, '127.0.0.1', t.port, { op: 'get', path: path.join(t.dir, 'c.json') });
+  assert.equal(bad.ok, false);
+  const esc = await exchange(t.secret, t.pid, '127.0.0.1', t.port, { op: 'list', path: path.join(t.shared, '..') });
+  assert.equal(esc.ok, false);
+  t.srv.stop();
+});
+
+test('put saves a big file, keeps names unique, and resumes', async () => {
+  const t = await setup();
+  const src = path.join(t.dir, 'big.bin');
+  const data = crypto.randomBytes(300000); fs.writeFileSync(src, data);
+  const r = await exchange(t.secret, t.pid, '127.0.0.1', t.port, { op: 'put', name: 'big.bin', size: data.length, tid: 'abcdef0123456789' }, { bodyPath: src });
+  assert.equal(r.ok, true);
+  assert.deepEqual(fs.readFileSync(path.join(t.dir, 'in', 'big.bin')), data);
+  const r2 = await exchange(t.secret, t.pid, '127.0.0.1', t.port, { op: 'put', name: 'big.bin', size: data.length, rel: 'x/y' }, { bodyPath: src });
+  assert.equal(r2.ok, true); assert.ok(fs.existsSync(path.join(t.dir, 'in', 'x', 'y', 'big.bin')));
+  const r3 = await exchange(t.secret, t.pid, '127.0.0.1', t.port, { op: 'put', name: 'big.bin', size: data.length }, { bodyPath: src });
+  assert.equal(path.basename(r3.path), 'big (1).bin');
+  // resume: put a half-file, then ask have, then send the rest
+  fs.writeFileSync(path.join(t.dir, 'in', '.dl-1111111111111111.part'), data.subarray(0, 100000));
+  const have = await exchange(t.secret, t.pid, '127.0.0.1', t.port, { op: 'have', name: 'res.bin', tid: '1111111111111111' });
+  assert.equal(have.have, 100000);
+  const r4 = await exchange(t.secret, t.pid, '127.0.0.1', t.port, { op: 'put', name: 'res.bin', size: data.length, tid: '1111111111111111', from: 100000 }, { bodyPath: src, skip: 100000 });
+  assert.equal(r4.ok, true);
+  assert.deepEqual(fs.readFileSync(path.join(t.dir, 'in', 'res.bin')), data);
+  t.srv.stop();
+});
+
+test('wrong key, unknown phone and replay get nothing', async () => {
+  const t = await setup();
+  const wrong = await exchange(crypto.randomBytes(32), t.pid, '127.0.0.1', t.port, { op: 'hello' });
+  assert.equal(wrong.ok, false);
+  const unknown = await exchange(t.secret, '0102030405060708', '127.0.0.1', t.port, { op: 'hello' });
+  assert.equal(unknown.ok, false);
+  const pair = await exchange(codeSecret('ABC123'), ZERO, '127.0.0.1', t.port, { op: 'pair', name: 'x' });
+  assert.equal(pair.ok, false);
+  // replay: send the same bytes twice
+  const salt = crypto.randomBytes(16); const key = deriveKey(t.secret, salt);
+  const tryOnce = () => new Promise((resolve) => {
+    const s = net.connect(t.port, '127.0.0.1', async () => {
+      s.write(Buffer.concat([Buffer.from(t.pid, 'hex'), salt]));
+      const w = new FrameWriter(s, key, 0); await w.json({ op: 'hello', ts: Date.now() }); await w.end();
+      const r = new FrameReader(new SocketReader(s), key, 1);
+      try { resolve(await r.json()); } catch (e) { resolve(null); } finally { s.destroy(); }
+    });
+  });
+  const a = await tryOnce(); const b = await tryOnce();
+  assert.equal(a.ok, true); assert.equal(b, null);
+  t.srv.stop();
+});
+
+test('outbox: pending, pull, done', async () => {
+  const f = path.join(tmp(), 'o.txt'); fs.writeFileSync(f, 'from the pc');
+  const done = [];
+  const outbox = {
+    pending: () => [{ id: 'k1', kind: 'file', name: 'o.txt', size: 11 }],
+    entry: (pid, id) => (id === 'k1' ? { kind: 'file', path: f, name: 'o.txt' } : id === 'k2' ? { kind: 'item', text: 'hey', title: 'Hi', ikind: 'text' } : null),
+    complete: (pid, id) => done.push(id),
+  };
+  const t = await setup({ outbox });
+  const p = await exchange(t.secret, t.pid, '127.0.0.1', t.port, { op: 'pending' });
+  assert.equal(p.items[0].id, 'k1');
+  const out = path.join(t.dir, 'pulled.txt');
+  const g = await exchange(t.secret, t.pid, '127.0.0.1', t.port, { op: 'pull', id: 'k1' }, { saveTo: out });
+  assert.equal(g.ok, true); assert.equal(fs.readFileSync(out, 'utf8'), 'from the pc');
+  const i = await exchange(t.secret, t.pid, '127.0.0.1', t.port, { op: 'pull', id: 'k2' });
+  assert.equal(i.text, 'hey');
+  await exchange(t.secret, t.pid, '127.0.0.1', t.port, { op: 'done', id: 'k1' });
+  assert.deepEqual(done, ['k1']);
+  t.srv.stop();
+});

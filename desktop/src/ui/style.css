@@ -1,0 +1,16 @@
+:root{--bg:#FAF9F5;--card:#fff;--text:#1F1E1D;--muted:#77736D;--line:#E8E5DC;--accent:#C96442}
+@media (prefers-color-scheme:dark){:root{--bg:#262624;--card:#30302E;--text:#F2F0E8;--muted:#A19D94;--line:#3E3D3A}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI",system-ui,sans-serif}
+header{display:flex;align-items:baseline;gap:8px;padding:16px 20px 4px}h1{font-size:22px;margin:0;font-weight:600}#ver{color:var(--muted);font-size:12px}
+main{padding:8px 20px 28px}section{margin-top:20px}h2{font-size:13px;color:var(--muted);font-weight:600;margin:0 0 8px;text-transform:uppercase;letter-spacing:.04em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}.small,.hint{color:var(--muted);font-size:12px}.hint{margin:6px 0}
+.path{word-break:break-all;flex:1}
+button{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--muted)}button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+input[type=text],input:not([type]){font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;flex:1;min-width:0}
+.check{display:flex;gap:8px;align-items:center;margin:8px 0}summary{cursor:pointer;padding:6px 0}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--muted);margin-right:6px}.dot.on{background:#4C9A5F}
+.name{font-weight:600}.item{display:flex;gap:8px;align-items:center;padding:8px 4px;border-bottom:1px solid var(--line);cursor:default}.item.dir{cursor:pointer}.item .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bar{position:sticky;top:0;background:var(--bg);padding:8px 20px;border-bottom:1px solid var(--line);z-index:2}.track{height:4px;background:var(--line);border-radius:2px;margin-top:4px}#barFill{height:4px;background:var(--accent);border-radius:2px;width:0}
+#drop{position:fixed;inset:0;background:rgba(201,100,66,.15);border:3px dashed var(--accent);display:flex;align-items:center;justify-content:center;font-size:20px;z-index:5}
