@@ -1,6 +1,7 @@
 'use strict';
 const { app, BrowserWindow, Tray, Menu, Notification, dialog, ipcMain, shell, nativeImage, safeStorage, clipboard, globalShortcut, screen } = require('electron');
 const crypto = require('crypto');
+const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -19,7 +20,7 @@ function logError(where, e) { try { fs.appendFileSync(path.join(app.getPath('use
 process.on('uncaughtException', (e) => logError('uncaughtException', e));
 process.on('unhandledRejection', (e) => logError('unhandledRejection', e));
 
-let pairing = null; let netKey = ''; let keysWaitUntil = 0; let outbox = null; let win = null; let tray = null; let config = null; let phones = null; let server = null; let responder = null;
+let update = { state: 'idle', version: '' }; let updater = null; let firewall = true; const activity = []; const contact = {}; let pairing = null; let netKey = ''; let keysWaitUntil = 0; let outbox = null; let win = null; let tray = null; let config = null; let phones = null; let server = null; let responder = null;
 const recent = [];
 let busy = { state: 'idle' };
 let quitting = false;
@@ -32,6 +33,71 @@ function unprotect(s) { if (s.startsWith('enc:')) return safeStorage.decryptStri
 
 function push() { if (win && !win.isDestroyed()) win.webContents.send('busy', busy); }
 function notify(title, body) { try { if (Notification.isSupported()) new Notification({ title, body, icon: icon() }).show(); } catch (e) { /* ignore */ } }
+
+
+// ---- Windows Firewall: the phone connects INTO this PC, so Windows must allow it ----
+const FW = 'Diablo phone link';
+const run = (cmd, args) => new Promise((res) => execFile(cmd, args, { windowsHide: true, timeout: 30000 }, (e, out) => res({ e, out: String(out || '') })));
+async function firewallOk() {
+  if (process.platform !== 'win32') return true;
+  const r = await run('netsh', ['advfirewall', 'firewall', 'show', 'rule', 'name=' + FW]);
+  return !r.e && /Enabled:\s+Yes/i.test(r.out) && /8765/.test(r.out);
+}
+async function allowFirewall() {
+  if (process.platform !== 'win32') return true;
+  const exe = process.execPath;
+  const n = `name="${FW}"`;
+  const cmd = `netsh advfirewall firewall delete rule ${n} & netsh advfirewall firewall add rule ${n} dir=in action=allow protocol=TCP localport=8765 profile=any enable=yes & netsh advfirewall firewall add rule ${n} dir=in action=allow protocol=UDP localport=8766 profile=any enable=yes & netsh advfirewall firewall add rule ${n} dir=in action=allow program="${exe}" profile=any enable=yes`;
+  await run('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', `Start-Process cmd.exe -Verb RunAs -WindowStyle Hidden -Wait -ArgumentList '/c ${cmd.replace(/'/g, "''")}'`]);
+  firewall = await firewallOk();
+  return firewall;
+}
+async function ensureFirewall() {
+  firewall = await firewallOk();
+  if (firewall || (config.data.fwAsks || 0) >= 3) return;
+  config.set('fwAsks', (config.data.fwAsks || 0) + 1);
+  const r = await dialog.showMessageBox({ type: 'question', buttons: ['Allow', 'Not now'], defaultId: 0, cancelId: 1, title: 'Diablo', message: 'Let your phone send files to this PC?', detail: 'Windows blocks phones from connecting to this PC unless you allow it. Click Allow, then Yes on the Windows permission window that follows. This is asked once.' });
+  if (r.response === 0) await allowFirewall();
+}
+
+/** What the PC knows about its Wi-Fi: band and link speed (Windows only). */
+async function wifiInfo() {
+  if (process.platform !== 'win32') return null;
+  const r = await run('netsh', ['wlan', 'show', 'interfaces']);
+  if (r.e) return null;
+  const g = (k) => { const m = new RegExp('^\\s*' + k + '\\s*:\\s*(.+)$', 'mi').exec(r.out); return m ? m[1].trim() : ''; };
+  const ch = parseInt(g('Channel'), 10);
+  if (!ch) return null;
+  return { ssid: g('SSID'), radio: g('Radio type'), channel: ch, band: ch <= 14 ? '2.4 GHz' : '5 GHz', linkMbps: parseInt(g('Receive rate \\(Mbps\\)'), 10) || 0 };
+}
+function speedAdvice(res, wifi) {
+  const slow = Math.min(res.fromPhone, res.toPhone || res.fromPhone);
+  if (slow >= 15) return 'Fast link. Large files will go quickly.';
+  if (wifi && wifi.band === '2.4 GHz') return 'This PC is on 2.4 GHz Wi-Fi, which is slow. Connect this PC and the phone to the 5 GHz network (often named with 5G at the end), and keep both near the router.';
+  if (slow >= 5) return 'Medium speed. The Wi-Fi is the limit. Moving closer to the router, or the 5 GHz network, helps.';
+  return 'Slow link. The Wi-Fi is the limit, not Diablo. Use the 5 GHz network, move closer to the router, or avoid a phone hotspot.';
+}
+
+function addActivity(a) {
+  activity.unshift({ at: Date.now(), ...a });
+  activity.length = Math.min(activity.length, 60);
+  if (a.dir === 'in' && a.ok && a.path) { recent.unshift({ name: a.name, path: a.path, from: a.from, at: Date.now() }); recent.length = Math.min(recent.length, 30); }
+  if (win && !win.isDestroyed()) win.webContents.send('recent');
+}
+
+function setupUpdater() {
+  if (!app.isPackaged) return;
+  try { updater = require('electron-updater').autoUpdater; } catch (e) { logError('updater', e); return; }
+  updater.autoDownload = true; updater.autoInstallOnAppQuit = true; updater.logger = null;
+  const emit = () => { if (win && !win.isDestroyed()) win.webContents.send('recent'); if (tray) tray.setContextMenu(trayMenu()); };
+  updater.on('update-available', (i) => { update = { state: 'downloading', version: i.version }; emit(); });
+  updater.on('update-not-available', () => { update = { state: 'current', version: '' }; emit(); });
+  updater.on('update-downloaded', (i) => { update = { state: 'ready', version: i.version }; notify('Diablo update ready', 'Version ' + i.version + ' installs when you restart Diablo.'); emit(); });
+  updater.on('error', (e) => { logError('update', e); if (update.state === 'checking') update = { state: 'error', version: '' }; emit(); });
+  setTimeout(checkUpdate, 20000);
+  setInterval(checkUpdate, 4 * 3600 * 1000);
+}
+function checkUpdate() { if (!updater || update.state === 'downloading' || update.state === 'ready') return; update = { state: 'checking', version: '' }; if (win && !win.isDestroyed()) win.webContents.send('recent'); updater.checkForUpdates().catch((e) => { logError('update', e); update = { state: 'error', version: '' }; }); }
 
 function startupBlocked() {
   try { if (config.data.autoStartOff) return false; const l = app.getLoginItemSettings({ args: ['--hidden'] }); return l.executableWillLaunchAtLogin === false; } catch (e) { return false; }
@@ -51,7 +117,8 @@ function state() {
     autoStart: !config.data.autoStartOff,
     startupBlocked: startupBlocked(),
     roots: config.data.roots || [],
-    phones: config.peerIds().map((pid) => ({ pid, name: config.peerName(pid), waiting: outbox ? outbox.count(pid) : 0 })),
+    phones: config.peerIds().map((pid) => ({ pid, name: config.peerName(pid), waiting: outbox ? outbox.count(pid) : 0, lastSeen: contact[pid] || 0 })),
+    activity, update, firewall, packaged: app.isPackaged,
     recent,
     version: app.getVersion(),
     hasKeys: config.getAi().length > 0,
@@ -108,6 +175,7 @@ function trayMenu() {
     items.push({ label: 'Send clipboard text to ' + n, click: async () => { const t = clipboard.readText(); if (!t) return notify('Clipboard is empty', 'Copy some text first.'); const r = await phones.sendText(pid, t, t.slice(0, 40), 'text'); notify(r.ok ? 'Sent to ' + n : 'Could not send', r.ok ? t.slice(0, 60) : (r.error || '')); } });
     items.push({ label: 'Ring ' + n, click: () => phones.ring(pid) });
   }
+  if (update.state === 'ready') items.unshift({ label: 'Restart to update to ' + update.version, click: () => { quitting = true; updater.quitAndInstall(true, true); } });
   items.push({ type: 'separator' }, { label: 'Open received files', click: () => shell.openPath(config.receiveDir) }, { label: 'Quit Diablo', click: async () => { const r = await dialog.showMessageBox({ type: 'question', buttons: ['Keep running', 'Quit'], defaultId: 0, cancelId: 0, title: 'Quit Diablo?', message: 'Quit Diablo?', detail: 'Your PC will stop receiving files from your phone until Windows starts it again.' }); if (r.response === 1) { quitting = true; app.quit(); } } });
   return Menu.buildFromTemplate(items);
 }
@@ -130,7 +198,8 @@ async function sendMany(pid, files) {
     const { p, rel } = list[i];
     busy = { state: 'sending', name: path.basename(p), size: fs.statSync(p).size, done: 0, index: i + 1, total: list.length };
     push();
-    const r = await sendersTo(pid)(p, rel);
+    const t0 = Date.now(); const r = await sendersTo(pid)(p, rel);
+    addActivity({ dir: 'out', name: path.basename(p), size: busy.size || 0, to: config.peerName(pid), ok: !!r.ok, error: r.ok ? '' : (r.error || ''), speed: r.ok ? (busy.size || 0) / 1048576 / Math.max(0.001, (Date.now() - t0) / 1000) : 0 });
     if (r.ok) ok++;
     else if (r.unreachable) { for (let j = i; j < list.length; j++) outbox.add(pid, list[j].p, list[j].rel); queued = list.length - i; break; }
     else { err = r.error || 'failed'; break; }
@@ -154,6 +223,10 @@ function ipc() {
   ipcMain.handle('removePhone', (e, pid) => { config.removePeer(String(pid)); return state(); });
   ipcMain.handle('check', (e, pid) => phones.hello(String(pid)));
   ipcMain.handle('sendClipboard', async (e, pid) => { const t = clipboard.readText(); if (!t) return { ok: false, error: 'The clipboard is empty. Copy some text first.' }; return phones.sendText(String(pid), t, t.slice(0, 40), 'text'); });
+  ipcMain.handle('allowFirewall', async () => { const ok = await allowFirewall(); return { ok, state: state() }; });
+  ipcMain.handle('speedTest', async (e, pid) => { const r = await phones.speedTest(String(pid)); if (!r.ok) return r; const wifi = await wifiInfo(); return { ...r, wifi, advice: speedAdvice(r, wifi) }; });
+  ipcMain.handle('checkUpdate', () => { checkUpdate(); return state(); });
+  ipcMain.handle('installUpdate', () => { if (updater && update.state === 'ready') { quitting = true; updater.quitAndInstall(true, true); } return true; });
   ipcMain.handle('pairStart', async () => {
     const ip = myAddress(); const port = server.port();
     if (!ip || !port) return { ok: false, error: 'This PC is not on a network yet. Connect to Wi-Fi first.' };
@@ -199,10 +272,11 @@ function ipc() {
   ipcMain.handle('browse', (e, pid, p) => phones.list(String(pid), String(p || '')));
   ipcMain.handle('download', async (e, pid, remote, name) => {
     const dest = path.join(config.receiveDir, 'From ' + (config.peerName(String(pid)) || 'phone').replace(/[\\/:*?"<>|]/g, '_'), String(name).replace(/[\\/:*?"<>|]/g, '_'));
-    busy = { state: 'receiving', name: String(name), size: 0, done: 0 }; push();
+    busy = { state: 'receiving', name: String(name), size: 0, done: 0 }; push(); const t0 = Date.now();
     const r = await phones.fetchFile(String(pid), String(remote), dest, (n) => { busy = { ...busy, done: (busy.done || 0) + n }; push(); });
     busy = { state: 'idle' }; push();
-    if (r.ok) { recent.unshift({ name: String(name), path: dest, from: config.peerName(String(pid)), at: Date.now() }); recent.length = Math.min(recent.length, 30); }
+    let sz = 0; try { sz = fs.statSync(dest).size; } catch (e) { /* not saved */ }
+    addActivity({ dir: 'in', name: String(name), size: sz, from: config.peerName(String(pid)), ok: !!r.ok, error: r.ok ? '' : (r.error || ''), path: r.ok ? dest : '', speed: r.ok ? sz / 1048576 / Math.max(0.001, (Date.now() - t0) / 1000) : 0 });
     return r;
   });
   ipcMain.handle('addRoot', async () => {
@@ -231,7 +305,9 @@ app.whenReady().then(async () => {
     onPaired: (i) => { pairing = null; notify('Phone paired', i.name + ' is now connected.'); if (win && !win.isDestroyed()) win.webContents.send('recent'); },
     onPairFail: () => { if (pairing && ++pairing.fails >= 5) pairing = null; }, version: app.getVersion(), roots: () => config.data.roots || [],
     onBusy: (b) => { busy = b; push(); },
-    onReceived: (i) => { recent.unshift({ name: i.name, path: i.path, from: i.from, at: Date.now() }); recent.length = Math.min(recent.length, 30); notify('Received from ' + (i.from || 'phone'), i.name); if (win && !win.isDestroyed()) win.webContents.send('recent'); },
+    onContact: (pid) => { contact[pid] = Date.now(); },
+    onFailed: (i) => addActivity({ dir: 'in', name: i.name, from: i.from, ok: false, error: i.error }),
+    onReceived: (i) => { addActivity({ dir: 'in', name: i.name, size: i.size, from: i.from, ok: true, path: i.path, speed: i.ms > 0 ? (i.bytes || i.size) / 1048576 / (i.ms / 1000) : 0 }); notify('Received from ' + (i.from || 'phone'), i.name); },
     onItem: (i) => {
       if (i.kind === 'keys') {
         // Only accepted when this PC asked for them a moment ago.
@@ -254,10 +330,13 @@ app.whenReady().then(async () => {
   createWindow();
   try { globalShortcut.register('Control+Alt+D', showWindow); } catch (e) { /* hotkey taken */ }
   try { globalShortcut.register('Control+Alt+Space', () => { showWindow(); if (win) win.webContents.send('goto-chat'); }); } catch (e) { /* hotkey taken */ }
+  setupUpdater();
+  setTimeout(() => { ensureFirewall().catch((e) => logError('firewall', e)); }, 2500);
   setTimeout(() => outbox.flush(), 5000);
   // Wi-Fi often arrives after the PC has started: notice network changes, flush waiting files and refresh the tray.
   const refreshStatus = async () => {
     try {
+      firewall = await firewallOk();
       const key = localInfo().map((i) => i.ip).sort().join(',');
       const changed = key !== netKey; netKey = key;
       const names = [];

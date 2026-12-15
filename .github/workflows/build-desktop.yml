@@ -37,6 +37,11 @@ jobs:
         run: |
           npx --yes @electron/asar list dist/win-unpacked/resources/app.asar | Select-String "material-icons.woff2" | Select-Object -First 1
           if (-not (npx --yes @electron/asar list dist/win-unpacked/resources/app.asar | Select-String "material-icons.woff2")) { throw "icon font missing from the app" }
+      - name: Check the update files exist
+        run: |
+          if (-not (Test-Path dist/latest.yml)) { throw "latest.yml missing: auto-update would not work" }
+          if (-not (Test-Path dist/Diablo-PC-Setup.exe.blockmap)) { throw "blockmap missing" }
+          Get-Content dist/latest.yml
       - name: Publish (fixed direct link)
         uses: softprops/action-gh-release@v2
         with:
@@ -44,4 +49,7 @@ jobs:
           name: Diablo for Windows
           body: "Download Diablo-PC-Setup.exe and run it. Windows may say 'Windows protected your PC': click More info, then Run anyway (the app is not code-signed)."
           make_latest: false
-          files: desktop/dist/Diablo-PC-Setup.exe
+          files: |
+            desktop/dist/Diablo-PC-Setup.exe
+            desktop/dist/Diablo-PC-Setup.exe.blockmap
+            desktop/dist/latest.yml

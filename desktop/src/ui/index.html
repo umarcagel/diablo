@@ -15,6 +15,7 @@
 <div id="scroll">
 <main id="home">
   <div id="warn" class="note" hidden></div>
+  <div id="fw" class="group" hidden><button class="row" id="fwBtn"><i class="mi">shield</i><span class="t"><span class="l">Allow Diablo through the Windows firewall</span><span class="h">Without this your phone cannot send files to this PC. Windows will ask once.</span></span></button></div>
   <h2>Your phones</h2>
   <div id="phones"></div>
 
@@ -36,6 +37,7 @@
     <button class="row" id="openDir"><i class="mi">open_in_new</i><span class="t"><span class="l">Open the folder</span></span></button>
     <label class="row"><i class="mi">photo_library</i><span class="t"><span class="l">Sort into Pictures, Videos, Music</span></span><input type="checkbox" id="sort" class="switch"></label>
   </div>
+  <h2 id="actH" hidden>Recent activity</h2>
   <div id="recent" class="group" hidden></div>
 
   <h2>Folders your phone can look in</h2>
@@ -48,6 +50,7 @@
   <h2>This PC</h2>
   <div class="group">
     <label class="row"><i class="mi">power_settings_new</i><span class="t"><span class="l">Start with Windows</span><span class="h">On by default, so it is ready as soon as the PC is</span></span><input type="checkbox" id="auto" class="switch"></label>
+    <div class="row" id="updRow"><i class="mi">system_update</i><span class="t"><span class="l" id="updL">Updates</span><span class="h" id="updH"></span></span><button class="quiet" id="updBtn">Check now</button></div>
     <button class="row" id="forgetKeys" hidden><i class="mi">key_off</i><span class="t"><span class="l">Forget the AI keys on this PC</span></span></button>
   </div>
 </main>

@@ -383,6 +383,19 @@ object LinkServer {
           Inbox.add(JSONObject().put("kind", "command").put("auto", true).put("cmd", what).put("text", h.optString("text").take(500)).put("from", from))
           reply(w, JSONObject().put("ok", true))
         }
+        "speed" -> {
+          // A speed test for the computer: send it N MB of throw-away data (down), or take N MB from it and throw that away (up).
+          drain(r)
+          val mb = h.optInt("mb", 16).coerceIn(1, 64)
+          if (h.optBoolean("up")) { reply(w, JSONObject().put("ok", true)) }
+          else {
+            var left = mb * 1048576L
+            w.write(JSONObject().put("ok", true).put("size", left).toString().toByteArray())
+            val chunk = ByteArray(LinkCrypto.FRAME)
+            while (left > 0) { val n = minOf(chunk.size.toLong(), left).toInt(); w.write(chunk, 0, n); left -= n }
+            w.end()
+          }
+        }
         "snap" -> {
           drain(r)
           // The notes, tasks and alarms Diablo last wrote for computers (written by the app; see syncPcSnapshot).

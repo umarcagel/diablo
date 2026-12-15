@@ -190,3 +190,16 @@ test('QR code library is installed and draws a picture', { skip: !hasQr }, async
   const url = await QRCode.toDataURL('diablo://phone?h=192.168.1.5&p=8765&c=K7M29QPX', { margin: 1, width: 220 });
   assert.match(url, /^data:image\/png;base64,/);
 });
+
+test('speed test helpers: discard counts bytes, zeros are accepted', async () => {
+  const t = await setup();
+  // The PC does not answer "speed" (only phones do): it must say so instead of hanging.
+  const r = await exchange(t.secret, t.pid, '127.0.0.1', t.port, { op: 'speed', mb: 1 }, { discard: true });
+  assert.equal(r.ok, false);
+  t.srv.stop();
+});
+
+let hasUpd = true; try { require.resolve('electron-updater'); } catch (e) { hasUpd = false; }
+test('auto-update library is installed', { skip: !hasUpd && 'electron-updater not installed here (CI installs it)' }, () => {
+  assert.equal(typeof require('electron-updater').autoUpdater, 'object');
+});

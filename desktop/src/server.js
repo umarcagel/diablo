@@ -84,6 +84,7 @@ function createServer(ctx) {
       if (seen.has(sid)) { sock.destroy(); return; }
       seen.set(sid, now);
       const from = isPair ? '' : ctx.config.peerName(pid);
+      if (!isPair && ctx.onContact) ctx.onContact(pid);
       if (isPair && h.op !== 'pair') { await r.drain().catch(() => {}); await reply({ ok: false, error: 'Not in pairing mode.' }); return; }
       const fail = (why, soft) => reply({ ok: false, error: why, soft: !!soft });
       switch (h.op) {
@@ -135,7 +136,7 @@ function createServer(ctx) {
           }
           let fo; try { fo = fs.createWriteStream(part, { flags: append ? 'a' : 'w' }); } catch (e) { await r.drain().catch(() => {}); await fail('This PC cannot save files in that folder.', true); return; }
           let ioErr = null; fo.on('error', (e) => { ioErr = e.message; });
-          let written = append ? resumeAt : 0;
+          let written = append ? resumeAt : 0; const t0 = Date.now(); const startAt = written;
           if (ctx.onBusy) ctx.onBusy({ state: 'receiving', name: dest ? path.basename(dest) : clean, from, size: declared, done: written });
           try {
             for (;;) {
@@ -146,10 +147,12 @@ function createServer(ctx) {
               if (ctx.onBusy) ctx.onBusy({ state: 'receiving', name: path.basename(dest), from, size: declared, done: written });
             }
           } finally { await new Promise((res) => fo.end(res)); if (ctx.onBusy) ctx.onBusy({ state: 'idle' }); }
+          if (ioErr && ctx.onFailed) ctx.onFailed({ name: path.basename(dest), from, error: ioErr });
           if (ioErr) { await reply({ ok: false, soft: true, error: `${ctx.config.name} could not write the file (${ioErr}).` }); return; }
+          if (declared > 0 && written !== declared && ctx.onFailed) ctx.onFailed({ name: path.basename(dest), from, error: 'The transfer stopped part way. It carries on when the phone tries again.' });
           if (declared > 0 && written !== declared) { if (!tid) fs.rmSync(part, { force: true }); await reply({ ok: false, soft: true, error: 'The file did not arrive completely.' }); return; }
           try { fs.renameSync(part, dest); } catch (e) { fs.rmSync(part, { force: true }); await reply({ ok: false, soft: true, error: 'Could not save the finished file.' }); return; }
-          if (ctx.onReceived) ctx.onReceived({ path: dest, name: path.basename(dest), size: written, from, pid });
+          if (ctx.onReceived) ctx.onReceived({ path: dest, name: path.basename(dest), size: written, from, pid, ms: Date.now() - t0, bytes: written - startAt });
           await reply({ ok: true, path: dest });
           break;
         }
@@ -219,7 +222,7 @@ function createServer(ctx) {
     if (ctx.onBusy) ctx.onBusy({ state: 'sending', name, size: st.size, done: from });
     let done = from;
     try {
-      for await (const chunk of fs.createReadStream(file, { start: from, highWaterMark: FRAME })) {
+      for await (const chunk of fs.createReadStream(file, { start: from, highWaterMark: 1 << 20 })) {
         for (let o = 0; o < chunk.length; o += FRAME) { const piece = chunk.subarray(o, o + FRAME); await w.write(piece); done += piece.length; if (ctx.onBusy) ctx.onBusy({ state: 'sending', name, size: st.size, done }); }
       }
     } finally { if (ctx.onBusy) ctx.onBusy({ state: 'idle' }); }
@@ -230,7 +233,7 @@ function createServer(ctx) {
     start() {
       return new Promise((resolve) => {
         const tryPort = (p, last) => {
-          const s = net.createServer((sock) => { handle(sock); });
+          const s = net.createServer({ highWaterMark: 1 << 20 }, (sock) => { handle(sock); });
           s.once('error', (e) => { if (!last) tryPort(0, true); else resolve(0); });
           s.listen(p, () => { server = s; port = s.address().port; resolve(port); });
         };

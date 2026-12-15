@@ -48,6 +48,7 @@ function render() {
         <button class="tile" data-a="look">${mi('folder_open')}Its files</button>
         <button class="tile" data-a="notes">${mi('edit_note')}Notes &amp; tasks</button>
         <button class="tile" data-a="clip">${mi('content_paste')}Send clipboard</button>
+        <button class="tile" data-a="speed">${mi('speed')}Speed test</button>
         <button class="tile" data-a="ring">${mi('notifications_active')}Ring it</button>
         <button class="tile" data-a="say">${mi('record_voice_over')}Say on phone</button>
         <button class="tile" data-a="openapp">${mi('open_in_new')}Open an app</button>
@@ -59,9 +60,15 @@ function render() {
     d.addEventListener('mouseenter', () => { target = p.pid; });
     ph.appendChild(d); check(p.pid);
   });
-  const rc = $('recent'); rc.hidden = !st.recent.length;
-  rc.innerHTML = st.recent.slice(0, 6).map((r, i) => `<button class="row" data-i="${i}">${mi('insert_drive_file')}<span class="t"><span class="l">${esc(r.name)}</span><span class="h">from ${esc(r.from || 'phone')} · tap to show</span></span></button>`).join('');
-  rc.onclick = (e) => { const b = e.target.closest('[data-i]'); if (b) api.showItem(st.recent[b.dataset.i].path); };
+  const act8 = (st.activity || []).slice(0, 8);
+  const rc = $('recent'); rc.hidden = !act8.length; $('actH').hidden = !act8.length;
+  rc.innerHTML = act8.map((r, i) => `<button class="row${r.ok ? '' : ' danger'}" data-i="${i}">${mi(!r.ok ? 'error_outline' : r.dir === 'in' ? 'south' : 'north')}<span class="t"><span class="l">${esc(r.name)}</span><span class="h">${r.ok ? `${r.dir === 'in' ? 'from ' + esc(r.from || 'phone') : 'to ' + esc(r.to || 'phone')} · ${size(r.size || 0)}${r.speed ? ' · ' + r.speed.toFixed(1) + ' MB/s' : ''}${r.path ? ' · tap to show' : ''}` : 'failed: ' + esc(r.error || 'unknown')}</span></span></button>`).join('');
+  rc.onclick = (e) => { const b = e.target.closest('[data-i]'); const r = b && act8[b.dataset.i]; if (r && r.path) api.showItem(r.path); };
+  $('fw').hidden = st.firewall !== false;
+  const u = st.update || {}; $('updRow').hidden = !st.packaged;
+  $('updL').textContent = u.state === 'ready' ? 'Update ready: ' + u.version : 'Updates';
+  $('updH').textContent = { idle: 'Checked automatically', checking: 'Checking…', current: 'You have the newest version', downloading: 'Downloading ' + (u.version || '') + '…', ready: 'Installs when Diablo restarts', error: 'Could not check. Will try again later.' }[u.state || 'idle'];
+  $('updBtn').textContent = u.state === 'ready' ? 'Restart now' : 'Check now'; $('updBtn').disabled = u.state === 'checking' || u.state === 'downloading';
   $('roots').innerHTML = (st.roots || []).map((r, i) => `<div class="item"><span class="t">${esc(r)}</span><button class="quiet" data-i="${i}">Stop sharing</button></div>`).join('');
   $('roots').onclick = async (e) => { const i = e.target.dataset && e.target.dataset.i; if (i !== undefined) { st = await api.removeRoot(st.roots[i]); render(); } };
 }
@@ -70,7 +77,10 @@ async function check(pid) {
   const r = await api.check(pid);
   const dot = $('dot-' + pid); const info = $('info-' + pid); if (!dot) return;
   dot.classList.toggle('on', !!r.ok);
+  const ls = (st.phones.find((x) => x.pid === pid) || {}).lastSeen;
+  const reach = !ls ? ' · phone has not contacted this PC yet' : ' · phone reached this PC ' + (Date.now() - ls < 120000 ? 'just now' : new Date(ls).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
   info.textContent = r.ok ? (r.bat >= 0 ? `online · battery ${r.bat}%${r.chg ? ' (charging)' : ''}` : 'online') : 'not found on this Wi-Fi';
+  if (r.ok) info.textContent += reach;
 }
 
 let pendingCmd = null;
@@ -83,6 +93,10 @@ async function act(p, a) {
   } else if (a === 'ring') { const r = await api.ring(p.pid); say(r.ok ? 'Ringing the phone.' : (r.error || 'Could not ring.')); }
   else if (a === 'clip') { const r = await api.sendClipboard(p.pid); say(r.ok ? 'Clipboard text sent.' : (r.error || 'Could not send.')); }
   else if (a === 'rm') { if (confirm('Remove ' + p.name + '? You can pair again later.')) { st = await api.removePhone(p.pid); render(); } }
+  else if (a === 'speed') {
+    say('Testing… about 10 seconds.'); const r = await api.speedTest(p.pid);
+    say(r.ok ? `Phone → PC ${r.fromPhone.toFixed(1)} MB/s · PC → phone ${r.toPhone.toFixed(1)} MB/s${r.wifi ? ` · ${r.wifi.band} Wi-Fi` : ''}. ${r.advice}` : (r.error || 'Speed test failed.'));
+  }
   else if (a === 'look') openBrowse(p);
   else if (a === 'notes') openNotes(p);
   else if (a === 'say' || a === 'openapp') {
@@ -254,12 +268,18 @@ $('auto').onchange = async (e) => { st = await api.setAutoStart(e.target.checked
 $('addRoot').onclick = async () => { st = await api.addRoot(); render(); };
 $('forgetKeys').onclick = async () => { if (confirm('Forget the AI keys on this PC? You can get them from the phone again.')) { st = await api.clearKeys(); render(); } };
 
+let samples = [];
 api.onBusy((b) => {
   const bar = $('bar');
-  if (b.state === 'idle') { bar.hidden = true; return; }
+  if (b.state === 'idle') { bar.hidden = true; samples = []; return; }
+  const now = Date.now(); samples.push([now, b.done || 0]); samples = samples.filter((x) => now - x[0] < 4000);
+  if (!b.done) samples = [[now, 0]];
+  let rate = 0; if (samples.length > 1) { const f = samples[0]; const l = samples[samples.length - 1]; rate = (l[1] - f[1]) / Math.max(0.2, (l[0] - f[0]) / 1000); }
+  const left = rate > 0 && b.size ? Math.max(0, Math.ceil((b.size - b.done) / rate)) : 0;
+  b.rate = rate; b.left = left;
   bar.hidden = false;
   const verb = b.state === 'sending' ? 'Sending' : 'Receiving';
-  $('barText').textContent = `${verb} ${b.name || ''}${b.total > 1 ? ` (${b.index}/${b.total})` : ''}${b.size ? ' · ' + Math.min(100, Math.round((b.done / b.size) * 100)) + '%' : ''}`;
+  $('barText').textContent = `${verb} ${b.name || ''}${b.total > 1 ? ` (${b.index}/${b.total})` : ''}${b.size ? ' · ' + Math.min(100, Math.round((b.done / b.size) * 100)) + '%' : ''}${b.rate > 1024 ? ' · ' + (b.rate / 1048576).toFixed(1) + ' MB/s' : ''}${b.left ? ' · ' + (b.left > 90 ? Math.ceil(b.left / 60) + ' min' : b.left + ' s') + ' left' : ''}`;
   $('barFill').style.width = b.size ? Math.min(100, (b.done / b.size) * 100) + '%' : '30%';
 });
 api.onRecent(async () => { st = await api.state(); if (page() === 'home') render(); });
@@ -276,5 +296,11 @@ window.addEventListener('drop', async (e) => {
   const files = [...e.dataTransfer.files].map((f) => api.pathOf(f)).filter(Boolean);
   if (files.length) { const r = await api.sendPaths(pid, files); const m = $('msg-' + pid); if (m) m.textContent = r.queued ? `Phone not reachable. ${r.queued} waiting.` : r.ok ? `Sent ${r.sent} file${r.sent === 1 ? '' : 's'}.` : r.error; }
 });
+
+$('fwBtn').onclick = async () => { const r = await api.allowFirewall(); st = r.state; render(); };
+$('updBtn').onclick = async () => { if ((st.update || {}).state === 'ready') return api.installUpdate(); st = await api.checkUpdate(); render(); };
+// Esc and the mouse "back" button go back one step, like the arrow.
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('back').hidden) { e.preventDefault(); $('back').click(); } });
+window.addEventListener('mouseup', (e) => { if (e.button === 3 && !$('back').hidden) { e.preventDefault(); $('back').click(); } });
 
 (async () => { st = await api.state(); show('home'); render(); setInterval(async () => { st = await api.state(); }, 30000); })();

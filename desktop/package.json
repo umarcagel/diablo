@@ -1,13 +1,13 @@
 {
   "name": "diablo-pc",
   "productName": "Diablo",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Diablo for Windows: receive files from your phone, send files to it, look in its folders.",
   "main": "src/main.js",
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node scripts/copy-assets.js && node --test test/link.check.js",
+    "test": "node scripts/copy-assets.js && node --test test/link.check.js test/ui.check.js",
     "dist": "node scripts/copy-assets.js && electron-builder --win nsis --x64 --publish never",
     "prestart": "node scripts/copy-assets.js"
   },
@@ -46,9 +46,16 @@
       "artifactName": "Diablo-PC-Setup.exe",
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false
-    }
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://github.com/umarcagel/diablo/releases/download/windows-latest/"
+      }
+    ]
   },
   "dependencies": {
-    "qrcode": "1.5.4"
+    "qrcode": "1.5.4",
+    "electron-updater": "6.3.9"
   }
 }

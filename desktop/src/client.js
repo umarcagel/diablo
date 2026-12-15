@@ -13,7 +13,7 @@ const ZERO = '0000000000000000';
  * Resolves to the answer ({ok, ...}); problems come back as {ok:false, error, unreachable?, hungup?}.
  */
 async function exchange(secret, pidHex, host, port, header, opts = {}) {
-  const sock = new net.Socket();
+  const sock = new net.Socket({ highWaterMark: 1 << 20 });
   const onBytes = opts.onBytes || (() => {});
   try {
     await new Promise((res, rej) => {
@@ -44,13 +44,21 @@ async function exchange(secret, pidHex, host, port, header, opts = {}) {
 
     await w.json(h);
     if (opts.bodyPath) {
-      const fd = fs.createReadStream(opts.bodyPath, { start: Math.max(0, opts.skip || 0), highWaterMark: FRAME });
+      const fd = fs.createReadStream(opts.bodyPath, { start: Math.max(0, opts.skip || 0), highWaterMark: 1 << 20 });
       for await (const chunk of fd) {
         for (let o = 0; o < chunk.length; o += FRAME) { const piece = chunk.subarray(o, o + FRAME); await w.write(piece); onBytes(piece.length); }
       }
     }
+    if (opts.bodyZeros) { // speed test: throw-away data
+      const z = Buffer.alloc(FRAME);
+      for (let left = opts.bodyZeros; left > 0; left -= FRAME) await w.write(left >= FRAME ? z : z.subarray(0, left));
+    }
     await w.end();
     const resp = await r.json();
+    if (opts.discard && resp.ok) { // speed test: count what arrives
+      let n = 0; for (;;) { const b = await r.read(); if (b.length === 0) break; n += b.length; }
+      resp.got = n; return resp;
+    }
 
     if (opts.saveTo && resp.ok) {
       const dest = opts.saveTo;

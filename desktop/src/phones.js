@@ -106,7 +106,22 @@ function createPhones(config) {
     return { ok: false, error: (last && last.error) || 'Could not pair.' };
   }
 
-  return { quick, requestKeys, command, snap, change, find, hello, sendFile, list, fetchFile, sendText, ring, pair };
+  /** Measures the real link, both ways, with throw-away data (needs Diablo 3.19 or newer on the phone). */
+  async function speedTest(pid, mb = 24) {
+    const loc = await find(pid);
+    if (!loc) return { ok: false, error: 'Could not find that phone. Is it on the same Wi-Fi?' };
+    let t = Date.now();
+    const down = await call(pid, loc.host, loc.port, { op: 'speed', mb }, { discard: true });
+    const dms = Date.now() - t;
+    if (!down.ok) return { ok: false, error: /Unknown request/i.test(down.error || '') ? 'The phone needs the newest Diablo (3.19.0) for the speed test.' : (down.error || 'The test failed.') };
+    t = Date.now();
+    const up = await call(pid, loc.host, loc.port, { op: 'speed', mb, up: true }, { bodyZeros: mb * 1048576 });
+    const ums = Date.now() - t;
+    const mbps = (bytes, ms) => (ms > 0 ? bytes / 1048576 / (ms / 1000) : 0);
+    return { ok: true, fromPhone: mbps(down.got || 0, dms), toPhone: up.ok ? mbps(mb * 1048576, ums) : 0 };
+  }
+
+  return { speedTest, quick, requestKeys, command, snap, change, find, hello, sendFile, list, fetchFile, sendText, ring, pair };
 }
 
 module.exports = { createPhones };
