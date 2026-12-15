@@ -67,9 +67,18 @@ function render() {
   $('fw').hidden = st.firewall !== false;
   $('fwH').textContent = st.firewall === false ? 'Blocked. Your phone cannot send files to this PC.' : 'Allowed'; $('fwBtn2').hidden = st.firewall !== false; $('fwRow').hidden = false;
   const u = st.update || {}; $('updRow').hidden = !st.packaged;
-  $('updL').textContent = u.state === 'ready' ? 'Update ready: ' + u.version : 'Updates';
-  $('updH').textContent = { idle: 'Checked automatically', checking: 'Checking…', current: 'You have the newest version', downloading: 'Downloading ' + (u.version || '') + '…', ready: 'Installs when Diablo restarts', error: 'Could not check. Will try again later.' }[u.state || 'idle'];
-  $('updBtn').textContent = u.state === 'ready' ? 'Restart now' : 'Check now'; $('updBtn').disabled = u.state === 'checking' || u.state === 'downloading';
+  const ver = 'Diablo ' + (st.version || '');
+  $('updL').textContent = { ready: 'Update ready: ' + u.version, downloading: 'Updating to ' + u.version, failed: 'Update ' + u.version + ' available' }[u.state] || ver;
+  $('updH').textContent = {
+    idle: 'Checks by itself every hour', checking: 'Checking…', current: 'You have the newest version',
+    downloading: u.percent ? 'Downloading ' + u.percent + '%' + (u.speed > 1048576 ? ' · ' + (u.speed / 1048576).toFixed(1) + ' MB/s' : '') + '. Diablo restarts by itself.' : 'Starting the download…',
+    ready: 'Diablo is restarting to finish the update', failed: 'Diablo could not install it by itself: ' + (u.error || 'unknown reason'), error: 'Could not check: ' + (u.error || 'unknown reason'),
+  }[u.state || 'idle'];
+  $('updBtn').textContent = u.state === 'ready' ? 'Restart now' : u.state === 'downloading' ? 'Update now' : 'Check for updates';
+  $('updBtn').disabled = u.state === 'checking';
+  $('updBar').hidden = !(u.state === 'downloading' || u.state === 'ready');
+  $('updFill').style.width = (u.state === 'ready' ? 100 : (u.percent || 3)) + '%';
+  $('dlBtn').hidden = !(u.state === 'failed' || u.state === 'error');
   $('roots').innerHTML = (st.roots || []).map((r, i) => `<div class="item"><span class="t">${esc(r)}</span><button class="quiet" data-i="${i}">Stop sharing</button></div>`).join('');
   $('roots').onclick = async (e) => { const i = e.target.dataset && e.target.dataset.i; if (i !== undefined) { st = await api.removeRoot(st.roots[i]); render(); } };
 }
@@ -306,7 +315,8 @@ $('diagBtn').onclick = async () => {
   st = await api.state(); render();
 };
 $('fwBtn').onclick = async () => { const r = await api.allowFirewall(); st = r.state; render(); };
-$('updBtn').onclick = async () => { if ((st.update || {}).state === 'ready') return api.installUpdate(); st = await api.checkUpdate(); render(); };
+$('updBtn').onclick = async () => { st = await api.checkUpdate(); render(); };
+$('dlBtn').onclick = () => api.openInstaller();
 // Esc and the mouse "back" button go back one step, like the arrow.
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('back').hidden) { e.preventDefault(); $('back').click(); } });
 window.addEventListener('mouseup', (e) => { if (e.button === 3 && !$('back').hidden) { e.preventDefault(); $('back').click(); } });

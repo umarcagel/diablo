@@ -42,7 +42,16 @@ jobs:
           if (-not (Test-Path dist/latest.yml)) { throw "latest.yml missing: auto-update would not work" }
           if (-not (Test-Path dist/Diablo-PC-Setup.exe.blockmap)) { throw "blockmap missing" }
           Get-Content dist/latest.yml
-      - name: Publish (fixed direct link)
+      - name: Check latest.yml matches the installer and the version
+        shell: bash
+        run: |
+          want=$(node -p "require('./package.json').version")
+          got=$(grep -m1 '^version:' dist/latest.yml | sed "s/version: *//; s/['\"]//g")
+          [ "$want" = "$got" ] || { echo "latest.yml says $got but package.json says $want"; exit 1; }
+          sha=$(openssl dgst -sha512 -binary dist/Diablo-PC-Setup.exe | openssl base64 -A)
+          grep -q "$sha" dist/latest.yml || { echo "latest.yml checksum does not match the installer"; exit 1; }
+          echo "update files agree: $got"
+      - name: Publish the installer first
         uses: softprops/action-gh-release@v2
         with:
           tag_name: windows-latest
@@ -52,4 +61,9 @@ jobs:
           files: |
             desktop/dist/Diablo-PC-Setup.exe
             desktop/dist/Diablo-PC-Setup.exe.blockmap
-            desktop/dist/latest.yml
+      - name: Publish the version file last (so nobody is told about a version that is not there yet)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-latest
+          make_latest: false
+          files: desktop/dist/latest.yml

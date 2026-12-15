@@ -70,3 +70,5 @@ textarea{min-height:200px;width:100%;resize:vertical}
 
 .step{padding:8px 0;border-bottom:1px solid var(--line)}.step.bad b{color:var(--accent)}
 #addr{margin-top:8px;width:100%;box-sizing:border-box}
+
+.updbar{height:4px;background:var(--line);border-radius:2px;margin:0 16px 8px;overflow:hidden}.updbar div{height:100%;background:var(--accent);transition:width .3s}

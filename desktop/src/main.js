@@ -20,7 +20,7 @@ function logError(where, e) { try { fs.appendFileSync(path.join(app.getPath('use
 process.on('uncaughtException', (e) => logError('uncaughtException', e));
 process.on('unhandledRejection', (e) => logError('unhandledRejection', e));
 
-let update = { state: 'idle', version: '' }; let updater = null; let firewall = true; const activity = []; const contact = {}; let pairing = null; let netKey = ''; let keysWaitUntil = 0; let outbox = null; let win = null; let tray = null; let config = null; let phones = null; let server = null; let responder = null;
+let firewall = true; const activity = []; const contact = {}; let pairing = null; let netKey = ''; let keysWaitUntil = 0; let outbox = null; let win = null; let tray = null; let config = null; let phones = null; let server = null; let responder = null;
 const recent = [];
 let busy = { state: 'idle' };
 let quitting = false;
@@ -84,19 +84,27 @@ function addActivity(a) {
   if (win && !win.isDestroyed()) win.webContents.send('recent');
 }
 
+let upd = null;
 function setupUpdater() {
-  if (!app.isPackaged) return;
-  try { updater = require('electron-updater').autoUpdater; } catch (e) { logError('updater', e); return; }
-  updater.autoDownload = true; updater.autoInstallOnAppQuit = true; updater.logger = null;
-  const emit = () => { if (win && !win.isDestroyed()) win.webContents.send('recent'); if (tray) tray.setContextMenu(trayMenu()); };
-  updater.on('update-available', (i) => { update = { state: 'downloading', version: i.version }; emit(); });
-  updater.on('update-not-available', () => { update = { state: 'current', version: '' }; emit(); });
-  updater.on('update-downloaded', (i) => { update = { state: 'ready', version: i.version }; notify('Diablo update ready', 'Version ' + i.version + ' installs when you restart Diablo.'); emit(); });
-  updater.on('error', (e) => { logError('update', e); if (update.state === 'checking') update = { state: 'error', version: '' }; emit(); });
-  setTimeout(checkUpdate, 20000);
-  setInterval(checkUpdate, 4 * 3600 * 1000);
+  let updater = null;
+  if (app.isPackaged) {
+    try { updater = require('electron-updater').autoUpdater; updater.autoDownload = true; updater.autoInstallOnAppQuit = true; updater.logger = null; } catch (e) { logError('updater', e); updater = null; }
+  }
+  const { createUpdates, INSTALLER } = require('./updates');
+  const install = () => { quitting = true; if (updater) updater.quitAndInstall(true, true); else shell.openExternal(INSTALLER); };
+  let told = '';
+  upd = createUpdates({
+    current: app.getVersion(), updater, install,
+    log: (t) => logError('update', t),
+    onChange: (u) => {
+      if (win && !win.isDestroyed()) win.webContents.send('recent');
+      if (tray) tray.setContextMenu(trayMenu());
+      if (u.state === 'ready' && told !== u.version) { told = u.version; notify('Diablo update ready', 'Version ' + u.version + ' installs when Diablo restarts, or press Restart now.'); }
+    },
+  });
+  setTimeout(() => upd.check(), 5000);
+  setInterval(() => upd.check(), 3600 * 1000);
 }
-function checkUpdate() { if (!updater || update.state === 'downloading' || update.state === 'ready') return; update = { state: 'checking', version: '' }; if (win && !win.isDestroyed()) win.webContents.send('recent'); updater.checkForUpdates().catch((e) => { logError('update', e); update = { state: 'error', version: '' }; }); }
 
 function startupBlocked() {
   try { if (config.data.autoStartOff) return false; const l = app.getLoginItemSettings({ args: ['--hidden'] }); return l.executableWillLaunchAtLogin === false; } catch (e) { return false; }
@@ -117,7 +125,7 @@ function state() {
     startupBlocked: startupBlocked(),
     roots: config.data.roots || [],
     phones: config.peerIds().map((pid) => ({ pid, name: config.peerName(pid), waiting: outbox ? outbox.count(pid) : 0, lastSeen: contact[pid] || 0 })),
-    activity, update, firewall, packaged: app.isPackaged,
+    activity, update: upd ? upd.get() : { state: 'idle' }, firewall, packaged: app.isPackaged,
     recent,
     version: app.getVersion(),
     hasKeys: config.getAi().length > 0,
@@ -174,7 +182,9 @@ function trayMenu() {
     items.push({ label: 'Send clipboard text to ' + n, click: async () => { const t = clipboard.readText(); if (!t) return notify('Clipboard is empty', 'Copy some text first.'); const r = await phones.sendText(pid, t, t.slice(0, 40), 'text'); notify(r.ok ? 'Sent to ' + n : 'Could not send', r.ok ? t.slice(0, 60) : (r.error || '')); } });
     items.push({ label: 'Ring ' + n, click: () => phones.ring(pid) });
   }
-  if (update.state === 'ready') items.unshift({ label: 'Restart to update to ' + update.version, click: () => { quitting = true; updater.quitAndInstall(true, true); } });
+  const u = upd ? upd.get() : { state: 'idle' };
+  if (u.state === 'ready') items.unshift({ label: 'Restart to update to ' + u.version, click: () => upd.installNow() });
+  else if (u.state !== 'checking' && u.state !== 'downloading') items.unshift({ label: 'Check for updates', click: () => upd && upd.check({ install: true }) });
   items.push({ type: 'separator' }, { label: 'Open received files', click: () => shell.openPath(config.receiveDir) }, { label: 'Quit Diablo', click: async () => { const r = await dialog.showMessageBox({ type: 'question', buttons: ['Keep running', 'Quit'], defaultId: 0, cancelId: 0, title: 'Quit Diablo?', message: 'Quit Diablo?', detail: 'Your PC will stop receiving files from your phone until Windows starts it again.' }); if (r.response === 1) { quitting = true; app.quit(); } } });
   return Menu.buildFromTemplate(items);
 }
@@ -234,6 +244,7 @@ function ipc() {
     const ip = phones.parseAddress(addr) || (found[0] && found[0].host) || '';
     if (ip) { const ok = await canConnect(ip, 8765, 2500); add('Reaching the phone at ' + ip, ok, ok ? 'Connected' : 'No connection', ok ? '' : 'The phone may be on a different Wi-Fi, or Diablo is closed on it, or the router blocks devices from talking to each other (guest network).'); }
     else add('Reaching the phone', false, 'No address to try', 'Type the phone address (shown on Add a PC) in the box and run the check again.');
+    { const u = upd ? upd.get() : { state: 'idle' }; add('Updates', u.state !== 'error' && u.state !== 'failed', ({ idle: 'Not checked yet', checking: 'Checking', current: 'Newest version', downloading: 'Downloading ' + u.version, ready: 'Ready: ' + u.version, failed: 'Version ' + u.version + ' exists but could not install: ' + u.error, error: u.error })[u.state] || u.state, u.state === 'failed' || u.state === 'error' ? 'Use Download the new installer in the Updates row.' : ''); }
     add('Pairing code window on this PC', true, pairingActive() ? 'Open' : 'Not needed unless you show a QR code');
     try { fs.appendFileSync(path.join(app.getPath('userData'), 'diablo-pc.log'), new Date().toISOString() + ' check: ' + JSON.stringify(steps) + '\n'); } catch (x) { /* ignore */ }
     return steps;
@@ -243,8 +254,9 @@ function ipc() {
   ipcMain.handle('sendClipboard', async (e, pid) => { const t = clipboard.readText(); if (!t) return { ok: false, error: 'The clipboard is empty. Copy some text first.' }; return phones.sendText(String(pid), t, t.slice(0, 40), 'text'); });
   ipcMain.handle('allowFirewall', async () => { const ok = await allowFirewall(); return { ok, state: state() }; });
   ipcMain.handle('speedTest', async (e, pid) => { const r = await phones.speedTest(String(pid)); if (!r.ok) return r; const wifi = await wifiInfo(); return { ...r, wifi, advice: speedAdvice(r, wifi) }; });
-  ipcMain.handle('checkUpdate', () => { checkUpdate(); return state(); });
-  ipcMain.handle('installUpdate', () => { if (updater && update.state === 'ready') { quitting = true; updater.quitAndInstall(true, true); } return true; });
+  ipcMain.handle('checkUpdate', () => { if (upd) upd.check({ install: true }); return state(); });
+  ipcMain.handle('openInstaller', () => { shell.openExternal(require('./updates').INSTALLER); return true; });
+  ipcMain.handle('installUpdate', () => { if (upd) upd.installNow(); return true; });
   ipcMain.handle('pairStart', async () => {
     const ip = myAddress(); const port = server.port();
     if (!ip || !port) return { ok: false, error: 'This PC is not on a network yet. Connect to Wi-Fi first.' };
