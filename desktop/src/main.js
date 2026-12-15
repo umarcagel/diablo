@@ -8,7 +8,7 @@ const os = require('os');
 const { Config } = require('./config');
 const { createServer } = require('./server');
 const { createPhones } = require('./phones');
-const { startResponder, localInfo } = require('./discovery');
+const { startResponder, localInfo, discover, canConnect } = require('./discovery');
 const { codeSecret } = require('./crypto');
 const { createOutbox } = require('./outbox');
 const { askAI, validKeys } = require('./ai');
@@ -54,8 +54,7 @@ async function allowFirewall() {
 }
 async function ensureFirewall() {
   firewall = await firewallOk();
-  if (firewall || (config.data.fwAsks || 0) >= 3) return;
-  config.set('fwAsks', (config.data.fwAsks || 0) + 1);
+  if (firewall) return;
   const r = await dialog.showMessageBox({ type: 'question', buttons: ['Allow', 'Not now'], defaultId: 0, cancelId: 1, title: 'Diablo', message: 'Let your phone send files to this PC?', detail: 'Windows blocks phones from connecting to this PC unless you allow it. Click Allow, then Yes on the Windows permission window that follows. This is asked once.' });
   if (r.response === 0) await allowFirewall();
 }
@@ -219,7 +218,26 @@ function ipc() {
   ipcMain.handle('showItem', (e, p) => { shell.showItemInFolder(String(p)); });
   ipcMain.handle('setAutoStart', (e, on) => { config.set('autoStartOff', !on); app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden'] }); return state(); });
   ipcMain.handle('setSort', (e, on) => { config.set('sort', !!on); return state(); });
-  ipcMain.handle('pair', (e, code) => phones.pair(String(code)).then((r) => ({ ...r, state: state() })));
+  ipcMain.handle('pair', async (e, code, addr) => {
+    let r; try { r = await phones.pair(String(code), String(addr || '')); } catch (err) { logError('pair', err); r = { ok: false, error: 'Pairing failed: ' + (err && err.message || err) }; }
+    return { ...r, state: state() };
+  });
+  ipcMain.handle('diagnose', async (e, addr) => {
+    const steps = []; const add = (label, ok, detail, fix) => steps.push({ label, ok, detail, fix: fix || '' });
+    add('Diablo on this PC', true, 'Version ' + app.getVersion());
+    firewall = await firewallOk();
+    add('Windows firewall allows Diablo', firewall, firewall ? 'Allowed' : 'Blocked or not set up', firewall ? '' : 'Press "Allow Diablo through the firewall" below and answer Yes.');
+    const nets = localInfo();
+    add('This PC is on a network', nets.length > 0, nets.map((n) => n.ip).join(', ') || 'No network found', nets.length ? '' : 'Connect this PC to the same Wi-Fi as the phone.');
+    const found = await discover(2000);
+    add('The phone answers the search', found.length > 0, found.length ? found.map((d) => d.host + (d.pairing ? ' (showing a code)' : '')).join(', ') : 'Nobody answered', found.length ? '' : 'Open Diablo on the phone and keep it on screen. If the firewall row is red above, fix that first.');
+    const ip = phones.parseAddress(addr) || (found[0] && found[0].host) || '';
+    if (ip) { const ok = await canConnect(ip, 8765, 2500); add('Reaching the phone at ' + ip, ok, ok ? 'Connected' : 'No connection', ok ? '' : 'The phone may be on a different Wi-Fi, or Diablo is closed on it, or the router blocks devices from talking to each other (guest network).'); }
+    else add('Reaching the phone', false, 'No address to try', 'Type the phone address (shown on Add a PC) in the box and run the check again.');
+    add('Pairing code window on this PC', true, pairingActive() ? 'Open' : 'Not needed unless you show a QR code');
+    try { fs.appendFileSync(path.join(app.getPath('userData'), 'diablo-pc.log'), new Date().toISOString() + ' check: ' + JSON.stringify(steps) + '\n'); } catch (x) { /* ignore */ }
+    return steps;
+  });
   ipcMain.handle('removePhone', (e, pid) => { config.removePeer(String(pid)); return state(); });
   ipcMain.handle('check', (e, pid) => phones.hello(String(pid)));
   ipcMain.handle('sendClipboard', async (e, pid) => { const t = clipboard.readText(); if (!t) return { ok: false, error: 'The clipboard is empty. Copy some text first.' }; return phones.sendText(String(pid), t, t.slice(0, 40), 'text'); });

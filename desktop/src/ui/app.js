@@ -65,6 +65,7 @@ function render() {
   rc.innerHTML = act8.map((r, i) => `<button class="row${r.ok ? '' : ' danger'}" data-i="${i}">${mi(!r.ok ? 'error_outline' : r.dir === 'in' ? 'south' : 'north')}<span class="t"><span class="l">${esc(r.name)}</span><span class="h">${r.ok ? `${r.dir === 'in' ? 'from ' + esc(r.from || 'phone') : 'to ' + esc(r.to || 'phone')} · ${size(r.size || 0)}${r.speed ? ' · ' + r.speed.toFixed(1) + ' MB/s' : ''}${r.path ? ' · tap to show' : ''}` : 'failed: ' + esc(r.error || 'unknown')}</span></span></button>`).join('');
   rc.onclick = (e) => { const b = e.target.closest('[data-i]'); const r = b && act8[b.dataset.i]; if (r && r.path) api.showItem(r.path); };
   $('fw').hidden = st.firewall !== false;
+  $('fwH').textContent = st.firewall === false ? 'Blocked. Your phone cannot send files to this PC.' : 'Allowed'; $('fwBtn2').hidden = st.firewall !== false; $('fwRow').hidden = false;
   const u = st.update || {}; $('updRow').hidden = !st.packaged;
   $('updL').textContent = u.state === 'ready' ? 'Update ready: ' + u.version : 'Updates';
   $('updH').textContent = { idle: 'Checked automatically', checking: 'Checking…', current: 'You have the newest version', downloading: 'Downloading ' + (u.version || '') + '…', ready: 'Installs when Diablo restarts', error: 'Could not check. Will try again later.' }[u.state || 'idle'];
@@ -241,7 +242,7 @@ $('code').addEventListener('input', (e) => { e.target.value = e.target.value.rep
 $('pairBtn').onclick = async () => {
   const code = $('code').value.trim(); if (!code) return;
   $('pairMsg').textContent = 'Looking for the phone…';
-  const r = await api.pair(code);
+  let r; try { r = await api.pair(code, $('addr').value.trim()); } catch (e) { r = { ok: false, error: 'Something went wrong: ' + (e && e.message || e) }; }
   if (r.ok) { st = r.state; $('code').value = ''; $('pairMsg').textContent = 'Paired with ' + r.name + '.'; render(); } else $('pairMsg').textContent = r.error;
 };
 let qrTimer = null;
@@ -251,8 +252,8 @@ $('qrBtn').onclick = async () => {
   const r = await api.pairStart();
   if (!r.ok) { box.hidden = false; box.innerHTML = `<div class="hint">${esc(r.error || 'Could not start.')}</div>`; return; }
   box.hidden = false;
-  box.innerHTML = `<img src="${r.qr}" alt="QR code"><div class="code">${esc(r.code)}</div><div class="hint">On the phone: Diablo → My other phone → Add a phone → <b>Scan a QR code</b>. No camera? Choose Enter a code and type the code above. It works for three minutes.</div>`;
-  const before = st.phones.length; const until = Date.now() + 180000;
+  box.innerHTML = `${r.qr ? `<img src="${r.qr}" alt="QR code">` : '<div class="hint">The picture could not be drawn on this PC. Use the code below instead.</div>'}<div class="code">${esc(r.code)}</div><div class="hint">On the phone: Diablo → My other phone → Add a phone → <b>Scan a QR code</b>. No camera? Choose Enter a code and type the code above. It works for three minutes.</div>`;
+  const before = (st && st.phones ? st.phones.length : 0); const until = Date.now() + 180000;
   clearInterval(qrTimer);
   qrTimer = setInterval(async () => {
     st = await api.state();
@@ -297,6 +298,13 @@ window.addEventListener('drop', async (e) => {
   if (files.length) { const r = await api.sendPaths(pid, files); const m = $('msg-' + pid); if (m) m.textContent = r.queued ? `Phone not reachable. ${r.queued} waiting.` : r.ok ? `Sent ${r.sent} file${r.sent === 1 ? '' : 's'}.` : r.error; }
 });
 
+$('fwBtn2').onclick = async () => { const r = await api.allowFirewall(); st = r.state; render(); };
+$('diagBtn').onclick = async () => {
+  const box = $('diag'); box.hidden = false; box.textContent = 'Checking… about 10 seconds.';
+  const steps = await api.diagnose($('addr').value.trim());
+  box.innerHTML = steps.map((s) => `<div class="step ${s.ok ? 'ok' : 'bad'}"><b>${s.ok ? '✓' : '✗'} ${esc(s.label)}</b><div class="small">${esc(s.detail)}</div>${s.fix ? `<div class="hint">${esc(s.fix)}</div>` : ''}</div>`).join('');
+  st = await api.state(); render();
+};
 $('fwBtn').onclick = async () => { const r = await api.allowFirewall(); st = r.state; render(); };
 $('updBtn').onclick = async () => { if ((st.update || {}).state === 'ready') return api.installUpdate(); st = await api.checkUpdate(); render(); };
 // Esc and the mouse "back" button go back one step, like the arrow.

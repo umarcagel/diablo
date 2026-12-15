@@ -67,3 +67,6 @@ textarea{min-height:200px;width:100%;resize:vertical}
 #qrBox .code{font:400 34px var(--serif);color:var(--accent);letter-spacing:4px;margin:6px 0}
 [hidden]{display:none!important}
 .row.danger,.row.danger .mi,.row.danger .l{color:#B4233C}
+
+.step{padding:8px 0;border-bottom:1px solid var(--line)}.step.bad b{color:var(--accent)}
+#addr{margin-top:8px;width:100%;box-sizing:border-box}

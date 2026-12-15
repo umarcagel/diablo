@@ -24,6 +24,7 @@
     <div class="pad">
       <div class="hint">On the phone open Diablo → My other phone → <b>Add a PC</b>. Keep that screen open and type the code shown there.</div>
       <div class="inline"><input id="code" placeholder="Code from the phone" autocomplete="off" spellcheck="false" maxlength="12"><button id="pairBtn" class="primary">Pair</button></div>
+      <input id="addr" placeholder="Phone address (optional, like 10.13.86.207)" autocomplete="off" spellcheck="false">
       <div id="pairMsg" class="hint"></div>
     </div>
     <button class="row" id="qrBtn"><i class="mi">qr_code_2</i><span class="t"><span class="l">Show a QR code instead</span><span class="h">Scan it with the phone: Add a phone → Scan a QR code</span></span></button>
@@ -50,6 +51,9 @@
   <h2>This PC</h2>
   <div class="group">
     <label class="row"><i class="mi">power_settings_new</i><span class="t"><span class="l">Start with Windows</span><span class="h">On by default, so it is ready as soon as the PC is</span></span><input type="checkbox" id="auto" class="switch"></label>
+    <div class="row" id="fwRow"><i class="mi">shield</i><span class="t"><span class="l">Windows firewall</span><span class="h" id="fwH"></span></span><button class="quiet" id="fwBtn2">Fix it</button></div>
+    <button class="row" id="diagBtn"><i class="mi">health_and_safety</i><span class="t"><span class="l">Connection check</span><span class="h">Finds out why a phone cannot connect</span></span></button>
+    <div id="diag" class="pad" hidden></div>
     <div class="row" id="updRow"><i class="mi">system_update</i><span class="t"><span class="l" id="updL">Updates</span><span class="h" id="updH"></span></span><button class="quiet" id="updBtn">Check now</button></div>
     <button class="row" id="forgetKeys" hidden><i class="mi">key_off</i><span class="t"><span class="l">Forget the AI keys on this PC</span></span></button>
   </div>

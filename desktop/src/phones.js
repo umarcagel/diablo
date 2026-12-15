@@ -62,6 +62,35 @@ function createPhones(config) {
     return { ok: false, error: 'The phone could not take the file.' };
   }
 
+
+  /** The phone's notes, tasks and alarms (what it chose to share). */
+  async function snap(pid) {
+    const loc = await find(pid);
+    if (!loc) return { ok: false, error: 'Could not find that phone.', unreachable: true };
+    return call(pid, loc.host, loc.port, { op: 'snap' });
+  }
+
+  /** Adds or changes a note, task or alarm on the phone. */
+  async function change(pid, fields) {
+    const loc = await find(pid);
+    if (!loc) return { ok: false, error: 'Could not find that phone.', unreachable: true };
+    return call(pid, loc.host, loc.port, { ...fields, op: 'change' });
+  }
+
+  /** Asks the phone for the AI keys. The phone asks its owner first; nothing moves until they tap Allow. */
+  async function requestKeys(pid) {
+    const loc = await find(pid);
+    if (!loc) return { ok: false, error: 'Could not find that phone.', unreachable: true };
+    return call(pid, loc.host, loc.port, { op: 'keyreq' });
+  }
+
+  /** A simple command for the phone: say something, or open an app. */
+  async function command(pid, cmd, text) {
+    const loc = await find(pid);
+    if (!loc) return { ok: false, error: 'Could not find that phone.', unreachable: true };
+    return call(pid, loc.host, loc.port, { op: 'command', cmd, text });
+  }
+
   /** Lists a shared folder on the phone ('' = the shared folders). */
   async function list(pid, p) {
     const loc = await find(pid);
@@ -88,21 +117,32 @@ function createPhones(config) {
     return call(pid, loc.host, loc.port, { op: 'ring' });
   }
 
-  /** Looks for a phone that is showing a pairing code, and joins it. */
-  async function pair(rawCode) {
+  /** "10.13.86.207", "http://10.13.86.207:8780" or "10.13.86.207:8765" -> an IPv4 address, or ''. */
+  function parseAddress(a) {
+    const m = /(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})/.exec(String(a || ''));
+    return m && m[1].split('.').every((n) => Number(n) <= 255) ? m[1] : '';
+  }
+
+  /** Looks for a phone that is showing a pairing code, and joins it. `addr` (optional) skips the search. */
+  async function pair(rawCode, addr) {
     const code = String(rawCode).toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (code.length < 4) return { ok: false, error: 'Type the code shown on the phone.' };
-    const showing = (await discover(2200)).filter((d) => d.pairing);
-    let list = showing; let viaScan = false;
-    if (!list.length) { list = (await scan()).map((d) => ({ ...d, name: 'Phone' })); viaScan = true; }
-    if (!list.length) return { ok: false, error: 'No phone found on this Wi-Fi. Check that the phone and this PC are on the same Wi-Fi (or the phone\'s hotspot).' };
+    const ip = parseAddress(addr);
+    if (String(addr || '').trim() && !ip) return { ok: false, error: 'That address does not look right. It is four numbers with dots, like 10.13.86.207.' };
+    let list = []; let how = 'search';
+    if (ip) { list = [{ host: ip, port: TCP_PORT, name: 'Phone' }]; how = 'address'; }
+    else {
+      list = (await discover(2200)).filter((d) => d.pairing);
+      if (!list.length) { list = (await scan()).map((d) => ({ ...d, name: 'Phone' })); how = 'scan'; }
+    }
+    if (!list.length) return { ok: false, error: 'I could not find a phone. Check that the phone is on the same Wi-Fi as this PC and Add a PC is open on it. Or type the address that the phone shows (like 10.13.86.207) in the box below the code, then press Pair again.', nofound: true };
     let last = null;
     for (const d of list) {
-      const r = await pairJoin(code, d.host, d.port, config.name);
+      const r = await Promise.race([pairJoin(code, d.host, d.port, config.name), new Promise((res) => setTimeout(() => res({ ok: false, error: 'The phone did not answer in time.', slow: true }), 8000))]);
       if (r.ok) { config.addPeer(r.pid, r.secret, r.name || d.name || 'Phone', d.host, d.port); return { ok: true, pid: r.pid, name: r.name || d.name }; }
       last = r;
     }
-    if (last && last.hungup) return { ok: false, error: viaScan ? 'I found your phone, but it is not showing a code. On the phone open Diablo → My other phone → Add a PC, keep that screen open, and type the code shown there.' : 'I found the phone showing a code, but this code did not match. Check the code on the phone.' };
+    if (last && last.hungup) return { ok: false, error: how === 'scan' ? 'I found a phone with Diablo, but it is not showing a code. On the phone open Diablo → My other phone → Add a PC, keep that screen open, and type the code shown there.' : 'The phone is showing a code, but it did not match. Check the code on the phone (it lasts three minutes, then it needs a new one).' };
     return { ok: false, error: (last && last.error) || 'Could not pair.' };
   }
 
@@ -121,7 +161,7 @@ function createPhones(config) {
     return { ok: true, fromPhone: mbps(down.got || 0, dms), toPhone: up.ok ? mbps(mb * 1048576, ums) : 0 };
   }
 
-  return { speedTest, quick, requestKeys, command, snap, change, find, hello, sendFile, list, fetchFile, sendText, ring, pair };
+  return { parseAddress, speedTest, quick, requestKeys, command, snap, change, find, hello, sendFile, list, fetchFile, sendText, ring, pair };
 }
 
 module.exports = { createPhones };

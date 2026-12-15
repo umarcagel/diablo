@@ -15,7 +15,7 @@ function localInfo() {
     const ip = a.address.split('.').map(Number);
     const mask = a.netmask.split('.').map(Number);
     const bcast = ip.map((x, i) => (x | (~mask[i] & 255))).join('.');
-    out.push({ ip: a.address, bcast, base: a.address.split('.').slice(0, 3).join('.') });
+    out.push({ ip: a.address, bcast, mask: a.netmask, base: a.address.split('.').slice(0, 3).join('.') });
   }
   return out;
 }
@@ -60,11 +60,25 @@ function discover(ms = 1800) {
 }
 
 /** Fallback where broadcasts are blocked: try the TCP port on every address of each local /24. */
+function subnetHosts(info) {
+  const toInt = (s) => s.split('.').reduce((n, x) => (n * 256) + Number(x), 0);
+  const fromInt = (n) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
+  const ip = toInt(info.ip); let mask = toInt(info.mask || '255.255.255.0');
+  let size = (~mask >>> 0) + 1;
+  if (size > 1024) { mask = (0xFFFFFC00 >>> 0); size = 1024; }   // never scan more than a /22
+  const net0 = (ip & mask) >>> 0;
+  const out = [];
+  const own24 = ip - (ip % 256);
+  for (let n = 1; n < 255; n++) out.push(own24 + n);              // the PC's own /24 first
+  for (let n = net0 + 1; n < net0 + size - 1; n++) if (!out.includes(n)) out.push(n);
+  return out.map(fromInt);
+}
+
 async function scan() {
   const infos = localInfo().slice(0, 3);
   const mine = new Set(infos.map((i) => i.ip));
   const hosts = [];
-  for (const i of infos) for (let n = 1; n <= 254; n++) { const h = `${i.base}.${n}`; if (!mine.has(h)) hosts.push(h); }
+  for (const i of infos) for (const h of subnetHosts(i)) if (!mine.has(h)) hosts.push(h);
   const hits = [];
   let idx = 0;
   const probe = (h) => new Promise((res) => {
@@ -78,4 +92,9 @@ async function scan() {
   return hits;
 }
 
-module.exports = { TCP_PORT, UDP_PORT, startResponder, discover, scan, localInfo };
+/** Can we open a TCP connection to this address at all? Resolves true/false. */
+function canConnect(host, port = TCP_PORT, ms = 1500) {
+  return new Promise((res) => { const s = net.connect({ host, port, timeout: ms }); s.on('connect', () => { s.destroy(); res(true); }); s.on('timeout', () => { s.destroy(); res(false); }); s.on('error', () => res(false)); });
+}
+
+module.exports = { canConnect, subnetHosts, TCP_PORT, UDP_PORT, startResponder, discover, scan, localInfo };
