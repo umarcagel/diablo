@@ -103,9 +103,9 @@ async function exchange(secret, pidHex, host, port, header, opts = {}) {
 }
 
 /** Joins a phone that is showing a pairing code. Resolves to {ok, pid, secret(Buffer), name}. */
-async function pairJoin(code, host, port, myName) {
+async function pairJoin(code, host, port, myName, kind) {
   const { codeSecret } = require('./crypto');
-  const r = await exchange(codeSecret(code), ZERO, host, port, { op: 'pair', name: String(myName).slice(0, 40) });
+  const r = await exchange(codeSecret(code), ZERO, host, port, { op: 'pair', name: String(myName).slice(0, 40), kind: kind === 'pc' ? 'pc' : 'phone' });
   if (r.ok) r.secret = Buffer.from(r.secret, 'base64');
   return r;
 }

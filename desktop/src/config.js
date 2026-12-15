@@ -21,13 +21,14 @@ class Config {
   get name() { return this.data.name; }
   get receiveDir() { return this.data.receiveDir; }
   set(k, v) { this.data[k] = v; this.save(); }
-  addPeer(pid, secret, name, host, port) {
-    this.data.peers[pid] = { secret: this.protect(secret.toString('base64')), name, host: host || '', port: port || 0 };
+  addPeer(pid, secret, name, host, port, kind) {
+    this.data.peers[pid] = { secret: this.protect(secret.toString('base64')), name, host: host || '', port: port || 0, kind: kind === 'pc' ? 'pc' : 'phone' };
     this.save();
   }
   removePeer(pid) { delete this.data.peers[pid]; this.save(); }
   setHost(pid, host, port) { const p = this.data.peers[pid]; if (p) { p.host = host; p.port = port; this.save(); } }
   secretFor(pid) { const p = this.data.peers[pid]; if (!p) return null; try { return Buffer.from(this.unprotect(p.secret), 'base64'); } catch (e) { return null; } }
+  peerKind(pid) { const p = this.data.peers[pid]; return p && p.kind === 'pc' ? 'pc' : 'phone'; }
   peerName(pid) { const p = this.data.peers[pid]; return p ? p.name : ''; }
   /** The AI keys handed over by the phone, locked to the Windows account. */
   setAi(list) { this.data.ai = { at: Date.now(), providers: list.map((k) => ({ id: k.id, model: k.model || '', key: this.protect(k.apiKey) })) }; this.save(); }

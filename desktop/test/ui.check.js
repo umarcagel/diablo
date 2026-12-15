@@ -25,3 +25,29 @@ test('navigation: every page goes back exactly one step', { skip: !chromium && '
   assert.deepEqual(errs, []);
   await b.close();
 });
+
+test('PC peers get PC tiles, and the Explorer "Send to" page lists devices and goes back one step', { skip: !chromium && 'playwright not installed' }, async () => {
+  const b = await chromium.launch(); const pg = await b.newPage();
+  const errs = []; pg.on('pageerror', (e) => errs.push(String(e)));
+  await pg.addInitScript(() => {
+    const st = { version: '1.8.0', receiveDir: 'C:\\Diablo', sort: true, autoStart: true, explorer: true, clipOff: false, hasKeys: false, roots: [], recent: [], packaged: true, firewall: true, update: { state: 'current' }, activity: [],
+      phones: [{ pid: 'p1', name: 'Phone', kind: 'phone', waiting: 0 }, { pid: 'p2', name: 'Laptop', kind: 'pc', waiting: 0 }] };
+    window.__sent = null;
+    window.diablo = new Proxy({ state: async () => st, check: async () => ({ ok: true }), onBusy() {}, onRecent() {}, onSendTo: (cb) => { window.__sendto = cb; }, sendAll: async (f) => { window.__sent = ['all', f]; return { ok: true, sent: f.length }; }, sendPaths: async (pid, f) => { window.__sent = [pid, f]; return { ok: true, sent: f.length }; } }, { get: (t, k) => (k in t ? t[k] : async () => ({ ok: true })) });
+  });
+  await pg.goto('file://' + path.join(__dirname, '../src/ui/index.html'));
+  const heads = await pg.locator('.phone-head').count(); assert.equal(heads, 2);
+  assert.equal(await pg.locator('.group:has(.n:text("Laptop")) [data-a=ring]').count(), 0, 'no ring tile for a PC');
+  assert.equal(await pg.locator('.group:has(.n:text("Laptop")) [data-a=notes]').count(), 0, 'no notes tile for a PC');
+  assert.equal(await pg.locator('.group:has(.n:text("Phone")) [data-a=ring]').count(), 1);
+  await pg.evaluate(() => window.__sendto(['C:\\Users\\me\\a.mp4', 'C:\\Users\\me\\b.pdf']));
+  await pg.waitForSelector('#stBody .row');
+  assert.ok(await pg.locator('#sendto').isVisible());
+  assert.equal(await pg.locator('#stBody [data-i]').count(), 3, 'two devices and "All my devices"');
+  await pg.click('#stBody [data-i=all]');
+  await pg.waitForFunction(() => window.__sent);
+  assert.equal(await pg.evaluate(() => window.__sent[0]), 'all');
+  await pg.click('#back'); assert.ok(await pg.locator('#home').isVisible());
+  assert.deepEqual(errs, []);
+  await b.close();
+});

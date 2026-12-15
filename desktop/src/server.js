@@ -93,15 +93,16 @@ function createServer(ctx) {
           const newPid = crypto.randomBytes(8).toString('hex');
           const sec = crypto.randomBytes(32);
           const name = String(h.name || 'Phone').slice(0, 40) || 'Phone';
-          ctx.config.addPeer(newPid, sec, name, sock.remoteAddress ? sock.remoteAddress.replace(/^::ffff:/, '') : '', 0);
-          await reply({ ok: true, name: ctx.config.name, pid: newPid, secret: sec.toString('base64') });
-          if (ctx.onPaired) ctx.onPaired({ pid: newPid, name });
+          const kind = h.kind === 'pc' ? 'pc' : 'phone';
+          ctx.config.addPeer(newPid, sec, name, sock.remoteAddress ? sock.remoteAddress.replace(/^::ffff:/, '') : '', 0, kind);
+          await reply({ ok: true, name: ctx.config.name, pid: newPid, secret: sec.toString('base64'), kind: 'pc' });
+          if (ctx.onPaired) ctx.onPaired({ pid: newPid, name, kind });
           break;
         }
         case 'hello': {
           await r.drain();
           let free = -1; try { const s = fs.statfsSync(ctx.config.receiveDir || '.'); free = Number(s.bavail) * Number(s.bsize); } catch (e) { /* ignore */ }
-          await reply({ ok: true, name: ctx.config.name, v: PC_VERSION_CODE, ver: 'Windows ' + ctx.version, free, bat: -1, chg: false });
+          await reply({ ok: true, name: ctx.config.name, v: PC_VERSION_CODE, ver: 'Windows ' + ctx.version, free, bat: -1, chg: false, kind: 'pc' });
           break;
         }
         case 'item': {

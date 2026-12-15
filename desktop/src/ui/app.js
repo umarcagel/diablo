@@ -11,9 +11,9 @@ const mi = (n) => `<i class="mi">${n}</i>`;
 document.fonts && document.fonts.load('22px "Material Icons"').then((f) => { if (!f.length) document.body.classList.add('nofont'); }).catch(() => document.body.classList.add('nofont'));
 
 // ---- Pages: one step back at a time ----
-const PAGES = ['home', 'browse', 'notes', 'chat'];
+const PAGES = ['home', 'sendto', 'browse', 'notes', 'chat'];
 let stack = ['home'];
-const titles = { browse: 'Files', notes: 'Notes & tasks', chat: 'Ask Diablo' };
+const titles = { sendto: 'Send to', browse: 'Files', notes: 'Notes & tasks', chat: 'Ask Diablo' };
 function show(page, title) {
   PAGES.forEach((p) => { $(p).hidden = p !== page; });
   const home = page === 'home';
@@ -37,25 +37,26 @@ function render() {
   $('sort').checked = st.sort; $('auto').checked = st.autoStart; $('forgetKeys').hidden = !st.hasKeys;
   const w = $('warn'); w.hidden = !st.startupBlocked; w.textContent = st.startupBlocked ? 'Windows has switched Diablo off at startup. Open Task Manager → Startup apps → Diablo → Enable.' : '';
   const ph = $('phones'); ph.innerHTML = '';
-  if (!st.phones.length) ph.innerHTML = '<div class="group pad hint">No phone yet. Add one below.</div>';
+  if (!st.phones.length) ph.innerHTML = '<div class="group pad hint">No device yet. Add a phone or another PC below.</div>';
+  $('explorer').checked = st.explorer !== false; $('clipOn').checked = !st.clipOff;
   st.phones.forEach((p) => {
     const d = document.createElement('div'); d.className = 'group';
-    d.innerHTML = `<div class="phone-head"><span class="dot" id="dot-${p.pid}"></span><span class="n">${esc(p.name)}</span><span class="small" id="info-${p.pid}">checking…</span></div>
+    d.innerHTML = `<div class="phone-head"><span class="dot" id="dot-${p.pid}"></span>${mi(p.kind === 'pc' ? 'computer' : 'smartphone')}<span class="n">${esc(p.name)}</span><span class="small" id="info-${p.pid}">checking…</span></div>
       ${p.waiting ? `<div class="msg">${p.waiting} file${p.waiting === 1 ? '' : 's'} waiting to be sent</div>` : ''}
       <div class="grid">
         <button class="tile" data-a="send">${mi('send')}Send files</button>
         <button class="tile" data-a="folder">${mi('drive_folder_upload')}Send a folder</button>
         <button class="tile" data-a="look">${mi('folder_open')}Its files</button>
-        <button class="tile" data-a="notes">${mi('edit_note')}Notes &amp; tasks</button>
+        ${p.kind === 'pc' ? '' : `<button class="tile" data-a="notes">${mi('edit_note')}Notes &amp; tasks</button>`}
         <button class="tile" data-a="clip">${mi('content_paste')}Send clipboard</button>
         <button class="tile" data-a="speed">${mi('speed')}Speed test</button>
-        <button class="tile" data-a="ring">${mi('notifications_active')}Ring it</button>
+        ${p.kind === 'pc' ? '' : `<button class="tile" data-a="ring">${mi('notifications_active')}Ring it</button>
         <button class="tile" data-a="say">${mi('record_voice_over')}Say on phone</button>
-        <button class="tile" data-a="openapp">${mi('open_in_new')}Open an app</button>
+        <button class="tile" data-a="openapp">${mi('open_in_new')}Open an app</button>`}
       </div>
       <div class="cmdrow" id="cmdrow-${p.pid}" hidden><input id="cmd-${p.pid}" placeholder=""><button class="primary" data-a="cmdgo">Send</button></div>
       <div class="msg" id="msg-${p.pid}"></div>
-      <button class="row danger" data-a="rm">${mi('delete_outline')}<span class="t"><span class="l">Remove this phone</span></span></button>`;
+      <button class="row danger" data-a="rm">${mi('delete_outline')}<span class="t"><span class="l">Remove this ${p.kind === 'pc' ? 'PC' : 'phone'}</span></span></button>`;
     d.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) act(p, b.dataset.a); });
     d.addEventListener('mouseenter', () => { target = p.pid; });
     ph.appendChild(d); check(p.pid);
@@ -105,7 +106,7 @@ async function act(p, a) {
   else if (a === 'rm') { if (confirm('Remove ' + p.name + '? You can pair again later.')) { st = await api.removePhone(p.pid); render(); } }
   else if (a === 'speed') {
     say('Testing… about 10 seconds.'); const r = await api.speedTest(p.pid);
-    say(r.ok ? `Phone → PC ${r.fromPhone.toFixed(1)} MB/s · PC → phone ${r.toPhone.toFixed(1)} MB/s${r.wifi ? ` · ${r.wifi.band} Wi-Fi` : ''}. ${r.advice}` : (r.error || 'Speed test failed.'));
+    say(r.ok ? `From ${p.name} ${r.fromPhone.toFixed(1)} MB/s · To ${p.name} ${r.toPhone.toFixed(1)} MB/s${r.wifi ? ` · ${r.wifi.band} Wi-Fi` : ''}. ${r.advice}` : (r.error || 'Speed test failed.'));
   }
   else if (a === 'look') openBrowse(p);
   else if (a === 'notes') openNotes(p);
@@ -117,6 +118,26 @@ async function act(p, a) {
     if (r.ok) { inp.value = ''; row.hidden = true; }
   }
 }
+
+// ---- Send to (from the Explorer right-click, or "send to all") ----
+let toSend = [];
+function showSendTo(files) {
+  toSend = files; stack = ['home', 'sendto']; curTitle = 'Send to'; show('sendto', 'Send to');
+  const b = $('stBody'); const name = (f) => f.split(/[\\/]/).pop();
+  const what = files.length === 1 ? esc(name(files[0])) : files.length + ' items';
+  b.innerHTML = `<div class="group pad"><b>${what}</b><div class="small">${files.slice(0, 4).map((f) => esc(name(f))).join(', ')}${files.length > 4 ? '…' : ''}</div></div>
+    <div class="group">${st.phones.map((p, i) => `<button class="row" data-i="${i}">${mi(p.kind === 'pc' ? 'computer' : 'smartphone')}<span class="t"><span class="l">${esc(p.name)}</span></span></button>`).join('')
+    || '<div class="pad hint">No device connected yet. Add a phone or PC from the main screen.</div>'}
+      ${st.phones.length > 1 ? `<button class="row" data-i="all">${mi('devices')}<span class="t"><span class="l">All my devices</span></span></button>` : ''}</div>
+    <div class="msg" id="stMsg"></div>`;
+  b.onclick = async (e) => {
+    const r = e.target.closest('[data-i]'); if (!r) return;
+    $('stMsg').textContent = 'Sending…';
+    const res = r.dataset.i === 'all' ? await api.sendAll(toSend) : await api.sendPaths(st.phones[+r.dataset.i].pid, toSend);
+    $('stMsg').textContent = res.queued ? `Not reachable now. ${res.queued} waiting, they will go when it is back.` : res.ok ? `Sent ${res.sent} file${res.sent === 1 ? '' : 's'}.` : (res.error || 'Could not send.');
+  };
+}
+api.onSendTo(async (files) => { st = await api.state(); showSendTo(files); });
 
 // ---- Files on the phone ----
 let browsing = { pid: '', name: '', path: '', stack: [] };
@@ -301,12 +322,15 @@ window.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; $('d
 window.addEventListener('dragover', (e) => e.preventDefault());
 window.addEventListener('drop', async (e) => {
   e.preventDefault(); depth = 0; $('drop').hidden = true;
-  const pid = st.phones.length === 1 ? st.phones[0].pid : target;
-  if (!pid) return;
   const files = [...e.dataTransfer.files].map((f) => api.pathOf(f)).filter(Boolean);
+  if (!files.length) return;
+  const pid = st.phones.length === 1 ? st.phones[0].pid : target;
+  if (!pid) return showSendTo(files);
   if (files.length) { const r = await api.sendPaths(pid, files); const m = $('msg-' + pid); if (m) m.textContent = r.queued ? `Phone not reachable. ${r.queued} waiting.` : r.ok ? `Sent ${r.sent} file${r.sent === 1 ? '' : 's'}.` : r.error; }
 });
 
+$('explorer').onchange = async (e) => { st = await api.setExplorer(e.target.checked); render(); };
+$('clipOn').onchange = async (e) => { st = await api.setClip(e.target.checked); render(); };
 $('fwBtn2').onclick = async () => { const r = await api.allowFirewall(); st = r.state; render(); };
 $('diagBtn').onclick = async () => {
   const box = $('diag'); box.hidden = false; box.textContent = 'Checking… about 10 seconds.';

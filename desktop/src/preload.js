@@ -4,10 +4,11 @@ const call = (n) => (...a) => ipcRenderer.invoke(n, ...a);
 contextBridge.exposeInMainWorld('diablo', {
   state: call('state'), chooseReceive: call('chooseReceive'), openReceive: call('openReceive'), showItem: call('showItem'),
   setAutoStart: call('setAutoStart'), setSort: call('setSort'), pair: call('pair'), removePhone: call('removePhone'),
-  check: call('check'), diagnose: call('diagnose'), allowFirewall: call('allowFirewall'), speedTest: call('speedTest'), checkUpdate: call('checkUpdate'), openInstaller: call('openInstaller'), installUpdate: call('installUpdate'), pairStart: call('pairStart'), pairStop: call('pairStop'), requestKeys: call('requestKeys'), clearKeys: call('clearKeys'), command: call('command'), chat: call('chat'), snap: call('snap'), change: call('change'), sendClipboard: call('sendClipboard'), ring: call('ring'), pickAndSend: call('pickAndSend'), pickFolderAndSend: call('pickFolderAndSend'),
+  check: call('check'), sendAll: call('sendAll'), setExplorer: call('setExplorer'), setClip: call('setClip'), diagnose: call('diagnose'), allowFirewall: call('allowFirewall'), speedTest: call('speedTest'), checkUpdate: call('checkUpdate'), openInstaller: call('openInstaller'), installUpdate: call('installUpdate'), pairStart: call('pairStart'), pairStop: call('pairStop'), requestKeys: call('requestKeys'), clearKeys: call('clearKeys'), command: call('command'), chat: call('chat'), snap: call('snap'), change: call('change'), sendClipboard: call('sendClipboard'), ring: call('ring'), pickAndSend: call('pickAndSend'), pickFolderAndSend: call('pickFolderAndSend'),
   sendPaths: call('sendPaths'), browse: call('browse'), download: call('download'), addRoot: call('addRoot'), removeRoot: call('removeRoot'),
   pathOf: (f) => webUtils.getPathForFile(f),
   onBusy: (cb) => ipcRenderer.on('busy', (e, b) => cb(b)),
   onGotoChat: (cb) => ipcRenderer.on('goto-chat', () => cb()),
+  onSendTo: (cb) => ipcRenderer.on('sendto', (e, f) => cb(f)),
   onRecent: (cb) => ipcRenderer.on('recent', () => cb()),
 });

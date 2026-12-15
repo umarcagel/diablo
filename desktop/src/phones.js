@@ -138,8 +138,8 @@ function createPhones(config) {
     if (!list.length) return { ok: false, error: 'I could not find a phone. Check that the phone is on the same Wi-Fi as this PC and Add a PC is open on it. Or type the address that the phone shows (like 10.13.86.207) in the box below the code, then press Pair again.', nofound: true };
     let last = null;
     for (const d of list) {
-      const r = await Promise.race([pairJoin(code, d.host, d.port, config.name), new Promise((res) => setTimeout(() => res({ ok: false, error: 'The phone did not answer in time.', slow: true }), 8000))]);
-      if (r.ok) { config.addPeer(r.pid, r.secret, r.name || d.name || 'Phone', d.host, d.port); return { ok: true, pid: r.pid, name: r.name || d.name }; }
+      const r = await Promise.race([pairJoin(code, d.host, d.port, config.name, 'pc'), new Promise((res) => setTimeout(() => res({ ok: false, error: 'The phone did not answer in time.', slow: true }), 8000))]);
+      if (r.ok) { config.addPeer(r.pid, r.secret, r.name || d.name || 'Phone', d.host, d.port, r.kind === 'pc' ? 'pc' : 'phone'); return { ok: true, pid: r.pid, name: r.name || d.name }; }
       last = r;
     }
     if (last && last.hungup) return { ok: false, error: how === 'scan' ? 'I found a phone with Diablo, but it is not showing a code. On the phone open Diablo → Devices → Add a PC, keep that screen open, and type the code shown there.' : 'The phone is showing a code, but it did not match. Check the code on the phone (it lasts three minutes, then it needs a new one).' };

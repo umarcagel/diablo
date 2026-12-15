@@ -124,8 +124,8 @@ function state() {
     autoStart: !config.data.autoStartOff,
     startupBlocked: startupBlocked(),
     roots: config.data.roots || [],
-    phones: config.peerIds().map((pid) => ({ pid, name: config.peerName(pid), waiting: outbox ? outbox.count(pid) : 0, lastSeen: contact[pid] || 0 })),
-    activity, update: upd ? upd.get() : { state: 'idle' }, firewall, packaged: app.isPackaged,
+    phones: config.peerIds().map((pid) => ({ pid, name: config.peerName(pid), kind: config.peerKind(pid), waiting: outbox ? outbox.count(pid) : 0, lastSeen: contact[pid] || 0 })),
+    explorer: !config.data.explorerOff, clipOff: !!config.data.clipOff, activity, update: upd ? upd.get() : { state: 'idle' }, firewall, packaged: app.isPackaged,
     recent,
     version: app.getVersion(),
     hasKeys: config.getAi().length > 0,
@@ -179,8 +179,8 @@ function trayMenu() {
   for (const pid of config.peerIds()) {
     const n = config.peerName(pid) || 'phone';
     items.push({ label: 'Send files to ' + n + '…', click: async () => { const r = await dialog.showOpenDialog({ title: 'Send to ' + n, properties: ['openFile', 'multiSelections'] }); if (!r.canceled && r.filePaths.length) report(n, await sendMany(pid, r.filePaths)); } });
-    items.push({ label: 'Send clipboard text to ' + n, click: async () => { const t = clipboard.readText(); if (!t) return notify('Clipboard is empty', 'Copy some text first.'); const r = await phones.sendText(pid, t, t.slice(0, 40), 'text'); notify(r.ok ? 'Sent to ' + n : 'Could not send', r.ok ? t.slice(0, 60) : (r.error || '')); } });
-    items.push({ label: 'Ring ' + n, click: () => phones.ring(pid) });
+    items.push({ label: 'Send clipboard text to ' + n, click: async () => { const t = clipboard.readText(); if (!t) return notify('Clipboard is empty', 'Copy some text first.'); const r = await phones.sendText(pid, t, t.slice(0, 40), config.peerKind(pid) === 'pc' ? 'clip' : 'text'); notify(r.ok ? 'Sent to ' + n : 'Could not send', r.ok ? t.slice(0, 60) : (r.error || '')); } });
+    if (config.peerKind(pid) !== 'pc') items.push({ label: 'Ring ' + n, click: () => phones.ring(pid) });
   }
   const u = upd ? upd.get() : { state: 'idle' };
   if (u.state === 'ready') items.unshift({ label: 'Restart to update to ' + u.version, click: () => upd.installNow() });
@@ -251,12 +251,15 @@ function ipc() {
   });
   ipcMain.handle('removePhone', (e, pid) => { config.removePeer(String(pid)); return state(); });
   ipcMain.handle('check', (e, pid) => phones.hello(String(pid)));
-  ipcMain.handle('sendClipboard', async (e, pid) => { const t = clipboard.readText(); if (!t) return { ok: false, error: 'The clipboard is empty. Copy some text first.' }; return phones.sendText(String(pid), t, t.slice(0, 40), 'text'); });
+  ipcMain.handle('sendClipboard', async (e, pid) => { const t = clipboard.readText(); if (!t) return { ok: false, error: 'The clipboard is empty. Copy some text first.' }; return phones.sendText(String(pid), t, t.slice(0, 40), config.peerKind(String(pid)) === 'pc' ? 'clip' : 'text'); });
   ipcMain.handle('allowFirewall', async () => { const ok = await allowFirewall(); return { ok, state: state() }; });
   ipcMain.handle('speedTest', async (e, pid) => { const r = await phones.speedTest(String(pid)); if (!r.ok) return r; const wifi = await wifiInfo(); return { ...r, wifi, advice: speedAdvice(r, wifi) }; });
   ipcMain.handle('checkUpdate', () => { if (upd) upd.check({ install: true }); return state(); });
   ipcMain.handle('openInstaller', () => { shell.openExternal(require('./updates').INSTALLER); return true; });
   ipcMain.handle('installUpdate', () => { if (upd) upd.installNow(); return true; });
+  ipcMain.handle('sendAll', (e, files) => sendToAll((files || []).map(String)));
+  ipcMain.handle('setExplorer', async (e, on) => { config.set('explorerOff', !on); await setExplorerMenu(!!on); return state(); });
+  ipcMain.handle('setClip', (e, on) => { config.set('clipOff', !on); return state(); });
   ipcMain.handle('pairStart', async () => {
     const ip = myAddress(); const port = server.port();
     if (!ip || !port) return { ok: false, error: 'This PC is not on a network yet. Connect to Wi-Fi first.' };
@@ -317,7 +320,43 @@ function ipc() {
   ipcMain.handle('removeRoot', (e, p) => { config.set('roots', (config.data.roots || []).filter((x) => x !== p)); return state(); });
 }
 
-app.on('second-instance', showWindow);
+// ---- Right-click "Send with Diablo" in Windows Explorer ----
+const sendArgs = (argv) => { const out = []; for (let i = 0; i < argv.length; i++) if (argv[i] === '--send' && argv[i + 1]) out.push(argv[++i]); return out; };
+let sendBuf = []; let sendTimer = null;
+function queueSend(files) {
+  if (!files.length) return;
+  sendBuf.push(...files);
+  clearTimeout(sendTimer);
+  sendTimer = setTimeout(() => {   // Explorer starts us once per selected file: wait a moment and collect them all
+    const list = [...new Set(sendBuf)].filter((f) => { try { return fs.existsSync(f); } catch (e) { return false; } }); sendBuf = [];
+    if (!list.length) return;
+    showWindow();
+    const go = () => { if (win && !win.isDestroyed()) win.webContents.send('sendto', list); };
+    if (win && win.webContents.isLoading()) win.webContents.once('did-finish-load', () => setTimeout(go, 300)); else go();
+  }, 800);
+}
+const REG_KEYS = ['HKCU\\Software\\Classes\\*\\shell\\DiabloSend', 'HKCU\\Software\\Classes\\Directory\\shell\\DiabloSend'];
+async function setExplorerMenu(on) {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  for (const k of REG_KEYS) {
+    if (on) {
+      await run('reg', ['add', k, '/ve', '/d', 'Send with Diablo', '/f']);
+      await run('reg', ['add', k, '/v', 'Icon', '/d', process.execPath, '/f']);
+      await run('reg', ['add', k + '\\command', '/ve', '/d', `"${process.execPath}" --send "%1"`, '/f']);
+    } else await run('reg', ['delete', k, '/f']);
+  }
+}
+async function sendToAll(files) {
+  const out = { ok: true, sent: 0, queued: 0, total: 0, devices: 0, error: '' };
+  for (const pid of config.peerIds()) {
+    const r = await sendMany(pid, files);
+    out.devices++; out.sent += r.sent || 0; out.queued += r.queued || 0; out.total += r.total || 0;
+    if (!r.ok && r.error) out.error = r.error;
+  }
+  out.ok = !out.error;
+  return out;
+}
+app.on('second-instance', (e, argv) => { const f = sendArgs(argv); if (f.length) queueSend(f); else showWindow(); });
 app.on('window-all-closed', () => { /* stay in the tray */ });
 
 app.whenReady().then(async () => {
@@ -332,13 +371,18 @@ app.whenReady().then(async () => {
   outbox = createOutbox(config, phones, () => { if (win && !win.isDestroyed()) win.webContents.send('recent'); });
   server = createServer({
     outbox, config, pairingSecret: () => (pairingActive() ? codeSecret(pairing.code) : null),
-    onPaired: (i) => { pairing = null; notify('Phone paired', i.name + ' is now connected.'); if (win && !win.isDestroyed()) win.webContents.send('recent'); },
-    onPairFail: () => { if (pairing && ++pairing.fails >= 5) pairing = null; }, version: app.getVersion(), roots: () => config.data.roots || [],
+    onPaired: (i) => { pairing = null; notify(i.kind === 'pc' ? 'PC connected' : 'Phone paired', i.name + ' is now connected.'); if (win && !win.isDestroyed()) win.webContents.send('recent'); },
+    onPairFail: () => { if (pairing && ++pairing.fails >= 5) pairing = null; }, version: app.getVersion(), roots: () => ((config.data.roots || []).length ? config.data.roots : [config.receiveDir]),
     onBusy: (b) => { busy = b; push(); },
     onContact: (pid) => { contact[pid] = Date.now(); },
     onFailed: (i) => addActivity({ dir: 'in', name: i.name, from: i.from, ok: false, error: i.error }),
     onReceived: (i) => { addActivity({ dir: 'in', name: i.name, size: i.size, from: i.from, ok: true, path: i.path, speed: i.ms > 0 ? (i.bytes || i.size) / 1048576 / (i.ms / 1000) : 0 }); notify('Received from ' + (i.from || 'phone'), i.name); },
     onItem: (i) => {
+      if (i.kind === 'clip') {
+        if (config.data.clipOff) return;
+        try { clipboard.writeText(String(i.text || '')); notify('Text from ' + (i.from || 'another device') + ' copied', String(i.text || '').slice(0, 80)); } catch (e) { logError('clip', e); }
+        return;
+      }
       if (i.kind === 'keys') {
         // Only accepted when this PC asked for them a moment ago.
         if (Date.now() > keysWaitUntil) return;
@@ -361,6 +405,8 @@ app.whenReady().then(async () => {
   try { globalShortcut.register('Control+Alt+D', showWindow); } catch (e) { /* hotkey taken */ }
   try { globalShortcut.register('Control+Alt+Space', () => { showWindow(); if (win) win.webContents.send('goto-chat'); }); } catch (e) { /* hotkey taken */ }
   setupUpdater();
+  setExplorerMenu(!config.data.explorerOff).catch((e) => logError('explorer', e));
+  queueSend(sendArgs(process.argv));
   setTimeout(() => { ensureFirewall().catch((e) => logError('firewall', e)); }, 2500);
   setTimeout(() => outbox.flush(), 5000);
   // Wi-Fi often arrives after the PC has started: notice network changes, flush waiting files and refresh the tray.

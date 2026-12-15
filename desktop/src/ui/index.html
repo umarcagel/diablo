@@ -16,18 +16,18 @@
 <main id="home">
   <div id="warn" class="note" hidden></div>
   <div id="fw" class="group" hidden><button class="row" id="fwBtn"><i class="mi">shield</i><span class="t"><span class="l">Allow Diablo through the Windows firewall</span><span class="h">Without this your phone cannot send files to this PC. Windows will ask once.</span></span></button></div>
-  <h2>Your phones</h2>
+  <h2>Your devices</h2>
   <div id="phones"></div>
 
-  <h2>Add a phone</h2>
+  <h2>Add a phone or PC</h2>
   <div class="group">
     <div class="pad">
-      <div class="hint">On the phone open Diablo → Devices → <b>Add a PC</b>. Keep that screen open and type the code shown there.</div>
-      <div class="inline"><input id="code" placeholder="Code from the phone" autocomplete="off" spellcheck="false" maxlength="12"><button id="pairBtn" class="primary">Pair</button></div>
-      <input id="addr" placeholder="Phone address (optional, like 10.13.86.207)" autocomplete="off" spellcheck="false">
+      <div class="hint">To connect to <b>a phone</b>: on the phone open Diablo → Devices → <b>Add a PC</b>.<br>To connect to <b>another PC</b>: on that PC press <b>Show my code</b> below.<br>Keep that screen open and type the code it shows here.</div>
+      <div class="inline"><input id="code" placeholder="Code from the other device" autocomplete="off" spellcheck="false" maxlength="12"><button id="pairBtn" class="primary">Pair</button></div>
+      <input id="addr" placeholder="Its address (optional, like 10.13.86.207)" autocomplete="off" spellcheck="false">
       <div id="pairMsg" class="hint"></div>
     </div>
-    <button class="row" id="qrBtn"><i class="mi">qr_code_2</i><span class="t"><span class="l">Show a QR code instead</span><span class="h">Scan it with the phone: Add a phone → Scan a QR code</span></span></button>
+    <button class="row" id="qrBtn"><i class="mi">qr_code_2</i><span class="t"><span class="l">Show my code</span><span class="h">For another PC or phone to connect to this PC. A QR code for phones is shown too.</span></span></button>
     <div id="qrBox" class="pad" hidden></div>
   </div>
 
@@ -57,9 +57,13 @@
     <div class="row" id="updRow"><i class="mi">system_update</i><span class="t"><span class="l" id="updL">Updates</span><span class="h" id="updH"></span></span><button class="quiet" id="updBtn">Check for updates</button></div>
     <div id="updBar" class="updbar" hidden><div id="updFill"></div></div>
     <button class="row" id="dlBtn" hidden><i class="mi">download</i><span class="t"><span class="l">Download the new installer</span><span class="h">Opens in your browser. Run it and Diablo updates.</span></span></button>
+    <label class="row"><i class="mi">ads_click</i><span class="t"><span class="l">Right-click “Send with Diablo” in Explorer</span><span class="h">Right-click any file or folder, then pick where to send it. On Windows 11 it is under “Show more options”.</span></span><input type="checkbox" id="explorer" class="switch"></label>
+    <label class="row"><i class="mi">content_paste</i><span class="t"><span class="l">Let my devices put text on this PC's clipboard</span><span class="h">Only paired devices can. Turn off to ignore them.</span></span><input type="checkbox" id="clipOn" class="switch"></label>
     <button class="row" id="forgetKeys" hidden><i class="mi">key_off</i><span class="t"><span class="l">Forget the AI keys on this PC</span></span></button>
   </div>
 </main>
+
+<main id="sendto" hidden><div id="stBody"></div></main>
 
 <main id="browse" hidden><div id="bList"></div></main>
 

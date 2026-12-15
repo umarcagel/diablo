@@ -184,6 +184,30 @@ test('this PC can host pairing: a phone joins with the code, then talks with its
   srv.stop();
 });
 
+test('two PCs: one shows a code, the other joins, then each can talk to and send files to the other', async () => {
+  const { pairJoin } = require('../src/client');
+  const mk = (name) => { const dir = tmp(); return { dir, config: new Config(path.join(dir, 'c.json'), { name, receiveDir: path.join(dir, 'in') }) }; };
+  const A = mk('Office PC'); const B = mk('Laptop');
+  let active = true; const aGot = []; const bGot = []; const aItems = [];
+  const srvA = createServer({ config: A.config, version: '1.8.0', roots: () => [], pairingSecret: () => (active ? codeSecret('QWER2345') : null), onPaired: () => { active = false; }, onReceived: (i) => aGot.push(i), onItem: (i) => aItems.push(i) });
+  const srvB = createServer({ config: B.config, version: '1.8.0', roots: () => [], onReceived: (i) => bGot.push(i) });
+  const portA = await srvA.start(); const portB = await srvB.start();
+  const r = await pairJoin('qwer-2345', '127.0.0.1', portA, 'Laptop', 'pc');
+  assert.equal(r.ok, true); assert.equal(r.kind, 'pc');
+  B.config.addPeer(r.pid, r.secret, r.name, '127.0.0.1', portA, r.kind);
+  assert.equal(A.config.peerKind(r.pid), 'pc');      // the host learned the joiner is a PC
+  assert.equal(B.config.peerKind(r.pid), 'pc');      // and the joiner learned the host is a PC
+  const hA = await exchange(r.secret, r.pid, '127.0.0.1', portA, { op: 'hello' });
+  const hB = await exchange(r.secret, r.pid, '127.0.0.1', portB, { op: 'hello' });
+  assert.equal(hA.ok && hB.ok, true); assert.equal(hA.kind, 'pc');
+  const f = path.join(B.dir, 'doc.txt'); fs.writeFileSync(f, 'from the laptop');
+  const put = await exchange(r.secret, r.pid, '127.0.0.1', portA, { op: 'put', name: 'doc.txt', size: 15, tid: 'aaaaaaaaaaaaaaaa' }, { bodyPath: f });
+  assert.equal(put.ok, true); assert.equal(fs.readFileSync(aGot[0].path, 'utf8'), 'from the laptop');
+  const clip = await exchange(r.secret, r.pid, '127.0.0.1', portA, { op: 'item', kind: 'clip', title: 'x', text: 'https://example.com' });
+  assert.equal(clip.ok, true); assert.equal(aItems[0].kind, 'clip');
+  srvA.stop(); srvB.stop();
+});
+
 let hasQr = true; try { require.resolve('qrcode'); } catch (e) { hasQr = false; }
 test('QR code library is installed and draws a picture', { skip: !hasQr }, async () => {
   const QRCode = require('qrcode');
