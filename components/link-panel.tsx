@@ -11,13 +11,13 @@ import { appAlert } from "@/lib/app-alert";
 import { runReconnect } from "@/lib/reconnect-flow";
 import { copyText } from "@/lib/clipboard";
 import { nextSample, speedText, type Sample } from "@/shared/transfer-speed";
-import { DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, openFolder, ringPhone, hello, getShareNotes, setShareNotes, getCommands, setCommands, getAutoSend, setAutoSend, saveReceived, sendFile, sendItem, sendToPc, setSort, startPairing, startPcPairing, stopPairing, stopPcPairing, clipboardNow, listQueue, removeQueued, retryQueued, type Entry, PACK_OVER, batteryOk, checkPeer, runSelfCheck, refreshPeer, pullPending, sendTestFile, clearSendLog, manufacturer, networkInfo, openBatterySettings, packFiles, sendLog, type LogEntry } from "@/lib/link";
+import { DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, openFolder, ringPhone, hello, getShareNotes, setShareNotes, getCommands, setCommands, getAutoSend, getAutoTargets, setAutoTargets, setAutoSend, saveReceived, sendFile, sendItem, sendToPc, setSort, startPairing, startPcPairing, stopPairing, stopPcPairing, clipboardNow, listQueue, removeQueued, retryQueued, type Entry, PACK_OVER, batteryOk, checkPeer, runSelfCheck, refreshPeer, pullPending, sendTestFile, clearSendLog, manufacturer, networkInfo, openBatterySettings, packFiles, sendLog, type LogEntry } from "@/lib/link";
 import { addNote, addTask, kv } from "@/lib/storage";
 import { contactsVcf, fileSizeOf, removeFile } from "@/lib/link-extras";
 import { VoiceRecorder } from "@/components/note-voice";
 import { createAudioPlayer } from "expo-audio";
 import { openItem as openWithApp } from "@/lib/files-api";
-import { SHARE_CHOICES, destFolder, fileNameOf, formatCode, formatPin, humanSize, isShared, isValidCode, parentOf, parseScan, queueLine, whenLine, type QueueEntry, percent, phoneQrText, titleOf, toggleShared, type LinkConfig, type Nearby, type Pc, type Peer, type Received } from "@/shared/link";
+import { SHARE_CHOICES, destFolder, fileNameOf, formatCode, formatPin, humanSize, isShared, isValidCode, parentOf, parseScan, queueLine, whenLine, autoLabel, toggleTarget, type QueueEntry, percent, phoneQrText, titleOf, toggleShared, type LinkConfig, type Nearby, type Pc, type Peer, type Received } from "@/shared/link";
 import type { SharePayload } from "@/shared/share";
 
 const ICON: Record<string, "description" | "check-circle-outline" | "link" | "notes" | "content-paste" | "insert-drive-file" | "notifications-active"> = { note: "description", task: "check-circle-outline", link: "link", text: "notes", clip: "content-paste", file: "insert-drive-file", ring: "notifications-active" };
@@ -45,6 +45,8 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
   const [battery, setBattery] = useState<{ pid: string; text: string } | null>(null);
   const [auto, setAuto] = useState<"off" | "shots" | "all">("off");
   const [autoSheet, setAutoSheet] = useState(false);
+  const [targetSheet, setTargetSheet] = useState(false);
+  const [targets, setTargets] = useState<string[] | null>(null);
 
   const [peerSheet, setPeerSheet] = useState<Peer | null>(null);
   const [addSheet, setAddSheet] = useState(false);
@@ -187,7 +189,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
       live = false;
     };
   }, [peerSheet]);
-  useEffect(() => setAuto(getAutoSend()), []);
+  useEffect(() => { setAuto(getAutoSend()); setTargets(getAutoTargets()); }, []);
   const [shareNotes, setShare] = useState(true);
   const [cmds, setCmds] = useState(false);
   useEffect(() => { void getShareNotes().then(setShare); void getCommands().then(setCmds); }, []);
@@ -482,7 +484,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
           <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={picked.length ? () => setPicked([]) : view ? () => (view.stack.length ? void openBrowse(view.peer, view.stack[view.stack.length - 1], view.stack.slice(0, -1)) : setView(null)) : onClose} style={styles.backBtn}>
             <MaterialIcons name="arrow-back" size={26} color="#A31621" />
           </Pressable>
-          <Text numberOfLines={1} style={styles.title}>{view ? view.path ? fileNameOf(view.path) : view.peer.name : "My other phone"}</Text>
+          <Text numberOfLines={1} style={styles.title}>{view ? view.path ? fileNameOf(view.path) : view.peer.name : "Devices"}</Text>
         </View>
 
         {!supported ? <Text style={styles.empty}>This version cannot share between phones yet. Install the newest build.</Text> : null}
@@ -575,6 +577,12 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
               <SheetRow icon="add" label="Add a phone" hint="Both phones need Diablo, on the same Wi-Fi" onPress={() => setAddSheet(true)} />
             </SheetGroup>
 
+            {cfg.peers.length ? (
+              <SheetGroup title="Screenshots">
+                <SheetRow icon="photo-camera" label="Send new screenshots automatically" hint={autoLabel(auto, targets, cfg.peers)} onPress={() => setAutoSheet(true)} />
+              </SheetGroup>
+            ) : null}
+
             <SheetGroup title="Your PCs">
               {cfg.pcs.map((c) => (
                 <SheetRow key={c.id} icon="computer" label={c.name} hint="Tap to send things or disconnect" onPress={() => setPcSheet(c)} />
@@ -597,9 +605,29 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
       <Sheet visible={autoSheet} title="Send new pictures automatically" onClose={() => setAutoSheet(false)}>
         <SheetGroup>
           {([["off", "Off", "Diablo only offers to send a new screenshot"], ["shots", "Screenshots", "Sent without asking, using the send list"], ["all", "Screenshots and camera photos", "Uses more data on the other phone and more battery"]] as const).map(([id, label, hint]) => (
-            <SheetRow key={id} icon={auto === id ? "radio-button-checked" : "radio-button-unchecked"} label={label} hint={hint} onPress={() => { setAuto(id); setAutoSend(id); setAutoSheet(false); }} />
+            <SheetRow key={id} icon={auto === id ? "radio-button-checked" : "radio-button-unchecked"} label={label} hint={hint} onPress={() => {
+              setAuto(id);
+              setAutoSend(id);
+              setAutoSheet(false);
+              if (id !== "off" && targets === null) {
+                const all = cfg.peers.map((p) => p.pid);
+                setTargets(all);
+                setAutoTargets(all); // devices paired later are not included until you tick them
+                if (cfg.peers.length > 1) setTargetSheet(true);
+              }
+            }} />
           ))}
+          {auto !== "off" && cfg.peers.length ? <SheetRow icon="devices" label="Send them to" hint={autoLabel(auto, targets, cfg.peers).split("→ ")[1]} onPress={() => { setAutoSheet(false); setTargetSheet(true); }} /> : null}
         </SheetGroup>
+      </Sheet>
+      <Sheet visible={targetSheet} title="Send screenshots to" onClose={() => setTargetSheet(false)}>
+        <SheetGroup>
+          {cfg.peers.map((p) => {
+            const on = (targets ?? cfg.peers.map((x) => x.pid)).includes(p.pid);
+            return <SheetRow key={p.pid} icon={on ? "check-box" : "check-box-outline-blank"} label={p.name} onPress={() => { const next = toggleTarget(targets, cfg.peers, p.pid); setTargets(next); setAutoTargets(next); }} />;
+          })}
+        </SheetGroup>
+        <Text style={styles.hint}>Only ticked devices get new screenshots. A device you pair later stays unticked until you tick it.</Text>
       </Sheet>
 
       <Sheet visible={!!peerSheet} title={peerSheet?.name ?? ""} onClose={() => setPeerSheet(null)}>
@@ -649,7 +677,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
       <Sheet visible={codeSheet !== null} title="Your code" onClose={closeCode}>
         <Text style={styles.code}>{formatCode(codeSheet ?? "")}</Text>
         {codeSheet ? <QrCode text={phoneQrText(nativeLink()?.localIp() ?? "", receiving().port || 8765, codeSheet)} /> : null}
-        <Text style={styles.hint}>On your other phone, open Diablo → My other phone → Add a phone → Scan a QR code and point it here. No camera? Choose Enter a code instead and type the code below. It works for three minutes, for one phone.</Text>
+        <Text style={styles.hint}>On your other phone, open Diablo → Devices → Add a phone → Scan a QR code and point it here. No camera? Choose Enter a code instead and type the code below. It works for three minutes, for one phone.</Text>
       </Sheet>
 
       <Sheet visible={findSheet} title="Enter a code" onClose={() => setFindSheet(false)} maxHeight="88%">

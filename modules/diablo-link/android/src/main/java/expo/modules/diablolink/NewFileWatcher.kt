@@ -30,6 +30,10 @@ object NewFileWatcher {
     ctx.getSharedPreferences("diablo-offers", Context.MODE_PRIVATE).edit().putString("auto", m).apply()
   }
 
+  /** Which paired devices get automatic screenshots: "*" until the person chose, then a comma list of ids (empty = none). */
+  fun autoTargets(ctx: Context): String = ctx.getSharedPreferences("diablo-offers", Context.MODE_PRIVATE).getString("targets", null) ?: "*"
+  fun setAutoTargets(ctx: Context, csv: String) { ctx.getSharedPreferences("diablo-offers", Context.MODE_PRIVATE).edit().putString("targets", csv).apply() }
+
   private val check = Runnable { val c = app; if (c != null) Thread { try { scan(c) } catch (e: Exception) {} }.start() }
 
   fun start(ctx: Context) {
@@ -84,8 +88,9 @@ object NewFileWatcher {
         if (key in seen) continue
         seen.add(key)
         if (mode != "off" && (kind == "screenshot" || kind == "photo")) {
-          // The person chose automatic sending: put it on the send list for every paired phone.
-          for (p in LinkConfig.peerIds()) {
+          // The person chose automatic sending: put it on the send list for the devices that were chosen (all of them until a choice is made).
+          val chosen = prefs.getString("targets", null)?.split(",")?.filter { it.isNotBlank() }?.toSet()
+          for (p in LinkConfig.peerIds().filter { chosen == null || it in chosen }) {
             LinkQueue.addFile(c, p, path, f.name, f.length(), "", f.lastModified(), "u" + LinkConfig.randomHex(15))
             LinkLog.add("queued", f.name, LinkConfig.peerName(p))
           }

@@ -14,6 +14,8 @@ type Native = {
   setOffers(on: boolean): void;
   setAutoSend?(mode: string): void;
   getAutoSend?(): string;
+  setAutoTargets?(csv: string): void;
+  getAutoTargets?(): string;
   checkPeer(pid: string): Promise<string>;
   pullNow(pid: string): Promise<string>;
   refreshPeer(pid: string): Promise<string>;
@@ -617,6 +619,22 @@ export const getAutoSend = (): AutoSend => {
     return v === "shots" || v === "all" ? v : "off";
   } catch {
     return "off";
+  }
+};
+/** Devices that receive automatic screenshots; null = nothing chosen yet (all paired devices). */
+export const getAutoTargets = (): string[] | null => {
+  try {
+    const v = nativeLink()?.getAutoTargets?.();
+    return v === undefined || v === "*" ? null : v.split(",").filter(Boolean);
+  } catch {
+    return null;
+  }
+};
+export const setAutoTargets = (pids: string[]): void => {
+  try {
+    nativeLink()?.setAutoTargets?.(pids.join(","));
+  } catch {
+    /* an older build */
   }
 };
 export const setAutoSend = (mode: AutoSend): void => {

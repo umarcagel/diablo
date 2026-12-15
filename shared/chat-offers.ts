@@ -58,7 +58,7 @@ export type Tip = { id: string; text: string };
 export function nextTip(c: { phones: number; pcs: number; notes: number; dismissed: string[] }): Tip | null {
   const all: Tip[] = [];
   if (c.notes > 0 && c.phones > 0) all.push({ id: "tip-note-phone", text: "Tip: open a note, then Send to my other phone, or long-press any message and choose Send to my other phone." });
-  if (c.notes > 0 && c.phones + c.pcs === 0) all.push({ id: "tip-add-phone", text: "Tip: connect your other phone or your PC once (Menu → Data → My other phone) and your notes and files can go across with one tap." });
-  if (c.phones > 0 && c.pcs === 0) all.push({ id: "tip-pc", text: "Tip: you can also open your notes and files on your PC. Menu → Data → My other phone → Add a PC." });
+  if (c.notes > 0 && c.phones + c.pcs === 0) all.push({ id: "tip-add-phone", text: "Tip: connect your other phone or your PC once (Menu → Devices) and your notes and files can go across with one tap." });
+  if (c.phones > 0 && c.pcs === 0) all.push({ id: "tip-pc", text: "Tip: you can also open your notes and files on your PC. Menu → Devices → Add a PC." });
   return all.find((t) => !c.dismissed.includes(t.id)) ?? null;
 }

@@ -142,7 +142,7 @@ function createPhones(config) {
       if (r.ok) { config.addPeer(r.pid, r.secret, r.name || d.name || 'Phone', d.host, d.port); return { ok: true, pid: r.pid, name: r.name || d.name }; }
       last = r;
     }
-    if (last && last.hungup) return { ok: false, error: how === 'scan' ? 'I found a phone with Diablo, but it is not showing a code. On the phone open Diablo → My other phone → Add a PC, keep that screen open, and type the code shown there.' : 'The phone is showing a code, but it did not match. Check the code on the phone (it lasts three minutes, then it needs a new one).' };
+    if (last && last.hungup) return { ok: false, error: how === 'scan' ? 'I found a phone with Diablo, but it is not showing a code. On the phone open Diablo → Devices → Add a PC, keep that screen open, and type the code shown there.' : 'The phone is showing a code, but it did not match. Check the code on the phone (it lasts three minutes, then it needs a new one).' };
     return { ok: false, error: (last && last.error) || 'Could not pair.' };
   }
 

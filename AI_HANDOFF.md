@@ -847,3 +847,8 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.21.0: list search + sticky selection (Files)
 - Lists ("lens": Videos, Images, Recent, Large…) got a search toolbar button + bar (`lensSearch/lensQuery/lensAll`; loads up to 5000 of the kind and filters by name; Back closes the search first). Normal folders already had search.
 - Root cause of vanishing selection: every `load()` (also called by `refreshHere()` after copy/send/etc.) did `setSelected([])`. Now `load(p, keep)`/`openLens(l, keepPage)` used for refreshes keep the selection (minus files that no longer exist) and the filter text; navigating to another folder still clears it.
+
+## 3.22.0 / Windows 1.7.1: Devices + chosen screenshot targets; reliable PC updates
+- "My other phone" renamed **Devices** (user-facing text only; internal names unchanged); main menu item `devices` (under Browser) calls `openPhone("phone")`; Data page row kept (renamed).
+- Auto-send screenshots now go only to ticked devices: prefs key `targets` in "diablo-offers" ("*" = unset = all). `NewFileWatcher.autoTargets/setAutoTargets`, module functions `getAutoTargets/setAutoTargets`; JS helpers `autoTargets/toggleTarget/autoLabel` in shared/link.ts. Turning auto-send on the first time stores the current peers, so devices paired later are not included.
+- Windows 1.7.0/1.7.1: `desktop/src/updates.js` (testable state machine: idle/checking/current/downloading/ready/failed/error; feed fallback reads latest.yml so it never says "up to date" wrongly; Update now = install as soon as ready; checks 5 s after start and hourly). Workflow verifies latest.yml version + sha512 against the installer and uploads latest.yml LAST. Every desktop release must bump desktop/package.json version.

@@ -6,7 +6,7 @@ import { titleOf, type Peer } from "@/shared/link";
 import { shareSummary, type SharePayload } from "@/shared/share";
 
 /**
- * Sends what the user picked (files, text, a link) to a paired phone or PC without opening the whole "My other phone" screen.
+ * Sends what the user picked (files, text, a link) to a paired phone or PC without opening the whole "Devices" screen.
  * With one paired phone it goes straight away. A short result sheet offers Undo.
  */
 export function QuickSend({ pending, onDone, onOpenPanel, onMore }: { pending: SharePayload; onDone: () => void; onOpenPanel: () => void; onMore?: () => void }) {
@@ -82,7 +82,7 @@ export function QuickSend({ pending, onDone, onOpenPanel, onMore }: { pending: S
         <SheetGroup>
           <SheetRow icon="check-circle" label={text} />
           {ids.current.length ? <SheetRow icon="undo" label="Undo" hint="Takes it off the send list" onPress={() => { ids.current.forEach((i) => removeQueued(i)); finish(); }} /> : null}
-          <SheetRow icon="smartphone" label="Open My other phone" hint="See the send list and progress" onPress={() => { finished.current = true; onOpenPanel(); }} />
+          <SheetRow icon="smartphone" label="Open Devices" hint="See the send list and progress" onPress={() => { finished.current = true; onOpenPanel(); }} />
         </SheetGroup>
       </Sheet>
     </>

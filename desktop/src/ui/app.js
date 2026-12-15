@@ -153,7 +153,7 @@ async function push(payload, okText) { const r = await api.change(nt.pid, payloa
 function paintNotes() {
   const d = nt.data; const body = $('nBody');
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === nt.tab));
-  $('nInfo').textContent = d.off ? 'Sharing is switched off on the phone (My other phone → Let my computer see notes, tasks and alarms).' : 'Phone last updated its list ' + ago(d.at) + '. Changes are applied when Diablo is open on the phone.';
+  $('nInfo').textContent = d.off ? 'Sharing is switched off on the phone (Devices → Let my computer see notes, tasks and alarms).' : 'Phone last updated its list ' + ago(d.at) + '. Changes are applied when Diablo is open on the phone.';
   body.innerHTML = '';
   if (d.off) return;
   const group = () => { const g = document.createElement('div'); g.className = 'group'; return g; };
@@ -261,7 +261,7 @@ $('qrBtn').onclick = async () => {
   const r = await api.pairStart();
   if (!r.ok) { box.hidden = false; box.innerHTML = `<div class="hint">${esc(r.error || 'Could not start.')}</div>`; return; }
   box.hidden = false;
-  box.innerHTML = `${r.qr ? `<img src="${r.qr}" alt="QR code">` : '<div class="hint">The picture could not be drawn on this PC. Use the code below instead.</div>'}<div class="code">${esc(r.code)}</div><div class="hint">On the phone: Diablo → My other phone → Add a phone → <b>Scan a QR code</b>. No camera? Choose Enter a code and type the code above. It works for three minutes.</div>`;
+  box.innerHTML = `${r.qr ? `<img src="${r.qr}" alt="QR code">` : '<div class="hint">The picture could not be drawn on this PC. Use the code below instead.</div>'}<div class="code">${esc(r.code)}</div><div class="hint">On the phone: Diablo → Devices → Add a phone → <b>Scan a QR code</b>. No camera? Choose Enter a code and type the code above. It works for three minutes.</div>`;
   const before = (st && st.phones ? st.phones.length : 0); const until = Date.now() + 180000;
   clearInterval(qrTimer);
   qrTimer = setInterval(async () => {

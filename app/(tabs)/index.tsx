@@ -137,7 +137,7 @@ import { dress, greeting, parseStyleCommand, personaPromptLines, styleConfirmati
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type VoiceState = "idle" | "listening" | "processing" | "speaking" | "error";
-type MenuItem = "chats" | "search" | "scout" | "effort" | "textsize" | "inbox" | "notes" | "files" | "devnotes" | "videos" | "people" | "saved" | "display" | "whatsnew" | "guide" | "workspace" | "model" | "skills" | "browser" | "google" | "voice" | "alarms" | "activity" | "data" | "about";
+type MenuItem = "chats" | "search" | "scout" | "effort" | "textsize" | "inbox" | "notes" | "files" | "devnotes" | "videos" | "people" | "saved" | "display" | "whatsnew" | "guide" | "workspace" | "model" | "skills" | "browser" | "devices" | "google" | "voice" | "alarms" | "activity" | "data" | "about";
 
 const COMPOSER_MAX = 180;
 const MAX_RECORD_SECONDS = 60;
@@ -159,7 +159,7 @@ const stateCopy: Record<VoiceState, { label: string; detail: string }> = {
 
 const TILE_MENU: MenuItem[] = ["files", "search", "notes", "inbox"];
 const MENU_GROUPS: { title: string; ids: MenuItem[] }[] = [
-  { title: "Phone", ids: ["chats", "workspace", "browser", "alarms", "saved", "people"] },
+  { title: "Phone", ids: ["chats", "workspace", "browser", "devices", "alarms", "saved", "people"] },
   { title: "Settings", ids: ["model", "skills", "voice", "display", "data"] },
   { title: "Help", ids: ["activity", "whatsnew", "about"] },
 ];
@@ -176,6 +176,7 @@ const menuItems: {
   { id: "chats", label: "Chats", icon: "forum" },
   { id: "workspace", label: "Workspace", icon: "chat" },
   { id: "browser", label: "Browser", icon: "public" },
+  { id: "devices", label: "Devices", icon: "devices" },
   { id: "alarms", label: "Alarms", icon: "alarm" },
   { id: "saved", label: "Saved", icon: "bookmark-border" },
   { id: "people", label: "People", icon: "contacts" },
@@ -1729,6 +1730,8 @@ export default function HomeScreen() {
       setSkillsOpen(true);
     } else if (item === "google") {
       setGoogleOpen(true);
+    } else if (item === "devices") {
+      openPhone("phone");
     } else if (item === "browser") {
       if (browser.get().tabs.length === 0) browser.open(HOME_URL);
       else browser.show();

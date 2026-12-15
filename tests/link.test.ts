@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileNameOf, formatCode, humanSize, isShared, isValidCode, mergeReceived, normalizeCode, parseConfig, parseNearby, parseReceived, percent, titleOf, toggleShared, buildSnapshot, planNoteEdit, shareOn, cmdsOn, keyPackage, formatPin, SHARE_CHOICES, parseScan, phoneQrText, destFolder, folderUri, transferId, parseQueue, queueLine, whenLine, updateVersionOf } from "../shared/link";
+import { fileNameOf, formatCode, humanSize, isShared, isValidCode, mergeReceived, normalizeCode, parseConfig, parseNearby, parseReceived, percent, titleOf, toggleShared, buildSnapshot, planNoteEdit, shareOn, cmdsOn, keyPackage, formatPin, SHARE_CHOICES, parseScan, phoneQrText, destFolder, folderUri, transferId, parseQueue, queueLine, whenLine, updateVersionOf, autoTargets, toggleTarget, autoLabel } from "../shared/link";
 
 describe("pairing codes", () => {
   it("formats, normalises and validates", () => {
@@ -168,5 +168,25 @@ describe("computer commands and key package", () => {
     expect(k.providers.length).toBe(1);
     expect(Object.keys(k.providers[0]).sort()).toEqual(["apiKey", "id", "model"]);
     expect(JSON.parse(buildSnapshot([], [], 1, { cmds: true })).cmds).toBe(true);
+  });
+});
+
+describe("screenshots to chosen devices", () => {
+  const peers = [{ pid: "a", name: "SM-A135F", host: "", port: 1 }, { pid: "b", name: "My PC", host: "", port: 1 }, { pid: "c", name: "Other", host: "", port: 1 }];
+  it("sends to everyone until a choice is made, then only to the ticked ones", () => {
+    expect(autoTargets(null, peers).map((p) => p.pid)).toEqual(["a", "b", "c"]);
+    expect(autoTargets(["a", "b"], peers).map((p) => p.pid)).toEqual(["a", "b"]);
+    expect(autoTargets([], peers)).toEqual([]);
+  });
+  it("ticks and unticks, and never adds a device paired later by itself", () => {
+    expect(toggleTarget(["a", "b"], peers, "b")).toEqual(["a"]);
+    expect(toggleTarget(["a"], peers, "c")).toEqual(["a", "c"]);
+    const later = [...peers, { pid: "d", name: "New", host: "", port: 1 }];
+    expect(autoTargets(["a", "b", "c"], later).map((p) => p.pid)).toEqual(["a", "b", "c"]);
+  });
+  it("says what goes where", () => {
+    expect(autoLabel("off", null, peers)).toMatch(/^Off/);
+    expect(autoLabel("shots", ["a", "b"], peers)).toBe("Screenshots → SM-A135F, My PC");
+    expect(autoLabel("all", [], peers)).toBe("Screenshots and photos → no device chosen");
   });
 });

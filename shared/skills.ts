@@ -259,10 +259,10 @@ export const SKILLS: readonly Skill[] = [
   },
   {
     id: "phone-link",
-    name: "My other phone",
+    name: "Devices",
     description: "Put files and text on your other phone, or make it ring.",
     version: 1,
-    prerequisites: "Another phone must be paired first (Menu, Data, My other phone). Everything stays on your own network.",
+    prerequisites: "Another phone must be paired first (Menu, Devices). Everything stays on your own network.",
     tools: ["share_to_phone", "share_text_to_phone", "ring_other_phone"],
     confirmation: "ask-before-changes",
     instructions:

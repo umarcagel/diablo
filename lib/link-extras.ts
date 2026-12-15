@@ -39,7 +39,7 @@ export async function continueOnOtherPhone(title: string, url: string, say: (t: 
   const link = await import("./link");
   const { appAlert } = await import("./app-alert");
   const peers = link.getConfig().peers;
-  if (!peers.length) return say("Pair your other phone first: Menu → Data → My other phone.");
+  if (!peers.length) return say("Pair your other phone first: Menu → Devices.");
   const send = async (p: (typeof peers)[number]) => {
     const r = await link.sendItem(p, "link", title || url, url);
     say(r.ok ? `Added to the send list. It reaches ${p.name} as soon as that phone is reachable.` : r.error ?? "Could not send it.");

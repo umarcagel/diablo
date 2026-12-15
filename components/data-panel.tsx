@@ -244,7 +244,7 @@ export function DataPanel({ onClose, onConversationChanged, onOpenProactive, onO
               {onOpenPhone ? (
                 <Pressable accessibilityRole="button" onPress={onOpenPhone} style={{ alignItems: "center", backgroundColor: "#F9F8F5", borderColor: "#E7E4DE", borderRadius: 16, borderWidth: 1, flexDirection: "row", gap: 12, padding: 14 }}>
                   <MaterialIcons name="devices" size={22} color="#1F1D1B" />
-                  <Text style={{ color: "#1F1D1B", flex: 1, fontSize: 15 }}>My other phone</Text>
+                  <Text style={{ color: "#1F1D1B", flex: 1, fontSize: 15 }}>Devices</Text>
                   <MaterialIcons name="chevron-right" size={22} color="#A31621" />
                 </Pressable>
               ) : null}

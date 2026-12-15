@@ -4,6 +4,22 @@ export type Pc = { id: string; name: string; seen: number };
 export type LinkConfig = { name: string; on: boolean; roots: string[]; peers: Peer[]; pcs: Pc[]; sort: boolean };
 export type Nearby = { host: string; port: number; name: string; pairing: boolean };
 
+/** Which paired devices get automatic screenshots. `stored` is the saved list of ids; null means nothing was chosen yet (all of them). */
+export const autoTargets = (stored: string[] | null, peers: Peer[]): Peer[] => (stored === null ? peers : peers.filter((p) => stored.includes(p.pid)));
+
+/** Tick or untick one device. A device paired later is never added by itself. */
+export const toggleTarget = (stored: string[] | null, peers: Peer[], pid: string): string[] => {
+  const base = stored ?? peers.map((p) => p.pid);
+  return base.includes(pid) ? base.filter((x) => x !== pid) : [...base, pid];
+};
+
+/** "Off", or what is sent and where: "Screenshots → SM-A135F, My PC". */
+export const autoLabel = (mode: "off" | "shots" | "all", stored: string[] | null, peers: Peer[]): string => {
+  if (mode === "off") return "Off. Screenshots are only offered";
+  const to = autoTargets(stored, peers).map((p) => p.name);
+  return `${mode === "shots" ? "Screenshots" : "Screenshots and photos"} → ${to.length ? to.join(", ") : "no device chosen"}`;
+};
+
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
 export const normalizeCode = (s: string): string => s.toUpperCase().replace(/[^A-Z0-9]/g, "");

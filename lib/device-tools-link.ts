@@ -10,7 +10,7 @@ type Out = { ok: boolean; summary: string; result?: Record<string, unknown>; err
 function pick(a: Args): { peer?: Peer; error?: string } {
   if (!hasLink()) return { error: "This version cannot share between phones." };
   const peers = getConfig().peers;
-  if (!peers.length) return { error: "No other phone is paired yet. Tell the user to pair one in Menu, Data, My other phone." };
+  if (!peers.length) return { error: "No other phone is paired yet. Tell the user to pair one in Menu, Devices." };
   const want = String(a.phone ?? "").trim().toLowerCase();
   if (want) {
     const hit = peers.find((p) => p.name.toLowerCase().includes(want));
