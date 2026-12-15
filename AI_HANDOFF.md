@@ -843,3 +843,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.20.0: share any file to a device, no limits
 - `SharedIntent.kt`: no 30-file cap; files up to 40 MB are still copied into cache (note/PDF/attach features read them as file://), bigger or unknown-size files are returned as `content://` addresses WITHOUT copying. `LinkQueue.addFile` already copies content:// and /cache/ files into its own outbox (owned), so any size works and the shared cache copy can be deleted after queueing. `parseShare` accepts file:// and content://.
 - UI: `picksDeviceFirst(payload, devices)` (files + at least one phone/PC) shows `QuickSend` first (title "Send to", summary row, devices, "More options" -> old SharePanel via `shareMore`). Text/links keep SharePanel. `packFiles` never zips content:// addresses.
+
+## 3.21.0: list search + sticky selection (Files)
+- Lists ("lens": Videos, Images, Recent, Large…) got a search toolbar button + bar (`lensSearch/lensQuery/lensAll`; loads up to 5000 of the kind and filters by name; Back closes the search first). Normal folders already had search.
+- Root cause of vanishing selection: every `load()` (also called by `refreshHere()` after copy/send/etc.) did `setSelected([])`. Now `load(p, keep)`/`openLens(l, keepPage)` used for refreshes keep the selection (minus files that no longer exist) and the filter text; navigating to another folder still clears it.

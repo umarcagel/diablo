@@ -143,6 +143,11 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
     void kv.setItem("diablo.files.hidden.v1", v ? "1" : "0").catch(() => undefined);
   };
   const [selected, setSelected] = useState<string[]>([]);
+  const foundPaths = useRef<Set<string>>(new Set());
+  const foundQuery = useRef("");
+  const [lensSearch, setLensSearch] = useState(false);
+  const [lensQuery, setLensQuery] = useState("");
+  const [lensAll, setLensAll] = useState<FileItem[] | null>(null);
   const [clip, setClip] = useState<Clip>(null);
   const [note, setNote] = useState("");
   const [prompt, setPrompt] = useState<Prompt>(null);
@@ -187,7 +192,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
   const [loading, setLoading] = useState(false);
 
   const load = useCallback(
-    (p: string) => {
+    (p: string, keep = false) => {
       const token = ++loadToken.current;
       setLoading(true);
       void browseAsync(p, hidden).then((r) => {
@@ -202,9 +207,16 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
           setSort(s.key);
           setDesc(s.desc);
         } else setError(r.error);
-        setSelected([]);
-        setQuery("");
-        setFound(null);
+        if (keep && r.ok) {
+          // The same folder again (an operation finished): what you ticked stays ticked, minus files that are gone.
+          const here = new Set(r.items.map((x) => x.path));
+          setSelected((cur) => cur.filter((x) => here.has(x) || foundPaths.current.has(x)));
+          if (foundQuery.current.length >= 2) void search(foundQuery.current, r.path).then((f) => { if (token === loadToken.current) setFound(f); });
+        } else {
+          setSelected([]);
+          setQuery("");
+          setFound(null);
+        }
       });
     },
     [hidden],
@@ -276,6 +288,11 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
       setSelected([]);
       return true;
     }
+    if (lens && (lensSearch || lensQuery)) {
+      setLensSearch(false);
+      setLensQuery("");
+      return true;
+    }
     if (lens) {
       setLens(null);
       setFound(null);
@@ -293,7 +310,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
     }
     setPage("home");
     return true;
-  }, [page, selected.length, found, lens, path, load, editor, batch, more, viewer, wifi, detailsPath, docView, pwAsk]);
+  }, [page, selected.length, found, lens, lensSearch, lensQuery, path, load, editor, batch, more, viewer, wifi, detailsPath, docView, pwAsk]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -303,7 +320,15 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
     return () => sub.remove();
   }, [goUp, onClose]);
 
-  const shown = useMemo(() => (lens && found ? found : sortItems(filterItems(found ?? items, found ? "" : query), sort, desc)), [items, found, query, sort, desc, lens]);
+  foundPaths.current = new Set((found ?? []).map((x) => x.path));
+  foundQuery.current = found ? query.trim() : "";
+  const lensBase = lens ? (lens.kind === "static" ? found : lensAll) : null;
+  const lensHits = useMemo(() => {
+    const q = lensQuery.trim().toLowerCase();
+    if (!lens || !q) return null;
+    return (lensBase ?? found ?? []).filter((i) => i.name.toLowerCase().includes(q));
+  }, [lens, lensQuery, lensBase, found]);
+  const shown = useMemo(() => (lens && lensHits ? lensHits : lens && found ? found : sortItems(filterItems(found ?? items, found ? "" : query), sort, desc)), [items, found, query, sort, desc, lens, lensHits]);
   const byPath = (p: string) => (found ?? items).find((i) => i.path === p);
   const dupBytes = dupGroups ? reclaimable(dupGroups).bytes : null;
 
@@ -455,7 +480,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
       return;
     }
     if (lens) openLens(lens, true);
-    else load(path);
+    else load(path, true);
     refreshNumbers();
   };
 
@@ -552,8 +577,13 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
     void savedPosition(`lensn:${l.title}`).then((n) => {
       if (n > 200) setFound(categoryFiles(l.kind, l.sort, 0, Math.min(n, 3000), l.minBytes, l.sinceDays).items);
     });
-    setSelected([]);
-    setQuery("");
+    if (!keepPage) {
+      setSelected([]);
+      setQuery("");
+      setLensSearch(false);
+      setLensQuery("");
+    } else setSelected((cur) => cur.filter((x) => r.items.some((i) => i.path === x) || (lensAll ?? []).some((i) => i.path === x)));
+    setLensAll(null);
     if (!keepPage) setPage("files");
   };
   useEffect(() => {
@@ -744,6 +774,8 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
               <ToolBtn icon="search" label="Search" onPress={() => setUsearch(true)} />
               <ToolBtn icon="more-vert" label="More" onPress={() => setMore(true)} />
             </>
+          ) : page === "files" && lens && access ? (
+            <ToolBtn icon="search" label="Search in this list" onPress={() => setLensSearch((v) => !v)} />
           ) : page === "home" && access ? (
             <>
               <ToolBtn icon="search" label="Search" onPress={() => setUsearch(true)} />
@@ -918,6 +950,26 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
           </ScrollView>
         ) : (
           <>
+            {lens && (lensSearch || lensQuery.length > 0) ? (
+              <View style={styles.tools}>
+                <View style={styles.search}>
+                  <MaterialIcons name="search" size={20} color={LOOK.muted} />
+                  <TextInput
+                    value={lensQuery}
+                    autoFocus={lensQuery.length === 0}
+                    onChangeText={(t) => {
+                      setLensQuery(t);
+                      if (t.trim() && !lensAll && lens.kind !== "static") setLensAll(categoryFiles(lens.kind, lens.sort, 0, 5000, lens.minBytes, lens.sinceDays).items);
+                    }}
+                    returnKeyType="search"
+                    placeholder={`Search in ${lens.title}`}
+                    placeholderTextColor={LOOK.faint}
+                    style={styles.searchInput}
+                  />
+                  {lensQuery ? <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setLensQuery("")} hitSlop={8}><MaterialIcons name="close" size={20} color={LOOK.muted} /></Pressable> : null}
+                </View>
+              </View>
+            ) : null}
             {!lens && (searchOpen || query.length > 0 || found) ? (
             <View style={styles.tools}>
               <View style={styles.search}>
@@ -995,7 +1047,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
                 </Pressable>
               ) : null}
             </View>
-            {lens ? <Text style={styles.hint}>{lens.total.toLocaleString()} file{lens.total === 1 ? "" : "s"}{lens.minBytes ? ` of 100 MB or more · ${formatBytes(sumBytes(found ?? []))} shown` : ""}</Text> : found ? <Text style={styles.hint}>{found.length ? `Found ${found.length}${found.length >= 100 ? "+" : ""} in this folder and below.` : "Nothing found."}</Text> : null}
+            {lens && lensHits ? <Text style={styles.hint}>{lensHits.length ? `${lensHits.length.toLocaleString()} found` : "Nothing found."}</Text> : lens ? <Text style={styles.hint}>{lens.total.toLocaleString()} file{lens.total === 1 ? "" : "s"}{lens.minBytes ? ` of 100 MB or more · ${formatBytes(sumBytes(found ?? []))} shown` : ""}</Text> : found ? <Text style={styles.hint}>{found.length ? `Found ${found.length}${found.length >= 100 ? "+" : ""} in this folder and below.` : "Nothing found."}</Text> : null}
             {error ? <Text style={[styles.hint, { color: "#A31621" }]}>{error}</Text> : null}
 
             <FlatList
@@ -1012,7 +1064,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
               style={{ flex: 1 }}
               initialNumToRender={20}
               windowSize={9}
-              ListFooterComponent={lens && found && found.length < lens.total ? (
+              ListFooterComponent={lens && !lensHits && found && found.length < lens.total ? (
                 <Pressable accessibilityRole="button" onPress={moreLens} style={[styles.chip, { alignSelf: "center", marginVertical: 12 }]}>
                   <Text style={styles.chipText}>Show more ({(lens.total - found.length).toLocaleString()} left)</Text>
                 </Pressable>
