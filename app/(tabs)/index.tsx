@@ -59,7 +59,7 @@ import { SharePanel } from "@/components/share-panel";
 import { attachFile } from "@/lib/note-attachments";
 import { kindOf as attKindOf } from "@/shared/note-attachments";
 import { attachmentFromShared, cleanSharedFiles, onShareReceived, takeShare } from "@/lib/share-intake";
-import { isImage, isPdf, linkIn, noteFromShare, taskTitleFromShare, type ShareAction, type SharePayload } from "@/shared/share";
+import { isImage, isPdf, linkIn, noteFromShare, picksDeviceFirst, taskTitleFromShare, type ShareAction, type SharePayload } from "@/shared/share";
 import { setPdfMakerOpener } from "@/lib/pdf-maker-events";
 import { LinkPanel } from "@/components/link-panel";
 import { QuickSend } from "@/components/quick-send";
@@ -360,9 +360,10 @@ export default function HomeScreen() {
   const [pdfMakerOpen, setPdfMakerOpen] = useState(false);
   const [pdfMakerInitial, setPdfMakerInitial] = useState<{ uri: string; name: string }[] | undefined>(undefined);
   const [sharePayload, setSharePayload] = useState<SharePayload | null>(null);
+  const [shareMore, setShareMore] = useState(false);
   // Something shared to Diablo from another app: at start, when the app comes back, or while it is open.
   useEffect(() => {
-    const check = () => void takeShare().then((p) => { if (p) setSharePayload(p); });
+    const check = () => void takeShare().then((p) => { if (p) { setShareMore(false); setSharePayload(p); } });
     check();
     const sub = AppState.addEventListener("change", (st) => { if (st === "active") check(); });
     const off = onShareReceived(check);
@@ -382,6 +383,7 @@ export default function HomeScreen() {
   const closeShare = (keepFiles = false) => {
     if (sharePayload && !keepFiles) void cleanSharedFiles(sharePayload.files);
     setSharePayload(null);
+    setShareMore(false);
   };
   const chooseShare = async (action: ShareAction) => {
     const p = sharePayload;
@@ -2356,7 +2358,11 @@ export default function HomeScreen() {
           </SheetGroup>
         </Sheet>
         {appLocked ? <LockScreen onOpen={() => setAppLocked(false)} /> : null}
-        {sharePayload ? <SharePanel payload={sharePayload} canSendToPhone={hasLink()} onChoose={(a) => void chooseShare(a)} onClose={() => closeShare()} /> : null}
+        {sharePayload ? (
+          !shareMore && hasLink() && picksDeviceFirst(sharePayload, getLinkConfig().peers.length + getLinkConfig().pcs.length)
+            ? <QuickSend key={sharePayload.files[0]?.path} pending={sharePayload} onDone={() => closeShare()} onMore={() => setShareMore(true)} onOpenPanel={() => { closeShare(); linkKeep.current = false; setLinkPending(null); setLinkStart(undefined); setLinkFull(true); setLinkOpen(true); }} />
+            : <SharePanel payload={sharePayload} canSendToPhone={hasLink()} onChoose={(a) => void chooseShare(a)} onClose={() => closeShare()} />
+        ) : null}
 
         {alarmsOpen ? (
           <AlarmsPanel

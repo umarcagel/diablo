@@ -13,7 +13,7 @@ export function parseShare(raw: string): SharePayload | null {
     if (!o || typeof o !== "object") return null;
     const files: SharedFile[] = Array.isArray(o.files)
       ? o.files
-          .filter((f: unknown) => f && typeof (f as SharedFile).path === "string" && /^file:\/\//.test((f as SharedFile).path))
+          .filter((f: unknown) => f && typeof (f as SharedFile).path === "string" && /^(file|content):\/\//.test((f as SharedFile).path))
           .map((f: SharedFile) => ({ path: f.path, name: String(f.name ?? "file").slice(0, 120), mime: String(f.mime ?? ""), size: Number(f.size) || 0 }))
       : [];
     const text = typeof o.text === "string" ? o.text : "";
@@ -114,3 +114,17 @@ export function noteFromShare(p: SharePayload): { title: string; text: string } 
 export function taskTitleFromShare(p: SharePayload): string {
   return (p.subject.trim() || p.text.trim().split("\n")[0]).replace(/\s+/g, " ").slice(0, 200);
 }
+
+const sizeText = (n: number): string => (n >= 1073741824 ? `${(n / 1073741824).toFixed(1)} GB` : n >= 1048576 ? `${Math.round(n / 1048576)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
+
+/** "3 files · 1.4 GB" (or the file's name when there is one file, "a link" / "text" when there are no files). */
+export function shareSummary(p: SharePayload): string {
+  const n = p.files.length;
+  if (!n) return linkIn(p.text) ? "A link" : "Some text";
+  const total = p.files.reduce((a, f) => a + (f.size > 0 ? f.size : 0), 0);
+  const size = total > 0 ? ` · ${sizeText(total)}` : "";
+  return n === 1 ? `${p.files[0].name}${size}` : `${n} files${size}`;
+}
+
+/** Files shared from another app go straight to "Send to" when at least one phone or PC is connected. Text and links keep the usual menu. */
+export const picksDeviceFirst = (p: SharePayload, devices: number): boolean => p.files.length > 0 && devices > 0;

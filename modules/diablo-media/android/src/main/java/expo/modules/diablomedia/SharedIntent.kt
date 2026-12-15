@@ -13,8 +13,9 @@ import java.io.File
 /** Reads what another app shared to Diablo (text, links, pictures, PDFs). Files are copied into the app's cache at once because Android only lets us open them for a short time. */
 object SharedIntent {
   @Volatile var pending: Intent? = null
-  private const val MAX_FILES = 30
-  private const val MAX_BYTES = 40L * 1024 * 1024
+  // Small files are copied into the app's cache at once (the rest of Diablo reads them from there). Bigger ones are not copied here:
+  // they are handed over as the other app's address, and the send list makes its own copy (no size or count limit).
+  private const val COPY_UP_TO = 40L * 1024 * 1024
 
   private fun streamsOf(intent: Intent): List<Uri> {
     val out = ArrayList<Uri>()
@@ -33,7 +34,16 @@ object SharedIntent {
     } catch (e: Exception) {
       // a malformed share just gives no files
     }
-    return out.take(MAX_FILES)
+    return out
+  }
+
+  private fun sizeOf(cr: ContentResolver, uri: Uri): Long {
+    try {
+      cr.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+        if (c.moveToFirst() && !c.isNull(0)) return c.getLong(0)
+      }
+    } catch (e: Exception) {}
+    return -1L
   }
 
   private fun displayName(cr: ContentResolver, uri: Uri, fallback: String): String {
@@ -60,8 +70,15 @@ object SharedIntent {
         val mime = cr.getType(uri) ?: intent.type ?: "application/octet-stream"
         val name = displayName(cr, uri, "shared-$i")
         val safe = name.replace(Regex("[^A-Za-z0-9._ -]"), "_").take(80)
+        val declared = sizeOf(cr, uri)
+        if (declared < 0 || declared > COPY_UP_TO) {
+          // Too big to copy here (or size unknown): keep the address, the send list copies it itself.
+          files.put(JSONObject().put("path", uri.toString()).put("name", name).put("mime", mime).put("size", if (declared > 0) declared else 0L))
+          continue
+        }
         val out = File(dir, "$stamp-$i-$safe")
         var total = 0L
+        var tooBig = false
         cr.openInputStream(uri)?.use { ins ->
           out.outputStream().use { os ->
             val buf = ByteArray(64 * 1024)
@@ -69,11 +86,16 @@ object SharedIntent {
               val n = ins.read(buf)
               if (n < 0) break
               total += n
-              if (total > MAX_BYTES) throw IllegalStateException("too big")
+              if (total > COPY_UP_TO) { tooBig = true; break }
               os.write(buf, 0, n)
             }
           }
         } ?: continue
+        if (tooBig) {
+          out.delete()
+          files.put(JSONObject().put("path", uri.toString()).put("name", name).put("mime", mime).put("size", declared))
+          continue
+        }
         files.put(JSONObject().put("path", "file://" + out.absolutePath).put("name", name).put("mime", mime).put("size", total))
       } catch (e: Exception) {
         // skip this file, keep the others

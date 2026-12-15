@@ -579,6 +579,7 @@ export const clearSendLog = (): void => {
 export const PACK_OVER = 100;
 export async function packFiles(files: SendFile[]): Promise<SendFile[]> {
   if (files.length <= PACK_OVER) return files;
+  if (files.some((f) => f.uri.startsWith("content:"))) return files; // addresses from other apps are copied one by one by the send list
   const n = nativeLink();
   if (!n) return files;
   try {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionsFor, classify, linkIn, noteFromShare, parseShare, shareTitle, taskTitleFromShare } from "../shared/share";
+import { actionsFor, classify, linkIn, noteFromShare, parseShare, picksDeviceFirst, shareSummary, shareTitle, taskTitleFromShare } from "../shared/share";
 
 const file = (name: string, mime: string) => ({ path: `file:///c/${name}`, name, mime, size: 10 });
 const mk = (o: Partial<{ text: string; subject: string; files: ReturnType<typeof file>[] }>) => ({ text: "", subject: "", files: [], ...o });
@@ -10,7 +10,26 @@ describe("parsing", () => {
     expect(parseShare("nope")).toBe(null);
     expect(parseShare('{"text":"hello","files":[]}')?.text).toBe("hello");
     const p = parseShare('{"text":"","files":[{"path":"file:///c/a.jpg","name":"a.jpg","mime":"image/jpeg","size":5},{"path":"/etc/passwd","name":"x"},{"path":"content://x/y","name":"z"}]}');
-    expect(p?.files.length).toBe(1);
+    // Big files from other apps arrive as content:// addresses and are kept; plain paths are still refused.
+    expect(p?.files.map((f) => f.name)).toEqual(["a.jpg", "z"]);
+  });
+});
+
+describe("share to a device", () => {
+  const big = { path: "content://x/video", name: "trip.mp4", mime: "video/mp4", size: 1.5 * 1073741824 };
+  it("goes straight to the device list for files, with no size or count limit", () => {
+    expect(picksDeviceFirst(mk({ files: [big] }), 1)).toBe(true);
+    expect(picksDeviceFirst(mk({ files: Array.from({ length: 500 }, (_, i) => file(`f${i}.bin`, "application/octet-stream")) }), 2)).toBe(true);
+  });
+  it("keeps the usual menu for text and links, or when nothing is connected", () => {
+    expect(picksDeviceFirst(mk({ text: "https://example.com" }), 2)).toBe(false);
+    expect(picksDeviceFirst(mk({ files: [big] }), 0)).toBe(false);
+  });
+  it("summarises what is being sent", () => {
+    expect(shareSummary(mk({ files: [big] }))).toBe("trip.mp4 · 1.5 GB");
+    expect(shareSummary(mk({ files: [file("a.pdf", "application/pdf"), file("b.pdf", "application/pdf")] }))).toBe("2 files · 20 B");
+    expect(shareSummary(mk({ text: "https://example.com" }))).toBe("A link");
+    expect(shareSummary(mk({ text: "hello" }))).toBe("Some text");
   });
 });
 

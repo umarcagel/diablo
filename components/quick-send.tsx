@@ -3,15 +3,16 @@ import { useEffect, useRef, useState } from "react";
 import { Sheet, SheetGroup, SheetRow } from "@/components/sheet";
 import { getConfig, packFiles, removeQueued, sendFile, sendItem, sendToPc } from "@/lib/link";
 import { titleOf, type Peer } from "@/shared/link";
-import type { SharePayload } from "@/shared/share";
+import { shareSummary, type SharePayload } from "@/shared/share";
 
 /**
  * Sends what the user picked (files, text, a link) to a paired phone or PC without opening the whole "My other phone" screen.
  * With one paired phone it goes straight away. A short result sheet offers Undo.
  */
-export function QuickSend({ pending, onDone, onOpenPanel }: { pending: SharePayload; onDone: () => void; onOpenPanel: () => void }) {
+export function QuickSend({ pending, onDone, onOpenPanel, onMore }: { pending: SharePayload; onDone: () => void; onOpenPanel: () => void; onMore?: () => void }) {
   const cfg = getConfig();
   const [stage, setStage] = useState<"choose" | "busy" | "result">(cfg.peers.length === 1 && cfg.pcs.length === 0 ? "busy" : "choose");
+  const big = pending.files.reduce((a, f) => a + f.size, 0) > 50 * 1048576;
   const [text, setText] = useState("");
   const ids = useRef<string[]>([]);
   const finished = useRef(false);
@@ -23,7 +24,7 @@ export function QuickSend({ pending, onDone, onOpenPanel }: { pending: SharePayl
 
   const toPeer = async (peer: Peer) => {
     setStage("busy");
-    setText(`Preparing for ${peer.name}…`);
+    setText(big ? `Getting ${shareSummary(pending)} ready for ${peer.name}. Big files take a moment…` : `Preparing for ${peer.name}…`);
     const t = pending.text.trim();
     let count = 0;
     if (t) {
@@ -32,9 +33,10 @@ export function QuickSend({ pending, onDone, onOpenPanel }: { pending: SharePayl
       count++;
     }
     const list = await packFiles(pending.files.map((f) => ({ uri: f.path, name: f.name, size: f.size, rel: f.rel, mt: f.mt })));
-    for (const f of list) {
+    for (const [k, f] of list.entries()) {
+      if (list.length > 1) setText(`Getting ${f.name} ready (${k + 1} of ${list.length})…`);
       const r = await sendFile(peer, f);
-      if (!r.ok) { setText(r.error ?? `Could not send ${f.name}.`); return setStage("result"); }
+      if (!r.ok) { setText(`${f.name}: ${r.error ?? "could not be sent."}${k > 0 ? ` ${k} ${k === 1 ? "file was" : "files were"} already on the way.` : ""}`); return setStage("result"); }
       const id = (r as { id?: unknown }).id;
       if (typeof id === "string") ids.current.push(id);
       count++;
@@ -63,11 +65,13 @@ export function QuickSend({ pending, onDone, onOpenPanel }: { pending: SharePayl
 
   return (
     <>
-      <Sheet visible={stage === "choose"} title="Send to which phone?" onClose={finish}>
+      <Sheet visible={stage === "choose"} title="Send to" onClose={finish}>
         <SheetGroup>
+          <SheetRow icon="attach-file" label={shareSummary(pending)} />
           {cfg.peers.map((p) => <SheetRow key={p.pid} icon="smartphone" label={p.name} onPress={() => void toPeer(p)} />)}
           {cfg.pcs.map((c) => <SheetRow key={c.id} icon="computer" label={c.name} hint="Shows on its web page" onPress={toPc} />)}
         </SheetGroup>
+        {onMore ? <SheetGroup><SheetRow icon="more-horiz" label="More options" hint="Save as a note, add a task, read it aloud…" onPress={() => { finished.current = true; onMore(); }} /></SheetGroup> : null}
       </Sheet>
       <Sheet visible={stage === "busy"} title="Sending…" onClose={() => {}}>
         <SheetGroup>
