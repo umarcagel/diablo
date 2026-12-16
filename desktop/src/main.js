@@ -12,6 +12,10 @@ const { startResponder, localInfo, discover, canConnect } = require('./discovery
 const { codeSecret } = require('./crypto');
 const { createOutbox } = require('./outbox');
 const { askAI, validKeys } = require('./ai');
+const { createIndex } = require('./search');
+const control = require('./control');
+const jobs = require('./jobs');
+const pcsec = require('./pcsec');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
@@ -20,7 +24,7 @@ function logError(where, e) { try { fs.appendFileSync(path.join(app.getPath('use
 process.on('uncaughtException', (e) => logError('uncaughtException', e));
 process.on('unhandledRejection', (e) => logError('unhandledRejection', e));
 
-let firewall = true; const activity = []; const contact = {}; let pairing = null; let netKey = ''; let keysWaitUntil = 0; let outbox = null; let win = null; let tray = null; let config = null; let phones = null; let server = null; let responder = null;
+let sidx = null; let pendingRisk = null; let receivedSince = 0; let firewall = true; const activity = []; const contact = {}; let pairing = null; let netKey = ''; let keysWaitUntil = 0; let outbox = null; let win = null; let tray = null; let config = null; let phones = null; let server = null; let responder = null;
 const recent = [];
 let busy = { state: 'idle' };
 let quitting = false;
@@ -80,6 +84,7 @@ function speedAdvice(res, wifi) {
 function addActivity(a) {
   activity.unshift({ at: Date.now(), ...a });
   activity.length = Math.min(activity.length, 60);
+  if (a.dir === 'in' && a.ok) receivedSince++;
   if (a.dir === 'in' && a.ok && a.path) { recent.unshift({ name: a.name, path: a.path, from: a.from, at: Date.now() }); recent.length = Math.min(recent.length, 30); }
   if (win && !win.isDestroyed()) win.webContents.send('recent');
 }
@@ -129,6 +134,7 @@ function state() {
     recent,
     version: app.getVersion(),
     hasKeys: config.getAi().length > 0,
+    index: sidx ? sidx.info() : { at: 0, files: 0, docs: 0, building: false }, tidyOn: !!config.data.tidyOn, reportOff: !!config.data.reportOff, report: config.data.report || null,
     waitingKeys: Date.now() < keysWaitUntil,
   };
 }
@@ -217,7 +223,83 @@ async function sendMany(pid, files) {
   return { ok: !err, sent: ok, total: list.length, queued, error: err };
 }
 
+// ---- Search memory, PC commands, overnight jobs, protection check ----
+function searchFolders() {
+  const out = new Set();
+  for (const n of ['documents', 'desktop', 'downloads']) { try { out.add(app.getPath(n)); } catch (e) { /* no such folder */ } }
+  if (config.receiveDir) out.add(config.receiveDir);
+  for (const r of (config.data.roots || [])) out.add(r);
+  return [...out];
+}
+async function phoneDocs() {
+  const docs = [];
+  for (const pid of config.peerIds()) {
+    if (config.peerKind(pid) === 'pc') continue;
+    let r; try { r = await phones.snap(pid); } catch (e) { continue; }
+    if (!r || !r.ok || r.off) continue;
+    const from = config.peerName(pid);
+    for (const n of (r.notes || [])) docs.push({ kind: 'note', title: n.title || String(n.text || '').split('\n')[0].slice(0, 60), text: String(n.text || '').slice(0, 4000), from });
+    for (const t of (r.tasks || [])) docs.push({ kind: 'task', title: String(t.title || t.text || '').slice(0, 80), text: String(t.text || t.title || '').slice(0, 500), from });
+  }
+  return docs;
+}
+async function shellOpen(p) { const e = await shell.openPath(p); return !e; }
+async function runAction(a) {
+  if (a.kind === 'folder') {
+    const p = a.name === 'received' ? config.receiveDir : app.getPath(a.name);
+    return (await shellOpen(p)) ? 'Opened.' : 'Could not open that folder.';
+  }
+  if (a.kind === 'site') { shell.openExternal(a.url); return 'Opened ' + a.name + ' in your browser.'; }
+  if (a.kind === 'find') {
+    const r = sidx.search(a.q, 6);
+    if (!r.length) return 'Nothing found for “' + a.q + '”. ' + (sidx.info().files ? '' : 'The search memory is still being built; try again in a few minutes.');
+    return 'Found:\n' + r.map((x, i) => (i + 1) + '. ' + x.name + (x.path ? ' — ' + x.path : x.from ? ' (' + x.kind + ' from ' + x.from + ')' : '')).join('\n') + '\nOpen Search on the home page to open one.';
+  }
+  const c = control.commandFor(a);
+  if (!c) return 'I cannot do that.';
+  if (process.platform !== 'win32') return 'That works on Windows only.';
+  const r = await run(c[0], c[1]);
+  return r.e ? 'Windows did not accept that.' : a.kind === 'shutdown' || a.kind === 'restart' ? 'Done. It happens in 30 seconds. Say “cancel the shutdown” to stop it.' : 'Done.';
+}
+/** Plain commands are handled here, on this PC. Everything else goes to the AI. */
+async function pcCommand(text) {
+  const t = String(text || '').trim().toLowerCase().replace(/[.!?]+$/, '');
+  if (pendingRisk && Date.now() < pendingRisk.until && /^(yes|confirm|do it|go ahead|yes please)$/.test(t)) { const a = pendingRisk.a; pendingRisk = null; return { ok: true, text: await runAction(a), provider: 'This PC' }; }
+  if (pendingRisk && /^(no|cancel|stop|never mind)$/.test(t)) { pendingRisk = null; return { ok: true, text: 'Okay, I will not do that.', provider: 'This PC' }; }
+  const a = control.parse(text); if (!a) return null;
+  if (a.risky) { pendingRisk = { a, until: Date.now() + 60000 }; return { ok: true, text: a.label + '? Say “yes” to confirm, or “no”.', provider: 'This PC' }; }
+  return { ok: true, text: await runAction(a), provider: 'This PC' };
+}
+async function protectionCheck() {
+  if (process.platform !== 'win32') return pcsec.summarize(null);
+  const r = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', pcsec.SCRIPT]);
+  let j = null; try { j = JSON.parse(r.out.trim()); } catch (e) { /* no answer */ }
+  return pcsec.summarize(j);
+}
+function diskFreeGb() { try { const s = fs.statfsSync(app.getPath('home')); return Math.round((s.bavail * s.bsize) / 1073741824 * 10) / 10; } catch (e) { return undefined; } }
+async function nightly(force) {
+  if (!force && !jobs.due(Date.now(), config.data.lastNight || 0, 2)) return;
+  config.set('lastNight', Date.now());
+  let moved = 0;
+  if (config.data.tidyOn) { try { moved = jobs.tidy(app.getPath('downloads'), 14).length; } catch (e) { logError('tidy', e); } }
+  try { await sidx.build(); } catch (e) { logError('index', e); }
+  const away = config.peerIds().filter((pid) => Date.now() - (contact[pid] || 0) > 3 * 86400000 && contact[pid]).map((pid) => config.peerName(pid));
+  const u = upd ? upd.get() : {};
+  const lines = jobs.report({ received: receivedSince, indexFiles: sidx.info().files, indexDocs: sidx.info().docs, moved, freeGb: diskFreeGb(), update: u.state === 'ready' ? u.version : '', phonesAway: away });
+  receivedSince = 0;
+  config.set('report', { at: Date.now(), lines });
+  if (!config.data.reportOff) notify('Diablo morning report', lines[0]);
+  if (win && !win.isDestroyed()) win.webContents.send('recent');
+}
+
 function ipc() {
+  ipcMain.handle('searchFiles', (e, q) => ({ ok: true, results: sidx.search(String(q || ''), 40), info: sidx.info() }));
+  ipcMain.handle('reindex', async () => { const r = await sidx.build(); return { ...r, state: state() }; });
+  ipcMain.handle('openPath', async (e, p) => { const q = String(p || ''); if (!path.isAbsolute(q)) return false; return shellOpen(q); });
+  ipcMain.handle('protection', () => protectionCheck());
+  ipcMain.handle('setTidy', (e, on) => { config.set('tidyOn', !!on); return state(); });
+  ipcMain.handle('setReport', (e, on) => { config.set('reportOff', !on); return state(); });
+  ipcMain.handle('runNight', async () => { await nightly(true); return state(); });
   ipcMain.handle('state', () => state());
   ipcMain.handle('chooseReceive', async () => {
     const r = await dialog.showOpenDialog(win, { title: 'Where should received files go?', properties: ['openDirectory', 'createDirectory'], defaultPath: config.receiveDir });
@@ -289,7 +371,7 @@ function ipc() {
   });
   ipcMain.handle('clearKeys', () => { config.clearAi(); keysWaitUntil = 0; return state(); });
   ipcMain.handle('command', (e, pid, cmd, text) => (cmd === 'say' || cmd === 'openapp') ? phones.command(String(pid), cmd, String(text || '')) : { ok: false, error: 'Unknown command.' });
-  ipcMain.handle('chat', (e, messages) => askAI(config.getAi(), Array.isArray(messages) ? messages : []));
+  ipcMain.handle('chat', async (e, messages) => { const list = Array.isArray(messages) ? messages : []; const last = list[list.length - 1]; if (last && last.role === 'user') { const c = await pcCommand(last.content); if (c) return c; } return askAI(config.getAi(), list); });
   ipcMain.handle('ring', (e, pid) => phones.ring(String(pid)));
   ipcMain.handle('pickAndSend', async (e, pid) => {
     const r = await dialog.showOpenDialog(win, { title: 'Send to phone', properties: ['openFile', 'multiSelections'] });
@@ -399,12 +481,16 @@ app.whenReady().then(async () => {
   });
   const port = await server.start();
   responder = startResponder(() => ({ name: config.name, port, pairing: pairingActive() }));
+  sidx = createIndex({ file: path.join(app.getPath('userData'), 'search-index.json'), folders: searchFolders, docs: phoneDocs });
   ipc();
   buildTray();
   createWindow();
   try { globalShortcut.register('Control+Alt+D', showWindow); } catch (e) { /* hotkey taken */ }
   try { globalShortcut.register('Control+Alt+Space', () => { showWindow(); if (win) win.webContents.send('goto-chat'); }); } catch (e) { /* hotkey taken */ }
   setupUpdater();
+  setTimeout(() => { if (!sidx.info().at) sidx.build().catch((e) => logError('index', e)); }, 20000);
+  setTimeout(() => nightly(false).catch((e) => logError('night', e)), 60000);
+  setInterval(() => nightly(false).catch((e) => logError('night', e)), 15 * 60 * 1000);
   setExplorerMenu(!config.data.explorerOff).catch((e) => logError('explorer', e));
   queueSend(sendArgs(process.argv));
   setTimeout(() => { ensureFirewall().catch((e) => logError('firewall', e)); }, 2500);

@@ -861,3 +861,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.23.0 reconnect pop-up
 - LinkQueue.call(): a hangup counts as a key problem only if the responder's discover name equals the peer name (other Diablo devices always hang up). keyproblem Inbox item carries `pc`. JS keeps `needsReconnect(pid)` (15 min) and shows a quiet row in Devices; PCs get "Remove and add again". No modal any more.
+
+## Windows 1.9.0 (PC brain without local AI)
+- desktop/src/search.js (JSON index of Documents/Desktop/Downloads/receive dir/shared folders + phone notes via snap, first 4 KB of text files), control.js (fixed-list PC commands in the PC chat: apps, folders, sites, volume, lock; sleep/shutdown/restart need a typed yes), jobs.js (nightly after 02:00: opt-in tidy of Downloads >14 days into "Diablo sorted", reindex, morning report), pcsec.js (Defender/firewall/startup/disk via PowerShell). UI: Search, Protection, report box. Tests in test/pcbrain.check.js. Phone Guardian findings on the PC and phone->PC voice commands are NOT built (need phone work).

@@ -51,3 +51,22 @@ test('PC peers get PC tiles, and the Explorer "Send to" page lists devices and g
   assert.deepEqual(errs, []);
   await b.close();
 });
+
+test('Search and Protection pages open, show results and go back one step', { skip: !chromium && 'playwright not installed' }, async () => {
+  const b = await chromium.launch(); const pg = await b.newPage();
+  const errs = []; pg.on('pageerror', (e) => errs.push(String(e)));
+  await pg.addInitScript(() => {
+    const st = { version: '1.9.0', receiveDir: 'C:\\Diablo', sort: true, autoStart: true, explorer: true, clipOff: false, hasKeys: false, roots: [], recent: [], packaged: true, firewall: true, update: { state: 'current' }, activity: [], phones: [], index: { at: 1, files: 1200, docs: 3, building: false }, report: { at: Date.now(), lines: ['No new files from your devices.'] } };
+    window.diablo = new Proxy({ state: async () => st, onBusy() {}, onRecent() {}, searchFiles: async (q) => ({ ok: true, info: st.index, results: q ? [{ kind: 'file', name: 'invoice.txt', path: 'C:\\x\\invoice.txt', hit: 'name' }] : [] }), protection: async () => [{ id: 'av', ok: true, label: 'Windows Defender is on', hint: 'ok' }], pathOf: () => '' }, { get: (t, k) => (k in t ? t[k] : async () => ({})) });
+  });
+  await pg.goto('file://' + path.join(__dirname, '../src/ui/index.html'));
+  assert.ok(await pg.locator('#repBox').isVisible(), 'morning report shows');
+  await pg.click('#findBtn'); assert.ok(await pg.locator('#find').isVisible());
+  await pg.fill('#fq', 'invoice'); await pg.waitForSelector('#fList .item');
+  assert.ok((await pg.locator('#fList').innerText()).includes('invoice.txt'));
+  await pg.click('#back'); assert.ok(await pg.locator('#home').isVisible());
+  await pg.click('#secBtn'); await pg.waitForSelector('#sList .item'); assert.ok(await pg.locator('#secure').isVisible());
+  await pg.keyboard.press('Escape'); assert.ok(await pg.locator('#home').isVisible());
+  assert.deepEqual(errs, []);
+  await b.close();
+});

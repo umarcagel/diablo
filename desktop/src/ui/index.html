@@ -19,6 +19,16 @@
   <h2>Your devices</h2>
   <div id="phones"></div>
 
+  <h2>Search and care</h2>
+  <div class="group">
+    <button class="row" id="findBtn"><i class="mi">search</i><span class="t"><span class="l">Search my files and notes</span><span class="h" id="findH">Names, text files and your phones' notes</span></span></button>
+    <button class="row" id="secBtn"><i class="mi">verified_user</i><span class="t"><span class="l">Is this PC protected?</span><span class="h">Defender, firewall, startup programs and free space</span></span></button>
+    <div id="repBox" class="pad" hidden></div>
+    <label class="row"><i class="mi">cleaning_services</i><span class="t"><span class="l">Tidy old downloads at night</span><span class="h">Moves files older than 14 days into “Diablo sorted”. Never deletes.</span></span><input type="checkbox" id="tidyOn" class="switch"></label>
+    <label class="row"><i class="mi">wb_twilight</i><span class="t"><span class="l">Morning report</span><span class="h">A short note each morning about what happened</span></span><input type="checkbox" id="repOn" class="switch"></label>
+    <button class="row" id="nightBtn"><i class="mi">play_arrow</i><span class="t"><span class="l">Run the night jobs now</span><span class="h">Rebuilds the search memory and writes a report</span></span></button>
+  </div>
+
   <h2>Add a phone or PC</h2>
   <div class="group">
     <div class="pad">
@@ -72,6 +82,14 @@
   <p id="nInfo" class="hint"></p>
   <div id="nBody"></div>
 </main>
+
+<main id="find" hidden>
+  <div class="pad"><input id="fq" placeholder="Search by name or words inside" autocomplete="off" spellcheck="false"></div>
+  <p id="fInfo" class="hint"></p>
+  <div id="fList"></div>
+</main>
+
+<main id="secure" hidden><p id="sInfo" class="hint"></p><div id="sList"></div></main>
 
 <main id="chat" hidden>
   <div id="cKeys" class="group pad" hidden></div>

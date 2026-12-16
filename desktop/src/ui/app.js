@@ -11,9 +11,9 @@ const mi = (n) => `<i class="mi">${n}</i>`;
 document.fonts && document.fonts.load('22px "Material Icons"').then((f) => { if (!f.length) document.body.classList.add('nofont'); }).catch(() => document.body.classList.add('nofont'));
 
 // ---- Pages: one step back at a time ----
-const PAGES = ['home', 'sendto', 'browse', 'notes', 'chat'];
+const PAGES = ['home', 'sendto', 'browse', 'notes', 'chat', 'find', 'secure'];
 let stack = ['home'];
-const titles = { sendto: 'Send to', browse: 'Files', notes: 'Notes & tasks', chat: 'Ask Diablo' };
+const titles = { sendto: 'Send to', browse: 'Files', notes: 'Notes & tasks', chat: 'Ask Diablo', find: 'Search', secure: 'Protection' };
 function show(page, title) {
   PAGES.forEach((p) => { $(p).hidden = p !== page; });
   const home = page === 'home';
@@ -38,6 +38,9 @@ function render() {
   const w = $('warn'); w.hidden = !st.startupBlocked; w.textContent = st.startupBlocked ? 'Windows has switched Diablo off at startup. Open Task Manager → Startup apps → Diablo → Enable.' : '';
   const ph = $('phones'); ph.innerHTML = '';
   if (!st.phones.length) ph.innerHTML = '<div class="group pad hint">No device yet. Add a phone or another PC below.</div>';
+  $('tidyOn').checked = !!st.tidyOn; $('repOn').checked = !st.reportOff;
+  $('findH').textContent = st.index && st.index.at ? `${st.index.files.toLocaleString()} files and ${st.index.docs} notes remembered` + (st.index.building ? ' (updating…)' : '') : (st.index && st.index.building ? 'Building the search memory… a few minutes' : 'Names, text files and your phones\' notes');
+  const rb = $('repBox'); rb.hidden = !st.report; if (st.report) rb.innerHTML = `<div class="small">Report · ${esc(new Date(st.report.at).toLocaleString())}</div>` + st.report.lines.map((l) => `<div>${esc(l)}</div>`).join('');
   $('explorer').checked = st.explorer !== false; $('clipOn').checked = !st.clipOff;
   st.phones.forEach((p) => {
     const d = document.createElement('div'); d.className = 'group';
@@ -346,3 +349,34 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('back')
 window.addEventListener('mouseup', (e) => { if (e.button === 3 && !$('back').hidden) { e.preventDefault(); $('back').click(); } });
 
 (async () => { st = await api.state(); show('home'); render(); setInterval(async () => { st = await api.state(); }, 30000); })();
+
+// ---- Search, protection, night jobs ----
+let ftimer = null;
+async function runFind() {
+  const q = $('fq').value.trim(); const list = $('fList'); list.innerHTML = '';
+  const r = await api.searchFiles(q);
+  const i = r.info || {};
+  $('fInfo').textContent = !i.at ? 'The search memory is still being built. Results appear as it fills.' : q ? (r.results.length ? '' : 'Nothing found.') : `Remembers ${i.files.toLocaleString()} files and ${i.docs} phone notes. Type to search.`;
+  const g = document.createElement('div'); g.className = 'group';
+  r.results.forEach((x) => {
+    const el = document.createElement('div'); el.className = 'item click';
+    const meta = x.path ? esc(x.path) : esc((x.kind === 'task' ? 'Task' : 'Note') + (x.from ? ' from ' + x.from : ''));
+    el.innerHTML = `${mi(x.kind === 'folder' ? 'folder' : x.path ? 'description' : x.kind === 'task' ? 'check_circle' : 'edit_note')}<span class="t">${esc(x.name)}<small>${meta}${x.snippet ? ' · ' + esc(x.snippet) : ''}${x.hit === 'text' ? ' · found inside' : ''}</small></span>`;
+    if (x.path) { el.onclick = () => api.openPath(x.path); const b = document.createElement('button'); b.className = 'quiet'; b.textContent = 'Show'; b.onclick = (e) => { e.stopPropagation(); api.showItem(x.path); }; el.appendChild(b); }
+    g.appendChild(el);
+  });
+  if (r.results.length) list.appendChild(g);
+}
+$('findBtn').onclick = () => { curTitle = 'Search'; go('find'); action('Rebuild', async () => { $('fInfo').textContent = 'Rebuilding… this can take a few minutes.'; const r = await api.reindex(); if (r.state) st = r.state; runFind(); }); $('fq').focus(); runFind(); };
+$('fq').addEventListener('input', () => { clearTimeout(ftimer); ftimer = setTimeout(runFind, 200); });
+$('secBtn').onclick = async () => {
+  curTitle = 'Protection'; go('secure'); $('sList').innerHTML = ''; $('sInfo').textContent = 'Looking… a few seconds.';
+  const rows = await api.protection();
+  $('sInfo').textContent = rows.every((r) => r.ok) ? 'All good.' : 'Some things to look at:';
+  const g = document.createElement('div'); g.className = 'group';
+  rows.forEach((r) => { const el = document.createElement('div'); el.className = 'item'; el.innerHTML = `${mi(r.ok ? 'check_circle' : 'error_outline')}<span class="t">${esc(r.label)}<small>${esc(r.hint)}</small></span>`; g.appendChild(el); });
+  $('sList').appendChild(g);
+};
+$('tidyOn').onchange = async (e) => { st = await api.setTidy(e.target.checked); };
+$('repOn').onchange = async (e) => { st = await api.setReport(e.target.checked); };
+$('nightBtn').onclick = async () => { $('nightBtn').disabled = true; st = await api.runNight(); $('nightBtn').disabled = false; render(); };
