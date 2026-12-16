@@ -500,7 +500,7 @@ app.whenReady().then(async () => {
   try { globalShortcut.register('Control+Alt+D', showWindow); } catch (e) { /* hotkey taken */ }
   try { globalShortcut.register('Control+Alt+Space', () => { showWindow(); if (win) win.webContents.send('goto-chat'); }); } catch (e) { /* hotkey taken */ }
   setupUpdater();
-  setTimeout(() => { if (!sidx.info().at) sidx.build().catch((e) => logError('index', e)); }, 20000);
+  setTimeout(() => { sidx.ready.then(() => { if (!sidx.info().at) return sidx.build(); }).catch((e) => logError('index', e)); }, 90000);
   setTimeout(() => nightly(false).catch((e) => logError('night', e)), 60000);
   setInterval(() => nightly(false).catch((e) => logError('night', e)), 15 * 60 * 1000);
   setExplorerMenu(!config.data.explorerOff).catch((e) => logError('explorer', e));

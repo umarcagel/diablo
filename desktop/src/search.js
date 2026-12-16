@@ -6,13 +6,24 @@ const path = require('path');
 
 const TEXT = new Set(['.txt', '.md', '.csv', '.json', '.log', '.html', '.htm', '.xml', '.ini', '.rtf', '.tsv', '.srt', '.vcf']);
 const SKIP = new Set(['node_modules', '.git', 'appdata', '$recycle.bin', 'windows', 'program files', 'program files (x86)', 'programdata', 'system volume information']);
-const MAX_ENTRIES = 150000;
+const MAX_ENTRIES = 60000;
+const MAX_FILE = 25 * 1048576; // an index file bigger than this is ignored and rebuilt small
+const SNIPPET = 500;
 const tokens = (q) => String(q || '').toLowerCase().split(/[^a-z0-9À-￿]+/).filter((t) => t.length > 0);
 
 function createIndex({ file, folders, docs }) {
   let data = { at: 0, files: [], docs: [] };
   let building = false;
-  try { const j = JSON.parse(fs.readFileSync(file, 'utf8')); if (j && Array.isArray(j.files)) data = { at: j.at || 0, files: j.files, docs: j.docs || [] }; } catch (e) { /* first run */ }
+  let ready = Promise.resolve();
+  // Loaded in the background so a big or damaged file can never hold up the app starting.
+  ready = (async () => {
+    try {
+      const st = await fs.promises.stat(file);
+      if (st.size > MAX_FILE) { await fs.promises.unlink(file).catch(() => {}); return; }
+      const j = JSON.parse(await fs.promises.readFile(file, 'utf8'));
+      if (j && Array.isArray(j.files) && !data.at) data = { at: j.at || 0, files: j.files, docs: j.docs || [] };
+    } catch (e) { /* first run or damaged: it is simply rebuilt */ }
+  })();
 
   async function walk(dir, out, depth, budget) {
     if (depth > 12 || out.length >= MAX_ENTRIES) return;
@@ -28,11 +39,11 @@ function createIndex({ file, folders, docs }) {
         let st; try { st = await fs.promises.stat(p); } catch (e) { continue; }
         let t = '';
         if (TEXT.has(path.extname(low)) && st.size > 0 && st.size < 2 * 1048576 && budget.text > 0) {
-          try { const fd = await fs.promises.open(p, 'r'); const buf = Buffer.alloc(Math.min(st.size, 4000)); await fd.read(buf, 0, buf.length, 0); await fd.close(); t = buf.toString('utf8').replace(/\s+/g, ' ').toLowerCase(); budget.text--; } catch (e) { /* unreadable */ }
+          try { const fd = await fs.promises.open(p, 'r'); const buf = Buffer.alloc(Math.min(st.size, SNIPPET * 2)); await fd.read(buf, 0, buf.length, 0); await fd.close(); t = buf.toString('utf8').replace(/\s+/g, ' ').toLowerCase().slice(0, SNIPPET); budget.text--; } catch (e) { /* unreadable */ }
         }
         out.push({ p, n: low, d: 0, s: st.size, m: st.mtimeMs, t });
       }
-      if (++n % 200 === 0) await new Promise((r) => setImmediate(r)); // let the app breathe
+      if (++n % 50 === 0) await new Promise((r) => setImmediate(r)); // let the app breathe
     }
   }
 
@@ -41,11 +52,11 @@ function createIndex({ file, folders, docs }) {
     if (building) return { ok: false, busy: true };
     building = true;
     try {
-      const out = []; const budget = { text: 20000 };
+      const out = []; const budget = { text: 6000 };
       for (const f of (folders() || [])) { try { if (fs.statSync(f).isDirectory()) await walk(f, out, 0, budget); } catch (e) { /* missing folder */ } }
       const d = []; try { for (const x of (docs ? await docs() : [])) d.push(x); } catch (e) { /* phones asleep */ }
       data = { at: Date.now(), files: out, docs: d };
-      try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file + '.tmp', JSON.stringify(data)); fs.renameSync(file + '.tmp', file); } catch (e) { /* keep in memory */ }
+      try { await fs.promises.mkdir(path.dirname(file), { recursive: true }); await fs.promises.writeFile(file + '.tmp', JSON.stringify(data)); await fs.promises.rename(file + '.tmp', file); } catch (e) { /* keep in memory */ }
       return { ok: true, files: out.length, docs: d.length };
     } finally { building = false; }
   }
@@ -71,7 +82,7 @@ function createIndex({ file, folders, docs }) {
     return res.sort((a, b) => b.score - a.score).slice(0, limit);
   }
 
-  return { build, search, info: () => ({ at: data.at, files: data.files.length, docs: data.docs.length, building }) };
+  return { build, ready, search, info: () => ({ at: data.at, files: data.files.length, docs: data.docs.length, building }) };
 }
 
 module.exports = { createIndex, tokens };

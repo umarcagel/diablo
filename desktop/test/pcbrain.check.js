@@ -20,7 +20,7 @@ test('search finds files by name, by words inside, and phone notes', async () =>
   const t = ix.search('inverter cable'); assert.equal(t[0].name, 'plan.md'); assert.equal(t[0].hit, 'text');
   assert.equal(ix.search('gate code')[0].kind, 'note');
   assert.deepEqual(ix.search('zzzz'), []);
-  const ix2 = createIndex({ file: path.join(d, 'idx.json'), folders: () => [] }); assert.ok(ix2.info().files > 0, 'reloads from disk');
+  const ix2 = createIndex({ file: path.join(d, 'idx.json'), folders: () => [] }); await ix2.ready; assert.ok(ix2.info().files > 0, 'reloads from disk');
   fs.rmSync(d, { recursive: true });
 });
 
@@ -70,4 +70,17 @@ test('phone commands: only the fixed list, off unless switched on, risky ones ne
   for (const bad of ['format c:', 'powershell -c calc', 'open cmd', 'delete my files', 'open ../../x']) assert.equal(control.parse(bad), null, bad);
   assert.equal(control.parse('shut down').risky, true);
   assert.equal(control.parse('sleep').risky, true);
+});
+
+test('a huge or damaged index file never blocks startup and is rebuilt small', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'dbl-'));
+  const f = path.join(d, 'idx.json');
+  fs.writeFileSync(f, Buffer.alloc(26 * 1048576, 97));
+  const t0 = Date.now(); const ix = createIndex({ file: f, folders: () => [d] });
+  assert.ok(Date.now() - t0 < 200, 'creating the index does not read the file synchronously');
+  await ix.ready; assert.equal(ix.info().files, 0); assert.equal(fs.existsSync(f), false, 'oversized file removed');
+  fs.writeFileSync(f, '{not json'); const ix2 = createIndex({ file: f, folders: () => [] }); await ix2.ready; assert.equal(ix2.info().files, 0);
+  fs.writeFileSync(path.join(d, 'a.txt'), 'x'.repeat(5000));
+  await ix2.build(); const sz = fs.statSync(f).size; assert.ok(sz < 5000, 'snippets are short: ' + sz);
+  fs.rmSync(d, { recursive: true });
 });
