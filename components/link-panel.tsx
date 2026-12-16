@@ -11,7 +11,7 @@ import { appAlert } from "@/lib/app-alert";
 import { runReconnect } from "@/lib/reconnect-flow";
 import { copyText } from "@/lib/clipboard";
 import { nextSample, speedText, type Sample } from "@/shared/transfer-speed";
-import { DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, openFolder, ringPhone, hello, getShareNotes, setShareNotes, getCommands, setCommands, getAutoSend, getAutoTargets, setAutoTargets, setAutoSend, saveReceived, sendFile, sendItem, sendToPc, setSort, startPairing, startPcPairing, stopPairing, stopPcPairing, clipboardNow, listQueue, removeQueued, retryQueued, type Entry, PACK_OVER, batteryOk, checkPeer, runSelfCheck, refreshPeer, pullPending, sendTestFile, clearSendLog, manufacturer, networkInfo, openBatterySettings, packFiles, sendLog, type LogEntry } from "@/lib/link";
+import { clearNeedsReconnect, needsReconnect, DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, openFolder, ringPhone, hello, getShareNotes, setShareNotes, getCommands, setCommands, getAutoSend, getAutoTargets, setAutoTargets, setAutoSend, saveReceived, sendFile, sendItem, sendToPc, setSort, startPairing, startPcPairing, stopPairing, stopPcPairing, clipboardNow, listQueue, removeQueued, retryQueued, type Entry, PACK_OVER, batteryOk, checkPeer, runSelfCheck, refreshPeer, pullPending, sendTestFile, clearSendLog, manufacturer, networkInfo, openBatterySettings, packFiles, sendLog, type LogEntry } from "@/lib/link";
 import { addNote, addTask, kv } from "@/lib/storage";
 import { contactsVcf, fileSizeOf, removeFile } from "@/lib/link-extras";
 import { VoiceRecorder } from "@/components/note-voice";
@@ -215,7 +215,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
     const msg = r.state === "ok" ? `Connected to ${p.name} (${r.ms} ms${r.ver ? `, Diablo ${r.ver}` : ""}). Anything waiting is sent now.` : r.state === "key" ? `${p.name} is there, but the saved connection no longer works.` : `Could not find ${p.name}. Open Diablo there, on the same Wi-Fi or hotspot.${r.error ? ` (${r.error})` : ""}`;
     setNote(msg);
     setTestNote(msg);
-    if (r.state === "key") appAlert("Reconnect with a code?", `${p.name} answers but does not accept the saved key. You can reconnect with a matching code. Your waiting files stay.`, [{ text: "Later", style: "cancel" }, { text: "Reconnect", onPress: () => void runReconnect(p.pid, p.name, setNote) }]);
+    if (r.state === "ok") clearNeedsReconnect(p.pid);
     void refresh();
   };
   const testPeer = async (p: { pid: string; name: string }) => {
@@ -572,7 +572,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
 
             <SheetGroup title="Your phones">
               {cfg.peers.map((p) => (
-                <SheetRow key={p.pid} icon="smartphone" label={p.name} hint="Tap to send, ring or look in its files" onPress={() => setPeerSheet(p)} />
+                <SheetRow key={p.pid} icon={needsReconnect(p.pid) ? "sync-problem" : "smartphone"} label={p.name} hint={needsReconnect(p.pid) ? "Needs reconnecting. Tap to fix it" : "Tap to send, ring or look in its files"} onPress={() => setPeerSheet(p)} />
               ))}
               <SheetRow icon="add" label="Add a phone" hint="Both phones need Diablo, on the same Wi-Fi" onPress={() => setAddSheet(true)} />
             </SheetGroup>
@@ -634,6 +634,13 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
         {peerSheet ? (
           <>
             <SheetGroup>
+              {needsReconnect(peerSheet.pid) ? (
+                needsReconnect(peerSheet.pid)?.pc ? (
+                  <SheetRow icon="sync-problem" label="Remove and add again" hint="The saved connection stopped working. Remove it, then add the PC with its code. Waiting files stay" onPress={() => { const p = peerSheet; nativeLink()?.removePeer(p.pid); clearNeedsReconnect(p.pid); setPeerSheet(null); void refresh(); setAddSheet(true); }} />
+                ) : (
+                  <SheetRow icon="sync-problem" label="Reconnect" hint="The saved connection stopped working. Both phones show the same code. Waiting files stay" onPress={() => { const p = peerSheet; setPeerSheet(null); void runReconnect(p.pid, p.name, setNote); }} />
+                )
+              ) : null}
               {battery && battery.pid === peerSheet.pid ? <SheetRow icon="battery-std" label={battery.text} hint="Of that phone, right now" /> : null}
               <SheetRow icon="upload-file" label="Send files" hint="Any size, any type" onPress={() => void pickFiles(peerSheet)} />
               <SheetRow icon="edit" label="Send a note, link or text" onPress={() => { setTextSheet(peerSheet); setText(""); setPeerSheet(null); }} />

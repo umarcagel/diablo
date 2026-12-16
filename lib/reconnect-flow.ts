@@ -25,7 +25,7 @@ export async function runReconnect(pid: string, name: string, say: (s: string) =
   ]);
 }
 
-/** What the chat screen shows when the other phone asks to reconnect, or when the saved key stopped working. */
+/** Another phone asks to reconnect. A stopped saved key is no longer a pop-up: it shows as a quiet row in Devices. */
 export function askReconnect(e: ReconnectEvent, say?: (s: string) => void): void {
   if (e.kind === "request") {
     appAlert(`${e.name} wants to reconnect`, `Check that ${e.name} shows the code ${spaced(e.sas)}. If it matches, tap Reconnect. If not, tap No.`, [
@@ -34,8 +34,4 @@ export function askReconnect(e: ReconnectEvent, say?: (s: string) => void): void
     ]);
     return;
   }
-  appAlert(`Reconnect ${e.name}?`, `${e.name} is there, but the saved connection no longer works (one phone may have been reinstalled). Reconnect with a matching code. Your waiting files stay.`, [
-    { text: "Later", style: "cancel" },
-    { text: "Reconnect", onPress: () => void runReconnect(e.pid, e.name, say) },
-  ]);
 }

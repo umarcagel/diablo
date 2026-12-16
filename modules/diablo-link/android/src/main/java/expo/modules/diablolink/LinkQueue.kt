@@ -378,7 +378,16 @@ object LinkQueue {
   private fun call(c: Context, pid: String, header: JSONObject, body: String): JSONObject {
     val secret = LinkConfig.secretFor(pid) ?: return JSONObject().put("ok", false).put("error", "This phone is no longer paired.")
     var r = LinkClient.exchange(c, secret, pid, LinkConfig.hostOf(pid), LinkConfig.portOf(pid), header, body, "")
-    var hung = r.optBoolean("hungup")
+    // A hang-up only means "the saved key is wrong" when the device that hung up is really this one (its advertised name matches). Another Diablo device on the network will always hang up on a key that is not its own.
+    val wanted = LinkConfig.peerName(pid).trim()
+    val savedHost = LinkConfig.hostOf(pid)
+    var hung = false
+    if (r.optBoolean("hungup") && !r.optBoolean("ok")) {
+      try {
+        val l = LinkClient.discover()
+        for (i in 0 until l.length()) { val d = l.getJSONObject(i); if (d.getString("host") == savedHost && d.optString("name").trim().equals(wanted, true)) hung = true }
+      } catch (e: Exception) { }
+    }
     if (!r.optBoolean("ok") && r.optBoolean("unreachable")) {
       // Its address may have changed: look for it again, first by broadcast, then by trying every address on this network (hotspots often block broadcasts).
       for (round in 0..1) {
@@ -387,7 +396,7 @@ object LinkQueue {
         for (i in 0 until list.length()) {
           val d = list.getJSONObject(i)
           val hello = LinkClient.exchange(c, secret, pid, d.getString("host"), d.getInt("port"), JSONObject().put("op", "hello"), "", "")
-          if (hello.optBoolean("hungup")) hung = true
+          if (hello.optBoolean("hungup") && round == 0 && d.optString("name").trim().equals(wanted, true)) hung = true
           if (hello.optBoolean("ok")) {
             hung = false
             LinkConfig.setHost(pid, d.getString("host"), d.getInt("port"))
@@ -425,9 +434,9 @@ object LinkQueue {
     val n = prefs.getInt("keybad_$pid", 0) + 1
     val now = System.currentTimeMillis()
     prefs.edit().putInt("keybad_$pid", n).apply()
-    if (n >= 2 && now - prefs.getLong("keycard_$pid", 0L) > 30L * 60 * 1000) {
+    if (n >= 2 && now - prefs.getLong("keycard_$pid", 0L) > 5L * 60 * 1000) {
       prefs.edit().putLong("keycard_$pid", now).apply()
-      Inbox.add(JSONObject().put("kind", "keyproblem").put("title", LinkConfig.peerName(pid)).put("pid", pid))
+      Inbox.add(JSONObject().put("kind", "keyproblem").put("title", LinkConfig.peerName(pid)).put("pid", pid).put("pc", LinkConfig.peerVersion(pid) >= 9999999))
     }
   }
 

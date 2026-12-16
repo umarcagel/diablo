@@ -314,8 +314,9 @@ export async function pullInbox(): Promise<{ list: Received[]; paired: string[] 
   }
   const keyReqs = all.filter((i) => i.kind === "keyrequest").map((i) => ({ pid: String((i as { pid?: string }).pid ?? ""), name: String(i.title ?? "") }));
   if (keyReqs.length && keyRequestHandler) void answerKeyRequests(keyReqs, keyRequestHandler);
-  for (const x of all as Array<{ kind?: string; title?: string; text?: string; pid?: string }>) {
-    if (x.kind === "reconnect" || x.kind === "keyproblem") reconnectListener?.({ kind: x.kind === "reconnect" ? "request" : "problem", pid: String(x.pid ?? ""), name: String(x.title ?? "") || "Your other phone", sas: String(x.text ?? "") });
+  for (const x of all as Array<{ kind?: string; title?: string; text?: string; pid?: string; pc?: boolean }>) {
+    if (x.kind === "keyproblem") noteNeedsReconnect(String(x.pid ?? ""), String(x.title ?? "") || "Your other device", !!x.pc);
+    else if (x.kind === "reconnect") reconnectListener?.({ kind: "request", pid: String(x.pid ?? ""), name: String(x.title ?? "") || "Your other phone", sas: String(x.text ?? "") });
   }
   const items = all.filter((i) => !i.auto && i.kind !== "reconnect" && i.kind !== "keyproblem" && i.kind !== "keyrequest");
   const paired = items.filter((i) => i.kind === "paired").map((i) => String(i.title ?? "Phone"));
@@ -495,6 +496,19 @@ export const reconnectApprove = (pid: string, yes: boolean): boolean => {
   } catch {
     return false;
   }
+};
+/** Devices whose saved connection really stopped working. Shown as a quiet row in Devices, never as a pop-up. Forgotten after 15 minutes without a new report. */
+const needs = new Map<string, { name: string; pc: boolean; at: number }>();
+const noteNeedsReconnect = (pid: string, name: string, pc: boolean): void => {
+  if (pid) needs.set(pid, { name, pc, at: Date.now() });
+};
+export const needsReconnect = (pid: string): { name: string; pc: boolean } | null => {
+  const n = needs.get(pid);
+  if (!n || Date.now() - n.at > 15 * 60 * 1000) return null;
+  return { name: n.name, pc: n.pc };
+};
+export const clearNeedsReconnect = (pid: string): void => {
+  needs.delete(pid);
 };
 export type ReconnectEvent = { kind: "request" | "problem"; pid: string; name: string; sas: string };
 let reconnectListener: ((e: ReconnectEvent) => void) | null = null;

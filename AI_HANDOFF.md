@@ -858,3 +858,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 - PC tiles: Send files/folder, Its files, Send clipboard, Speed test (no ring/notes/commands). Clipboard text to a PC uses item kind `clip` (setting `clipOff` ignores it). `roots()` falls back to the receive folder when no shared folders are chosen.
 - Explorer: HKCU `Software\Classes\*\shell\DiabloSend` + `Directory\shell\DiabloSend` -> `Diablo.exe --send "%1"`; second-instance buffers 800 ms and sends IPC `sendto` -> UI "Send to" page (device list + All my devices -> `sendAll`). Toggle `explorerOff`; uninstall cleanup in build/installer.nsh.
 - Tests: two-PC pairing/send test in test/link.check.js; UI test for PC tiles and the Send-to page.
+
+## 3.23.0 reconnect pop-up
+- LinkQueue.call(): a hangup counts as a key problem only if the responder's discover name equals the peer name (other Diablo devices always hang up). keyproblem Inbox item carries `pc`. JS keeps `needsReconnect(pid)` (15 min) and shows a quiet row in Devices; PCs get "Remove and add again". No modal any more.
