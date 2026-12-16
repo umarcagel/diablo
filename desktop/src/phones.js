@@ -1,4 +1,12 @@
 'use strict';
+const os = require('os');
+/** True when `host` is one of this computer's own addresses. */
+function selfAddress(host) {
+  const h = String(host || '').replace(/^::ffff:/, '');
+  if (!h || h === 'localhost' || h === '::1' || h.startsWith('127.')) return true;
+  try { for (const list of Object.values(os.networkInterfaces())) for (const a of list || []) if (a.address === h) return true; } catch (e) { /* ignore */ }
+  return false;
+}
 // What the PC does with a paired phone: find it, say hello, send files, look in its shared folders, fetch files.
 const fs = require('fs');
 const path = require('path');
@@ -21,6 +29,8 @@ function createPhones(config) {
     return null;
   }
 
+  const isSelf = (host) => selfAddress(host);
+
   /** Finds a paired phone on the network again (its address can change). Resolves to {host, port} or null. */
   async function find(pid) {
     const p = config.peer(pid);
@@ -28,7 +38,10 @@ function createPhones(config) {
     const tried = new Set();
     const attempt = async (host, port) => {
       const key = host + ':' + port; if (tried.has(key)) return null; tried.add(key);
+      // Never "find" this very PC: its own server would answer with the phone's key and show this PC's folders instead.
+      if (isSelf(host)) return null;
       const r = await call(pid, host, port, { op: 'hello', chk: 1 });
+      if (r.ok && r.name && config.name && String(r.name).trim().toLowerCase() === String(config.name).trim().toLowerCase() && !(config.peer(pid) && String(config.peer(pid).name || '').trim().toLowerCase() === String(r.name).trim().toLowerCase())) return null;
       if (r.ok) { config.setHost(pid, host, port); return { host, port, hello: r }; }
       return null;
     };
@@ -164,4 +177,4 @@ function createPhones(config) {
   return { parseAddress, speedTest, quick, requestKeys, command, snap, change, find, hello, sendFile, list, fetchFile, sendText, ring, pair };
 }
 
-module.exports = { createPhones };
+module.exports = { selfAddress, createPhones };

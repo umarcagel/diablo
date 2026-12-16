@@ -84,3 +84,11 @@ test('a huge or damaged index file never blocks startup and is rebuilt small', a
   await ix2.build(); const sz = fs.statSync(f).size; assert.ok(sz < 5000, 'snippets are short: ' + sz);
   fs.rmSync(d, { recursive: true });
 });
+
+test('this PC is never mistaken for a paired phone', () => {
+  const { selfAddress } = require('../src/phones');
+  const own = Object.values(os.networkInterfaces()).flat().find((a) => a && !a.internal);
+  assert.equal(selfAddress('127.0.0.1'), true); assert.equal(selfAddress('::ffff:127.0.0.1'), true);
+  if (own) assert.equal(selfAddress(own.address), true);
+  assert.equal(selfAddress('203.0.113.77'), false);
+});
