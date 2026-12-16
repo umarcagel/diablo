@@ -368,6 +368,7 @@ export const stopPcPairing = (): void => nativeLink()?.pcPairStop();
 export const sendToPc = (kind: "note" | "link" | "text" | "file", title: string, text: string, uri = "", size = 0): void => nativeLink()?.outboxAdd(kind, title, text, uri, size);
 
 /** Keeps the PC page's Notes and Tasks view up to date. */
+let guardCache: Record<string, unknown> & { at: number } | null = null;
 export async function syncPcSnapshot(): Promise<void> {
   const n = nativeLink();
   if (!n || (getConfig().pcs.length === 0 && getConfig().peers.length === 0)) return;
@@ -375,7 +376,21 @@ export async function syncPcSnapshot(): Promise<void> {
     const { loadNotes, loadTasks } = await import("./storage");
     const { loadAlarms } = await import("./alarm-store");
     const off = !shareOn(await kv.getItem(SHARE_KEY));
-    n.setSnapshot(buildSnapshot(await loadNotes(kv), await loadTasks(kv), Date.now(), { off, cmds: cmdsOn(await kv.getItem(CMDS_KEY)), alarms: off ? [] : await loadAlarms(kv) }));
+    const snap = JSON.parse(buildSnapshot(await loadNotes(kv), await loadTasks(kv), Date.now(), { off, cmds: cmdsOn(await kv.getItem(CMDS_KEY)), alarms: off ? [] : await loadAlarms(kv) })) as Record<string, unknown>;
+    if (!off) {
+      if (guardCache && Date.now() - guardCache.at < 10 * 60 * 1000) snap.guard = guardCache;
+      else try {
+        // A short security summary for the PC's Protection page. Only app names, scores and reasons; read on the phone.
+        const { nativeJson, nativeBool } = await import("./phone-control");
+        const sc = nativeJson("guardianScan", 6); const wt = nativeJson("guardianWatch");
+        if (sc.ok) {
+          const d = sc.data as { apps?: Array<{ name: string; score: number; reasons: string[] }>; scanned?: number; high?: number; medium?: number };
+          const w = wt.ok ? (wt.data as { accessibility?: unknown; admins?: unknown; listeners?: unknown }) : {};
+          snap.guard = guardCache = { at: Date.now(), scanned: d.scanned ?? 0, high: d.high ?? 0, medium: d.medium ?? 0, monitoring: nativeBool("guardianMonitoring"), apps: (d.apps ?? []).filter((a) => a.score >= 25).slice(0, 5).map((a) => ({ name: a.name, score: a.score, reasons: a.reasons.slice(0, 2) })), accessibility: w.accessibility ?? [], admins: w.admins ?? [], listeners: w.listeners ?? [] };
+        }
+      } catch {}
+    }
+    n.setSnapshot(JSON.stringify(snap));
   } catch {}
 }
 

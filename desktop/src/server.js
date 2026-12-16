@@ -111,6 +111,12 @@ function createServer(ctx) {
           await reply({ ok: true });
           break;
         }
+        case 'command': {
+          await r.drain();
+          const out = ctx.onCommand ? await ctx.onCommand({ from, pid, text: String(h.text || '').slice(0, 300) }) : { ok: false, error: 'This PC cannot take commands.' };
+          await reply(out);
+          break;
+        }
         case 'ring': { await r.drain(); if (ctx.onRing) ctx.onRing({ from, pid }); await reply({ ok: true }); break; }
         case 'have': {
           await r.drain();

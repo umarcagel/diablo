@@ -400,7 +400,7 @@ object LinkServer {
           drain(r)
           // The notes, tasks and alarms Diablo last wrote for computers (written by the app; see syncPcSnapshot).
           val snap = try { JSONObject(File(ctx.filesDir, "pc-snapshot.json").readText()) } catch (e: Exception) { JSONObject() }
-          reply(w, JSONObject().put("ok", true).put("at", snap.optLong("at")).put("off", snap.optBoolean("off")).put("notes", snap.optJSONArray("notes") ?: JSONArray()).put("tasks", snap.optJSONArray("tasks") ?: JSONArray()).put("alarms", snap.optJSONArray("alarms") ?: JSONArray()))
+          reply(w, JSONObject().put("ok", true).put("at", snap.optLong("at")).put("off", snap.optBoolean("off")).put("notes", snap.optJSONArray("notes") ?: JSONArray()).put("tasks", snap.optJSONArray("tasks") ?: JSONArray()).put("alarms", snap.optJSONArray("alarms") ?: JSONArray()).put("guard", snap.optJSONObject("guard") ?: JSONObject.NULL))
         }
         "change" -> {
           drain(r)

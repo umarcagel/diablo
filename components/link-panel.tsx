@@ -56,6 +56,9 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
   const [pickNear, setPickNear] = useState<Nearby | null>(null);
   const [codeIn, setCodeIn] = useState("");
   const [textSheet, setTextSheet] = useState<Peer | null>(null);
+  const [pcCmd, setPcCmd] = useState<Peer | null>(null);
+  const [cmdText, setCmdText] = useState("");
+  const [isPcPeer, setIsPcPeer] = useState<string>("");
   const [text, setText] = useState("");
   const [folders, setFolders] = useState(false);
   const [rename, setRename] = useState<Peer | null>(null);
@@ -182,6 +185,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
     let live = true;
     void hello(peerSheet).then((r) => {
       if (!live) return;
+      setIsPcPeer(r.ok && /^windows/i.test(String(r.ver ?? "")) ? peerSheet.pid : "");
       const b = Number(r.bat);
       if (r.ok && Number.isFinite(b) && b >= 0) setBattery({ pid: peerSheet.pid, text: `Battery ${Math.round(b)}%${r.chg ? ", charging" : ""}` });
     });
@@ -207,6 +211,12 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
     setSelfSteps(steps);
     const bad = steps.filter((x) => !x.ok).length;
     setTestNote(bad ? `${bad} thing${bad === 1 ? "" : "s"} to look at, shown below.` : "Everything passed. Files should go through.");
+  };
+  const runPcCmd = async (p: Peer, line: string) => {
+    if (!line.trim()) return;
+    setNote(`Asking ${p.name}…`);
+    const r = await ask(p, { op: "command", text: line.trim().slice(0, 300) });
+    setNote(r.ok ? `${p.name}: ${String(r.text ?? "Done.")}` : `${p.name}: ${r.error || "No answer."}`);
   };
   const refreshOne = async (p: { pid: string; name: string }) => {
     setNote(`Looking for ${p.name}…`);
@@ -641,6 +651,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
                   <SheetRow icon="sync-problem" label="Reconnect" hint="The saved connection stopped working. Both phones show the same code. Waiting files stay" onPress={() => { const p = peerSheet; setPeerSheet(null); void runReconnect(p.pid, p.name, setNote); }} />
                 )
               ) : null}
+              {isPcPeer === peerSheet.pid ? <SheetRow icon="settings-remote" label="Control this PC" hint="Lock, volume, open things. Needs “Let my phones control this PC” on the PC" onPress={() => { setPcCmd(peerSheet); setCmdText(""); setPeerSheet(null); }} /> : null}
               {battery && battery.pid === peerSheet.pid ? <SheetRow icon="battery-std" label={battery.text} hint="Of that phone, right now" /> : null}
               <SheetRow icon="upload-file" label="Send files" hint="Any size, any type" onPress={() => void pickFiles(peerSheet)} />
               <SheetRow icon="edit" label="Send a note, link or text" onPress={() => { setTextSheet(peerSheet); setText(""); setPeerSheet(null); }} />
@@ -712,6 +723,18 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
 
       <Sheet visible={!!voiceTo} title={`Voice message to ${voiceTo?.name ?? ""}`} onClose={() => setVoiceTo(null)}>
         {voiceTo ? <VoiceRecorder onDone={(uri) => void sendVoice(voiceTo, uri)} onCancel={() => setVoiceTo(null)} /> : null}
+      </Sheet>
+
+      <Sheet visible={!!pcCmd} title={`Control ${pcCmd?.name ?? "PC"}`} onClose={() => setPcCmd(null)} maxHeight="80%">
+        <SheetGroup>
+          {([["lock", "Lock the PC", "lock the pc"], ["volume-up", "Volume up", "volume up"], ["volume-down", "Volume down", "volume down"], ["volume-off", "Mute or unmute", "mute"], ["folder-open", "Open Downloads", "open downloads"], ["bedtime", "Sleep", "sleep"], ["power-settings-new", "Shut down", "shut down"]] as const).map(([ic, lb, cm]) => (
+            <SheetRow key={cm} icon={ic} label={lb} hint={cm === "sleep" || cm === "shut down" ? "Asks on the PC first" : undefined} onPress={() => { const p = pcCmd; if (!p) return; setPcCmd(null); void runPcCmd(p, cm); }} />
+          ))}
+        </SheetGroup>
+        <TextInput value={cmdText} onChangeText={setCmdText} placeholder="Or type: open notepad, find invoice…" placeholderTextColor="#A19D96" autoCapitalize="none" style={[styles.codeInput, { letterSpacing: 0 }]} />
+        <SheetGroup>
+          <SheetRow icon="send" label="Run it" disabled={!cmdText.trim()} onPress={() => { const p = pcCmd; if (!p) return; setPcCmd(null); void runPcCmd(p, cmdText); }} />
+        </SheetGroup>
       </Sheet>
 
       <Sheet visible={!!textSheet} title={`Send to ${textSheet?.name ?? ""}`} onClose={() => setTextSheet(null)} maxHeight="80%">

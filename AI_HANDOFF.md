@@ -864,3 +864,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## Windows 1.9.0 (PC brain without local AI)
 - desktop/src/search.js (JSON index of Documents/Desktop/Downloads/receive dir/shared folders + phone notes via snap, first 4 KB of text files), control.js (fixed-list PC commands in the PC chat: apps, folders, sites, volume, lock; sleep/shutdown/restart need a typed yes), jobs.js (nightly after 02:00: opt-in tidy of Downloads >14 days into "Diablo sorted", reindex, morning report), pcsec.js (Defender/firewall/startup/disk via PowerShell). UI: Search, Protection, report box. Tests in test/pcbrain.check.js. Phone Guardian findings on the PC and phone->PC voice commands are NOT built (need phone work).
+
+## 3.24.0 + Windows 1.10.0
+- PC server op `command` (desktop/src/server.js -> main.js onCommand): off unless config.phoneCmds; control.parse fixed list; risky ones show a dialog on the PC. Phone: peerSheet row "Control this PC" for peers whose hello ver starts with "Windows" (components/link-panel.tsx runPcCmd). Phone snapshot now has `guard` (cached 10 min in lib/link.ts syncPcSnapshot); LinkServer.kt snap reply returns it; PC Protection page shows it.

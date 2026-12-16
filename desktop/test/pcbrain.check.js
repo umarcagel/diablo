@@ -63,3 +63,11 @@ test('protection summary speaks plainly', () => {
   assert.equal(bad.filter((r) => !r.ok).length, 5);
   assert.equal(pcsec.summarize(null)[0].ok, false);
 });
+
+test('phone commands: only the fixed list, off unless switched on, risky ones need the PC owner', () => {
+  const ok = (t) => control.parse(t) && !control.parse(t).risky;
+  assert.ok(ok('lock the pc') && ok('volume up') && ok('open downloads'));
+  for (const bad of ['format c:', 'powershell -c calc', 'open cmd', 'delete my files', 'open ../../x']) assert.equal(control.parse(bad), null, bad);
+  assert.equal(control.parse('shut down').risky, true);
+  assert.equal(control.parse('sleep').risky, true);
+});

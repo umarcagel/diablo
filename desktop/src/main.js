@@ -134,7 +134,7 @@ function state() {
     recent,
     version: app.getVersion(),
     hasKeys: config.getAi().length > 0,
-    index: sidx ? sidx.info() : { at: 0, files: 0, docs: 0, building: false }, tidyOn: !!config.data.tidyOn, reportOff: !!config.data.reportOff, report: config.data.report || null,
+    index: sidx ? sidx.info() : { at: 0, files: 0, docs: 0, building: false }, tidyOn: !!config.data.tidyOn, phoneCmds: !!config.data.phoneCmds, reportOff: !!config.data.reportOff, report: config.data.report || null,
     waitingKeys: Date.now() < keysWaitUntil,
   };
 }
@@ -297,6 +297,8 @@ function ipc() {
   ipcMain.handle('reindex', async () => { const r = await sidx.build(); return { ...r, state: state() }; });
   ipcMain.handle('openPath', async (e, p) => { const q = String(p || ''); if (!path.isAbsolute(q)) return false; return shellOpen(q); });
   ipcMain.handle('protection', () => protectionCheck());
+  ipcMain.handle('setPhoneCmds', (e, on) => { config.set('phoneCmds', !!on); return state(); });
+  ipcMain.handle('phoneGuard', async (e, pid) => { const r = await phones.snap(String(pid)); return r && r.ok ? { ok: true, guard: r.guard || null, off: !!r.off, name: config.peerName(String(pid)) } : { ok: false, error: (r && r.error) || 'Could not reach the phone.' }; });
   ipcMain.handle('setTidy', (e, on) => { config.set('tidyOn', !!on); return state(); });
   ipcMain.handle('setReport', (e, on) => { config.set('reportOff', !on); return state(); });
   ipcMain.handle('runNight', async () => { await nightly(true); return state(); });
@@ -477,6 +479,16 @@ app.whenReady().then(async () => {
         } catch (e) { /* ignore a bad package */ }
         return;
       } notify((i.from || 'Phone') + ' sent you ' + (i.kind || 'text'), i.title || i.text.slice(0, 80)); },
+    onCommand: async (i) => {
+      if (!config.data.phoneCmds) return { ok: false, error: 'Commands from phones are switched off on this PC. Turn on “Let my phones control this PC” in Diablo for Windows.' };
+      const a = control.parse(i.text);
+      if (!a) return { ok: false, error: 'I can do: open an app, folder or site, volume up or down, mute, lock, sleep, shut down, restart, or find a file.' };
+      if (a.risky) {
+        const r = await dialog.showMessageBox({ type: 'warning', buttons: ['Yes, do it', 'No'], defaultId: 1, cancelId: 1, title: 'Diablo', message: (i.from || 'Your phone') + ' asks: ' + a.label + '?', detail: 'Only continue if you asked for this.' });
+        if (r.response !== 0) return { ok: false, error: 'It was declined on the PC.' };
+      }
+      try { return { ok: true, text: await runAction(a) }; } catch (e) { logError('phone command', e); return { ok: false, error: 'The PC could not do that.' }; }
+    },
     onRing: (i) => { shell.beep(); notify((i.from || 'Phone') + ' is looking for you', 'Rang this PC'); showWindow(); },
   });
   const port = await server.start();

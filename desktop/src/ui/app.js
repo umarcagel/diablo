@@ -38,7 +38,7 @@ function render() {
   const w = $('warn'); w.hidden = !st.startupBlocked; w.textContent = st.startupBlocked ? 'Windows has switched Diablo off at startup. Open Task Manager → Startup apps → Diablo → Enable.' : '';
   const ph = $('phones'); ph.innerHTML = '';
   if (!st.phones.length) ph.innerHTML = '<div class="group pad hint">No device yet. Add a phone or another PC below.</div>';
-  $('tidyOn').checked = !!st.tidyOn; $('repOn').checked = !st.reportOff;
+  $('tidyOn').checked = !!st.tidyOn; $('pcmdOn').checked = !!st.phoneCmds; $('repOn').checked = !st.reportOff;
   $('findH').textContent = st.index && st.index.at ? `${st.index.files.toLocaleString()} files and ${st.index.docs} notes remembered` + (st.index.building ? ' (updating…)' : '') : (st.index && st.index.building ? 'Building the search memory… a few minutes' : 'Names, text files and your phones\' notes');
   const rb = $('repBox'); rb.hidden = !st.report; if (st.report) rb.innerHTML = `<div class="small">Report · ${esc(new Date(st.report.at).toLocaleString())}</div>` + st.report.lines.map((l) => `<div>${esc(l)}</div>`).join('');
   $('explorer').checked = st.explorer !== false; $('clipOn').checked = !st.clipOff;
@@ -376,7 +376,28 @@ $('secBtn').onclick = async () => {
   const g = document.createElement('div'); g.className = 'group';
   rows.forEach((r) => { const el = document.createElement('div'); el.className = 'item'; el.innerHTML = `${mi(r.ok ? 'check_circle' : 'error_outline')}<span class="t">${esc(r.label)}<small>${esc(r.hint)}</small></span>`; g.appendChild(el); });
   $('sList').appendChild(g);
+  for (const p of (st.phones || []).filter((x) => x.kind !== 'pc')) {
+    const h = document.createElement('h2'); h.textContent = p.name; $('sList').appendChild(h);
+    const gp = document.createElement('div'); gp.className = 'group'; $('sList').appendChild(gp);
+    gp.innerHTML = '<div class="pad hint">Asking the phone…</div>';
+    const r = await api.phoneGuard(p.pid); const G = r.guard; const rows2 = [];
+    if (!r.ok) rows2.push([false, 'Could not reach ' + p.name, r.error || 'Open Diablo on the phone.']);
+    else if (r.off) rows2.push([false, 'Sharing is switched off on the phone', 'Turn on “Let my computer see notes, tasks and alarms” in Devices on the phone.']);
+    else if (!G) rows2.push([false, 'No security report from the phone yet', 'Update Diablo on the phone, open it once, and switch on the Device Guardian skill.']);
+    else {
+      rows2.push([!G.monitoring, G.monitoring ? 'Guardian is watching in the background' : 'Guardian background watch is off', G.monitoring ? 'Checked ' + new Date(G.at).toLocaleString() : 'Ask Diablo on the phone: “switch the Guardian watch on”. Last scan ' + new Date(G.at).toLocaleString()]);
+      rows2[0][0] = !!G.monitoring;
+      rows2.push([!(G.high || G.medium), (G.high || 0) + ' high and ' + (G.medium || 0) + ' medium risk apps out of ' + (G.scanned || 0), (G.high || G.medium) ? 'Scores come from permissions and are hints, not proof.' : 'Nothing unusual.']);
+      (G.apps || []).forEach((a) => rows2.push([a.score < 25, a.name + ' (' + a.score + '/100)', (a.reasons || []).slice(0, 2).join('; ')]));
+      const names = (v) => (v || []).map((x) => (typeof x === 'string' ? x : x && x.name) || '').filter(Boolean);
+      const sp = [].concat(names(G.accessibility).map((n) => n + ' (accessibility)'), names(G.admins).map((n) => n + ' (device admin)'), names(G.listeners).map((n) => n + ' (reads notifications)'));
+      rows2.push([!sp.length, sp.length ? 'Special access given to apps' : 'No special access given to other apps', sp.join(', ')]);
+    }
+    gp.innerHTML = '';
+    rows2.forEach(([ok, label, hint]) => { const el = document.createElement('div'); el.className = 'item'; el.innerHTML = `${mi(ok ? 'check_circle' : 'error_outline')}<span class="t">${esc(label)}<small>${esc(hint)}</small></span>`; gp.appendChild(el); });
+  }
 };
+$('pcmdOn').onchange = async (e) => { st = await api.setPhoneCmds(e.target.checked); };
 $('tidyOn').onchange = async (e) => { st = await api.setTidy(e.target.checked); };
 $('repOn').onchange = async (e) => { st = await api.setReport(e.target.checked); };
 $('nightBtn').onclick = async () => { $('nightBtn').disabled = true; st = await api.runNight(); $('nightBtn').disabled = false; render(); };
