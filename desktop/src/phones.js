@@ -105,10 +105,46 @@ function createPhones(config) {
   }
 
   /** Lists a shared folder on the phone ('' = the shared folders). */
+  /** One folder of the phone. Big folders arrive in pages; this joins them. */
   async function list(pid, p) {
     const loc = await find(pid);
     if (!loc) return { ok: false, error: 'Could not find that phone.', unreachable: true };
-    return call(pid, loc.host, loc.port, { op: 'list', path: p || '' });
+    let all = []; let off = 0; let last = null;
+    for (let page = 0; page < 400; page++) {
+      const r = await call(pid, loc.host, loc.port, off ? { op: 'list', path: p || '', off } : { op: 'list', path: p || '' });
+      if (!r.ok) return all.length ? { ...last, entries: all, partial: true } : r;
+      last = r; all = all.concat(r.entries || []);
+      const next = Number(r.next === undefined ? -1 : r.next);
+      if (!(next > off)) break;
+      off = next;
+    }
+    return { ...last, entries: all };
+  }
+
+  /** A small JPEG of a picture or video on the phone. Resolves to {ok, data(Buffer)}. */
+  async function thumb(pid, remote, px) {
+    const loc = await find(pid);
+    if (!loc) return { ok: false, error: 'Could not find that phone.', unreachable: true };
+    return call(pid, loc.host, loc.port, { op: 'thumb', path: remote, px: px || 192 }, { collect: true, idle: 15000 });
+  }
+
+  /** Part of a file, handed to sink(chunk) as it arrives. sink may return false to stop. */
+  async function range(pid, remote, from, len, sink) {
+    const loc = await find(pid);
+    if (!loc) return { ok: false, error: 'Could not find that phone.', unreachable: true };
+    return call(pid, loc.host, loc.port, { op: 'range', path: remote, from, len }, { sink, idle: 20000 });
+  }
+
+  /** Is the phone there right now? Quick: its last address, then one short UDP question. */
+  async function ping(pid) {
+    const p = config.peer(pid); if (!p) return false;
+    if (p.host && !isSelf(p.host)) { const r = await call(pid, p.host, p.port || TCP_PORT, { op: 'hello' }, { connect: 2500, idle: 3000 }); if (r.ok) return true; }
+    for (const d of await discover(900)) {
+      if (isSelf(d.host)) continue;
+      const r = await call(pid, d.host, d.port, { op: 'hello' }, { connect: 2500, idle: 3000 });
+      if (r.ok && !(r.name && config.name && String(r.name).toLowerCase() === String(config.name).toLowerCase())) { config.setHost(pid, d.host, d.port); return true; }
+    }
+    return false;
   }
 
   /** Downloads a file from the phone's shared folders into `saveTo`. */
@@ -174,7 +210,7 @@ function createPhones(config) {
     return { ok: true, fromPhone: mbps(down.got || 0, dms), toPhone: up.ok ? mbps(mb * 1048576, ums) : 0 };
   }
 
-  return { parseAddress, speedTest, quick, requestKeys, command, snap, change, find, hello, sendFile, list, fetchFile, sendText, ring, pair };
+  return { parseAddress, speedTest, quick, requestKeys, command, snap, change, find, hello, sendFile, list, thumb, range, ping, fetchFile, sendText, ring, pair };
 }
 
 module.exports = { selfAddress, createPhones };

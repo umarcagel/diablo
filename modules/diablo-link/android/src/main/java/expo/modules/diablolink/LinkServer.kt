@@ -346,9 +346,18 @@ object LinkServer {
           } else {
             val dir = allowed(p)
             if (dir == null || !dir.isDirectory) { fail(w, "That folder is not shared."); return }
-            val kids = (dir.listFiles() ?: emptyArray()).filter { !it.name.startsWith(".") }.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() })).take(1000)
-            for (k in kids) arr.put(JSONObject().put("n", k.name).put("d", k.isDirectory).put("s", if (k.isFile) k.length() else 0).put("p", k.absolutePath))
-            reply(w, JSONObject().put("ok", true).put("path", dir.absolutePath).put("entries", arr))
+            val kids = (dir.listFiles() ?: emptyArray()).filter { !it.name.startsWith(".") }.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
+            // One reply must fit in one frame (64 KB), so a big folder is sent in pages. "next" is where the next page starts, -1 at the end.
+            var i = h.optInt("off", 0).coerceIn(0, kids.size)
+            var bytes = 0
+            while (i < kids.size) {
+              val k = kids[i]
+              val o = JSONObject().put("n", k.name).put("d", k.isDirectory).put("s", if (k.isFile) k.length() else 0).put("p", k.absolutePath)
+              val len = o.toString().toByteArray().size + 2
+              if (bytes + len > 40000 && arr.length() > 0) break
+              arr.put(o); bytes += len; i++
+            }
+            reply(w, JSONObject().put("ok", true).put("path", dir.absolutePath).put("entries", arr).put("next", if (i < kids.size) i else -1).put("total", kids.size))
           }
         }
         "get" -> {
@@ -366,6 +375,34 @@ object LinkServer {
               w.stream(fi) { n -> Xfer.add(n) }
             }
           } finally { Xfer.finish() }
+          w.end()
+        }
+        "thumb" -> {
+          // A small picture (JPEG) of an image or video, so the computer can show a grid without downloading the files.
+          drain(r)
+          val f = allowed(h.optString("path"))
+          if (f == null || !f.isFile) { fail(w, "That file is not shared."); return }
+          val bytes = Thumbs.make(f, h.optInt("px", 192).coerceIn(64, 320))
+          if (bytes == null) { fail(w, "No preview for this file."); return }
+          w.write(JSONObject().put("ok", true).put("size", bytes.size).toString().toByteArray())
+          var o = 0
+          while (o < bytes.size) { val n = minOf(LinkCrypto.FRAME, bytes.size - o); w.write(bytes, o, n); o += n }
+          w.end()
+        }
+        "range" -> {
+          // Part of a file (from, len) so the computer can play a video or song while it arrives, and jump around in it.
+          drain(r)
+          val f = allowed(h.optString("path"))
+          if (f == null || !f.isFile) { fail(w, "That file is not shared."); return }
+          val from = h.optLong("from", 0).coerceIn(0, f.length())
+          var left = minOf(h.optLong("len", f.length() - from), f.length() - from).coerceAtLeast(0)
+          w.write(JSONObject().put("ok", true).put("size", f.length()).put("mt", f.lastModified()).put("from", from).put("len", left).toString().toByteArray())
+          FileInputStream(f).use { fi ->
+            var skip = from
+            while (skip > 0) { val s = fi.skip(skip); if (s <= 0) break; skip -= s }
+            val buf = ByteArray(LinkCrypto.FRAME)
+            while (left > 0) { val n = fi.read(buf, 0, minOf(buf.size.toLong(), left).toInt()); if (n <= 0) break; w.write(buf, 0, n); left -= n }
+          }
           w.end()
         }
         "keyreq" -> {

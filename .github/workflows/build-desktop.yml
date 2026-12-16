@@ -37,6 +37,15 @@ jobs:
         run: |
           npx --yes @electron/asar list dist/win-unpacked/resources/app.asar | Select-String "material-icons.woff2" | Select-Object -First 1
           if (-not (npx --yes @electron/asar list dist/win-unpacked/resources/app.asar | Select-String "material-icons.woff2")) { throw "icon font missing from the app" }
+      - name: Check Diablo.exe carries the Diablo logo, not the default Electron icon
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $mine = [System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path "dist/win-unpacked/Diablo.exe")).ToBitmap()
+          $def = [System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path "node_modules/electron/dist/electron.exe")).ToBitmap()
+          $a = New-Object System.IO.MemoryStream; $mine.Save($a, [System.Drawing.Imaging.ImageFormat]::Png)
+          $b = New-Object System.IO.MemoryStream; $def.Save($b, [System.Drawing.Imaging.ImageFormat]::Png)
+          if ([System.Convert]::ToBase64String($a.ToArray()) -eq [System.Convert]::ToBase64String($b.ToArray())) { throw "Diablo.exe still has the default Electron icon" }
+          "Diablo.exe has its own icon"
       - name: Check the update files exist
         run: |
           if (-not (Test-Path dist/latest.yml)) { throw "latest.yml missing: auto-update would not work" }

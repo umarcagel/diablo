@@ -181,9 +181,20 @@ export const hello = (peer: Peer): Promise<Reply> => ask(peer, { op: "hello" });
 
 export type Entry = { n: string; d: boolean; s: number; p: string };
 export async function browse(peer: Peer, path: string): Promise<{ ok: boolean; error?: string; path: string; entries: Entry[] }> {
-  const r = await ask(peer, { op: "list", path });
-  if (!r.ok) return { ok: false, error: r.error, path, entries: [] };
-  return { ok: true, path: String(r.path ?? path), entries: Array.isArray(r.entries) ? (r.entries as Entry[]) : [] };
+  // Big folders come in pages (one reply must stay small); "next" is where the next page starts, -1 at the end.
+  const all: Entry[] = [];
+  let off = 0;
+  let shown = path;
+  for (let page = 0; page < 200; page++) {
+    const r = await ask(peer, off ? { op: "list", path, off } : { op: "list", path });
+    if (!r.ok) return all.length ? { ok: true, path: shown, entries: all } : { ok: false, error: r.error, path, entries: [] };
+    shown = String(r.path ?? path);
+    if (Array.isArray(r.entries)) all.push(...(r.entries as Entry[]));
+    const next = Number(r.next ?? -1);
+    if (!(next > off)) break;
+    off = next;
+  }
+  return { ok: true, path: shown, entries: all };
 }
 export const DOWNLOAD_DIR = "/storage/emulated/0/Download/Diablo Link";
 const cleanName = (n: string): string => n.replace(/[\\/:*?"<>|]/g, "_");

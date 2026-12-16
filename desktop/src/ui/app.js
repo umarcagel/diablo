@@ -87,12 +87,19 @@ function render() {
   $('roots').onclick = async (e) => { const i = e.target.dataset && e.target.dataset.i; if (i !== undefined) { st = await api.removeRoot(st.roots[i]); render(); } };
 }
 
+function paintAway(pid) {
+  const dot = $('dot-' + pid); const info = $('info-' + pid); if (!dot) return;
+  const p = st.phones.find((x) => x.pid === pid) || {};
+  dot.classList.remove('on'); info.textContent = 'not on this Wi-Fi' + (p.seenAt ? ' · last seen ' + new Date(p.seenAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
+}
+api.onPresence((e) => { const p = st.phones && st.phones.find((x) => x.pid === e.pid); if (p) { p.online = e.online; if (e.lastSeen) p.seenAt = e.lastSeen; } if (e.online) check(e.pid); else paintAway(e.pid); });
 async function check(pid) {
   const r = await api.check(pid);
   const dot = $('dot-' + pid); const info = $('info-' + pid); if (!dot) return;
   dot.classList.toggle('on', !!r.ok);
   const ls = (st.phones.find((x) => x.pid === pid) || {}).lastSeen;
   const reach = !ls ? ' · phone has not contacted this PC yet' : ' · phone reached this PC ' + (Date.now() - ls < 120000 ? 'just now' : new Date(ls).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+  if (!r.ok) return paintAway(pid);
   info.textContent = r.ok ? (r.bat >= 0 ? `online · battery ${r.bat}%${r.chg ? ' (charging)' : ''}` : 'online') : 'not found on this Wi-Fi';
   if (r.ok) info.textContent += reach;
 }
@@ -145,23 +152,68 @@ api.onSendTo(async (files) => { st = await api.state(); showSendTo(files); });
 // ---- Files on the phone ----
 let browsing = { pid: '', name: '', path: '', stack: [] };
 async function openBrowse(p) { browsing = { pid: p.pid, name: p.name, path: '', stack: [] }; curTitle = p.name; go('browse', p.name); await loadDir(''); }
+const IMG = /\.(jpe?g|png|gif|webp|bmp|heic|heif|mp4|mkv|mov|avi|webm|3gp|m4v)$/i;
+const viewMode = () => { try { return localStorage.getItem('bview') || 'grid'; } catch (e) { return 'grid'; } };
+const thumbObs = typeof IntersectionObserver === 'function' ? new IntersectionObserver((es) => es.forEach((x) => { if (x.isIntersecting) { thumbObs.unobserve(x.target); const el = x.target; api.thumb(browsing.pid, el.dataset.p).then((u) => { if (typeof u === 'string' && u) { const im = document.createElement('img'); im.alt = ''; im.src = u; el.innerHTML = ''; el.appendChild(im); } }); } }), { rootMargin: '300px' }) : null;
+function showMenu(x, y, items) {
+  const m = $('ctx'); m.innerHTML = '';
+  items.forEach(([ic, label, fn]) => { const b = document.createElement('button'); b.innerHTML = `${mi(ic)}<span>${esc(label)}</span>`; b.onclick = () => { m.hidden = true; fn(); }; m.appendChild(b); });
+  m.hidden = false; m.style.left = Math.min(x, innerWidth - 210) + 'px'; m.style.top = Math.min(y, innerHeight - items.length * 40 - 16) + 'px';
+}
+document.addEventListener('click', () => { $('ctx').hidden = true; }, true);
+function entryMenu(en, x, y) {
+  showMenu(x, y, en.d
+    ? [['folder_open', 'Open', () => { browsing.stack.push(browsing.path); loadDir(en.p); }], ['download', 'Download folder', () => downloadFolderNow(en.p, en.n)]]
+    : [['open_in_new', 'Open with your app', () => openWith(en)], ['save_alt', 'Save a copy', () => saveCopy(en)]]);
+}
+async function openWith(en) {
+  $('bProg').textContent = `Opening ${en.n}…`;
+  const r = await api.openRemote(browsing.pid, en.p, en.n, en.s);
+  $('bProg').textContent = r.ok ? `Opened in ${r.how}.` : (r.error || 'Could not open it.');
+}
+async function saveCopy(en) {
+  $('bProg').textContent = `Saving ${en.n}…`;
+  const g = await api.download(browsing.pid, en.p, en.n);
+  $('bProg').textContent = g.ok ? `Saved ${en.n}.` : (g.error || 'Could not save it.');
+}
+async function downloadFolderNow(p, n) {
+  $('bProg').textContent = 'Counting files…'; $('bCancel').hidden = false;
+  const r = await api.downloadFolder(browsing.pid, p, n);
+  $('bCancel').hidden = true;
+  $('bProg').textContent = r.cancelled ? 'Stopped. What arrived is kept; try again to carry on.' : r.ok ? `Folder saved: ${r.files + (r.skipped || 0)} files${r.skipped ? ` (${r.skipped} already here)` : ''}.` : (r.error || `${r.failed} files could not be saved. Try again to fetch the rest.`);
+}
 async function loadDir(path) {
   $('bList').innerHTML = '<div class="hint">Looking…</div>';
   const r = await api.browse(browsing.pid, path);
   if (!r.ok) { $('bList').innerHTML = `<div class="group pad hint">${esc(r.error || 'Could not open.')}</div>`; return; }
-  browsing.path = path;
-  $('title').textContent = path ? path.split(/[\\/]/).filter(Boolean).slice(-1)[0] : browsing.name;
-  const list = document.createElement('div'); list.className = 'group';
-  if (!r.entries.length) list.innerHTML = '<div class="pad hint">Nothing here.</div>';
+  browsing.path = path; browsing.here = { p: r.path || path, n: path ? path.split(/[\\/]/).filter(Boolean).slice(-1)[0] : browsing.name };
+  $('title').textContent = browsing.here.n;
+  $('bDl').hidden = !path; $('bView').firstChild.textContent = viewMode() === 'grid' ? 'view_list' : 'grid_view';
+  const grid = viewMode() === 'grid';
+  const wrap = document.createElement('div'); wrap.className = grid ? 'grid' : 'group';
+  if (!r.entries.length) wrap.innerHTML = '<div class="pad hint">Nothing here.</div>';
   r.entries.forEach((en) => {
-    const d = document.createElement('div'); d.className = 'item' + (en.d ? ' click' : '');
-    d.innerHTML = `${mi(en.d ? 'folder' : 'insert_drive_file')}<span class="t">${esc(en.n)}${en.d ? '' : `<small>${size(en.s)}</small>`}</span>` + (en.d ? '' : '<button class="quiet">Get</button>');
-    if (en.d) d.onclick = () => { browsing.stack.push(path); loadDir(en.p); };
-    else d.querySelector('button').onclick = async (e) => { e.target.textContent = '…'; const g = await api.download(browsing.pid, en.p, en.n); e.target.textContent = g.ok ? 'Saved ✓' : 'Failed'; if (!g.ok) e.target.title = g.error || ''; };
-    list.appendChild(d);
+    const d = document.createElement('div');
+    const hasThumb = !en.d && IMG.test(en.n);
+    if (grid) {
+      d.className = 'cell';
+      d.innerHTML = `<div class="th"${hasThumb ? ` data-p="${esc(en.p)}"` : ''}>${mi(en.d ? 'folder' : /\.(mp4|mkv|mov|avi|webm|3gp|m4v)$/i.test(en.n) ? 'movie' : /\.(mp3|m4a|wav|flac|aac|ogg|opus)$/i.test(en.n) ? 'music_note' : hasThumb ? 'image' : 'insert_drive_file')}</div><div class="nm">${esc(en.n)}${en.d ? '' : `<small>${size(en.s)}</small>`}</div><button class="iconbtn more" title="More">${mi('more_vert')}</button>`;
+      if (hasThumb && thumbObs) thumbObs.observe(d.querySelector('.th'));
+    } else {
+      d.className = 'item click';
+      d.innerHTML = `${mi(en.d ? 'folder' : 'insert_drive_file')}<span class="t">${esc(en.n)}${en.d ? '' : `<small>${size(en.s)}</small>`}</span><button class="iconbtn more" title="More">${mi('more_vert')}</button>`;
+    }
+    d.onclick = (e) => { if (e.target.closest('.more')) { const b = e.target.closest('.more').getBoundingClientRect(); return entryMenu(en, b.left, b.bottom); } if (en.d) { browsing.stack.push(path); loadDir(en.p); } else openWith(en); };
+    d.oncontextmenu = (e) => { e.preventDefault(); entryMenu(en, e.clientX, e.clientY); };
+    wrap.appendChild(d);
   });
-  $('bList').innerHTML = ''; $('bList').appendChild(list);
+  $('bList').innerHTML = r.partial ? '<div class="hint">Some items could not be loaded.</div>' : ''; $('bList').appendChild(wrap);
 }
+$('bView').onclick = () => { try { localStorage.setItem('bview', viewMode() === 'grid' ? 'list' : 'grid'); } catch (e) { /* not saved */ } loadDir(browsing.path); };
+$('bRef').onclick = () => loadDir(browsing.path);
+$('bDl').onclick = () => browsing.here && downloadFolderNow(browsing.here.p, browsing.here.n);
+$('bCancel').onclick = () => api.cancelFolder();
+api.onFolderProgress((x) => { if (x.phase === 'counting') $('bProg').textContent = `Counting… ${x.found} files in ${x.folders} folders`; else $('bProg').textContent = `${x.done} of ${x.total} files · ${size(x.bytes)} of ${size(x.totalBytes)}`; });
 
 // ---- Notes, tasks and alarms of the phone ----
 let nt = { pid: '', name: '', tab: 'notes', data: null, edit: null };

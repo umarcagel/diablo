@@ -17,11 +17,11 @@ async function exchange(secret, pidHex, host, port, header, opts = {}) {
   const onBytes = opts.onBytes || (() => {});
   try {
     await new Promise((res, rej) => {
-      const t = setTimeout(() => { sock.destroy(); const e = new Error('timed out'); e.code = 'ETIMEDOUT'; rej(e); }, 6000);
+      const t = setTimeout(() => { sock.destroy(); const e = new Error('timed out'); e.code = 'ETIMEDOUT'; rej(e); }, opts.connect || 6000);
       sock.once('error', (e) => { clearTimeout(t); rej(e); });
       sock.connect(port, host, () => { clearTimeout(t); res(); });
     });
-    sock.setTimeout(60000, () => sock.destroy(new Error('The other side did not answer.')));
+    sock.setTimeout(opts.idle || 60000, () => sock.destroy(new Error('The other side did not answer.')));
     sock.setNoDelay(true);
     const salt = crypto.randomBytes(16);
     sock.write(Buffer.concat([Buffer.from(pidHex, 'hex'), salt]));
@@ -60,7 +60,15 @@ async function exchange(secret, pidHex, host, port, header, opts = {}) {
       resp.got = n; return resp;
     }
 
-    if (opts.saveTo && resp.ok) {
+    if (resp.ok && (opts.collect || opts.sink)) {
+      // Small pictures (collect) or part of a file handed on piece by piece (sink returns false to stop early).
+      const parts = [];
+      for (;;) {
+        const b = await r.read(); if (b.length === 0) break;
+        if (opts.sink) { if ((await opts.sink(b)) === false) return resp; } else parts.push(b);
+      }
+      if (opts.collect) resp.data = Buffer.concat(parts);
+    } else if (opts.saveTo && resp.ok) {
       const dest = opts.saveTo;
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       const part = dest + '.part';

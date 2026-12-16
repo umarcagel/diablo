@@ -70,3 +70,28 @@ test('Search and Protection pages open, show results and go back one step', { sk
   assert.deepEqual(errs, []);
   await b.close();
 });
+
+test('Phone files: grid by default with pictures, switch to list, menu has Open and Save a copy, folder download from a folder', { skip: !chromium && 'playwright not installed' }, async () => {
+  const b = await chromium.launch(); const pg = await b.newPage();
+  const errs = []; pg.on('pageerror', (e) => errs.push(String(e)));
+  await pg.addInitScript(() => {
+    const st = { version: '1.11.0', receiveDir: 'C:\\Diablo', sort: true, autoStart: true, explorer: true, hasKeys: false, roots: [], recent: [], packaged: true, firewall: true, update: { state: 'current' }, activity: [], phones: [{ pid: 'p1', name: 'A13', kind: 'phone', waiting: 0, lastSeen: 0, online: true }] };
+    window.__calls = [];
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    window.diablo = new Proxy({ state: async () => st, check: async () => ({ ok: true, bat: 50 }), browse: async () => ({ ok: true, path: '/sdcard/DCIM', entries: [{ n: 'Camera', d: true, s: 0, p: '/sdcard/DCIM/Camera' }, { n: 'a.jpg', d: false, s: 2048, p: '/sdcard/DCIM/a.jpg' }, { n: 'doc.pdf', d: false, s: 10, p: '/sdcard/DCIM/doc.pdf' }] }), thumb: async () => png,
+      openRemote: async (...a) => { window.__calls.push(['open', ...a]); return { ok: true, how: 'your default app' }; }, downloadFolder: async (...a) => { window.__calls.push(['folder', ...a]); return { ok: true, files: 3, skipped: 0 }; }, onBusy() {}, onRecent() {}, onPresence() {}, onFolderProgress() {} }, { get: (t, k) => (k in t ? t[k] : async () => ({})) });
+  });
+  await pg.goto('file://' + path.join(__dirname, '../src/ui/index.html'));
+  await pg.click('[data-a="look"]');
+  await pg.waitForSelector('#bList .cell'); assert.equal(await pg.locator('#bList .cell').count(), 3, 'grid is the default');
+  await pg.waitForSelector('#bList .cell img', { timeout: 3000 });
+  await pg.click('#bView'); await pg.waitForSelector('#bList .item'); assert.equal(await pg.locator('#bList .cell').count(), 0);
+  await pg.click('#bView'); await pg.waitForSelector('#bList .cell');
+  await pg.locator('#bList .cell').nth(1).locator('.more').click();
+  const txt = await pg.locator('#ctx').innerText(); assert.ok(/Open with your app/.test(txt) && /Save a copy/.test(txt));
+  await pg.click('#ctx button:first-child'); await pg.waitForFunction(() => window.__calls.some((c) => c[0] === 'open'));
+  await pg.locator('#bList .cell').nth(0).locator('.more').click(); assert.ok(/Download folder/.test(await pg.locator('#ctx').innerText()));
+  await pg.click('#ctx button:nth-child(2)'); await pg.waitForFunction(() => window.__calls.some((c) => c[0] === 'folder'));
+  assert.deepEqual(errs, []);
+  await b.close();
+});

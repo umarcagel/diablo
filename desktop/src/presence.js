@@ -1,0 +1,37 @@
+'use strict';
+// Keeps "online / not on this Wi-Fi" honest. Asks every device a tiny question every few seconds and tells the screen the
+// moment an answer changes. Two misses in a row (about ten seconds) are needed before a device is called away, so one
+// dropped packet does not make it flicker.
+function createPresence({ ids, ping, emit, every = 5000, misses = 2, now = Date.now }) {
+  const state = new Map(); let timer = null; let running = false;
+
+  const get = (pid) => state.get(pid) || { online: null, lastSeen: 0, fails: 0 };
+  function set(pid, ok) {
+    const s = get(pid); const was = s.online;
+    if (ok) { s.fails = 0; s.lastSeen = now(); s.online = true; }
+    else { s.fails++; if (s.fails >= misses || s.online === null) s.online = false; }
+    state.set(pid, s);
+    if (was !== s.online) emit({ pid, online: s.online, lastSeen: s.lastSeen });
+  }
+
+  async function tick() {
+    if (running) return; running = true;
+    try {
+      const list = ids(); for (const k of [...state.keys()]) if (!list.includes(k)) state.delete(k);
+      await Promise.all(list.map(async (pid) => { let ok = false; try { ok = !!(await ping(pid)); } catch (e) { ok = false; } set(pid, ok); }));
+    } finally { running = false; }
+  }
+
+  return {
+    tick,
+    /** A device just talked to this PC: it is certainly there. */
+    seen(pid) { set(pid, true); },
+    /** A send to it failed because it could not be reached: check again now instead of waiting. */
+    down(pid) { tick(); },
+    status: (pid) => ({ ...get(pid) }),
+    all: () => ids().map((pid) => ({ pid, ...get(pid) })),
+    start() { if (timer) return; tick(); timer = setInterval(tick, every); if (timer.unref) timer.unref(); },
+    stop() { if (timer) clearInterval(timer); timer = null; },
+  };
+}
+module.exports = { createPresence };

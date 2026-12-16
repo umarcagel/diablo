@@ -76,7 +76,14 @@
 
 <main id="sendto" hidden><div id="stBody"></div></main>
 
-<main id="browse" hidden><div id="bList"></div></main>
+<main id="browse" hidden>
+  <div class="bbar"><span id="bProg" class="hint"></span><button class="iconbtn" id="bCancel" title="Stop" hidden><i class="mi">close</i></button><span class="sp"></span>
+    <button class="iconbtn" id="bDl" title="Download this folder"><i class="mi">download</i></button>
+    <button class="iconbtn" id="bView" title="Grid or list"><i class="mi">view_list</i></button>
+    <button class="iconbtn" id="bRef" title="Refresh"><i class="mi">refresh</i></button></div>
+  <div id="bList"></div>
+</main>
+<div id="ctx" class="menu" hidden></div>
 
 <main id="notes" hidden>
   <div class="tabs"><button data-t="notes" class="on">Notes</button><button data-t="tasks">Tasks</button><button data-t="alarms">Alarms</button></div>

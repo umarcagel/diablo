@@ -16,6 +16,9 @@ const { createIndex } = require('./search');
 const control = require('./control');
 const jobs = require('./jobs');
 const pcsec = require('./pcsec');
+const { downloadFolder, safe } = require('./folder');
+const { createStream, isMedia } = require('./stream');
+const { createPresence } = require('./presence');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
@@ -24,7 +27,7 @@ function logError(where, e) { try { fs.appendFileSync(path.join(app.getPath('use
 process.on('uncaughtException', (e) => logError('uncaughtException', e));
 process.on('unhandledRejection', (e) => logError('unhandledRejection', e));
 
-let sidx = null; let pendingRisk = null; let receivedSince = 0; let firewall = true; const activity = []; const contact = {}; let pairing = null; let netKey = ''; let keysWaitUntil = 0; let outbox = null; let win = null; let tray = null; let config = null; let phones = null; let server = null; let responder = null;
+let sidx = null; let streamer = null; let presence = null; let folderJob = null; const thumbMem = new Map(); let thumbBusy = 0; const thumbWait = []; let pendingRisk = null; let receivedSince = 0; let firewall = true; const activity = []; const contact = {}; let pairing = null; let netKey = ''; let keysWaitUntil = 0; let outbox = null; let win = null; let tray = null; let config = null; let phones = null; let server = null; let responder = null;
 const recent = [];
 let busy = { state: 'idle' };
 let quitting = false;
@@ -129,7 +132,7 @@ function state() {
     autoStart: !config.data.autoStartOff,
     startupBlocked: startupBlocked(),
     roots: config.data.roots || [],
-    phones: config.peerIds().map((pid) => ({ pid, name: config.peerName(pid), kind: config.peerKind(pid), waiting: outbox ? outbox.count(pid) : 0, lastSeen: contact[pid] || 0 })),
+    phones: config.peerIds().map((pid) => ({ pid, name: config.peerName(pid), kind: config.peerKind(pid), waiting: outbox ? outbox.count(pid) : 0, lastSeen: contact[pid] || 0, online: presence ? presence.status(pid).online : null, seenAt: presence ? presence.status(pid).lastSeen : 0 })),
     explorer: !config.data.explorerOff, clipOff: !!config.data.clipOff, activity, update: upd ? upd.get() : { state: 'idle' }, firewall, packaged: app.isPackaged,
     recent,
     version: app.getVersion(),
@@ -292,7 +295,68 @@ async function nightly(force) {
   if (win && !win.isDestroyed()) win.webContents.send('recent');
 }
 
+// ---- Phone files: pictures, folders, "open with your own app" ----
+const THUMB_EXT = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.heic', '.heif', '.mp4', '.mkv', '.mov', '.avi', '.webm', '.3gp', '.m4v']);
+function thumbFile(pid, remote) { return path.join(app.getPath('userData'), 'thumbs', require('crypto').createHash('sha1').update(pid + '|' + remote).digest('hex') + '.jpg'); }
+async function getThumb(pid, remote, size) {
+  if (!THUMB_EXT.has(path.extname(String(remote)).toLowerCase())) return null;
+  const key = pid + '|' + remote + '|' + size;
+  if (thumbMem.has(key)) return thumbMem.get(key);
+  const f = thumbFile(pid, remote);
+  try { const st = fs.statSync(f); if (Date.now() - st.mtimeMs < 7 * 86400000) { const u = 'data:image/jpeg;base64,' + fs.readFileSync(f).toString('base64'); thumbMem.set(key, u); return u; } } catch (e) { /* not cached */ }
+  if (thumbBusy >= 3) await new Promise((r) => thumbWait.push(r));
+  thumbBusy++;
+  try {
+    const r = await phones.thumb(pid, remote, 192);
+    if (!r.ok || !r.data || !r.data.length) return null;
+    try { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, r.data); } catch (e) { /* cache is optional */ }
+    const u = 'data:image/jpeg;base64,' + r.data.toString('base64');
+    if (thumbMem.size > 400) thumbMem.delete(thumbMem.keys().next().value);
+    thumbMem.set(key, u); return u;
+  } finally { thumbBusy--; const n = thumbWait.shift(); if (n) n(); }
+}
+function openTempDir() { return path.join(os.tmpdir(), 'Diablo-open'); }
+function cleanTemp() { try { const d = openTempDir(); const old = Date.now() - 24 * 3600 * 1000; for (const n of fs.readdirSync(d)) { const p = path.join(d, n); try { if (fs.statSync(p).mtimeMs < old) fs.rmSync(p, { recursive: true, force: true }); } catch (e) { /* in use */ } } } catch (e) { /* none yet */ } }
+const PLAYERS = () => [process.env['ProgramFiles'] + '\\VideoLAN\\VLC\\vlc.exe', process.env['ProgramFiles(x86)'] + '\\VideoLAN\\VLC\\vlc.exe'];
+/** Opens a file that lives on a phone with the program the PC already uses for that kind of file. */
+async function openRemote(pid, remote, name, size) {
+  const nm = safe(name);
+  if (isMedia(nm)) {
+    const url = await streamer.add({ pid, remote, name: nm, size: Number(size) || 0 });
+    const vlc = PLAYERS().find((x) => { try { return fs.existsSync(x); } catch (e) { return false; } });
+    if (vlc) { require('child_process').spawn(vlc, [url], { detached: true, stdio: 'ignore' }).unref(); return { ok: true, how: 'VLC' }; }
+    const dir = openTempDir(); fs.mkdirSync(dir, { recursive: true });
+    const list = path.join(dir, nm.replace(/\.[^.]*$/, '') + '.m3u'); fs.writeFileSync(list, '#EXTM3U\n' + url + '\n');
+    const err = await shell.openPath(list);
+    if (err) { await shell.openExternal(url); return { ok: true, how: 'your browser' }; }
+    return { ok: true, how: 'your default player' };
+  }
+  if (Number(size) > 150 * 1048576) return { ok: false, error: 'This file is large. Use Save a copy, then open it from there.' };
+  const dest = path.join(openTempDir(), require('crypto').createHash('sha1').update(pid + remote).digest('hex').slice(0, 10), nm);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  busy = { state: 'receiving', name: nm, size: Number(size) || 0, done: 0 }; push();
+  const r = await phones.fetchFile(pid, remote, dest, (n) => { busy = { ...busy, done: (busy.done || 0) + n }; push(); });
+  busy = { state: 'idle' }; push();
+  if (!r.ok) return r;
+  const err = await shell.openPath(dest);
+  return err ? { ok: false, error: 'Windows could not open it: ' + err } : { ok: true, how: 'your default app' };
+}
+
 function ipc() {
+  ipcMain.handle('thumb', async (e, pid, remote) => { try { return await getThumb(String(pid), String(remote), 192); } catch (err) { return null; } });
+  ipcMain.handle('openRemote', (e, pid, remote, name, size) => openRemote(String(pid), String(remote), String(name), size).catch((err) => ({ ok: false, error: err.message || 'Could not open it.' })));
+  ipcMain.handle('downloadFolder', async (e, pid, remote, name) => {
+    if (folderJob) return { ok: false, error: 'A folder is already being downloaded.' };
+    const who = 'From ' + safe(config.peerName(String(pid)) || 'phone'); const job = { cancel: false }; folderJob = job;
+    const send = (x) => { if (win && !win.isDestroyed()) win.webContents.send('folderProgress', x); };
+    try {
+      const r = await downloadFolder({ api: { list: (p) => phones.list(String(pid), p), fetch: (p, d, cb) => phones.fetchFile(String(pid), p, d, cb) }, remote: String(remote), name: String(name), destRoot: path.join(config.receiveDir, who), onProgress: (x) => { send(x); if (x.phase === 'files') { busy = { state: 'receiving', name: x.name, size: x.totalBytes, done: x.bytes }; push(); } }, cancelled: () => job.cancel });
+      addActivity({ dir: 'in', name: String(name) + ' (folder, ' + (r.files + r.skipped) + ' files)', size: r.bytes || 0, from: config.peerName(String(pid)), ok: !!r.ok, error: r.ok ? '' : (r.cancelled ? 'Cancelled' : r.error || (r.failed + ' files failed')), path: r.dest || '', speed: 0 });
+      return r;
+    } finally { folderJob = null; busy = { state: 'idle' }; push(); }
+  });
+  ipcMain.handle('cancelFolder', () => { if (folderJob) folderJob.cancel = true; return true; });
+  ipcMain.handle('presenceNow', async () => { if (presence) await presence.tick(); return presence ? presence.all() : []; });
   ipcMain.handle('searchFiles', (e, q) => ({ ok: true, results: sidx.search(String(q || ''), 40), info: sidx.info() }));
   ipcMain.handle('reindex', async () => { const r = await sidx.build(); return { ...r, state: state() }; });
   ipcMain.handle('openPath', async (e, p) => { const q = String(p || ''); if (!path.isAbsolute(q)) return false; return shellOpen(q); });
@@ -452,13 +516,16 @@ app.whenReady().then(async () => {
   try { app.setLoginItemSettings({ openAtLogin: !config.data.autoStartOff, args: ['--hidden'] }); } catch (e) { logError('autostart', e); }
   try { fs.mkdirSync(config.receiveDir, { recursive: true }); } catch (e) { /* chosen later */ }
   phones = createPhones(config);
+  streamer = createStream({ range: (pid, remote, from, len, sink) => phones.range(pid, remote, from, len, sink) });
+  presence = createPresence({ ids: () => config.peerIds(), ping: (pid) => phones.ping(pid), emit: (e) => { if (win && !win.isDestroyed()) win.webContents.send('presence', e); } });
+  presence.start();
   outbox = createOutbox(config, phones, () => { if (win && !win.isDestroyed()) win.webContents.send('recent'); });
   server = createServer({
     outbox, config, pairingSecret: () => (pairingActive() ? codeSecret(pairing.code) : null),
     onPaired: (i) => { pairing = null; notify(i.kind === 'pc' ? 'PC connected' : 'Phone paired', i.name + ' is now connected.'); if (win && !win.isDestroyed()) win.webContents.send('recent'); },
     onPairFail: () => { if (pairing && ++pairing.fails >= 5) pairing = null; }, version: app.getVersion(), roots: () => ((config.data.roots || []).length ? config.data.roots : [config.receiveDir]),
     onBusy: (b) => { busy = b; push(); },
-    onContact: (pid) => { contact[pid] = Date.now(); },
+    onContact: (pid) => { contact[pid] = Date.now(); if (presence) presence.seen(pid); },
     onFailed: (i) => addActivity({ dir: 'in', name: i.name, from: i.from, ok: false, error: i.error }),
     onReceived: (i) => { addActivity({ dir: 'in', name: i.name, size: i.size, from: i.from, ok: true, path: i.path, speed: i.ms > 0 ? (i.bytes || i.size) / 1048576 / (i.ms / 1000) : 0 }); notify('Received from ' + (i.from || 'phone'), i.name); },
     onItem: (i) => {
@@ -501,6 +568,7 @@ app.whenReady().then(async () => {
   try { globalShortcut.register('Control+Alt+Space', () => { showWindow(); if (win) win.webContents.send('goto-chat'); }); } catch (e) { /* hotkey taken */ }
   setupUpdater();
   setTimeout(() => { sidx.ready.then(() => { if (!sidx.info().at) return sidx.build(); }).catch((e) => logError('index', e)); }, 90000);
+  cleanTemp(); setInterval(cleanTemp, 3600 * 1000);
   setTimeout(() => nightly(false).catch((e) => logError('night', e)), 60000);
   setInterval(() => nightly(false).catch((e) => logError('night', e)), 15 * 60 * 1000);
   setExplorerMenu(!config.data.explorerOff).catch((e) => logError('explorer', e));

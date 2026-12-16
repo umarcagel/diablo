@@ -867,3 +867,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.24.0 + Windows 1.10.0
 - PC server op `command` (desktop/src/server.js -> main.js onCommand): off unless config.phoneCmds; control.parse fixed list; risky ones show a dialog on the PC. Phone: peerSheet row "Control this PC" for peers whose hello ver starts with "Windows" (components/link-panel.tsx runPcCmd). Phone snapshot now has `guard` (cached 10 min in lib/link.ts syncPcSnapshot); LinkServer.kt snap reply returns it; PC Protection page shows it.
+
+## 3.25.0 + Windows 1.11.0
+- LinkServer.kt `list` pages by bytes (<=40 KB per reply, `off`/`next`/`total`; one reply must fit one 64 KB frame); new ops `thumb` (Thumbs.kt, JPEG <=192 px) and `range` (from,len). lib/link.ts browse() follows pages.
+- Windows: phones.list joins pages; thumb/range/ping; folder.js (folder download), stream.js (127.0.0.1 range server for default players, VLC if installed else .m3u), presence.js (5 s pings, 2 misses = away), grid view default with Open with your app / Save a copy / Download folder, icon build/icon.ico with signAndEditExecutable true + CI check that Diablo.exe is not the default Electron icon.
