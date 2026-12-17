@@ -80,7 +80,18 @@ function createPhones(config) {
   async function snap(pid) {
     const loc = await find(pid);
     if (!loc) return { ok: false, error: 'Could not find that phone.', unreachable: true };
-    return call(pid, loc.host, loc.port, { op: 'snap' });
+    // Notes come in pages (a phone with many notes cannot send them in one go).
+    const first = await call(pid, loc.host, loc.port, { op: 'snap', noff: 0 });
+    if (!first || !first.ok) return first;
+    let notes = Array.isArray(first.notes) ? first.notes.slice() : [];
+    let next = typeof first.next === 'number' ? first.next : -1;
+    for (let guard = 0; next > 0 && guard < 400; guard++) {
+      const more = await call(pid, loc.host, loc.port, { op: 'snap', noff: next });
+      if (!more || !more.ok) break;
+      notes = notes.concat(more.notes || []);
+      next = typeof more.next === 'number' && more.next > next ? more.next : -1;
+    }
+    return { ...first, notes };
   }
 
   /** Adds or changes a note, task or alarm on the phone. */

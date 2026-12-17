@@ -12,7 +12,7 @@ test('navigation: every page goes back exactly one step', { skip: !chromium && '
     const st = { version: '1.5.0', receiveDir: 'C:\\Diablo', sort: true, autoStart: true, hasKeys: false, roots: [], recent: [], packaged: true, firewall: false, update: { state: 'current' }, activity: [{ dir: 'in', name: 'a.mp4', size: 5e6, from: 'Phone', ok: true, path: 'x', speed: 12.5 }], phones: [{ pid: 'p1', name: 'Phone', waiting: 0, lastSeen: Date.now() }] };
     const files = { '': [{ n: 'DCIM', d: true, p: '/DCIM' }], '/DCIM': [{ n: 'Camera', d: true, p: '/DCIM/Camera' }], '/DCIM/Camera': [{ n: 'v.mp4', d: false, p: '/DCIM/Camera/v.mp4', s: 5 }] };
     window.diablo = new Proxy({ state: async () => st, check: async () => ({ ok: true, bat: 80 }), onBusy() {}, onRecent() {}, allowFirewall: async () => ({ ok: true, state: { ...st, firewall: true } }),
-      list: async (pid, p) => ({ ok: true, entries: files[p] || [], path: p }), snap: async () => ({ ok: true, notes: [], tasks: [], alarms: [], off: false }), pathOf: () => '' }, { get: (t, k) => (k in t ? t[k] : async () => ({ ok: true })) });
+      list: async (pid, p) => ({ ok: true, entries: files[p] || [], path: p }), browse: async (pid, p) => ({ ok: true, entries: files[p] || [], path: p }), snap: async () => ({ ok: true, notes: [], tasks: [], alarms: [], off: false }), pathOf: () => '' }, { get: (t, k) => (k in t ? t[k] : async () => ({ ok: true })) });
   });
   await pg.goto('file://' + path.join(__dirname, '../src/ui/index.html'));
   const vis = async (id) => pg.locator('#' + id).isVisible();

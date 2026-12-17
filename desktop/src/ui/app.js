@@ -14,19 +14,23 @@ document.fonts && document.fonts.load('22px "Material Icons"').then((f) => { if 
 const PAGES = ['home', 'sendto', 'browse', 'notes', 'chat', 'find', 'secure'];
 let stack = ['home'];
 const titles = { sendto: 'Send to', browse: 'Files', notes: 'Notes & tasks', chat: 'Ask Diablo', find: 'Search', secure: 'Protection' };
-function show(page, title) {
+function show(page, title, keepScroll) {
   PAGES.forEach((p) => { $(p).hidden = p !== page; });
   const home = page === 'home';
   $('back').hidden = home; $('logo').hidden = !home; $('ver').hidden = !home; $('askBtn').hidden = !home || false;
   $('title').textContent = home ? 'Diablo' : (title || titles[page] || '');
   $('chatBar').hidden = page !== 'chat';
   $('topAct').hidden = true;
-  $('scroll').scrollTop = 0;
+  $('scroll').scrollTop = keepScroll || 0;
+  // Pages that build their content a moment later need the position set again once it is there.
+  if (keepScroll) { [60, 250, 700].forEach((ms) => setTimeout(() => { if (!$(page).hidden && Math.abs($('scroll').scrollTop - keepScroll) > 2) $('scroll').scrollTop = keepScroll; }, ms)); }
 }
-function go(page, title) { stack.push(page); show(page, title); }
-function back() { if (stack.length > 1) stack.pop(); show(stack[stack.length - 1], curTitle); }
+// Where each page was scrolled to when we left it, so "back" returns to the same spot.
+const scrolls = [];
+function go(page, title) { scrolls.push($('scroll').scrollTop); stack.push(page); show(page, title); }
+function back() { let at = 0; if (stack.length > 1) { stack.pop(); at = scrolls.pop() || 0; } show(stack[stack.length - 1], curTitle, at); }
 let curTitle = '';
-$('back').onclick = () => { if (page() === 'browse' && browsing.stack.length) return loadDir(browsing.stack.pop()); if (page() === 'notes' && nt.edit) { nt.edit = null; return paintNotes(); } back(); };
+$('back').onclick = () => { if (page() === 'browse' && browsing.stack.length) return loadDir(browsing.stack.pop(), true); if (page() === 'notes' && nt.edit) { nt.edit = null; return paintNotes(); } back(); };
 const page = () => stack[stack.length - 1];
 function action(label, fn) { const b = $('topAct'); b.textContent = label; b.onclick = fn; b.hidden = false; }
 
@@ -182,7 +186,9 @@ async function downloadFolderNow(p, n) {
   $('bCancel').hidden = true;
   $('bProg').textContent = r.cancelled ? 'Stopped. What arrived is kept; try again to carry on.' : r.ok ? `Folder saved: ${r.files + (r.skipped || 0)} files${r.skipped ? ` (${r.skipped} already here)` : ''}.` : (r.error || `${r.failed} files could not be saved. Try again to fetch the rest.`);
 }
-async function loadDir(path) {
+const dirScroll = {};
+async function loadDir(path, up) {
+  if (browsing.path != null) dirScroll[browsing.path] = $('scroll').scrollTop;
   $('bList').innerHTML = '<div class="hint">Looking…</div>';
   const r = await api.browse(browsing.pid, path);
   if (!r.ok) { $('bList').innerHTML = `<div class="group pad hint">${esc(r.error || 'Could not open.')}</div>`; return; }
@@ -208,9 +214,10 @@ async function loadDir(path) {
     wrap.appendChild(d);
   });
   $('bList').innerHTML = r.partial ? '<div class="hint">Some items could not be loaded.</div>' : ''; $('bList').appendChild(wrap);
+  if (up && dirScroll[path]) $('scroll').scrollTop = dirScroll[path];
 }
-$('bView').onclick = () => { try { localStorage.setItem('bview', viewMode() === 'grid' ? 'list' : 'grid'); } catch (e) { /* not saved */ } loadDir(browsing.path); };
-$('bRef').onclick = () => loadDir(browsing.path);
+$('bView').onclick = () => { try { localStorage.setItem('bview', viewMode() === 'grid' ? 'list' : 'grid'); } catch (e) { /* not saved */ } loadDir(browsing.path, true); };
+$('bRef').onclick = () => loadDir(browsing.path, true);
 $('bDl').onclick = () => browsing.here && downloadFolderNow(browsing.here.p, browsing.here.n);
 $('bCancel').onclick = () => api.cancelFolder();
 api.onFolderProgress((x) => { if (x.phase === 'counting') $('bProg').textContent = `Counting… ${x.found} files in ${x.folders} folders`; else $('bProg').textContent = `${x.done} of ${x.total} files · ${size(x.bytes)} of ${size(x.totalBytes)}`; });

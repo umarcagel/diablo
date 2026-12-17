@@ -436,8 +436,34 @@ object LinkServer {
         "snap" -> {
           drain(r)
           // The notes, tasks and alarms Diablo last wrote for computers (written by the app; see syncPcSnapshot).
+          // One reply must fit one frame, so notes come in pages (noff = where to start, next = where the next page starts, -1 = done).
           val snap = try { JSONObject(File(ctx.filesDir, "pc-snapshot.json").readText()) } catch (e: Exception) { JSONObject() }
-          reply(w, JSONObject().put("ok", true).put("at", snap.optLong("at")).put("off", snap.optBoolean("off")).put("notes", snap.optJSONArray("notes") ?: JSONArray()).put("tasks", snap.optJSONArray("tasks") ?: JSONArray()).put("alarms", snap.optJSONArray("alarms") ?: JSONArray()).put("guard", snap.optJSONObject("guard") ?: JSONObject.NULL))
+          val noff = h.optInt("noff", 0).coerceAtLeast(0)
+          val out = JSONObject().put("ok", true).put("at", snap.optLong("at")).put("off", snap.optBoolean("off"))
+          var used = 200
+          if (noff == 0) {
+            val tasks = snap.optJSONArray("tasks") ?: JSONArray()
+            val keep = JSONArray()
+            for (k in 0 until tasks.length()) { val sz = tasks.get(k).toString().toByteArray().size + 1; if (used + sz > 24000) break; keep.put(tasks.get(k)); used += sz }
+            out.put("tasks", keep)
+            val al = snap.optJSONArray("alarms") ?: JSONArray()
+            val keepA = JSONArray()
+            for (k in 0 until al.length()) { val sz = al.get(k).toString().toByteArray().size + 1; if (used + sz > 30000) break; keepA.put(al.get(k)); used += sz }
+            out.put("alarms", keepA)
+            val g = snap.optJSONObject("guard")
+            if (g != null && g.toString().toByteArray().size < 12000) { out.put("guard", g); used += g.toString().toByteArray().size } else out.put("guard", JSONObject.NULL)
+          }
+          val notes = snap.optJSONArray("notes") ?: JSONArray()
+          val page = JSONArray()
+          var k = noff
+          while (k < notes.length()) {
+            val sz = notes.get(k).toString().toByteArray().size + 1
+            if (page.length() > 0 && used + sz > 52000) break
+            if (page.length() == 0 && used + sz > 62000) { k++; continue } // a single giant note is skipped rather than breaking the reply
+            page.put(notes.get(k)); used += sz; k++
+          }
+          out.put("notes", page).put("next", if (k < notes.length()) k else -1).put("total", notes.length())
+          reply(w, out)
         }
         "change" -> {
           drain(r)

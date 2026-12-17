@@ -136,7 +136,7 @@ export function buildSnapshot(notes: SnapNote[], tasks: SnapTask[], now = Date.n
     .filter((x) => !x.deletedAt && !x.erased && !x.locked && !x.archivedAt && (x.text || x.title))
     .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || at(b) - at(a))
     .slice(0, 300)
-    .map((x) => ({ id: x.id ?? "", title: (x.title ?? "").slice(0, 200), text: x.text.slice(0, 20000), at: at(x) }));
+    .map((x) => ({ id: x.id ?? "", title: (x.title ?? "").slice(0, 200), text: x.text.slice(0, 12000), at: at(x) }));
   const t = tasks
     .filter((x) => !x.dropped && !x.done)
     .sort((a, b) => ms(b.createdAt) - ms(a.createdAt))

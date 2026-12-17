@@ -874,3 +874,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.26.0
 - components/refresh-button.tsx (icon-only, turns once) used in files-panel (own ToolBtn + refreshPage), link-panel, notes-panel, alarms-panel, inbox-panel, saved-videos-panel, people-panel, activity-panel. components/security-panel.tsx + menu item `security` (Settings group). Install-file and duplicate deletes use trashMany so the Undo bar works. NOT done: unzip progress/cancel (needs native change in ArchiveTools.kt, alarm module is near the JVM method limit).
+
+## 3.27.0
+- LinkServer.kt `snap` pages notes by bytes (`noff` in, `next`/`total` out; tasks/alarms/guard only on first page, size-capped) because the whole snapshot was one reply > 64 KB frame ("bad data"). shared/link.ts note text cap 20000 -> 12000. Windows 1.11.1: phones.snap joins pages; PC app remembers scroll position on back (scrolls stack in ui/app.js, dirScroll per folder); ui test mock gained `browse`.
