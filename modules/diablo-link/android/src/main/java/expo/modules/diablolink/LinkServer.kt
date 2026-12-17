@@ -232,7 +232,9 @@ object LinkServer {
       }
       if (isRec) { LinkReconnect.serve(ctx, h, sock.inetAddress?.hostAddress ?: "", r, w); return }
       val from = if (isPair) "" else LinkConfig.peerName(pid)
+      if (!isPair) try { sock.inetAddress?.hostAddress?.let { LinkConfig.learnHost(pid, it) } } catch (e: Exception) {}
       when (h.optString("op")) {
+        "addrs" -> { drain(r); reply(w, JSONObject().put("ok", true).put("addrs", LinkConfig.addrs())) }
         "hello" -> { drain(r); reply(w, JSONObject().put("ok", true).put("name", LinkConfig.name()).put("v", Version.code(ctx)).put("ver", Version.name(ctx)).put("free", try { android.os.Environment.getExternalStorageDirectory().usableSpace } catch (e: Exception) { -1L }).put("bat", batteryPercent(ctx)).put("chg", isCharging(ctx))); if (h.optInt("chk") == 0) LinkQueue.checkSoon() }
         "pair" -> {
           drain(r)

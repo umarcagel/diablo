@@ -85,6 +85,8 @@ function createServer(ctx) {
       seen.set(sid, now);
       const from = isPair ? '' : ctx.config.peerName(pid);
       if (!isPair && ctx.onContact) ctx.onContact(pid);
+      // Every contact from a paired device tells us where it is right now.
+      if (!isPair) { try { const ra = String(sock.remoteAddress || '').replace(/^::ffff:/, ''); const pe = ctx.config.peer(pid); if (pe && /^\d{1,3}(\.\d{1,3}){3}$/.test(ra) && !ra.startsWith('127.') && pe.host !== ra) ctx.config.setHost(pid, ra, pe.port || 8765); } catch (e) { /* ignore */ } }
       if (isPair && h.op !== 'pair') { await r.drain().catch(() => {}); await reply({ ok: false, error: 'Not in pairing mode.' }); return; }
       const fail = (why, soft) => reply({ ok: false, error: why, soft: !!soft });
       switch (h.op) {
@@ -97,6 +99,12 @@ function createServer(ctx) {
           ctx.config.addPeer(newPid, sec, name, sock.remoteAddress ? sock.remoteAddress.replace(/^::ffff:/, '') : '', 0, kind);
           await reply({ ok: true, name: ctx.config.name, pid: newPid, secret: sec.toString('base64'), kind: 'pc' });
           if (ctx.onPaired) ctx.onPaired({ pid: newPid, name, kind });
+          break;
+        }
+        case 'addrs': {
+          await r.drain();
+          const list = ctx.config.peerIds().map((id) => { const p = ctx.config.peer(id); return p && p.host ? { pid: id, host: p.host, port: p.port || 8765, at: 0 } : null; }).filter(Boolean);
+          await reply({ ok: true, addrs: list });
           break;
         }
         case 'hello': {

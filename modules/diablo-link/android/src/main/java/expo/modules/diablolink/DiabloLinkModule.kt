@@ -189,6 +189,7 @@ class DiabloLinkModule : Module() {
     AsyncFunction("find") { pid: String ->
       val c = ctx()
       val secret = LinkConfig.secretFor(pid) ?: return@AsyncFunction ""
+      Finder.quick(c, pid)?.let { return@AsyncFunction JSONObject().put("host", it.first).put("port", it.second).toString() }
       val list = LinkClient.discover()
       for (i in 0 until list.length()) {
         val d = list.getJSONObject(i)

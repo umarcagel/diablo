@@ -38,7 +38,6 @@ class LinkService : Service() {
       }
       if (open != null) b.setContentIntent(open)
       if (Ringer.ringing) b.addAction(0, "Stop ringing", pending(ctx, ACTION_STOP_RING, 1))
-      b.addAction(0, "Turn off", pending(ctx, ACTION_STOP, 2))
       return b.build()
     }
 
@@ -101,7 +100,8 @@ class LinkService : Service() {
     } catch (e: Exception) {}
     when (intent?.action) {
       ACTION_STOP -> {
-        LinkConfig.setOn(false)
+        // Only used when the last device is removed or pairing ends with nothing paired; a paired device keeps the connection on.
+        if (LinkConfig.on()) { LinkServer.start(this); PcServer.start(this); LinkQueue.start(this); return START_STICKY }
         Ringer.stop(this)
         LinkServer.stop()
         PcServer.stop()
@@ -127,6 +127,7 @@ class LinkService : Service() {
         LinkServer.start(this)
         PcServer.start(this)
         LinkQueue.start(this)
+        Mdns.register(this)
         watchNetwork()
         NewFileWatcher.start(this)
         startTicker()
@@ -138,6 +139,7 @@ class LinkService : Service() {
   private val tickHandler = android.os.Handler(android.os.Looper.getMainLooper())
   private var ticking = false
   private var wasActive = false
+  private var tickCount = 0
   /** While a file is moving, keep the notification's progress bar up to date. */
   private fun startTicker() {
     if (ticking) return
@@ -148,9 +150,22 @@ class LinkService : Service() {
         val active = Xfer.active
         if (active || wasActive) refresh(applicationContext)
         wasActive = active
+        // Quiet self-repair: if the listener stopped while a device is paired, start it again.
+        tickCount++
+        if (tickCount % 20 == 0 && LinkConfig.on() && !LinkServer.isRunning()) {
+          try { LinkServer.start(applicationContext); PcServer.start(applicationContext); LinkQueue.start(applicationContext) } catch (e: Exception) {}
+        }
         tickHandler.postDelayed(this, 1000)
       }
     })
+  }
+
+  /** Swiping Diablo away from recent apps must not end the connection. */
+  override fun onTaskRemoved(rootIntent: Intent?) {
+    if (LinkConfig.on()) {
+      try { androidx.core.content.ContextCompat.startForegroundService(this, Intent(this, LinkService::class.java).setAction(ACTION_START)) } catch (e: Exception) {}
+    }
+    super.onTaskRemoved(rootIntent)
   }
 
   override fun onDestroy() {
@@ -161,6 +176,7 @@ class LinkService : Service() {
     try { apReceiver?.let { unregisterReceiver(it) } } catch (e: Exception) {}
     apReceiver = null
     kickHandler.removeCallbacks(kickRun)
+    Mdns.unregister(this)
     LinkServer.stop()
     PcServer.stop()
     super.onDestroy()

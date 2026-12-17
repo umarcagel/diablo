@@ -389,9 +389,14 @@ object LinkQueue {
       } catch (e: Exception) { }
     }
     if (!r.optBoolean("ok") && r.optBoolean("unreachable")) {
+      // First the quick ways: the hotspot/router address, then what other paired devices saw.
+      val q = try { Finder.quick(c, pid) } catch (e: Exception) { null }
+      if (q != null) { r = LinkClient.exchange(c, secret, pid, q.first, q.second, header, body, "") }
+    }
+    if (!r.optBoolean("ok") && r.optBoolean("unreachable")) {
       // Its address may have changed: look for it again, first by broadcast, then by trying every address on this network (hotspots often block broadcasts).
       for (round in 0..1) {
-        val list = if (round == 0) LinkClient.discover() else LinkClient.scan()
+        val list = if (round == 0) LinkClient.discover() else LinkClient.scan(savedHost)
         var found = false
         for (i in 0 until list.length()) {
           val d = list.getJSONObject(i)

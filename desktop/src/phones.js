@@ -12,7 +12,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { exchange, pairJoin } = require('./client');
-const { discover, scan, TCP_PORT } = require('./discovery');
+const { discover, scan, localInfo, canConnect, TCP_PORT } = require('./discovery');
+const mdns = require('./mdns');
 
 function createPhones(config) {
   async function call(pid, host, port, header, opts) {
@@ -46,8 +47,18 @@ function createPhones(config) {
       return null;
     };
     if (p.host) { const r = await attempt(p.host, p.port || TCP_PORT); if (r) return r; }
+    // Quick ways first: the usual router/hotspot address of each network, then what other paired devices last saw.
+    for (const i of localInfo()) { const gw = i.base + '.1'; if (gw !== i.ip && await canConnect(gw, TCP_PORT, 600)) { const r = await attempt(gw, TCP_PORT); if (r) return r; } }
+    for (const q of config.peerIds()) {
+      if (q === pid) continue;
+      const qp = config.peer(q); if (!qp || !qp.host) continue;
+      const g = await call(q, qp.host, qp.port || TCP_PORT, { op: 'addrs' }).catch(() => null);
+      if (!g || !g.ok || !Array.isArray(g.addrs)) continue;
+      for (const a of g.addrs) if (a && a.pid === pid && a.host) { const r = await attempt(String(a.host), Number(a.port) || TCP_PORT); if (r) return r; }
+    }
     for (const d of await discover()) { const r = await attempt(d.host, d.port); if (r) return r; }
-    for (const d of await scan()) { const r = await attempt(d.host, d.port); if (r) return r; }
+    try { for (const d of await mdns.find()) { const r = await attempt(d.host, d.port); if (r) return r; } } catch (e) { /* ignore */ }
+    for (const d of await scan(p.host || '')) { const r = await attempt(d.host, d.port); if (r) return r; }
     return null;
   }
 

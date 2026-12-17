@@ -6,7 +6,7 @@ import { Press as Pressable } from "@/components/press";
 
 import { LOOK } from "@/constants/look";
 import { categoryFiles } from "@/lib/storage-api";
-import { getConfig, hasLink, listQueue, loadReceived, progress, receiving, setOffersNative, stopRinging, type Progress } from "@/lib/link";
+import { getConfig, hasLink, nativeLink, listQueue, loadReceived, progress, receiving, setOffersNative, stopRinging, type Progress } from "@/lib/link";
 import { kv, loadNotes, loadTasks } from "@/lib/storage";
 import { nextTip, statusLine, type Status, type Tip } from "@/shared/chat-offers";
 import { humanSize, percent } from "@/shared/link";
@@ -110,6 +110,7 @@ export function useChatState(): ChatState {
 
   useEffect(() => {
     reload();
+    try { if (hasLink() && !receiving().running) nativeLink()?.start(); } catch { /* the quiet repair in the service tries again */ }
     const sub = AppState.addEventListener("change", (st) => {
       if (st === "active") setTimeout(reload, 1200);
     });

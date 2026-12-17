@@ -9,6 +9,7 @@ const { Config } = require('./config');
 const { createServer } = require('./server');
 const { createPhones } = require('./phones');
 const { startResponder, localInfo, discover, canConnect } = require('./discovery');
+const mdnsLib = require('./mdns');
 const { codeSecret } = require('./crypto');
 const { createOutbox } = require('./outbox');
 const { askAI, validKeys } = require('./ai');
@@ -560,6 +561,7 @@ app.whenReady().then(async () => {
   });
   const port = await server.start();
   responder = startResponder(() => ({ name: config.name, port, pairing: pairingActive() }));
+  try { mdnsLib.advertise(() => port); } catch (e) { logError('mdns', e); }
   sidx = createIndex({ file: path.join(app.getPath('userData'), 'search-index.json'), folders: searchFolders, docs: phoneDocs });
   ipc();
   buildTray();

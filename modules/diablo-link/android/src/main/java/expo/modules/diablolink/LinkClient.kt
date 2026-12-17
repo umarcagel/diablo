@@ -122,7 +122,7 @@ object LinkClient {
 
   /** Asks the local network who is listening. Returns a list of {host, port, name, pairing}. */
   /** Looks through every /24 network this phone is on (Wi-Fi or its own hotspot) for phones listening on our port. Works where broadcasts are blocked. */
-  fun scan(): JSONArray {
+  fun scan(near: String = ""): JSONArray {
     val out = JSONArray()
     val mine = localAddresses()
     val bases = LinkedHashSet<String>()
@@ -136,13 +136,20 @@ object LinkClient {
       }
     } catch (e: Exception) {}
     if (bases.isEmpty()) return out
-    val pool = java.util.concurrent.Executors.newFixedThreadPool(48)
+    // The network the device was last on, and the addresses closest to its last address, are tried first.
+    val nearBase = near.substringBeforeLast('.', "")
+    val nearLast = near.substringAfterLast('.', "").toIntOrNull() ?: -1
+    val orderedBases = bases.sortedBy { if (it == nearBase) 0 else 1 }
+    val pool = java.util.concurrent.Executors.newFixedThreadPool(64)
     val hits = java.util.concurrent.ConcurrentLinkedQueue<String>()
     try {
-      for (b in bases.take(3)) for (i in 1..254) {
-        val host = "$b.$i"
-        if (host in mine) continue
-        pool.execute { try { Socket().use { s -> s.connect(InetSocketAddress(host, LinkServer.TCP_PORT), 400); hits.add(host) } } catch (e: Exception) {} }
+      for (b in orderedBases.take(3)) {
+        val order = if (b == nearBase && nearLast in 1..254) (1..254).sortedBy { Math.abs(it - nearLast) } else (1..254).toList()
+        for (i in order) {
+          val host = "$b.$i"
+          if (host in mine) continue
+          pool.execute { try { Socket().use { s -> s.connect(InetSocketAddress(host, LinkServer.TCP_PORT), 350); hits.add(host) } } catch (e: Exception) {} }
+        }
       }
     } finally { pool.shutdown() }
     try { pool.awaitTermination(8, java.util.concurrent.TimeUnit.SECONDS) } catch (e: Exception) { pool.shutdownNow() }

@@ -74,11 +74,19 @@ function subnetHosts(info) {
   return out.map(fromInt);
 }
 
-async function scan() {
+async function scan(near) {
   const infos = localInfo().slice(0, 3);
+  const nearBase = near ? String(near).split('.').slice(0, 3).join('.') : '';
+  const nearLast = near ? Number(String(near).split('.')[3]) : -1;
+  infos.sort((a, b) => (b.base === nearBase) - (a.base === nearBase));
   const mine = new Set(infos.map((i) => i.ip));
   const hosts = [];
-  for (const i of infos) for (const h of subnetHosts(i)) if (!mine.has(h)) hosts.push(h);
+  for (const i of infos) {
+    let hs = subnetHosts(i);
+    // Addresses closest to where the device was last seen come first.
+    if (i.base === nearBase && nearLast > 0) hs = hs.slice().sort((x, y) => (x.startsWith(nearBase + '.') ? Math.abs(Number(x.split('.')[3]) - nearLast) : 999) - (y.startsWith(nearBase + '.') ? Math.abs(Number(y.split('.')[3]) - nearLast) : 999));
+    for (const h of hs) if (!mine.has(h)) hosts.push(h);
+  }
   const hits = [];
   let idx = 0;
   const probe = (h) => new Promise((res) => {

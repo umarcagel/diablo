@@ -48,7 +48,8 @@ object LinkConfig {
   /** Received pictures, videos and music go to their own Diablo Link folders (on by default). */
   @Synchronized fun sort(): Boolean = data.optBoolean("sort", true)
   @Synchronized fun setSort(v: Boolean) { data.put("sort", v); save() }
-  @Synchronized fun on(): Boolean = data.optBoolean("on", false)
+  /** Always on while anything is paired. Only removing the last device (or pairing in progress) changes that. */
+  @Synchronized fun on(): Boolean = data.optBoolean("on", false) || data.optJSONArray("peers")?.length().let { (it ?: 0) > 0 } || data.optJSONArray("pcs")?.length().let { (it ?: 0) > 0 }
   @Synchronized fun setOn(v: Boolean) { data.put("on", v); save() }
 
   @Synchronized fun roots(): List<String> {
@@ -125,7 +126,23 @@ object LinkConfig {
     save()
   }
   @Synchronized fun setPeerName(pid: String, name: String) { peerObj(pid)?.put("name", name.take(40)); save() }
-  @Synchronized fun setHost(pid: String, host: String, port: Int) { peerObj(pid)?.let { it.put("host", host); it.put("port", port) }; save() }
+  @Synchronized fun setHost(pid: String, host: String, port: Int) { peerObj(pid)?.let { it.put("host", host); it.put("port", port); it.put("hostAt", System.currentTimeMillis()) }; save() }
+  /** Every time an authenticated device contacts us, remember where it came from (saves only when the address changed). */
+  @Synchronized fun learnHost(pid: String, host: String) {
+    if (!Regex("^\\d{1,3}(\\.\\d{1,3}){3}$").matches(host)) return
+    val p = peerObj(pid) ?: return
+    val changed = p.optString("host") != host
+    p.put("host", host); p.put("hostAt", System.currentTimeMillis())
+    if (p.optInt("port", 0) <= 0) p.put("port", LinkServer.TCP_PORT)
+    if (changed) save()
+  }
+  /** Where each paired device was last seen, to share with other paired devices that lost it. */
+  @Synchronized fun addrs(): JSONArray {
+    val out = JSONArray(); val a = data.getJSONArray("peers")
+    for (i in 0 until a.length()) { val p = a.getJSONObject(i); if (p.optString("host").isNotBlank()) out.put(JSONObject().put("pid", p.getString("pid")).put("host", p.optString("host")).put("port", p.optInt("port", LinkServer.TCP_PORT)).put("at", p.optLong("hostAt", 0))) }
+    return out
+  }
+  @Synchronized fun peerPids(): List<String> { val a = data.getJSONArray("peers"); return (0 until a.length()).map { a.getJSONObject(it).getString("pid") } }
 
   /** What the app may see: never the secrets. */
   @Synchronized fun publicJson(): String {

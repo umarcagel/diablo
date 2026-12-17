@@ -877,3 +877,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.27.0
 - LinkServer.kt `snap` pages notes by bytes (`noff` in, `next`/`total` out; tasks/alarms/guard only on first page, size-capped) because the whole snapshot was one reply > 64 KB frame ("bad data"). shared/link.ts note text cap 20000 -> 12000. Windows 1.11.1: phones.snap joins pages; PC app remembers scroll position on back (scrolls stack in ui/app.js, dirScroll per folder); ui test mock gained `browse`.
+
+## 3.28.0
+- Connection always on: LinkConfig.on() true whenever a peer/PC is paired; LinkService notification no Turn off button, ACTION_STOP ignored while paired, onTaskRemoved restarts, ticker watchdog restarts listener every ~20 s if down, phone-strip ensures start on launch. Finder.kt (gateway via dhcpInfo, `addrs` gossip op served in LinkServer, quick() used in LinkQueue.call + module `find`), LinkConfig.learnHost (address learned on every authenticated contact), LinkClient.scan(near) orders by closeness, Mdns.kt (NsdManager _diablo._tcp register/find). Windows 1.12.0: src/mdns.js (hand-rolled mDNS, no package), server.js learns address + `addrs` op, phones.find order: saved, gateway(.1), gossip, UDP, mDNS, scan(near).
