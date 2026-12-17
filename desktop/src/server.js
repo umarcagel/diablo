@@ -125,6 +125,11 @@ function createServer(ctx) {
           await reply(out);
           break;
         }
+        case 'rinput': case 'rscreen': {
+          await r.drain();
+          await reply(ctx.onRemote ? await ctx.onRemote({ from, pid, op: h.op, h }) : { ok: false, error: 'This PC cannot be used like that.' });
+          break;
+        }
         case 'ring': { await r.drain(); if (ctx.onRing) ctx.onRing({ from, pid }); await reply({ ok: true }); break; }
         case 'have': {
           await r.drain();

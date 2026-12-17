@@ -42,7 +42,7 @@ function render() {
   const w = $('warn'); w.hidden = !st.startupBlocked; w.textContent = st.startupBlocked ? 'Windows has switched Diablo off at startup. Open Task Manager → Startup apps → Diablo → Enable.' : '';
   const ph = $('phones'); ph.innerHTML = '';
   if (!st.phones.length) ph.innerHTML = '<div class="group pad hint">No device yet. Add a phone or another PC below.</div>';
-  $('tidyOn').checked = !!st.tidyOn; $('pcmdOn').checked = !!st.phoneCmds; $('repOn').checked = !st.reportOff;
+  $('tidyOn').checked = !!st.tidyOn; $('pcmdOn').checked = !!st.phoneCmds; $('remoteOn').checked = !!st.remoteOn; $('repOn').checked = !st.reportOff;
   $('findH').textContent = st.index && st.index.at ? `${st.index.files.toLocaleString()} files and ${st.index.docs} notes remembered` + (st.index.building ? ' (updating…)' : '') : (st.index && st.index.building ? 'Building the search memory… a few minutes' : 'Names, text files and your phones\' notes');
   const rb = $('repBox'); rb.hidden = !st.report; if (st.report) rb.innerHTML = `<div class="small">Report · ${esc(new Date(st.report.at).toLocaleString())}</div>` + st.report.lines.map((l) => `<div>${esc(l)}</div>`).join('');
   $('explorer').checked = st.explorer !== false; $('clipOn').checked = !st.clipOff;
@@ -457,6 +457,7 @@ $('secBtn').onclick = async () => {
   }
 };
 $('pcmdOn').onchange = async (e) => { st = await api.setPhoneCmds(e.target.checked); };
+$('remoteOn').onchange = async (e) => { st = await api.setRemoteOn(e.target.checked); };
 $('tidyOn').onchange = async (e) => { st = await api.setTidy(e.target.checked); };
 $('repOn').onchange = async (e) => { st = await api.setReport(e.target.checked); };
 $('nightBtn').onclick = async () => { $('nightBtn').disabled = true; st = await api.runNight(); $('nightBtn').disabled = false; render(); };

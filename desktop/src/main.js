@@ -10,6 +10,7 @@ const { createServer } = require('./server');
 const { createPhones } = require('./phones');
 const { startResponder, localInfo, discover, canConnect } = require('./discovery');
 const mdnsLib = require('./mdns');
+const { createRemote } = require('./remote');
 const { codeSecret } = require('./crypto');
 const { createOutbox } = require('./outbox');
 const { askAI, validKeys } = require('./ai');
@@ -28,7 +29,7 @@ function logError(where, e) { try { fs.appendFileSync(path.join(app.getPath('use
 process.on('uncaughtException', (e) => logError('uncaughtException', e));
 process.on('unhandledRejection', (e) => logError('unhandledRejection', e));
 
-let sidx = null; let streamer = null; let presence = null; let folderJob = null; const thumbMem = new Map(); let thumbBusy = 0; const thumbWait = []; let pendingRisk = null; let receivedSince = 0; let firewall = true; const activity = []; const contact = {}; let pairing = null; let netKey = ''; let keysWaitUntil = 0; let outbox = null; let win = null; let tray = null; let config = null; let phones = null; let server = null; let responder = null;
+let sidx = null; let streamer = null; let presence = null; let folderJob = null; const thumbMem = new Map(); let thumbBusy = 0; const thumbWait = []; let pendingRisk = null; let receivedSince = 0; let firewall = true; const activity = []; const contact = {}; let pairing = null; let netKey = ''; let keysWaitUntil = 0; let outbox = null; let win = null; let tray = null; let config = null; let phones = null; let server = null; let responder = null; let remote = null; let banner = null;
 const recent = [];
 let busy = { state: 'idle' };
 let quitting = false;
@@ -138,7 +139,7 @@ function state() {
     recent,
     version: app.getVersion(),
     hasKeys: config.getAi().length > 0,
-    index: sidx ? sidx.info() : { at: 0, files: 0, docs: 0, building: false }, tidyOn: !!config.data.tidyOn, phoneCmds: !!config.data.phoneCmds, reportOff: !!config.data.reportOff, report: config.data.report || null,
+    index: sidx ? sidx.info() : { at: 0, files: 0, docs: 0, building: false }, tidyOn: !!config.data.tidyOn, phoneCmds: !!config.data.phoneCmds, remoteOn: !!config.data.remoteOn, reportOff: !!config.data.reportOff, report: config.data.report || null,
     waitingKeys: Date.now() < keysWaitUntil,
   };
 }
@@ -343,6 +344,47 @@ async function openRemote(pid, remote, name, size) {
   return err ? { ok: false, error: 'Windows could not open it: ' + err } : { ok: true, how: 'your default app' };
 }
 
+/** The mouse/keyboard/screen helper for phones (see remote.js). */
+function makeRemote() {
+  return createRemote({
+    spawnHelper: (script) => {
+      const file = path.join(app.getPath('userData'), 'remote-helper.ps1');
+      fs.writeFileSync(file, script, 'utf8');
+      const cp = require('child_process').spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file], { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] });
+      cp.on('error', (e) => logError('remote helper', e));
+      return cp;
+    },
+    capture: async (wide) => {
+      const { desktopCapturer } = require('electron');
+      const d = screen.getPrimaryDisplay();
+      const ratio = d.size.height / d.size.width;
+      let w = wide;
+      for (let q = 55; ; q -= 12) {
+        const srcs = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: w, height: Math.round(w * ratio) } });
+        const img = srcs[0] && srcs[0].thumbnail;
+        if (!img || img.isEmpty()) return null;
+        const jpeg = img.toJPEG(Math.max(20, q));
+        // One answer must fit one encrypted frame (about 64 KB), and pictures travel as text (a third bigger).
+        if (jpeg.length <= 44000 || (q <= 20 && w <= 320)) return { jpeg, w: img.getSize().width, h: img.getSize().height };
+        if (q <= 20) w = Math.round(w * 0.8);
+      }
+    },
+    onActive: (on) => {
+      try {
+        if (on) {
+          if (!banner || banner.isDestroyed()) {
+            const wa = screen.getPrimaryDisplay().workArea;
+            banner = new BrowserWindow({ width: 430, height: 44, x: wa.x + Math.round((wa.width - 430) / 2), y: wa.y + wa.height - 60, frame: false, alwaysOnTop: true, focusable: false, skipTaskbar: true, resizable: false, show: false, webPreferences: { sandbox: true } });
+            banner.setIgnoreMouseEvents(true);
+            banner.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<body style="margin:0;font:14px Segoe UI;background:#A31621;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh">A phone is using this PC · press Ctrl+Alt+Q to stop</body>'));
+            banner.once('ready-to-show', () => { if (banner && !banner.isDestroyed()) banner.showInactive(); });
+          }
+        } else if (banner && !banner.isDestroyed()) { banner.destroy(); banner = null; }
+      } catch (e) { logError('remote banner', e); }
+    },
+  });
+}
+
 function ipc() {
   ipcMain.handle('thumb', async (e, pid, remote) => { try { return await getThumb(String(pid), String(remote), 192); } catch (err) { return null; } });
   ipcMain.handle('openRemote', (e, pid, remote, name, size) => openRemote(String(pid), String(remote), String(name), size).catch((err) => ({ ok: false, error: err.message || 'Could not open it.' })));
@@ -362,6 +404,7 @@ function ipc() {
   ipcMain.handle('reindex', async () => { const r = await sidx.build(); return { ...r, state: state() }; });
   ipcMain.handle('openPath', async (e, p) => { const q = String(p || ''); if (!path.isAbsolute(q)) return false; return shellOpen(q); });
   ipcMain.handle('protection', () => protectionCheck());
+  ipcMain.handle('setRemoteOn', (e, on) => { config.set('remoteOn', !!on); if (!on && remote) remote.stop(); return state(); });
   ipcMain.handle('setPhoneCmds', (e, on) => { config.set('phoneCmds', !!on); return state(); });
   ipcMain.handle('phoneGuard', async (e, pid) => { const r = await phones.snap(String(pid)); return r && r.ok ? { ok: true, guard: r.guard || null, off: !!r.off, name: config.peerName(String(pid)) } : { ok: false, error: (r && r.error) || 'Could not reach the phone.' }; });
   ipcMain.handle('setTidy', (e, on) => { config.set('tidyOn', !!on); return state(); });
@@ -557,6 +600,11 @@ app.whenReady().then(async () => {
       }
       try { return { ok: true, text: await runAction(a) }; } catch (e) { logError('phone command', e); return { ok: false, error: 'The PC could not do that.' }; }
     },
+    onRemote: async (i) => {
+      if (!config.data.remoteOn) return { ok: false, error: 'Using this PC like a mouse and keyboard is switched off. Turn on “Let my phones use this PC’s mouse and keyboard” in Diablo for Windows.' };
+      if (!remote) remote = makeRemote();
+      return i.op === 'rscreen' ? remote.screen(i.h) : remote.input(i.h);
+    },
     onRing: (i) => { shell.beep(); notify((i.from || 'Phone') + ' is looking for you', 'Rang this PC'); showWindow(); },
   });
   const port = await server.start();
@@ -566,6 +614,7 @@ app.whenReady().then(async () => {
   ipc();
   buildTray();
   createWindow();
+  try { globalShortcut.register('Control+Alt+Q', () => { config.set('remoteOn', false); if (remote) remote.stop(); notify('Diablo', 'Phone control of this PC is switched off.'); }); } catch (e) { /* hotkey taken */ }
   try { globalShortcut.register('Control+Alt+D', showWindow); } catch (e) { /* hotkey taken */ }
   try { globalShortcut.register('Control+Alt+Space', () => { showWindow(); if (win) win.webContents.send('goto-chat'); }); } catch (e) { /* hotkey taken */ }
   setupUpdater();

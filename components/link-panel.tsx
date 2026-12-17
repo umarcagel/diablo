@@ -20,6 +20,7 @@ import { openItem as openWithApp } from "@/lib/files-api";
 import { SHARE_CHOICES, destFolder, fileNameOf, formatCode, formatPin, humanSize, isShared, isValidCode, parentOf, parseScan, queueLine, whenLine, autoLabel, toggleTarget, type QueueEntry, percent, phoneQrText, titleOf, toggleShared, type LinkConfig, type Nearby, type Pc, type Peer, type Received } from "@/shared/link";
 import type { SharePayload } from "@/shared/share";
 import { RefreshButton } from "@/components/refresh-button";
+import { PcRemotePanel } from "@/components/pc-remote-panel";
 
 const ICON: Record<string, "description" | "check-circle-outline" | "link" | "notes" | "content-paste" | "insert-drive-file" | "notifications-active"> = { note: "description", task: "check-circle-outline", link: "link", text: "notes", clip: "content-paste", file: "insert-drive-file", ring: "notifications-active" };
 const LABEL: Record<string, string> = { note: "Note", task: "Task", link: "Link", text: "Text", clip: "Text", file: "File", ring: "Looked for this phone" };
@@ -58,6 +59,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
   const [codeIn, setCodeIn] = useState("");
   const [textSheet, setTextSheet] = useState<Peer | null>(null);
   const [pcCmd, setPcCmd] = useState<Peer | null>(null);
+  const [remotePeer, setRemotePeer] = useState<Peer | null>(null);
   const [cmdText, setCmdText] = useState("");
   const [isPcPeer, setIsPcPeer] = useState<string>("");
   const [text, setText] = useState("");
@@ -167,7 +169,8 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
 
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (picked.length) setPicked([]);
+      if (remotePeer) setRemotePeer(null);
+      else if (picked.length) setPicked([]);
       else if (view) {
         if (view.stack.length) void openBrowse(view.peer, view.stack[view.stack.length - 1], view.stack.slice(0, -1));
         else setView(null);
@@ -653,6 +656,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
                   <SheetRow icon="sync-problem" label="Reconnect" hint="The saved connection stopped working. Both phones show the same code. Waiting files stay" onPress={() => { const p = peerSheet; setPeerSheet(null); void runReconnect(p.pid, p.name, setNote); }} />
                 )
               ) : null}
+              {isPcPeer === peerSheet.pid ? <SheetRow icon="mouse" label="Mouse, keyboard and screen" hint="Use this phone as a touchpad, keyboard and remote. Needs “Let my phones use this PC’s mouse and keyboard” on the PC" onPress={() => { setRemotePeer(peerSheet); setPeerSheet(null); }} /> : null}
               {isPcPeer === peerSheet.pid ? <SheetRow icon="settings-remote" label="Control this PC" hint="Lock, volume, open things. Needs “Let my phones control this PC” on the PC" onPress={() => { setPcCmd(peerSheet); setCmdText(""); setPeerSheet(null); }} /> : null}
               {battery && battery.pid === peerSheet.pid ? <SheetRow icon="battery-std" label={battery.text} hint="Of that phone, right now" /> : null}
               <SheetRow icon="upload-file" label="Send files" hint="Any size, any type" onPress={() => void pickFiles(peerSheet)} />
@@ -860,6 +864,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
         ) : null}
       </Sheet>
       {scanning ? <QrScanner title={pcAdd ? "Scan the PC screen" : "Scan a QR code"} onText={(t) => void onScanned(t)} onClose={() => setScanning(false)} /> : null}
+      {remotePeer ? <PcRemotePanel peer={remotePeer} onClose={() => setRemotePeer(null)} /> : null}
     </View>
   );
 }
