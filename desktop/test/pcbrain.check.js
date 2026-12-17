@@ -140,3 +140,17 @@ test('presence: away only after two misses, back at the first answer, told once 
   up = true; t = 4000; await pr.tick(); assert.deepEqual(events.map((e) => e.online), [true, false, true]);
   pr.seen('a'); assert.equal(events.length, 3);
 });
+
+test('battery: Windows answer is read, and presence reports battery changes at once', async () => {
+  const battery = require('../src/battery');
+  assert.deepEqual(battery.parse('96 2\r\n'), { bat: 96, chg: true });
+  assert.deepEqual(battery.parse('41 1'), { bat: 41, chg: false });
+  assert.deepEqual(battery.parse(''), { bat: -1, chg: false });
+  const { createPresence } = require('../src/presence');
+  const events = []; let level = 80; let up = true;
+  const p = createPresence({ ids: () => ['a'], ping: async () => (up ? { ok: true, bat: level, chg: false } : false), emit: (e) => events.push(e), misses: 1 });
+  await p.tick(); await p.tick();
+  level = 79; await p.tick();
+  up = false; await p.tick();
+  assert.deepEqual(events.map((e) => [e.online, e.bat]), [[true, 80], [true, 79], [false, 79]]);
+});

@@ -1,6 +1,6 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
-import { BackHandler, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { AppState, BackHandler, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Sheet, SheetGroup, SheetRow } from "@/components/sheet";
@@ -11,7 +11,7 @@ import { appAlert } from "@/lib/app-alert";
 import { runReconnect } from "@/lib/reconnect-flow";
 import { copyText } from "@/lib/clipboard";
 import { nextSample, speedText, type Sample } from "@/shared/transfer-speed";
-import { clearNeedsReconnect, needsReconnect, DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, openFolder, ringPhone, hello, getShareNotes, setShareNotes, getCommands, setCommands, getAutoSend, getAutoTargets, setAutoTargets, setAutoSend, saveReceived, sendFile, sendItem, sendToPc, setSort, startPairing, startPcPairing, stopPairing, stopPcPairing, clipboardNow, listQueue, removeQueued, retryQueued, type Entry, PACK_OVER, batteryOk, checkPeer, runSelfCheck, refreshPeer, pullPending, sendTestFile, clearSendLog, manufacturer, networkInfo, openBatterySettings, packFiles, sendLog, type LogEntry } from "@/lib/link";
+import { peerLive, pollPeers, clearNeedsReconnect, needsReconnect, DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, openFolder, ringPhone, hello, getShareNotes, setShareNotes, getCommands, setCommands, getAutoSend, getAutoTargets, setAutoTargets, setAutoSend, saveReceived, sendFile, sendItem, sendToPc, setSort, startPairing, startPcPairing, stopPairing, stopPcPairing, clipboardNow, listQueue, removeQueued, retryQueued, type Entry, PACK_OVER, batteryOk, checkPeer, runSelfCheck, refreshPeer, pullPending, sendTestFile, clearSendLog, manufacturer, networkInfo, openBatterySettings, packFiles, sendLog, type LogEntry } from "@/lib/link";
 import { addNote, addTask, kv } from "@/lib/storage";
 import { contactsVcf, fileSizeOf, removeFile } from "@/lib/link-extras";
 import { VoiceRecorder } from "@/components/note-voice";
@@ -21,6 +21,7 @@ import { SHARE_CHOICES, destFolder, fileNameOf, formatCode, formatPin, humanSize
 import type { SharePayload } from "@/shared/share";
 import { RefreshButton } from "@/components/refresh-button";
 import { PcRemotePanel } from "@/components/pc-remote-panel";
+import { liveText } from "@/shared/peer-live";
 
 const ICON: Record<string, "description" | "check-circle-outline" | "link" | "notes" | "content-paste" | "insert-drive-file" | "notifications-active"> = { note: "description", task: "check-circle-outline", link: "link", text: "notes", clip: "content-paste", file: "insert-drive-file", ring: "notifications-active" };
 const LABEL: Record<string, string> = { note: "Note", task: "Task", link: "Link", text: "Text", clip: "Text", file: "File", ring: "Looked for this phone" };
@@ -181,6 +182,19 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
   });
 
   const supported = hasLink();
+  // Online and battery of each device, refreshed every few seconds while this page is open and in front.
+  const [, setLiveTick] = useState(0);
+  useEffect(() => {
+    let live = true;
+    const run = async () => {
+      if (AppState.currentState !== "active") return;
+      await pollPeers(getConfig().peers);
+      if (live) setLiveTick((t) => t + 1);
+    };
+    void run();
+    const t = setInterval(run, 6000);
+    return () => { live = false; clearInterval(t); };
+  }, []);
   const openBattery = () => {
     if (!openBatterySettings()) void Linking.sendIntent("android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS").catch(() => Linking.openSettings());
   };
@@ -587,7 +601,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
 
             <SheetGroup title="Your phones">
               {cfg.peers.map((p) => (
-                <SheetRow key={p.pid} icon={needsReconnect(p.pid) ? "sync-problem" : "smartphone"} label={p.name} hint={needsReconnect(p.pid) ? "Needs reconnecting. Tap to fix it" : "Tap to send, ring or look in its files"} onPress={() => setPeerSheet(p)} />
+                <SheetRow key={p.pid} icon={needsReconnect(p.pid) ? "sync-problem" : "smartphone"} label={p.name} hint={needsReconnect(p.pid) ? "Needs reconnecting. Tap to fix it" : liveText(peerLive(p.pid)) ?? "Tap to send, ring or look in its files"} onPress={() => setPeerSheet(p)} />
               ))}
               <SheetRow icon="add" label="Add a phone" hint="Both phones need Diablo, on the same Wi-Fi" onPress={() => setAddSheet(true)} />
             </SheetGroup>

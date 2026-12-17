@@ -6,7 +6,7 @@ export type Policy = "keep" | "skip" | "replace";
 
 export type JobStatus = {
   state: "running" | "done" | "cancelled" | "failed";
-  kind: JobKind;
+  kind: JobKind | "unzip";
   total: number;
   done: number;
   files: number;
@@ -18,7 +18,7 @@ export function percent(s: Pick<JobStatus, "total" | "done">): number {
   return Math.max(0, Math.min(100, Math.floor((s.done / s.total) * 100)));
 }
 
-const VERB: Record<JobKind, string> = { copy: "Copying", move: "Moving", zip: "Zipping" };
+const VERB: Record<JobKind | "unzip", string> = { copy: "Copying", move: "Moving", zip: "Zipping", unzip: "Unzipping" };
 
 /** "Copying · 45% · 120 MB of 260 MB · photo.jpg" */
 export function progressLine(s: JobStatus): string {

@@ -21,6 +21,7 @@ function show(page, title, keepScroll) {
   $('title').textContent = home ? 'Diablo' : (title || titles[page] || '');
   $('chatBar').hidden = page !== 'chat';
   $('topAct').hidden = true;
+  $('topRef').hidden = page === 'chat' || page === 'browse';
   $('scroll').scrollTop = keepScroll || 0;
   // Pages that build their content a moment later need the position set again once it is there.
   if (keepScroll) { [60, 250, 700].forEach((ms) => setTimeout(() => { if (!$(page).hidden && Math.abs($('scroll').scrollTop - keepScroll) > 2) $('scroll').scrollTop = keepScroll; }, ms)); }
@@ -94,9 +95,19 @@ function render() {
 function paintAway(pid) {
   const dot = $('dot-' + pid); const info = $('info-' + pid); if (!dot) return;
   const p = st.phones.find((x) => x.pid === pid) || {};
-  dot.classList.remove('on'); info.textContent = 'not on this Wi-Fi' + (p.seenAt ? ' · last seen ' + new Date(p.seenAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
+  dot.classList.remove('on'); info.textContent = 'not on this Wi-Fi' + (p.bat >= 0 ? ' · battery ' + p.bat + '% when last seen' : '') + (p.seenAt ? ' · last seen ' + new Date(p.seenAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
 }
-api.onPresence((e) => { const p = st.phones && st.phones.find((x) => x.pid === e.pid); if (p) { p.online = e.online; if (e.lastSeen) p.seenAt = e.lastSeen; } if (e.online) check(e.pid); else paintAway(e.pid); });
+const batWords = (bat, chg) => `battery ${bat}%${chg ? ' (charging)' : ''}`;
+api.onPresence((e) => {
+  const p = st.phones && st.phones.find((x) => x.pid === e.pid);
+  const was = p ? p.online : null;
+  if (p) { p.online = e.online; if (e.lastSeen) p.seenAt = e.lastSeen; p.bat = e.bat; p.chg = e.chg; }
+  if (!e.online) return paintAway(e.pid);
+  if (was !== true) return check(e.pid);
+  // Already online: only the battery changed, so change just that part of the line, right away.
+  const info = $('info-' + e.pid); if (!info || !(e.bat >= 0)) return;
+  info.textContent = /battery \d+%( \(charging\))?/.test(info.textContent) ? info.textContent.replace(/battery \d+%( \(charging\))?/, batWords(e.bat, e.chg)) : info.textContent.replace(/^online/, 'online · ' + batWords(e.bat, e.chg));
+});
 async function check(pid) {
   const r = await api.check(pid);
   const dot = $('dot-' + pid); const info = $('info-' + pid); if (!dot) return;
@@ -135,7 +146,9 @@ async function act(p, a) {
 
 // ---- Send to (from the Explorer right-click, or "send to all") ----
 let toSend = [];
+let lastSend = [];
 function showSendTo(files) {
+  lastSend = files;
   toSend = files; stack = ['home', 'sendto']; curTitle = 'Send to'; show('sendto', 'Send to');
   const b = $('stBody'); const name = (f) => f.split(/[\\/]/).pop();
   const what = files.length === 1 ? esc(name(files[0])) : files.length + ' items';
@@ -404,6 +417,24 @@ $('fwBtn').onclick = async () => { const r = await api.allowFirewall(); st = r.s
 $('updBtn').onclick = async () => { st = await api.checkUpdate(); render(); };
 $('dlBtn').onclick = () => api.openInstaller();
 // Esc and the mouse "back" button go back one step, like the arrow.
+// One small refresh icon (and F5) on every page that has information to update; it keeps the scroll position.
+let refreshing = false;
+async function refreshPage() {
+  if (refreshing) return; refreshing = true;
+  const sc = $('scroll'); const at = sc.scrollTop; const b = $('topRef'); b.classList.add('spin');
+  try {
+    const pg = page();
+    if (pg === 'home') { st = await api.state(); render(); }
+    else if (pg === 'sendto') { st = await api.state(); showSendTo(lastSend); }
+    else if (pg === 'browse') await loadDir(browsing.path, true);
+    else if (pg === 'notes') await loadSnap();
+    else if (pg === 'find') { st = await api.state(); runFind(); }
+    else if (pg === 'secure') await runSecure();
+  } catch (e) { /* the page keeps what it had */ }
+  sc.scrollTop = at; b.classList.remove('spin'); refreshing = false;
+}
+$('topRef').onclick = refreshPage;
+window.addEventListener('keydown', (e) => { if (e.key === 'F5' || (e.ctrlKey && e.key.toLowerCase() === 'r')) { e.preventDefault(); if (page() !== 'chat') refreshPage(); } });
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('back').hidden) { e.preventDefault(); $('back').click(); } });
 window.addEventListener('mouseup', (e) => { if (e.button === 3 && !$('back').hidden) { e.preventDefault(); $('back').click(); } });
 
@@ -428,8 +459,9 @@ async function runFind() {
 }
 $('findBtn').onclick = () => { curTitle = 'Search'; go('find'); action('Rebuild', async () => { $('fInfo').textContent = 'Rebuilding… this can take a few minutes.'; const r = await api.reindex(); if (r.state) st = r.state; runFind(); }); $('fq').focus(); runFind(); };
 $('fq').addEventListener('input', () => { clearTimeout(ftimer); ftimer = setTimeout(runFind, 200); });
-$('secBtn').onclick = async () => {
-  curTitle = 'Protection'; go('secure'); $('sList').innerHTML = ''; $('sInfo').textContent = 'Looking… a few seconds.';
+$('secBtn').onclick = () => { curTitle = 'Protection'; go('secure'); return runSecure(); };
+async function runSecure() {
+  $('sList').innerHTML = ''; $('sInfo').textContent = 'Looking… a few seconds.';
   const rows = await api.protection();
   $('sInfo').textContent = rows.every((r) => r.ok) ? 'All good.' : 'Some things to look at:';
   const g = document.createElement('div'); g.className = 'group';
@@ -455,7 +487,7 @@ $('secBtn').onclick = async () => {
     gp.innerHTML = '';
     rows2.forEach(([ok, label, hint]) => { const el = document.createElement('div'); el.className = 'item'; el.innerHTML = `${mi(ok ? 'check_circle' : 'error_outline')}<span class="t">${esc(label)}<small>${esc(hint)}</small></span>`; gp.appendChild(el); });
   }
-};
+}
 $('pcmdOn').onchange = async (e) => { st = await api.setPhoneCmds(e.target.checked); };
 $('remoteOn').onchange = async (e) => { st = await api.setRemoteOn(e.target.checked); };
 $('tidyOn').onchange = async (e) => { st = await api.setTidy(e.target.checked); };

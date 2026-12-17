@@ -134,7 +134,7 @@ function state() {
     autoStart: !config.data.autoStartOff,
     startupBlocked: startupBlocked(),
     roots: config.data.roots || [],
-    phones: config.peerIds().map((pid) => ({ pid, name: config.peerName(pid), kind: config.peerKind(pid), waiting: outbox ? outbox.count(pid) : 0, lastSeen: contact[pid] || 0, online: presence ? presence.status(pid).online : null, seenAt: presence ? presence.status(pid).lastSeen : 0 })),
+    phones: config.peerIds().map((pid) => ({ pid, name: config.peerName(pid), kind: config.peerKind(pid), waiting: outbox ? outbox.count(pid) : 0, lastSeen: contact[pid] || 0, online: presence ? presence.status(pid).online : null, bat: presence ? presence.status(pid).bat : undefined, chg: presence ? !!presence.status(pid).chg : false, seenAt: presence ? presence.status(pid).lastSeen : 0 })),
     explorer: !config.data.explorerOff, clipOff: !!config.data.clipOff, activity, update: upd ? upd.get() : { state: 'idle' }, firewall, packaged: app.isPackaged,
     recent,
     version: app.getVersion(),

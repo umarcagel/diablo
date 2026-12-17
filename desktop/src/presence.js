@@ -6,19 +6,23 @@ function createPresence({ ids, ping, emit, every = 5000, misses = 2, now = Date.
   const state = new Map(); let timer = null; let running = false;
 
   const get = (pid) => state.get(pid) || { online: null, lastSeen: 0, fails: 0 };
-  function set(pid, ok) {
-    const s = get(pid); const was = s.online;
-    if (ok) { s.fails = 0; s.lastSeen = now(); s.online = true; }
+  function set(pid, ok, info) {
+    const s = get(pid); const was = s.online; const wasBat = s.bat; const wasChg = s.chg;
+    if (ok) {
+      s.fails = 0; s.lastSeen = now(); s.online = true;
+      // The answer to the question carries the battery: keep the newest one (it stays as "last seen" when the device goes away).
+      if (info && typeof info === 'object' && typeof info.bat === 'number') { s.bat = info.bat; s.chg = !!info.chg; }
+    }
     else { s.fails++; if (s.fails >= misses || s.online === null) s.online = false; }
     state.set(pid, s);
-    if (was !== s.online) emit({ pid, online: s.online, lastSeen: s.lastSeen });
+    if (was !== s.online || wasBat !== s.bat || wasChg !== s.chg) emit({ pid, online: s.online, lastSeen: s.lastSeen, bat: s.bat === undefined ? -1 : s.bat, chg: !!s.chg });
   }
 
   async function tick() {
     if (running) return; running = true;
     try {
       const list = ids(); for (const k of [...state.keys()]) if (!list.includes(k)) state.delete(k);
-      await Promise.all(list.map(async (pid) => { let ok = false; try { ok = !!(await ping(pid)); } catch (e) { ok = false; } set(pid, ok); }));
+      await Promise.all(list.map(async (pid) => { let ok = false; let info = null; try { const res = await ping(pid); ok = !!res; info = res; } catch (e) { ok = false; } set(pid, ok, info); }));
     } finally { running = false; }
   }
 

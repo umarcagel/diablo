@@ -83,3 +83,7 @@ textarea{min-height:200px;width:100%;resize:vertical}
 .cell .more{position:absolute;top:2px;right:2px;width:26px;height:26px;border-radius:50%;background:var(--card);opacity:.9}
 .menu{position:fixed;z-index:20;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;box-shadow:0 6px 24px rgba(0,0,0,.12);min-width:190px}
 .menu button{display:flex;gap:10px;align-items:center;width:100%;background:none;border:0;font:inherit;color:var(--ink);padding:8px 10px;border-radius:8px;cursor:pointer;text-align:left}.menu button:hover{background:var(--bg)}.menu .mi{color:var(--icon);font-size:20px}
+
+#topRef{margin-left:0;margin-right:4px}
+#topRef.spin .mi{animation:turn .7s linear}
+@keyframes turn{to{transform:rotate(360deg)}}

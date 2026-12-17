@@ -160,11 +160,11 @@ function createPhones(config) {
   /** Is the phone there right now? Quick: its last address, then one short UDP question. */
   async function ping(pid) {
     const p = config.peer(pid); if (!p) return false;
-    if (p.host && !isSelf(p.host)) { const r = await call(pid, p.host, p.port || TCP_PORT, { op: 'hello' }, { connect: 2500, idle: 3000 }); if (r.ok) return true; }
+    if (p.host && !isSelf(p.host)) { const r = await call(pid, p.host, p.port || TCP_PORT, { op: 'hello' }, { connect: 2500, idle: 3000 }); if (r.ok) return r; }
     for (const d of await discover(900)) {
       if (isSelf(d.host)) continue;
       const r = await call(pid, d.host, d.port, { op: 'hello' }, { connect: 2500, idle: 3000 });
-      if (r.ok && !(r.name && config.name && String(r.name).toLowerCase() === String(config.name).toLowerCase())) { config.setHost(pid, d.host, d.port); return true; }
+      if (r.ok && !(r.name && config.name && String(r.name).toLowerCase() === String(config.name).toLowerCase())) { config.setHost(pid, d.host, d.port); return r; }
     }
     return false;
   }

@@ -1,4 +1,5 @@
 'use strict';
+const battery = require('./battery');
 // Listens for the user's paired phones. Unknown phones, wrong keys and replayed requests are dropped silently.
 const net = require('net');
 const fs = require('fs');
@@ -110,7 +111,8 @@ function createServer(ctx) {
         case 'hello': {
           await r.drain();
           let free = -1; try { const s = fs.statfsSync(ctx.config.receiveDir || '.'); free = Number(s.bavail) * Number(s.bsize); } catch (e) { /* ignore */ }
-          await reply({ ok: true, name: ctx.config.name, v: PC_VERSION_CODE, ver: 'Windows ' + ctx.version, free, bat: -1, chg: false, kind: 'pc' });
+          const bt = await battery.read().catch(() => ({ bat: -1, chg: false }));
+          await reply({ ok: true, name: ctx.config.name, v: PC_VERSION_CODE, ver: 'Windows ' + ctx.version, free, bat: bt.bat, chg: bt.chg, kind: 'pc' });
           break;
         }
         case 'item': {

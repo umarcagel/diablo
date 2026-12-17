@@ -4,6 +4,7 @@ import { appAlert } from "@/lib/app-alert";
 import { ArchiveSheet } from "@/components/archive-sheet";
 import { JobBar, UndoBar } from "@/components/job-bar";
 import { findConflicts, runJob, type JobHandle } from "@/lib/file-jobs";
+import { nativeJson } from "@/lib/phone-control";
 import { conflictText, type JobKind, type JobStatus, type Policy } from "@/shared/file-jobs";
 import { MaterialIcons } from "@expo/vector-icons";
 import type { ComponentProps } from "react";
@@ -361,7 +362,19 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
 
   const unzipHere = async (p: string, password = "") => {
     setBusy(true);
+    // A progress bar with a cancel icon, like copy and move: the phone reports how far the unzip has got.
+    let watching = true;
+    setJob({ status: null, handle: { cancel: () => { nativeJson("archiveCancel"); }, done: Promise.resolve({ ok: true, text: "", result: {}, id: "" }) }, cancelling: false });
+    void (async () => {
+      while (watching) {
+        const st = nativeJson("archiveProgress");
+        if (st.ok && st.data && (st.data as { state?: string }).state === "running") { const s = st.data as unknown as JobStatus; setJob((j) => (j ? { ...j, status: s } : j)); }
+        await new Promise((res) => setTimeout(res, 330));
+      }
+    })();
     const r = await unzipItem(p, password);
+    watching = false;
+    setJob(null);
     setBusy(false);
     if (!r.ok && (r.error === "password_needed" || r.error === "wrong_password")) {
       setPwAsk({ kind: "unpack", paths: [p], error: r.error === "wrong_password" ? "That password did not work." : undefined });

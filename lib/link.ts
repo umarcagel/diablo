@@ -6,6 +6,7 @@ import { absolutePath } from "./storage-api";
 import type { SharedFile } from "../shared/share";
 
 import { kv } from "./storage";
+import { applyPoll, type PeerLive } from "../shared/peer-live";
 import { buildSnapshot, planNoteEdit, shareOn, SHARE_KEY, CMDS_KEY, cmdsOn, keyPackage, destFolder, isFullPath, toFullPath, parseSelfCheck, type SelfStep, folderUri, parseQueue, transferId, updateVersionOf, type QueueEntry, mergeReceived, parseConfig, parseNearby, parseReceived, RECEIVED_KEY, type LinkConfig, type Nearby, type Peer, type Received } from "../shared/link";
 
 type Native = {
@@ -684,3 +685,27 @@ export const setAutoSend = (mode: AutoSend): void => {
     /* an older build */
   }
 };
+
+// ---- Live status of each device (online + battery) for the Devices list ----
+const liveMap = new Map<string, PeerLive>();
+const lastFind = new Map<string, number>();
+export const peerLive = (pid: string): PeerLive | undefined => liveMap.get(pid);
+/** Asks each device one tiny question (no searching on the network, so it is cheap) and remembers the answer. */
+export async function pollPeers(peers: Peer[]): Promise<void> {
+  const n = nativeLink();
+  if (!n) return;
+  await Promise.all(
+    peers.map(async (p) => {
+      let r: Reply | null = null;
+      try {
+        if (p.host) r = asReply(await n.call(p.pid, p.host, p.port || 8765, JSON.stringify({ op: "hello" }), "", ""));
+        if ((!r || !r.ok) && Date.now() - (lastFind.get(p.pid) ?? 0) > 60000) {
+          lastFind.set(p.pid, Date.now());
+          const found = await n.find(p.pid);
+          if (found) { const f = JSON.parse(found) as { host: string; port: number }; r = asReply(await n.call(p.pid, f.host, f.port, JSON.stringify({ op: "hello" }), "", "")); }
+        }
+      } catch { r = null; }
+      liveMap.set(p.pid, applyPoll(liveMap.get(p.pid), r, Date.now()));
+    }),
+  );
+}

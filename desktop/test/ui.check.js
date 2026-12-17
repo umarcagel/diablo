@@ -22,6 +22,10 @@ test('navigation: every page goes back exactly one step', { skip: !chromium && '
   await pg.click('#askBtn'); await pg.keyboard.press('Escape'); assert.ok(await vis('home'), 'Esc goes back');
   await pg.click('[data-a=notes]'); assert.ok(await vis('notes')); await pg.click('#back'); assert.ok(await vis('home'));
   await pg.click('[data-a=look]'); assert.ok(await vis('browse'));
+  assert.ok(!(await vis('topRef')), 'files page has its own refresh icon'); await pg.click('#back'); assert.ok(await vis('home'));
+  assert.ok(await vis('topRef'), 'refresh icon on the home page');
+  await pg.click('#askBtn'); assert.ok(!(await vis('topRef')), 'no refresh icon in the chat'); await pg.click('#back');
+  await pg.keyboard.press('F5'); await pg.click('#topRef'); assert.ok(await vis('home'), 'refreshing keeps the page');
   assert.deepEqual(errs, []);
   await b.close();
 });

@@ -18,12 +18,26 @@ object ArchiveTools {
   private const val MAX_FILES = 100_000
   private const val MAX_BYTES = 12L * 1024 * 1024 * 1024
 
+  /** What an unzip in progress looks like from outside (read by the app about three times a second). */
+  private object Live {
+    @Volatile var running = false
+    @Volatile var cancel = false
+    @Volatile var done = 0L
+    @Volatile var total = 0L
+    @Volatile var files = 0
+    @Volatile var current = ""
+  }
+  private class Cancelled : Exception()
+  fun progress(): String = JSONObject().put("state", if (Live.running) "running" else "idle").put("kind", "unzip").put("total", Live.total).put("done", Live.done).put("files", Live.files).put("current", Live.current).toString()
+  fun cancelUnpack(): String { Live.cancel = true; return JSONObject().put("ok", true).toString() }
+
   private class Sink(val out: File) {
     val canon: String = out.canonicalPath
     private var sinceCheck = 0L
     private fun spaceLeft(): Boolean = try { android.os.StatFs(out.path).availableBytes > 500L * 1024 * 1024 } catch (e: Exception) { true }
     var count = 0
     var bytes = 0L
+    private fun clean(name: String) = name.replace('\\', '/').trimStart('/')
     fun target(name: String): File? {
       val clean = name.replace('\\', '/').trimStart('/')
       if (clean.isEmpty()) return null
@@ -34,7 +48,9 @@ object ArchiveTools {
     }
     fun write(name: String, dir: Boolean, src: () -> InputStream) {
       val t = target(name) ?: return
+      if (Live.cancel) throw Cancelled()
       if (dir) { t.mkdirs(); return }
+      Live.current = clean(name).substringAfterLast('/')
       if (count >= MAX_FILES) throw IllegalStateException("too many")
       if (!spaceLeft()) throw IllegalStateException("no space")
       t.parentFile?.mkdirs()
@@ -46,6 +62,8 @@ object ArchiveTools {
             if (n < 0) break
             o.write(buf, 0, n)
             bytes += n
+            Live.done = bytes
+            if (Live.cancel) throw Cancelled()
             sinceCheck += n
             if (bytes > MAX_BYTES) throw IllegalStateException("too big")
             if (sinceCheck > 32L * 1024 * 1024) { sinceCheck = 0; if (!spaceLeft()) throw IllegalStateException("no space") }
@@ -53,6 +71,7 @@ object ArchiveTools {
         }
       }
       count++
+      Live.files = count
     }
   }
 
@@ -69,6 +88,7 @@ object ArchiveTools {
     val out = PhoneControl.uniqueTarget(parent, src.nameWithoutExtension)
     out.mkdirs()
     val sink = Sink(out)
+    Live.cancel = false; Live.done = 0; Live.total = 0; Live.files = 0; Live.current = ""; Live.running = true
     val want: (String) -> Boolean = { n ->
       only == null || only.any { sel -> val c = sel.trimEnd('/'); n.trimEnd('/') == c || n.startsWith("$c/") }
     }
@@ -79,6 +99,8 @@ object ArchiveTools {
         "7z" -> sevenZ(src, password, sink, want)
         else -> rar(src, password, sink, want)
       }
+    } catch (e: Cancelled) {
+      failure = "Unzip cancelled. Nothing was kept."
     } catch (e: NeedPassword) {
       failure = "password_needed"
     } catch (e: WrongPassword) {
@@ -88,6 +110,7 @@ object ArchiveTools {
     } catch (e: Throwable) {
       failure = if (e.javaClass.simpleName.contains("V5")) "This RAR file uses the newer RAR5 format, which Diablo cannot open yet." else "That archive could not be opened. It may be damaged."
     }
+    Live.running = false
     if (failure != null) {
       try { out.deleteRecursively() } catch (e: Exception) { }
       return err(failure)
@@ -104,6 +127,7 @@ object ArchiveTools {
       if (password.isEmpty()) throw NeedPassword()
       z.setPassword(password.toCharArray())
     }
+    Live.total = z.fileHeaders.filter { want(it.fileName) && !it.isDirectory }.sumOf { it.uncompressedSize }
     try {
       for (h in z.fileHeaders) { if (want(h.fileName)) sink.write(h.fileName, h.isDirectory) { z.getInputStream(h) } }
     } catch (e: net.lingala.zip4j.exception.ZipException) {
@@ -122,6 +146,7 @@ object ArchiveTools {
       throw e
     }
     sz.use { arc ->
+      try { Live.total = arc.entries.filter { want(it.name) && !it.isDirectory }.sumOf { it.size } } catch (x: Exception) { }
       while (true) {
         val e = arc.nextEntry ?: break
         if (!want(e.name)) continue
