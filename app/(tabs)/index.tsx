@@ -75,6 +75,7 @@ import { Sheet, SheetGroup, SheetRow } from "@/components/sheet";
 import { SavedVideosPanel } from "@/components/saved-videos-panel";
 import { DeviceNotesPanel } from "@/components/device-notes-panel";
 import { FilesPanel } from "@/components/files-panel";
+import { SecurityPanel } from "@/components/security-panel";
 import { NotesPanel } from "@/components/notes-panel";
 import { startNotesAutoSync } from "@/lib/notes-autosync";
 import { confirmSafely } from "@/lib/confirm";
@@ -137,7 +138,7 @@ import { dress, greeting, parseStyleCommand, personaPromptLines, styleConfirmati
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type VoiceState = "idle" | "listening" | "processing" | "speaking" | "error";
-type MenuItem = "chats" | "search" | "scout" | "effort" | "textsize" | "inbox" | "notes" | "files" | "devnotes" | "videos" | "people" | "saved" | "display" | "whatsnew" | "guide" | "workspace" | "model" | "skills" | "browser" | "devices" | "google" | "voice" | "alarms" | "activity" | "data" | "about";
+type MenuItem = "security" | "chats" | "search" | "scout" | "effort" | "textsize" | "inbox" | "notes" | "files" | "devnotes" | "videos" | "people" | "saved" | "display" | "whatsnew" | "guide" | "workspace" | "model" | "skills" | "browser" | "devices" | "google" | "voice" | "alarms" | "activity" | "data" | "about";
 
 const COMPOSER_MAX = 180;
 const MAX_RECORD_SECONDS = 60;
@@ -160,7 +161,7 @@ const stateCopy: Record<VoiceState, { label: string; detail: string }> = {
 const TILE_MENU: MenuItem[] = ["files", "search", "notes", "inbox"];
 const MENU_GROUPS: { title: string; ids: MenuItem[] }[] = [
   { title: "Phone", ids: ["chats", "workspace", "browser", "devices", "alarms", "saved", "people"] },
-  { title: "Settings", ids: ["model", "skills", "voice", "display", "data"] },
+  { title: "Settings", ids: ["model", "skills", "voice", "display", "security", "data"] },
   { title: "Help", ids: ["activity", "whatsnew", "about"] },
 ];
 
@@ -184,6 +185,7 @@ const menuItems: {
   { id: "model", label: "Model", icon: "tune" },
   { id: "skills", label: "Skills", icon: "extension" },
   { id: "voice", label: "Voice", icon: "mic" },
+  { id: "security", label: "Security", icon: "verified-user" },
   { id: "data", label: "Data", icon: "storage" },
   { id: "activity", label: "Activity", icon: "history" },
   { id: "whatsnew", label: "What's new", icon: "auto-awesome" },
@@ -267,6 +269,7 @@ export default function HomeScreen() {
   const missedTurns = useRef(0);
   const [convTick, setConvTick] = useState(0);
   const [activityOpen, setActivityOpen] = useState(false);
+  const [securityOpen, setSecurityOpen] = useState(false);
   const [chatsOpen, setChatsOpen] = useState(false);
   const [pickOpen, setPickOpen] = useState(false);
   const [pickMode, setPickMode] = useState<"attach" | "doc">("attach");
@@ -1147,6 +1150,7 @@ export default function HomeScreen() {
     inboxOpen ? () => finishChild(() => setInboxOpen(false)) : null,
     notesOpen ? () => finishChild(() => setNotesOpen(false)) : null,
     activityOpen ? () => setActivityOpen(false) : null,
+    securityOpen ? () => setSecurityOpen(false) : null,
     chatsOpen ? () => setChatsOpen(false) : null,
     modeSheetOpen ? () => setModeSheetOpen(false) : null,
     pickOpen ? () => setPickOpen(false) : null,
@@ -1555,7 +1559,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!conversation) return;
-    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || googleOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || chatsOpen || pickOpen || cardView || scoutOpen || searchOpen || notesOpen || filesOpen || devNotesOpen || videosOpen || peopleOpen || linkOpen || displayOpen || inboxOpen || pdfMakerOpen || infoPage) return;
+    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || googleOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || securityOpen || chatsOpen || pickOpen || cardView || scoutOpen || searchOpen || notesOpen || filesOpen || devNotesOpen || videosOpen || peopleOpen || linkOpen || displayOpen || inboxOpen || pdfMakerOpen || infoPage) return;
     // Give the speaker a moment to release the audio so the recogniser can start cleanly.
     const t = setTimeout(() => {
       if (conversationRef.current) {
@@ -1565,7 +1569,7 @@ export default function HomeScreen() {
     }, missedTurns.current > 0 ? 1500 : 900);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, googleOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, chatsOpen, pickOpen, cardView, scoutOpen, searchOpen, notesOpen, filesOpen, devNotesOpen, videosOpen, peopleOpen, linkOpen, displayOpen, inboxOpen, pdfMakerOpen, infoPage]);
+  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, googleOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, securityOpen, chatsOpen, pickOpen, cardView, scoutOpen, searchOpen, notesOpen, filesOpen, devNotesOpen, videosOpen, peopleOpen, linkOpen, displayOpen, inboxOpen, pdfMakerOpen, infoPage]);
 
   useEffect(() => {
     if (!pending || countdown === null) return;
@@ -1751,6 +1755,8 @@ export default function HomeScreen() {
       setChatsOpen(true);
     } else if (item === "activity") {
       setActivityOpen(true);
+    } else if (item === "security") {
+      setSecurityOpen(true);
     } else if (item === "notes") {
       setNotesOpen(true);
     } else if (item === "files") {
@@ -2298,6 +2304,7 @@ export default function HomeScreen() {
           }}
         />
         {activityOpen ? <ActivityPanel onClose={() => setActivityOpen(false)} /> : null}
+        {securityOpen ? <SecurityPanel onClose={() => setSecurityOpen(false)} /> : null}
         {modeSheetOpen ? <AskModeSheet value={askMode} onPick={(m) => { setAskMode(m); setModeSheetOpen(false); }} onClose={() => setModeSheetOpen(false)} /> : null}
         {actionMsg ? <MessageActionsSheet text={actionMsg.text} pinned={pinnedIds.has(actionMsg.id)} onPick={(a) => void runMessageAction(a)} onClose={() => setActionMsg(null)} /> : null}
         {cardView?.kind === "media" ? <FileViewer items={cardView.items ?? []} index={0} onClose={() => setCardView(null)} onShare={(p) => void openItem(p, true)} onOpenOther={(p) => void openItem(p, false)} onDelete={(p) => deleteCardFile(p)} /> : null}

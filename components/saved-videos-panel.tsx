@@ -13,6 +13,7 @@ import { addFromLink, deleteVideo, fetchCaptions, getText, loadVideos, patchVide
 import { kv } from "@/lib/storage";
 import { addNote } from "@/lib/storage";
 import { askAboutAll, askAboutOne, searchVideos, statusOf, thumbOf, videoIdOf, type SavedVideo } from "@/shared/saved-videos";
+import { RefreshButton } from "@/components/refresh-button";
 
 const slug = (s: string) => s.replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").slice(0, 50) || "video";
 
@@ -109,6 +110,7 @@ export function SavedVideosPanel({ onClose, onAsk, onSwitch }: { onClose: () => 
             <MaterialIcons name="arrow-back" size={26} color="#A31621" />
           </Pressable>
           <Text numberOfLines={1} style={styles.title}>Saved videos</Text>
+          <RefreshButton onPress={reload} />
         </View>
 
         {onSwitch ? <SavedTabs current="videos" onSwitch={onSwitch} /> : null}

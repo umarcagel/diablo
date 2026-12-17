@@ -871,3 +871,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.25.0 + Windows 1.11.0
 - LinkServer.kt `list` pages by bytes (<=40 KB per reply, `off`/`next`/`total`; one reply must fit one 64 KB frame); new ops `thumb` (Thumbs.kt, JPEG <=192 px) and `range` (from,len). lib/link.ts browse() follows pages.
 - Windows: phones.list joins pages; thumb/range/ping; folder.js (folder download), stream.js (127.0.0.1 range server for default players, VLC if installed else .m3u), presence.js (5 s pings, 2 misses = away), grid view default with Open with your app / Save a copy / Download folder, icon build/icon.ico with signAndEditExecutable true + CI check that Diablo.exe is not the default Electron icon.
+
+## 3.26.0
+- components/refresh-button.tsx (icon-only, turns once) used in files-panel (own ToolBtn + refreshPage), link-panel, notes-panel, alarms-panel, inbox-panel, saved-videos-panel, people-panel, activity-panel. components/security-panel.tsx + menu item `security` (Settings group). Install-file and duplicate deletes use trashMany so the Undo bar works. NOT done: unzip progress/cancel (needs native change in ArchiveTools.kt, alarm module is near the JVM method limit).

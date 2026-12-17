@@ -9,6 +9,7 @@ import { completeTask, kv, listTasks, updateTaskState } from "@/lib/storage";
 import type { TaskItem } from "@/shared/backup";
 import type { Suggestion } from "@/shared/inbox";
 import { DEFAULT_PREFS, tomorrowKey, type ReminderPrefs } from "@/shared/reminders";
+import { RefreshButton } from "@/components/refresh-button";
 
 const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;
 
@@ -51,6 +52,7 @@ export function InboxPanel({ onClose }: { onClose: () => void }) {
           <View style={{ flex: 1 }}>
             <Text numberOfLines={1} style={styles.title}>Inbox</Text>
           </View>
+          <RefreshButton onPress={refresh} />
         </View>
         <ScrollView showsVerticalScrollIndicator={false}>
           {problems.length ? (

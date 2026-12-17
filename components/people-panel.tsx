@@ -9,6 +9,7 @@ import type { DiabloSettings } from "@/lib/settings";
 import { MESSAGES_AVAILABLE, BLOCKED_HELP, allowed, ask, exportContacts, exportMessages, findBackups, hasPeopleModule, loadCalls, loadContacts, loadMessages, openAppSettings, openBackup, type Kind } from "@/lib/people";
 import { addNote, addTask, kv } from "@/lib/storage";
 import { callKind, dayLabel, labelFor, makeLookup, messagesOfThread, redactCodes, searchCalls, searchContacts, searchMessages, threadsOf, type Call, type Contact, type Sms } from "@/shared/people";
+import { RefreshButton } from "@/components/refresh-button";
 
 type Tab = "contacts" | "messages" | "calls";
 const KIND: Record<Tab, Kind> = { contacts: "contacts", messages: "sms", calls: "calls" };
@@ -114,6 +115,7 @@ export function PeoplePanel({ settings, onSettingsChange, onClose, onAsk }: { se
             <MaterialIcons name="arrow-back" size={26} color="#A31621" />
           </Pressable>
           <Text numberOfLines={1} style={styles.title}>{open ? open.name ?? open.address : "People"}</Text>
+          {open ? null : <RefreshButton onPress={refresh} />}
           {open ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Ask Diablo about this chat" onPress={askChat} style={styles.iconBtn}>
               <MaterialIcons name="auto-awesome" size={22} color="#A31621" />

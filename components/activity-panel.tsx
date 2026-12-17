@@ -8,11 +8,13 @@ import { Press as Pressable } from "@/components/press";
 
 import { clearActivity, loadActivity, type ActivityEntry } from "@/lib/activity";
 import { kv } from "@/lib/storage";
+import { RefreshButton } from "@/components/refresh-button";
 
 export function ActivityPanel({ onClose }: { onClose: () => void }) {
   const [items, setItems] = useState<ActivityEntry[]>([]);
+  const reload = () => loadActivity(kv).then((l) => setItems([...l].reverse()));
   useEffect(() => {
-    void loadActivity(kv).then((l) => setItems([...l].reverse()));
+    void reload();
   }, []);
   return (
     <View style={StyleSheet.absoluteFill}>
@@ -26,6 +28,7 @@ export function ActivityPanel({ onClose }: { onClose: () => void }) {
           <View style={{ flex: 1 }}>
             <Text numberOfLines={1} style={styles.title}>Activity</Text>
           </View>
+          <RefreshButton onPress={reload} />
         </View>
         <Text style={styles.hint}>Everything Diablo AI did with its tools (notes, alarms, web lookups, memory). It stays on this phone.</Text>
         <ScrollView contentContainerStyle={{ paddingBottom: 24 }} style={{ flex: 1, marginTop: 10 }}>

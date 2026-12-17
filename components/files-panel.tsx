@@ -49,7 +49,6 @@ import {
   search,
   storageLine,
   transfer,
-  trashItem,
   trashMany,
   type RecycleItem,
   undoOp,
@@ -484,6 +483,17 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
     refreshNumbers();
   };
 
+  /** The small refresh icon: reads whatever page is showing again, including the counts on the home page. */
+  const refreshPage = () => {
+    setVolumes(storageVolumes());
+    refreshNumbers();
+    if (page === "files") refreshHere();
+    else if (page === "apks") goApks(false);
+    else if (page === "cleanup") goCleanup();
+    else if (page === "dups") { setDupGroups(null); goDups(); }
+    void prepareIndex(8000).then(() => setStats(categoryStats()));
+  };
+
   const loadApks = async (): Promise<ApkRow[]> => {
     const r = categoryFiles("apk", "date", 0, 300);
     const info = await apkInfo(r.items.map((x) => x.path));
@@ -510,12 +520,15 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
         text: "Delete",
         style: "destructive",
         onPress: () => {
-          const gone: string[] = [];
-          for (const p of apkSel) if (trashItem(p).ok) gone.push(p);
-          setApkRows((cur) => (cur ?? []).filter((x) => !gone.includes(x.path)));
-          setApkSel([]);
-          setNote(`Moved ${gone.length} to the recycle folder.`);
-          refreshNumbers();
+          void (async () => {
+            const { gone, opId } = await trashMany(apkSel);
+            setApkRows((cur) => (cur ?? []).filter((x) => !gone.includes(x.path)));
+            setApkSel([]);
+            const text = `Moved ${gone.length} to the recycle folder.`;
+            setNote(text);
+            if (opId && gone.length) { setOps(await loadOps()); setUndo({ text, opId }); }
+            refreshNumbers();
+          })();
         },
       },
     ]);
@@ -616,12 +629,15 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
         text: "Delete",
         style: "destructive",
         onPress: () => {
-          const gone: string[] = [];
-          for (const p of dupSel) if (trashItem(p).ok) gone.push(p);
-          setDupGroups((gs) => (gs ?? []).map((g) => ({ ...g, files: g.files.filter((f) => !gone.includes(f.path)) })).filter((g) => g.files.length > 1));
-          setDupSel([]);
-          setNote(`Moved ${gone.length} to the recycle folder.`);
-          refreshNumbers();
+          void (async () => {
+            const { gone, opId } = await trashMany(dupSel);
+            setDupGroups((gs) => (gs ?? []).map((g) => ({ ...g, files: g.files.filter((f) => !gone.includes(f.path)) })).filter((g) => g.files.length > 1));
+            setDupSel([]);
+            const text = `Moved ${gone.length} to the recycle folder.`;
+            setNote(text);
+            if (opId && gone.length) { setOps(await loadOps()); setUndo({ text, opId }); }
+            refreshNumbers();
+          })();
         },
       },
     ]);
@@ -768,6 +784,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
               </>
             )}
           </View>
+          {access && (page === "files" || page === "home" || page === "apks" || page === "cleanup" || page === "dups") ? <ToolBtn icon="refresh" label="Refresh" onPress={refreshPage} /> : null}
           {page === "files" && !lens && access ? (
             <>
               <ToolBtn icon="bookmarks" label="Pinned and recent" onPress={() => setDrawer(true)} />
@@ -1141,7 +1158,8 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
               void undoOp(id).then(async (r) => {
                 setNote(r.text);
                 setOps(await loadOps());
-                refreshHere();
+                if (page === "apks" || page === "dups" || page === "cleanup") { setDupGroups(null); refreshPage(); if (page === "dups") goDups(); }
+                else refreshHere();
               });
             }}
           />

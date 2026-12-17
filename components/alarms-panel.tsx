@@ -19,6 +19,7 @@ import { DEFAULT_INTENSITY, INTENSITIES, MELODIES } from "@/shared/alarm-style";
 import { kv } from "@/lib/storage";
 import { describeAlarm, formatTime, type AlarmItem, type Repeat } from "@/shared/alarms";
 import { DOW_NAMES, describeRule, repeatToRule, ruleToRepeat, shortDate, upcomingMonthly } from "@/shared/repeat-rules";
+import { RefreshButton } from "@/components/refresh-button";
 
 type Props = { onClose: () => void; onTestNow: () => void };
 
@@ -127,6 +128,8 @@ export function AlarmsPanel({ onClose, onTestNow }: Props) {
             <MaterialIcons name="arrow-back" size={26} color={LOOK.accent} />
           </Pressable>
           <Text numberOfLines={1} style={styles.title}>Alarms</Text>
+          <View style={{ flex: 1 }} />
+          <RefreshButton onPress={refresh} />
         </View>
         <ScrollView contentContainerStyle={{ paddingBottom: 36 }} style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
           <Text style={styles.sub}>Try “wake me at 6:30 tomorrow”. Works without internet.</Text>

@@ -33,6 +33,7 @@ import { snippetOf } from "@/shared/note-format";
 import { archivedNotes, binNotes, noteTitle, searchNotesIn } from "@/shared/notes";
 import { emptyState, filterNotes, moveOut, notebookIdOf, type NbState, type NoteFilter } from "@/shared/notebooks";
 import { DEFAULT_PREFS, SIZES, SORTS, sortedNotes, type NotesPrefs } from "@/shared/notes-prefs";
+import { RefreshButton } from "@/components/refresh-button";
 
 type Page = { page: "list" } | { page: "bin" } | { page: "archive" } | { page: "edit"; id: string | null };
 type Tab = "home" | "notes" | "books";
@@ -264,6 +265,7 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
         ) : (
           <View style={{ flex: 1 }} />
         )}
+        {searching ? null : <RefreshButton onPress={refresh} />}
         <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={searching ? "Close search" : "Search notes"} onPress={() => (searching ? (setSearching(false), setQuery("")) : setSearching(true))} style={styles.iconBtn}>
           <MaterialIcons name={searching ? "close" : "search"} size={24} color={LOOK.ink} />
         </Pressable>

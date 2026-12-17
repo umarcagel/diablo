@@ -19,6 +19,7 @@ import { createAudioPlayer } from "expo-audio";
 import { openItem as openWithApp } from "@/lib/files-api";
 import { SHARE_CHOICES, destFolder, fileNameOf, formatCode, formatPin, humanSize, isShared, isValidCode, parentOf, parseScan, queueLine, whenLine, autoLabel, toggleTarget, type QueueEntry, percent, phoneQrText, titleOf, toggleShared, type LinkConfig, type Nearby, type Pc, type Peer, type Received } from "@/shared/link";
 import type { SharePayload } from "@/shared/share";
+import { RefreshButton } from "@/components/refresh-button";
 
 const ICON: Record<string, "description" | "check-circle-outline" | "link" | "notes" | "content-paste" | "insert-drive-file" | "notifications-active"> = { note: "description", task: "check-circle-outline", link: "link", text: "notes", clip: "content-paste", file: "insert-drive-file", ring: "notifications-active" };
 const LABEL: Record<string, string> = { note: "Note", task: "Task", link: "Link", text: "Text", clip: "Text", file: "File", ring: "Looked for this phone" };
@@ -495,6 +496,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
             <MaterialIcons name="arrow-back" size={26} color="#A31621" />
           </Pressable>
           <Text numberOfLines={1} style={styles.title}>{view ? view.path ? fileNameOf(view.path) : view.peer.name : "Devices"}</Text>
+          {view ? <RefreshButton onPress={() => openBrowse(view.peer, view.path, view.stack)} /> : <RefreshButton onPress={refresh} />}
         </View>
 
         {!supported ? <Text style={styles.empty}>This version cannot share between phones yet. Install the newest build.</Text> : null}
