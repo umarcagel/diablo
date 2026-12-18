@@ -1,5 +1,5 @@
 /** The AI's tools for the other phone. Each one asks the user first. */
-import { getConfig, hasLink, ringPhone, sendFile, sendItem } from "./link";
+import { ask, getConfig, hasLink, ringPhone, sendFile, sendItem } from "./link";
 import { fileSizeOf } from "./link-extras";
 import { fileNameOf, titleOf, type Peer } from "../shared/link";
 
@@ -20,7 +20,26 @@ function pick(a: Args): { peer?: Peer; error?: string } {
   return { peer: peers[0] };
 }
 
+/** Asks one paired Windows PC to do one simple thing. */
+async function runPcDo(a: Args, confirm: Confirm): Promise<Out> {
+  if (!hasLink()) return { ok: false, error: "This version cannot talk to a PC.", summary: "No PC link" };
+  const text = String(a.text ?? "").trim().slice(0, 300);
+  if (!text) return { ok: false, error: "There is nothing to ask the PC.", summary: "Nothing to do" };
+  const want = String(a.pc ?? "").trim().toLowerCase();
+  let pc: Peer | undefined;
+  for (const p of getConfig().peers) {
+    if (want && !p.name.toLowerCase().includes(want)) continue;
+    const r = await ask(p, { op: "hello" });
+    if (r.ok && /^windows/i.test(String(r.ver ?? ""))) { pc = p; break; }
+  }
+  if (!pc) return { ok: false, error: "No Windows PC could be reached. It must be paired (Menu, Devices), switched on and on the same Wi-Fi.", summary: "No PC reachable" };
+  if (!(await confirm(`Ask ${pc.name} to: ${text}?`))) return { ok: false, error: "The user declined.", summary: "You chose not to ask the PC" };
+  const r = await ask(pc, { op: "command", text });
+  return r.ok ? { ok: true, summary: `${pc.name}: ${String(r.text ?? "Done.")}`, result: { pc: pc.name, answer: String(r.text ?? "Done.") } } : { ok: false, error: r.error || "The PC did not do it.", summary: "The PC did not do it" };
+}
+
 export async function runPhoneLinkTool(name: string, a: Args, confirm: Confirm): Promise<Out> {
+  if (name === "pc_do") return runPcDo(a, confirm);
   const { peer, error } = pick(a);
   if (!peer) return { ok: false, error, summary: error ?? "No phone" };
   const no = (what: string): Out => ({ ok: false, error: "The user declined.", summary: `You chose not to ${what}` });

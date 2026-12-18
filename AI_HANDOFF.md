@@ -893,3 +893,8 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.31.0
 - PC screen view: tap used to send only `abs` (no click); now `tap()` in pc-remote-panel pushes abs + click as a pair. Full-screen `components/pc-screen-view.tsx` (PanResponder: tap, hold = right click, pinch zoom, drag pan; ring where tapped), math in shared/pc-remote.ts (fitBox/clampView/toPc/zoomAt, tests/pc-view.test.ts). Rotation via DiabloFilesModule `screenTurn(sideways)` (requestedOrientation; no new dependency). Back leaves full-screen first (BackHandler in the panel).
 - Windows 1.17.0: helper wakes a hidden cursor at start (1 px real mouse_event nudge + SPI_SETCURSORS reload), 15 ms pause between move and click, click-through ring follows the cursor while a phone is in control (main.js onActive).
+
+## 3.32.0 — Diablo knows all its features (PERMANENT RULE)
+- **Every new feature must be added to `desktop/src/features.json`** (id, on: phone|pc|link, title, plain `says`, `covers`). It is the single list read by the phone (`shared/features.ts` -> `aboutLines` added to the AI context as `aboutLines`, server/agent/run.ts) and the PC (`desktop/src/about.js` -> AI prompt + "what can you do"). CI tests fail if a skill (`skill:<id>`) or a PC power (`pc:<tool>`) is not listed (tests/features.test.ts, desktop/test/features.check.js).
+- New phone skill `pc-control` + tool `pc_do` (asks the paired Windows PC via op `command`); settings migration skillsVersion 8 turns on `phone-link` and `pc-control` once.
+- PC powers added: phone_status, ring_phone, send_to_phone (ctx.phonesApi in main.js getPowers). Windows 1.18.0.

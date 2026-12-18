@@ -1378,6 +1378,17 @@ export const TOOLS: readonly ToolSpec[] = [
     },
   },
   {
+    name: "pc_do",
+    description:
+      "Ask the user's paired Windows PC to do one simple thing: open an app, folder or website, volume up/down/mute, lock, sleep, shut down, restart, or find a file. The user approves first, and the PC may refuse.",
+    where: "device",
+    confirm: "ask",
+    params: {
+      text: { type: "string", description: "What to do, in plain words, e.g. open notepad, volume up, lock, find invoice.", required: true, maxLength: 300 },
+      pc: { type: "string", description: "Name of the PC, only if more than one is paired.", maxLength: 80 },
+    },
+  },
+  {
     name: "ring_other_phone",
     description:
       "Make the user's other paired phone ring loudly so they can find it. The user approves first.",

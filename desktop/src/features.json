@@ -1,0 +1,301 @@
+[
+ {
+  "id": "p-web",
+  "on": "phone",
+  "title": "Web search",
+  "says": "Look things up online: news, facts, prices, how-tos.",
+  "covers": [
+   "skill:web"
+  ]
+ },
+ {
+  "id": "p-browser",
+  "on": "phone",
+  "title": "Browser",
+  "says": "Diablo's own browser: open sites, read pages, click, type, fill forms, compare prices (you can watch and take over).",
+  "covers": [
+   "skill:browser"
+  ]
+ },
+ {
+  "id": "p-notes",
+  "on": "phone",
+  "title": "Notes",
+  "says": "Save, read, change and search notes by voice; copied to Google Drive when connected.",
+  "covers": [
+   "skill:notes"
+  ]
+ },
+ {
+  "id": "p-tasks",
+  "on": "phone",
+  "title": "Tasks and reminders",
+  "says": "Keep tasks, remind daily until done, triage and pause reminders.",
+  "covers": [
+   "skill:reminders",
+   "skill:shopping",
+   "skill:planning",
+   "skill:travel",
+   "skill:followup"
+  ]
+ },
+ {
+  "id": "p-reader",
+  "on": "phone",
+  "title": "Read aloud",
+  "says": "Read PDFs, articles and notes aloud, even with the screen off.",
+  "covers": [
+   "skill:reader"
+  ]
+ },
+ {
+  "id": "p-howto",
+  "on": "phone",
+  "title": "Android help",
+  "says": "Explain how to do things on an Android phone.",
+  "covers": [
+   "skill:android"
+  ]
+ },
+ {
+  "id": "p-phone",
+  "on": "phone",
+  "title": "Calls, texts, apps, navigation",
+  "says": "Open the dialer or a text for a contact, open apps, start navigation (you approve each).",
+  "covers": [
+   "skill:phone",
+   "skill:people"
+  ]
+ },
+ {
+  "id": "p-settings",
+  "on": "phone",
+  "title": "Phone settings",
+  "says": "Check battery and storage; change brightness, volume, do not disturb, flashlight, screen timeout; open settings screens.",
+  "covers": [
+   "skill:phone_settings"
+  ]
+ },
+ {
+  "id": "p-files",
+  "on": "phone",
+  "title": "Files",
+  "says": "Browse, find, share, rename, copy, move, zip and unzip files, free up space, tidy Downloads, search inside documents. Only deleting asks first.",
+  "covers": [
+   "skill:files"
+  ]
+ },
+ {
+  "id": "p-pdf",
+  "on": "phone",
+  "title": "PDF tools",
+  "says": "Add page numbers, make a PDF from pictures or text, turn a PDF into pictures.",
+  "covers": [
+   "skill:pdf"
+  ]
+ },
+ {
+  "id": "p-google",
+  "on": "phone",
+  "title": "Google Drive",
+  "says": "Find, read, create and change Drive, Docs and Sheets files; back up chats.",
+  "covers": [
+   "skill:google"
+  ]
+ },
+ {
+  "id": "p-guardian",
+  "on": "phone",
+  "title": "Security watch",
+  "says": "Check apps for risk, watch for new risky apps, report memory, battery, heat, storage, screen time.",
+  "covers": [
+   "skill:guardian"
+  ]
+ },
+ {
+  "id": "p-video",
+  "on": "phone",
+  "title": "Videos",
+  "says": "Watch a video or YouTube link you share and answer questions about it.",
+  "covers": [
+   "skill:video"
+  ]
+ },
+ {
+  "id": "p-reports",
+  "on": "phone",
+  "title": "Reports",
+  "says": "Turn findings into a PDF, Excel or CSV file to keep or share.",
+  "covers": [
+   "skill:reports"
+  ]
+ },
+ {
+  "id": "p-memory",
+  "on": "phone",
+  "title": "Memory",
+  "says": "Remember, recall and forget things you ask it to.",
+  "covers": [
+   "skill:memory"
+  ]
+ },
+ {
+  "id": "p-alarms",
+  "on": "phone",
+  "title": "Alarms and timers",
+  "says": "Set talking alarms and timers, with snooze limits.",
+  "covers": []
+ },
+ {
+  "id": "p-lock",
+  "on": "phone",
+  "title": "App lock",
+  "says": "Lock the app and single notes with fingerprint or PIN.",
+  "covers": []
+ },
+ {
+  "id": "p-share",
+  "on": "phone",
+  "title": "Share to Diablo",
+  "says": "Share any file from any app to Diablo, then pick which device gets it.",
+  "covers": []
+ },
+ {
+  "id": "l-phones",
+  "on": "link",
+  "title": "Other phones",
+  "says": "Put files and text on the other paired phone, make it ring, see its battery and whether it is online, browse its files.",
+  "covers": [
+   "skill:phone-link",
+   "tool:share_to_phone",
+   "tool:share_text_to_phone",
+   "tool:ring_other_phone"
+  ]
+ },
+ {
+  "id": "l-pc-do",
+  "on": "link",
+  "title": "Tell the PC what to do",
+  "says": "From the phone, ask the paired Windows PC to open an app, folder or website, change the volume, lock, sleep, shut down, restart, or find a file (the PC must allow it; shut down and sleep are confirmed on the PC).",
+  "covers": [
+   "skill:pc-control",
+   "tool:pc_do"
+  ]
+ },
+ {
+  "id": "l-pc-remote",
+  "on": "link",
+  "title": "PC mouse, keyboard and screen",
+  "says": "Use the phone as a touchpad, keyboard and remote, and see the PC screen full-size to tap and click (the PC must switch it on).",
+  "covers": []
+ },
+ {
+  "id": "l-pc-files",
+  "on": "link",
+  "title": "Files between devices",
+  "says": "Send files and folders between phones and the PC, browse a device's files, auto-send new screenshots and photos, notes and tasks shared with the PC.",
+  "covers": []
+ },
+ {
+  "id": "l-always",
+  "on": "link",
+  "title": "Always connected",
+  "says": "Paired devices stay connected by themselves and find each other again after Wi-Fi or hotspot changes.",
+  "covers": []
+ },
+ {
+  "id": "c-apps",
+  "on": "pc",
+  "title": "Apps and windows",
+  "says": "Open or close an app, see what is open, snap windows, show the desktop.",
+  "covers": [
+   "pc:open_app",
+   "pc:list_apps",
+   "pc:window",
+   "pc:close_app"
+  ]
+ },
+ {
+  "id": "c-files",
+  "on": "pc",
+  "title": "Files",
+  "says": "Find a file by name or words inside, open it, show it in its folder, move or rename many files, sort a folder by type, zip a folder, move files to the Recycle Bin (with undo).",
+  "covers": [
+   "pc:find_files",
+   "pc:open_file",
+   "pc:show_file",
+   "pc:move_files",
+   "pc:rename_files",
+   "pc:organize_folder",
+   "pc:zip_folder",
+   "pc:delete_to_bin"
+  ]
+ },
+ {
+  "id": "c-web",
+  "on": "pc",
+  "title": "Web",
+  "says": "Open a website or search the web.",
+  "covers": [
+   "pc:open_site",
+   "pc:web_search"
+  ]
+ },
+ {
+  "id": "c-system",
+  "on": "pc",
+  "title": "System",
+  "says": "Battery, free space, memory, Wi-Fi, volume, lock, screenshot, clipboard, power (shut down and restart ask first).",
+  "covers": [
+   "pc:system_info",
+   "pc:volume",
+   "pc:lock_pc",
+   "pc:screenshot",
+   "pc:clipboard_get",
+   "pc:clipboard_set",
+   "pc:power"
+  ]
+ },
+ {
+  "id": "c-docs",
+  "on": "pc",
+  "title": "Documents",
+  "says": "Read a text, Word or PDF file and summarise it; type text into the window you were using.",
+  "covers": [
+   "pc:summarize_file",
+   "pc:type_text"
+  ]
+ },
+ {
+  "id": "c-phones",
+  "on": "pc",
+  "title": "Your phones",
+  "says": "Send files to a paired phone, make it ring, and say whether each phone is online and its battery.",
+  "covers": [
+   "pc:send_to_phone",
+   "pc:ring_phone",
+   "pc:phone_status"
+  ]
+ },
+ {
+  "id": "c-search",
+  "on": "pc",
+  "title": "Search",
+  "says": "Search files, the text inside them, and the phones' notes and tasks.",
+  "covers": []
+ },
+ {
+  "id": "c-chats",
+  "on": "pc",
+  "title": "Chats",
+  "says": "Chats are saved on the PC; the history icon reopens earlier ones.",
+  "covers": []
+ },
+ {
+  "id": "c-night",
+  "on": "pc",
+  "title": "Night jobs and protection",
+  "says": "Optional nightly tidy of Downloads, a morning report, and a PC protection check.",
+  "covers": []
+ }
+]

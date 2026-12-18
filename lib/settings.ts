@@ -99,9 +99,11 @@ export async function loadSettings(kv: KV): Promise<DiabloSettings> {
             ...(((parsed as { skillsVersion?: number }).skillsVersion ?? 1) < 6 && !parsed.enabledSkills.includes("reminders") ? ["reminders"] : []),
             // The read-aloud skill (1.37.0) is offered switched on once.
             ...(((parsed as { skillsVersion?: number }).skillsVersion ?? 1) < 7 && !parsed.enabledSkills.includes("reader") ? ["reader"] : []),
+            // The devices and PC skills (3.32.0) are offered switched on once, so the AI can use the connections.
+            ...(((parsed as { skillsVersion?: number }).skillsVersion ?? 1) < 8 ? ["phone-link", "pc-control"].filter((id) => !(parsed.enabledSkills as string[]).includes(id)) : []),
           ]
         : [...DEFAULT_ENABLED_SKILLS],
-      skillsVersion: 7,
+      skillsVersion: 8,
     };
   } catch {
     return defaultSettings;

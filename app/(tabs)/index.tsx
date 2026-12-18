@@ -64,6 +64,7 @@ import { setPdfMakerOpener } from "@/lib/pdf-maker-events";
 import { LinkPanel } from "@/components/link-panel";
 import { QuickSend } from "@/components/quick-send";
 import { askReconnect } from "@/lib/reconnect-flow";
+import { aboutLines } from "@/shared/features";
 import { ensureLink, expandForSend, getConfig as getLinkConfig, hasLink, onKeyRequest, onPcCommand, onReconnect, onUpdateOffer, retryQueued, pullInbox as pullLinkInbox, syncPcSnapshot, takeTileRequest } from "@/lib/link";
 import { findApp, launchApp } from "@/lib/phone-actions";
 import { fileSizeOf } from "@/lib/link-extras";
@@ -974,6 +975,7 @@ export default function HomeScreen() {
         memoryLines,
         allowedTools: priv ? [] : allowedToolsFor(settingsRef.current.enabledSkills),
         skillLines: priv ? [] : skillPrompt(settingsRef.current.enabledSkills),
+        aboutLines: priv ? [] : aboutLines({ here: "phone", paired: hasLink() && getLinkConfig().peers.length > 0 }),
         personaLines: priv ? [] : [primeDirectiveLine(), ...instructionLine(settingsRef.current.customInstructions), ...personaPromptLines(settingsRef.current.personaStyle, settingsRef.current.personaAddress, lastAssistantReply())],
         onProgress: (p) => (touchTurn.current?.(), narrateStep(p), setProgress(p.phase === "tool" ? `${p.label}…` : waitingLine(settingsRef.current.personaStyle, settingsRef.current.personaAddress))),
       }).finally(stopNarration);

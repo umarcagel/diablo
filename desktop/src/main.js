@@ -324,6 +324,11 @@ function getPowers() {
     clipboardRead: () => clipboard.readText(), clipboardWrite: (t) => clipboard.writeText(t),
     readText: (p) => doctext.readText(p),
     summarize: async (text, name) => { const r = await askAI(config.getAi(), [{ role: 'user', content: 'Summarise this file (' + name + ') in plain words, in 6 short bullet points at most. Say what it is and the main things the reader must know.\n\n' + text }]); return r.ok ? r.text : ''; },
+    phonesApi: {
+      list: () => config.peerIds().map((pid) => ({ pid, name: config.peerName(pid), kind: config.peerKind(pid), online: presence ? presence.status(pid).online : null, bat: presence ? presence.status(pid).bat : undefined, chg: presence ? !!presence.status(pid).chg : false })),
+      ring: (pid) => phones.ring(pid),
+      send: (pid, files) => sendMany(pid, files),
+    },
     trash: (p) => shell.trashItem(p),
     caseless: process.platform === 'win32',
     journal: { read: () => { try { return JSON.parse(fs.readFileSync(jf, 'utf8')); } catch (e) { return []; } }, write: (l) => { try { fs.writeFileSync(jf, JSON.stringify(l)); } catch (e) { logError('journal', e); } } },
@@ -349,7 +354,7 @@ async function pcCommand(text) {
 /** Sentences that are not simple commands: the AI picks powers (or just answers), Diablo checks and runs them. */
 async function smartChat(list) {
   const P = getPowers();
-  const r = await askAI(config.getAi(), list, fetch, P.toolPrompt());
+  const r = await askAI(config.getAi(), list, fetch, P.toolPrompt(require('./about').aboutText(config.peerIds().some((pid) => config.peerKind(pid) !== 'pc'))));
   if (!r.ok) return r;
   const plan = P.parsePlan(r.text);
   if (!plan.steps.length) return { ok: true, text: plan.reply || r.text, provider: r.provider };

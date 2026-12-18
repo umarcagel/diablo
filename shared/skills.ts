@@ -268,6 +268,17 @@ export const SKILLS: readonly Skill[] = [
     instructions:
       "When the user wants a file, text or link on their other phone, or wants it to ring, use share_to_phone, share_text_to_phone or ring_other_phone. For a file, find its full path first with a file search tool. The app asks the user to confirm each one, so do not ask again yourself. If no phone is paired, say they can pair one in Menu, Data, My other phone.",
   },
+  {
+    id: "pc-control",
+    name: "Your PC",
+    description: "Ask your paired Windows PC to open an app, folder or website, change the volume, lock, sleep, shut down, restart or find a file.",
+    version: 1,
+    prerequisites: "A Windows PC must be paired (Menu, Devices) and must have Let my phones control this PC switched on. Shut down and sleep are confirmed on the PC.",
+    tools: ["pc_do"],
+    confirmation: "ask-before-changes",
+    instructions:
+      "When the user wants something done on their Windows PC (open an app, folder or site, volume up or down or mute, lock, sleep, shut down, restart, find a file), call pc_do with the request in plain words, one action per call. The app asks the user to confirm each one, so do not ask again yourself. Report what the PC answered. If it says the PC does not allow it, tell the user to switch on Let my phones control this PC in Diablo for Windows.",
+  },
 ];
 
 /** Tools that are always available because they are harmless and general. */

@@ -23,6 +23,7 @@ export type StepFn = (input: {
     allowedTools?: string[];
     skillLines?: string[];
     personaLines?: string[];
+    aboutLines?: string[];
   };
 }) => Promise<AgentStepResult>;
 
@@ -93,6 +94,7 @@ const TOOL_LABELS: Record<string, string> = {
   share_to_phone: "Preparing to put the file on your other phone",
   share_text_to_phone: "Preparing to put that on your other phone",
   ring_other_phone: "Preparing to ring your other phone",
+  pc_do: "Asking your PC",
   set_alarm: "Setting the alarm",
   phone_call: "Preparing the call",
   phone_text: "Preparing the text",
@@ -155,6 +157,7 @@ export async function runAgentTurn(opts: {
   allowedTools?: string[];
   skillLines?: string[];
   personaLines?: string[];
+  aboutLines?: string[];
   onProgress?: (p: AgentProgress) => void;
   isCancelled?: () => boolean;
   /** Most model calls allowed in this turn (default 6; browsing tasks raise it). */
@@ -169,6 +172,7 @@ export async function runAgentTurn(opts: {
     allowedTools: opts.allowedTools,
     skillLines: opts.skillLines,
     personaLines: opts.personaLines,
+    aboutLines: opts.aboutLines,
   };
   const deviceContext = { ...opts.deviceContext, allowedTools: opts.allowedTools };
 

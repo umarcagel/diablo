@@ -45,6 +45,16 @@ function createPowers(ctx) {
   };
   const move = (from, to, moves) => { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.renameSync(from, to); moves.push([from, to]); };
 
+  /** Which paired phone a sentence means: the one named, or the only one. */
+  function phoneFor(name) {
+    const l = ctx.phonesApi ? ctx.phonesApi.list().filter((x) => x.kind !== 'pc') : [];
+    if (!l.length) return { text: 'No phone is paired yet. Use Add a phone.' };
+    const want = s(name, 60).trim().toLowerCase();
+    const hit = want ? l.find((x) => x.name.toLowerCase().includes(want)) : (l.length === 1 ? l[0] : null);
+    if (!hit) return { text: l.length > 1 ? 'Which phone? Paired: ' + l.map((x) => x.name).join(', ') + '.' : 'No paired phone is called that.' };
+    return { pid: hit.pid, name: hit.name };
+  }
+
   const TOOLS = {
     // ---- safe ----
     open_app: { tier: 'safe', args: 'name', doc: 'Open an app by its name (Chrome, Word, Notepad, Calculator, ...)', async run(a) {
@@ -102,6 +112,23 @@ function createPowers(ctx) {
       const f = await ctx.screenshot(); return f ? { text: 'Saved the screenshot: ' + f } : { text: 'I could not take the screenshot.' };
     } },
     clipboard_get: { tier: 'safe', args: '', doc: 'Read what is on the clipboard', async run() { const t = ctx.clipboardRead(); return { text: t ? 'On the clipboard:\n' + t.slice(0, 800) : 'The clipboard is empty.' }; } },
+    phone_status: { tier: 'safe', args: '', doc: 'Say which paired phones are online and how much battery they have', async run() {
+      const l = ctx.phonesApi ? ctx.phonesApi.list().filter((x) => x.kind !== 'pc') : [];
+      if (!l.length) return { text: 'No phone is paired yet. Use Add a phone.' };
+      return { text: l.map((x) => x.name + ': ' + (x.online === false ? 'offline' : x.online ? 'online' : 'not checked yet') + (x.bat != null ? ', battery ' + x.bat + '%' + (x.chg ? ' (charging)' : '') : '')).join('\n') };
+    } },
+    ring_phone: { tier: 'safe', args: 'phone (the name, only if more than one phone is paired)', doc: 'Make a paired phone ring loudly so the user can find it', async run(a) {
+      const w = phoneFor(a.phone); if (w.text) return w;
+      const r = await ctx.phonesApi.ring(w.pid);
+      return { text: r && r.ok ? w.name + ' is ringing.' : 'I could not reach ' + w.name + '. Is Diablo open there, on the same Wi-Fi?' };
+    } },
+    send_to_phone: { tier: 'safe', args: 'files (paths or "$last"), phone (the name, only if more than one phone is paired)', doc: 'Send files from this PC to a paired phone (they wait and go when the phone can be reached)', async run(a) {
+      const w = phoneFor(a.phone); if (w.text) return w;
+      const files = filesFrom(a.files).filter((f) => { try { return fs.existsSync(f); } catch (e) { return false; } });
+      if (!files.length) return { text: 'I did not find anything to send.' };
+      const r = await ctx.phonesApi.send(w.pid, files);
+      return { text: r && r.ok ? (r.queued ? 'Queued ' + r.queued + ' file' + (r.queued === 1 ? '' : 's') + ' for ' + w.name + '; they go when it is reachable.' : 'Sent ' + r.sent + ' file' + (r.sent === 1 ? '' : 's') + ' to ' + w.name + '.') : 'Sending to ' + w.name + ' did not work' + (r && r.error ? ': ' + r.error : '.') };
+    } },
     clipboard_set: { tier: 'safe', args: 'text', doc: 'Put text on the clipboard', async run(a) { ctx.clipboardWrite(s(a.text, 5000)); return { text: 'Copied.' }; } },
     summarize_file: { tier: 'safe', args: 'path ("$last" for the first file just found)', doc: 'Read a text, Word or PDF file and summarise it in plain words', async run(a) {
       const p = filesFrom(a.path)[0]; if (!p) return { text: 'I could not find that file.' };
@@ -170,26 +197,14 @@ function createPowers(ctx) {
   };
 
   /** Short help in plain words, built from the list so it is always true. */
-  function capabilities() {
-    return [
-      'Here is what I can do on this PC. Just say it in your own words:',
-      '• Apps and windows: open or close an app, see what is open, snap windows left or right, show the desktop.',
-      '• Files: find a file by name or by words inside it, open it, show it in its folder, move or rename many files, sort a folder (Downloads, Desktop…) by type, zip a folder, move files to the Recycle Bin.',
-      '• Web: open a website or search the web.',
-      '• System: battery, free space, memory, Wi-Fi, volume, lock, screenshot, clipboard.',
-      '• Documents: read a text, Word or PDF file and summarise it.',
-      '• Typing: I can type something into the window you were using.',
-      'I ask for a “yes” before closing apps, deleting (to the Recycle Bin only), shutting down or restarting. Moves and renames can be undone: say “undo”. Say “what did you do” to see the log.',
-      'Examples: “find my invoices from last month and zip them”, “sort my Downloads”, “open Chrome and Word”, “summarise the report in Documents”.',
-    ].join('\n');
-  }
+  function capabilities() { return require('./about').whatCanYouDo(); }
 
   const isHelp = (t) => /^(help( me)?|what (can|do) you do( (on|with) (my|this) (pc|computer))?|what are your (features|powers|abilities)|show (me )?(your )?(commands|features)|what can i (say|ask))$/i.test(String(t || '').trim().replace(/[?.!]+$/, ''));
   const isUndo = (t) => /^(undo|undo (that|it|the last (thing|one|action)))$/i.test(String(t || '').trim().replace(/[?.!]+$/, ''));
   const isLog = (t) => /^(what did you do|show (me )?(the )?(log|activity|history)|activity log)$/i.test(String(t || '').trim().replace(/[?.!]+$/, ''));
 
   /** The text the AI gets so it knows exactly what it can ask for. */
-  function toolPrompt() {
+  function toolPrompt(about) {
     return [
       "You are Diablo, a helpful assistant running on the user's Windows PC. You can ACT on the PC by choosing powers from this list.",
       'Reply with ONLY one JSON object, nothing else: {"reply":"one short friendly sentence or the answer","steps":[{"tool":"name","args":{...}}]}',
@@ -198,6 +213,7 @@ function createPowers(ctx) {
       'Folders you may name: downloads, documents, desktop, pictures, videos, music. You can never touch other places, install or uninstall programs, or use passwords.',
       'Powers:',
       ...Object.entries(TOOLS).map(([k, v]) => '- ' + k + (v.args ? '(' + v.args + ')' : '()') + ': ' + v.doc),
+      about ? '\n' + about : '',
     ].join('\n');
   }
 
