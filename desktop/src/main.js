@@ -23,6 +23,7 @@ const { createStream, isMedia } = require('./stream');
 const { createPowers } = require('./pcpowers');
 const doctext = require('./doctext');
 const battery = require('./battery');
+const { createChats } = require('./chats');
 const { createPresence } = require('./presence');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
@@ -32,7 +33,7 @@ function logError(where, e) { try { fs.appendFileSync(path.join(app.getPath('use
 process.on('uncaughtException', (e) => logError('uncaughtException', e));
 process.on('unhandledRejection', (e) => logError('unhandledRejection', e));
 
-let sidx = null; let streamer = null; let presence = null; let folderJob = null; const thumbMem = new Map(); let thumbBusy = 0; const thumbWait = []; let pendingRisk = null; let receivedSince = 0; let firewall = true; const activity = []; const contact = {}; let pairing = null; let netKey = ''; let keysWaitUntil = 0; let outbox = null; let win = null; let tray = null; let config = null; let phones = null; let server = null; let responder = null; let remote = null; let banner = null;
+let sidx = null; let streamer = null; let presence = null; let folderJob = null; const thumbMem = new Map(); let thumbBusy = 0; const thumbWait = []; let pendingRisk = null; let receivedSince = 0; let firewall = true; const activity = []; const contact = {}; let pairing = null; let netKey = ''; let keysWaitUntil = 0; let outbox = null; let win = null; let tray = null; let config = null; let phones = null; let server = null; let responder = null; let remote = null; let banner = null; let bannerNote = null; let bannerTimer = null; let chats = null;
 const recent = [];
 let busy = { state: 'idle' };
 let quitting = false;
@@ -453,15 +454,30 @@ function makeRemote(withBanner = true) {
     onActive: (on) => {
       if (!withBanner) return;
       try {
+        const alive = (w) => w && !w.isDestroyed();
         if (on) {
-          if (!banner || banner.isDestroyed()) {
-            const wa = screen.getPrimaryDisplay().workArea;
-            banner = new BrowserWindow({ width: 430, height: 44, x: wa.x + Math.round((wa.width - 430) / 2), y: wa.y + wa.height - 60, frame: false, alwaysOnTop: true, focusable: false, skipTaskbar: true, resizable: false, show: false, webPreferences: { sandbox: true } });
-            banner.setIgnoreMouseEvents(true);
-            banner.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<body style="margin:0;font:14px Segoe UI;background:#A31621;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh">A phone is using this PC · press Ctrl+Alt+Q to stop</body>'));
-            banner.once('ready-to-show', () => { if (banner && !banner.isDestroyed()) banner.showInactive(); });
+          const b = screen.getPrimaryDisplay().bounds;
+          const mk = (o) => { const w = new BrowserWindow({ frame: false, alwaysOnTop: true, focusable: false, skipTaskbar: true, resizable: false, show: false, transparent: true, hasShadow: false, webPreferences: { sandbox: true }, ...o }); w.setAlwaysOnTop(true, 'screen-saver'); w.setIgnoreMouseEvents(true); return w; };
+          // A thin red line along the top edge stays while a phone is in control.
+          if (!alive(banner)) {
+            banner = mk({ width: b.width, height: 3, x: b.x, y: b.y });
+            banner.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<body style="margin:0;background:#A31621;height:100vh"></body>'));
+            banner.once('ready-to-show', () => { if (alive(banner)) banner.showInactive(); });
           }
-        } else if (banner && !banner.isDestroyed()) { banner.destroy(); banner = null; }
+          // A small note appears for a few seconds each time, then fades away.
+          if (alive(bannerNote)) bannerNote.destroy();
+          bannerNote = mk({ width: 250, height: 30, x: b.x + b.width - 266, y: b.y + 10 });
+          bannerNote.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<body style="margin:0;font:12px Segoe UI;background:#A31621;color:#fff;border-radius:15px;display:flex;align-items:center;justify-content:center;height:100vh;animation:o 4s forwards">A phone is using this PC · Ctrl+Alt+Q stops<style>@keyframes o{0%,75%{opacity:1}100%{opacity:0}}</style></body>'));
+          bannerNote.once('ready-to-show', () => { if (alive(bannerNote)) bannerNote.showInactive(); });
+          clearTimeout(bannerTimer);
+          bannerTimer = setTimeout(() => { if (alive(bannerNote)) bannerNote.destroy(); bannerNote = null; }, 4200);
+          if (tray) tray.setToolTip('Diablo: a phone is using this PC (Ctrl+Alt+Q stops it)');
+        } else {
+          clearTimeout(bannerTimer);
+          if (alive(banner)) banner.destroy(); banner = null;
+          if (alive(bannerNote)) bannerNote.destroy(); bannerNote = null;
+          if (tray) tray.setToolTip('Diablo');
+        }
       } catch (e) { logError('remote banner', e); }
     },
   });
@@ -486,6 +502,12 @@ function ipc() {
   ipcMain.handle('reindex', async () => { const r = await sidx.build(); return { ...r, state: state() }; });
   ipcMain.handle('openPath', async (e, p) => { const q = String(p || ''); if (!path.isAbsolute(q)) return false; return shellOpen(q); });
   ipcMain.handle('protection', () => protectionCheck());
+  const chatStore = () => (chats || (chats = createChats(path.join(app.getPath('userData'), 'chats.json'))));
+  ipcMain.handle('chatsLoad', () => chatStore().load());
+  ipcMain.handle('chatsSave', (e, msgs) => chatStore().save(msgs));
+  ipcMain.handle('chatsNew', () => chatStore().fresh());
+  ipcMain.handle('chatsOpen', (e, id) => chatStore().open(String(id)));
+  ipcMain.handle('chatsDelete', (e, id) => chatStore().remove(String(id)));
   ipcMain.handle('setRemoteOn', (e, on) => { config.set('remoteOn', !!on); if (!on && remote) remote.stop(); return state(); });
   ipcMain.handle('setPhoneCmds', (e, on) => { config.set('phoneCmds', !!on); return state(); });
   ipcMain.handle('phoneGuard', async (e, pid) => { const r = await phones.snap(String(pid)); return r && r.ok ? { ok: true, guard: r.guard || null, off: !!r.off, name: config.peerName(String(pid)) } : { ok: false, error: (r && r.error) || 'Could not reach the phone.' }; });

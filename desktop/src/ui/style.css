@@ -87,3 +87,8 @@ textarea{min-height:200px;width:100%;resize:vertical}
 #topRef{margin-left:0;margin-right:4px}
 #topRef.spin .mi{animation:turn .7s linear}
 @keyframes turn{to{transform:rotate(360deg)}}
+
+#cTools{display:flex;justify-content:flex-end;margin-bottom:4px}
+#cTools .icon-btn{margin-left:0}
+#chList .row{cursor:pointer}
+#chList .row .iconbtn{margin-left:auto;background:none;border:0;color:var(--muted,#77736D);cursor:pointer}

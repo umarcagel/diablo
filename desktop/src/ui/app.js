@@ -11,7 +11,7 @@ const mi = (n) => `<i class="mi">${n}</i>`;
 document.fonts && document.fonts.load('22px "Material Icons"').then((f) => { if (!f.length) document.body.classList.add('nofont'); }).catch(() => document.body.classList.add('nofont'));
 
 // ---- Pages: one step back at a time ----
-const PAGES = ['home', 'sendto', 'browse', 'notes', 'chat', 'find', 'secure'];
+const PAGES = ['home', 'sendto', 'browse', 'notes', 'chat', 'find', 'secure', 'chats'];
 let stack = ['home'];
 const titles = { sendto: 'Send to', browse: 'Files', notes: 'Notes & tasks', chat: 'Ask Diablo', find: 'Search', secure: 'Protection' };
 function show(page, title, keepScroll) {
@@ -21,7 +21,7 @@ function show(page, title, keepScroll) {
   $('title').textContent = home ? 'Diablo' : (title || titles[page] || '');
   $('chatBar').hidden = page !== 'chat';
   $('topAct').hidden = true;
-  $('topRef').hidden = page === 'chat' || page === 'browse';
+  $('topRef').hidden = page === 'chat' || page === 'browse' || page === 'chats';
   $('scroll').scrollTop = keepScroll || 0;
   // Pages that build their content a moment later need the position set again once it is there.
   if (keepScroll) { [60, 250, 700].forEach((ms) => setTimeout(() => { if (!$(page).hidden && Math.abs($('scroll').scrollTop - keepScroll) > 2) $('scroll').scrollTop = keepScroll; }, ms)); }
@@ -305,6 +305,10 @@ document.querySelectorAll('.tabs button').forEach((b) => { b.onclick = () => { n
 
 // ---- Chat with the AI ----
 let chatMsgs = [];
+let chatList = [];
+// Chats are kept on the PC, so they come back after a restart or an update.
+api.chatsLoad().then((r) => { if (!chatMsgs.length) chatMsgs = r.msgs || []; chatList = r.list || []; if (page() === 'chat') chatPaint(); }).catch(() => {});
+const saveChat = () => api.chatsSave(chatMsgs.map((m) => ({ role: m.role, content: m.content, via: m.via }))).then((l) => { chatList = l; }).catch(() => {});
 function chatPaint() {
   const log = $('cLog'); log.innerHTML = '';
   chatMsgs.forEach((m) => { const d = document.createElement('div'); d.className = 'msgb ' + (m.role === 'user' ? 'u' : 'a'); d.textContent = m.content; if (m.via) { const s = document.createElement('small'); s.textContent = m.via; d.appendChild(s); } log.appendChild(d); });
@@ -312,7 +316,8 @@ function chatPaint() {
 }
 async function openChat() {
   if (page() !== 'chat') { curTitle = 'Ask Diablo'; go('chat'); }
-  action('New chat', () => { chatMsgs = []; chatPaint(); });
+  action('New chat', async () => { const r = await api.chatsNew(); chatMsgs = []; chatList = r.list || []; chatPaint(); });
+  chatPaint();
   st = await api.state(); const k = $('cKeys');
   if (st.hasKeys) k.hidden = true;
   else {
@@ -335,8 +340,27 @@ async function chatSend() {
   const r = await api.chat(chatMsgs.slice(0, -1).map((m) => ({ role: m.role, content: m.content })));
   chatMsgs.pop();
   chatMsgs.push(r.ok ? { role: 'assistant', content: r.text, via: r.provider } : { role: 'assistant', content: r.error || 'Something went wrong.' });
-  chatPaint();
+  chatPaint(); saveChat();
 }
+async function openChatList() {
+  curTitle = 'Earlier chats'; go('chats');
+  const l = $('chList'); l.innerHTML = '';
+  const g = document.createElement('div'); g.className = 'group'; l.appendChild(g);
+  if (!chatList.length) { g.innerHTML = '<div class="pad hint">No earlier chats yet. When you start a new chat, the old one is kept here.</div>'; return; }
+  chatList.forEach((c) => {
+    const row = document.createElement('div'); row.className = 'row';
+    row.innerHTML = `${mi('chat_bubble_outline')}<span class="t"><span class="l">${esc(c.title)}</span><small>${esc(new Date(c.at).toLocaleString())} · ${c.n} messages</small></span><button class="iconbtn" data-del="${esc(c.id)}" title="Delete this chat" aria-label="Delete this chat"><i class="mi">delete_outline</i></button>`;
+    row.onclick = async (e) => {
+      const del = e.target.closest('[data-del]');
+      if (del) { chatList = await api.chatsDelete(del.dataset.del); return openChatListRefresh(); }
+      const r = await api.chatsOpen(c.id); if (!r.ok) return;
+      chatMsgs = r.msgs; chatList = r.list; back(); chatPaint();
+    };
+    g.appendChild(row);
+  });
+}
+function openChatListRefresh() { stack.pop(); scrolls.pop(); return openChatList(); }
+$('cHist').onclick = openChatList;
 $('askBtn').onclick = openChat;
 $('cSend').onclick = chatSend;
 $('cIn').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); chatSend(); } });
