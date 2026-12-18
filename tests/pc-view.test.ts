@@ -1,0 +1,22 @@
+import { clampView, fitBox, toPc, zoomAt } from "../shared/pc-remote";
+let bad = 0;
+const ok = (c: boolean, m: string) => { console.log(c ? "✓" : "✗", m); if (!c) bad++; };
+const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+
+const b = fitBox(800, 400, 1600, 900);
+ok(near(b.w, 711.111111111) || near(b.h, 400), "picture fits the box and keeps its shape");
+ok(near(b.w / b.h, 1600 / 900), "shape kept");
+const id = { scale: 1, tx: 0, ty: 0 };
+const c = toPc(400, 200, 800, 400, b.w, b.h, id)!;
+ok(near(c.x, 0.5) && near(c.y, 0.5), "centre touches the centre");
+ok(toPc(5, 200, 800, 400, b.w, b.h, id) === null, "outside the picture is ignored");
+const tl = toPc((800 - b.w) / 2, 0, 800, 400, b.w, b.h, id)!;
+ok(near(tl.x, 0) && near(tl.y, 0), "top-left corner");
+const z = zoomAt(id, 2, 600, 100, 800, 400);
+const before = toPc(600, 100, 800, 400, b.w, b.h, id)!;
+const after = toPc(600, 100, 800, 400, b.w, b.h, z)!;
+ok(near(before.x, after.x) && near(before.y, after.y), "zooming keeps the spot under the fingers");
+const cl = clampView({ scale: 2, tx: 99999, ty: -99999 }, 800, 400, b.w, b.h);
+ok(cl.tx <= (b.w * 2 - 800) / 2 + 1e-6 && cl.ty >= -(b.h * 2 - 400) / 2 - 1e-6, "cannot be dragged off");
+ok(clampView({ scale: 0.3, tx: 50, ty: 50 }, 800, 400, b.w, b.h).scale === 1 && clampView({ scale: 0.3, tx: 50, ty: 50 }, 800, 400, b.w, b.h).tx === 0, "not smaller than the screen");
+if (bad) process.exit(1);

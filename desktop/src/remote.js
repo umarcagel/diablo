@@ -47,6 +47,7 @@ public class DI {
   [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, int dx, int dy, int d, UIntPtr e);
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr e);
+  [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint b, IntPtr c, uint d);
   [DllImport("user32.dll")] public static extern uint SendInput(uint n, INPUT[] i, int size);
   public static void Unicode(string s) {
     foreach (char c in s) {
@@ -62,6 +63,8 @@ Add-Type -TypeDefinition $src
 [void][DI]::SetProcessDPIAware()
 $W = [DI]::GetSystemMetrics(0); $H = [DI]::GetSystemMetrics(1)
 $flags = @{ 'l' = @(2, 4); 'r' = @(8, 16) }
+# With no mouse attached Windows hides the arrow. A one-pixel real movement and a cursor reload bring it back.
+try { [DI]::mouse_event(1, 1, 0, 0, [UIntPtr]::Zero); [DI]::mouse_event(1, -1, 0, 0, [UIntPtr]::Zero); [void][DI]::SystemParametersInfo(0x57, 0, [IntPtr]::Zero, 0) } catch { }
 while ($true) {
   $line = [Console]::In.ReadLine()
   if ($line -eq $null) { break }
@@ -69,7 +72,7 @@ while ($true) {
   try {
     switch ($p[0]) {
       'm' { $pt = New-Object DI+POINT; [void][DI]::GetCursorPos([ref]$pt); $x = [Math]::Max(0, [Math]::Min($W - 1, $pt.X + [int]$p[1])); $y = [Math]::Max(0, [Math]::Min($H - 1, $pt.Y + [int]$p[2])); [void][DI]::SetCursorPos($x, $y) }
-      'a' { [void][DI]::SetCursorPos([int]([int]$p[1] * ($W - 1) / 10000), [int]([int]$p[2] * ($H - 1) / 10000)) }
+      'a' { [void][DI]::SetCursorPos([int]([int]$p[1] * ($W - 1) / 10000), [int]([int]$p[2] * ($H - 1) / 10000)); Start-Sleep -Milliseconds 15 }
       'c' { $b = $p[1]; if ($b -eq 'd') { $b = 'l'; $n = 2 } else { $n = 1 }; for ($i = 0; $i -lt $n; $i++) { [DI]::mouse_event($flags[$b][0], 0, 0, 0, [UIntPtr]::Zero); [DI]::mouse_event($flags[$b][1], 0, 0, 0, [UIntPtr]::Zero) } }
       'd' { [DI]::mouse_event($flags[$p[1]][0], 0, 0, 0, [UIntPtr]::Zero) }
       'u' { [DI]::mouse_event($flags[$p[1]][1], 0, 0, 0, [UIntPtr]::Zero) }

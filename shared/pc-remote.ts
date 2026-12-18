@@ -63,3 +63,35 @@ export function createSender(post: PostFn, onError: (msg: string) => void, gapMs
     pending: () => queue.length,
   };
 }
+
+/** The biggest picture of the PC screen that fits a box, keeping its shape. */
+export function fitBox(cw: number, ch: number, iw: number, ih: number): { w: number; h: number } {
+  if (!(cw > 0 && ch > 0 && iw > 0 && ih > 0)) return { w: Math.max(cw, 1), h: Math.max(ch, 1) };
+  const s = Math.min(cw / iw, ch / ih);
+  return { w: iw * s, h: ih * s };
+}
+
+export type View = { scale: number; tx: number; ty: number };
+
+/** Keeps a zoomed picture from being dragged off the screen (it may never leave a gap at the edges). */
+export function clampView(v: View, cw: number, ch: number, bw: number, bh: number, maxScale = 5): View {
+  const scale = Math.max(1, Math.min(maxScale, v.scale));
+  const mx = Math.max(0, (bw * scale - cw) / 2), my = Math.max(0, (bh * scale - ch) / 2);
+  return { scale, tx: Math.max(-mx, Math.min(mx, v.tx)), ty: Math.max(-my, Math.min(my, v.ty)) };
+}
+
+/** Where on the PC screen (0 to 1 each way) a finger at px,py (inside the container) is touching, or null outside the picture. */
+export function toPc(px: number, py: number, cw: number, ch: number, bw: number, bh: number, v: View): { x: number; y: number } | null {
+  const u = (px - cw / 2 - v.tx) / v.scale, w = (py - ch / 2 - v.ty) / v.scale;
+  const x = 0.5 + u / bw, y = 0.5 + w / bh;
+  if (x < 0 || x > 1 || y < 0 || y > 1) return null;
+  return { x, y };
+}
+
+/** Zooms around a point of the container so the spot under the fingers stays under the fingers. */
+export function zoomAt(v: View, factor: number, px: number, py: number, cw: number, ch: number): View {
+  const scale = Math.max(1, Math.min(5, v.scale * factor));
+  const k = scale / v.scale;
+  const fx = px - cw / 2, fy = py - ch / 2;
+  return { scale, tx: fx - (fx - v.tx) * k, ty: fy - (fy - v.ty) * k };
+}

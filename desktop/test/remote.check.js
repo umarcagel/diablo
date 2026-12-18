@@ -18,6 +18,7 @@ test('every action becomes one safe line, unknown ones are refused', () => {
   assert.equal(lineFor({ k: 'shell', cmd: 'calc' }), null);
   assert.equal(lineFor(null), null);
   assert.ok(HELPER.includes('SendInput') && HELPER.includes('SetProcessDPIAware'));
+  assert.ok(HELPER.includes('SystemParametersInfo(0x57') && HELPER.includes('mouse_event(1, 1, 0'), 'wakes a hidden cursor');
 });
 
 test('input starts the helper once, batches go through, idle stops it, screens are cached briefly', async () => {

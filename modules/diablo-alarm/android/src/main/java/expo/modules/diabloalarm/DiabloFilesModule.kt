@@ -1,6 +1,7 @@
 package expo.modules.diabloalarm
 
 import android.content.Context
+import android.content.pm.ActivityInfo
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -18,6 +19,11 @@ class DiabloFilesModule : Module() {
     AsyncFunction("unlock") { title: String, promise: Promise -> Unlock.ask(ctx(), title, promise) }
     AsyncFunction("jobConflicts") { pathsJson: String, toFolder: String, move: Boolean -> return@AsyncFunction FileJobs.conflicts(pathsJson, toFolder, move) }
     AsyncFunction("jobStart") { kind: String, pathsJson: String, toFolder: String, policy: String, name: String -> return@AsyncFunction FileJobs.start(ctx(), kind, pathsJson, toFolder, policy, name) }
+    Function("screenTurn") { sideways: Boolean ->
+      val a = appContext.currentActivity
+      a?.runOnUiThread { a.requestedOrientation = if (sideways) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+      return@Function true
+    }
     Function("archiveProgress") { return@Function ArchiveTools.progress() }
     Function("archiveCancel") { return@Function ArchiveTools.cancelUnpack() }
     Function("jobStatus") { id: String -> return@Function FileJobs.status(id) }

@@ -1,10 +1,12 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Image, PanResponder, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { BackHandler, Image, PanResponder, Pressable, StatusBar, StyleSheet, Text, TextInput, View } from "react-native";
 
+import { PcScreenView } from "@/components/pc-screen-view";
 import { ScreenFade } from "@/components/screen-fade";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { ask } from "@/lib/link";
+import { nativeVoid } from "@/lib/phone-control";
 import { accelerate, createSender, type RemoteAction } from "@/shared/pc-remote";
 import type { Peer } from "@/shared/link";
 
@@ -29,6 +31,8 @@ export function PcRemotePanel({ peer, onClose }: { peer: Peer; onClose: () => vo
   const [text, setText] = useState("");
   const [shot, setShot] = useState<{ uri: string; w: number; h: number } | null>(null);
   const [box, setBox] = useState({ w: 1, h: 1 });
+  const [full, setFull] = useState(false);
+  const [land, setLand] = useState(true);
 
   const sender = useMemo(
     () =>
@@ -43,6 +47,20 @@ export function PcRemotePanel({ peer, onClose }: { peer: Peer; onClose: () => vo
     [peer],
   );
   const act = (a: RemoteAction) => sender.push(a, true);
+  // Move to the spot and click as one pair (a tap used to only move the cursor).
+  const tap = (x: number, y: number, b: "l" | "r") => { sender.push({ k: "abs", x, y }); sender.push({ k: "click", b }, true); };
+
+  // Full-screen: the phone turns sideways so the whole PC screen fits; back goes one step (out of full-screen).
+  useEffect(() => {
+    if (!full) return;
+    try { nativeVoid("screenTurn", land); } catch { /* the picture still works upright */ }
+    return () => { try { nativeVoid("screenTurn", false); } catch { /* ignore */ } };
+  }, [full, land]);
+  useEffect(() => {
+    if (!full) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => { setFull(false); return true; });
+    return () => sub.remove();
+  }, [full]);
 
   // The touchpad: one finger moves, a tap clicks, two fingers scroll, a two-finger tap is a right click.
   const pad = useRef({ lastX: 0, lastY: 0, t0: 0, moved: 0, maxTouches: 1, scrollAcc: 0 });
@@ -79,12 +97,12 @@ export function PcRemotePanel({ peer, onClose }: { peer: Peer; onClose: () => vo
 
   // The screen: a fresh picture a few times a second while this tab is open.
   useEffect(() => {
-    if (tab !== "screen") return;
+    if (tab !== "screen" && !full) return;
     let alive = true;
     (async () => {
       while (alive) {
         const t0 = Date.now();
-        const r = await ask(peer, { op: "rscreen", w: 720 });
+        const r = await ask(peer, { op: "rscreen", w: full ? 1100 : 720 });
         if (!alive) return;
         if (r.ok && typeof r.img === "string") { setShot({ uri: `data:image/jpeg;base64,${r.img}`, w: Number(r.w) || 16, h: Number(r.h) || 9 }); setProblem(""); }
         else setProblem(r.error || "The PC did not answer.");
@@ -92,7 +110,7 @@ export function PcRemotePanel({ peer, onClose }: { peer: Peer; onClose: () => vo
       }
     })();
     return () => { alive = false; };
-  }, [tab, peer]);
+  }, [tab, peer, full]);
 
   const sendText = (enter: boolean) => {
     if (!text) return;
@@ -167,8 +185,8 @@ export function PcRemotePanel({ peer, onClose }: { peer: Peer; onClose: () => vo
             {shot ? (
               <Pressable
                 onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
-                onPress={(e) => act({ k: "abs", x: e.nativeEvent.locationX / box.w, y: e.nativeEvent.locationY / box.h })}
-                onLongPress={(e) => { sender.push({ k: "abs", x: e.nativeEvent.locationX / box.w, y: e.nativeEvent.locationY / box.h }); sender.push({ k: "click", b: "r" }, true); }}
+                onPress={(e) => tap(Math.min(1, Math.max(0, e.nativeEvent.locationX / box.w)), Math.min(1, Math.max(0, e.nativeEvent.locationY / box.h)), "l")}
+                onLongPress={(e) => tap(Math.min(1, Math.max(0, e.nativeEvent.locationX / box.w)), Math.min(1, Math.max(0, e.nativeEvent.locationY / box.h)), "r")}
                 style={{ width: "100%", aspectRatio: shot.w / shot.h }}
               >
                 <Image source={{ uri: shot.uri }} style={{ width: "100%", height: "100%", borderRadius: 8 }} resizeMode="stretch" />
@@ -176,6 +194,7 @@ export function PcRemotePanel({ peer, onClose }: { peer: Peer; onClose: () => vo
             ) : <Text style={styles.hint}>Looking at the PC screen…</Text>}
             <Text style={styles.hint}>Tap to click · hold for right click. A few pictures a second, not video.</Text>
             <View style={styles.row}>
+              <IconBtn icon="fullscreen" label="Full screen" onPress={() => { setLand(true); setFull(true); }} />
               <IconBtn icon="keyboard-arrow-up" label="Scroll up" onPress={() => act({ k: "scroll", dy: 3 })} />
               <IconBtn icon="keyboard-arrow-down" label="Scroll down" onPress={() => act({ k: "scroll", dy: -3 })} />
               <IconBtn icon="keyboard" label="Keyboard" onPress={() => setTab("keys")} />
@@ -206,6 +225,12 @@ export function PcRemotePanel({ peer, onClose }: { peer: Peer; onClose: () => vo
           </View>
         ) : null}
       </View>
+      {full ? (
+        <>
+          <StatusBar hidden />
+          <PcScreenView shot={shot} landscape={land} onTap={tap} onRotate={() => setLand((v) => !v)} onKeys={() => { setFull(false); setTab("keys"); }} onClose={() => setFull(false)} />
+        </>
+      ) : null}
     </View>
   );
 }

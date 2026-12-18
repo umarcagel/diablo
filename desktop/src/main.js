@@ -33,7 +33,7 @@ function logError(where, e) { try { fs.appendFileSync(path.join(app.getPath('use
 process.on('uncaughtException', (e) => logError('uncaughtException', e));
 process.on('unhandledRejection', (e) => logError('unhandledRejection', e));
 
-let sidx = null; let streamer = null; let presence = null; let folderJob = null; const thumbMem = new Map(); let thumbBusy = 0; const thumbWait = []; let pendingRisk = null; let receivedSince = 0; let firewall = true; const activity = []; const contact = {}; let pairing = null; let netKey = ''; let keysWaitUntil = 0; let outbox = null; let win = null; let tray = null; let config = null; let phones = null; let server = null; let responder = null; let remote = null; let banner = null; let bannerNote = null; let bannerTimer = null; let chats = null;
+let sidx = null; let streamer = null; let presence = null; let folderJob = null; const thumbMem = new Map(); let thumbBusy = 0; const thumbWait = []; let pendingRisk = null; let receivedSince = 0; let firewall = true; const activity = []; const contact = {}; let pairing = null; let netKey = ''; let keysWaitUntil = 0; let outbox = null; let win = null; let tray = null; let config = null; let phones = null; let server = null; let responder = null; let remote = null; let banner = null; let bannerNote = null; let ring = null; let ringTimer = null; let bannerTimer = null; let chats = null;
 const recent = [];
 let busy = { state: 'idle' };
 let quitting = false;
@@ -471,11 +471,29 @@ function makeRemote(withBanner = true) {
           bannerNote.once('ready-to-show', () => { if (alive(bannerNote)) bannerNote.showInactive(); });
           clearTimeout(bannerTimer);
           bannerTimer = setTimeout(() => { if (alive(bannerNote)) bannerNote.destroy(); bannerNote = null; }, 4200);
+          // Backup in case Windows keeps its arrow hidden: a small click-through ring follows the cursor while it moves.
+          if (!ringTimer) {
+            let last = ''; let idleSince = Date.now();
+            ringTimer = setInterval(() => {
+              try {
+                const p = screen.getCursorScreenPoint(); const key = p.x + ',' + p.y;
+                if (key !== last) { last = key; idleSince = Date.now(); }
+                if (Date.now() - idleSince > 2500) { if (alive(ring)) ring.hide(); return; }
+                if (!alive(ring)) {
+                  ring = mk({ width: 44, height: 44, x: p.x - 22, y: p.y - 22 });
+                  ring.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<body style="margin:0;background:transparent"><div style="box-sizing:border-box;width:44px;height:44px;border:3px solid #A31621;border-radius:50%"></div></body>'));
+                  ring.once('ready-to-show', () => { if (alive(ring)) ring.showInactive(); });
+                } else { ring.setPosition(p.x - 22, p.y - 22); if (!ring.isVisible()) ring.showInactive(); }
+              } catch (e) { /* the ring is only a help */ }
+            }, 90);
+            if (ringTimer.unref) ringTimer.unref();
+          }
           if (tray) tray.setToolTip('Diablo: a phone is using this PC (Ctrl+Alt+Q stops it)');
         } else {
           clearTimeout(bannerTimer);
           if (alive(banner)) banner.destroy(); banner = null;
           if (alive(bannerNote)) bannerNote.destroy(); bannerNote = null;
+          clearInterval(ringTimer); ringTimer = null; if (alive(ring)) ring.destroy(); ring = null;
           if (tray) tray.setToolTip('Diablo');
         }
       } catch (e) { logError('remote banner', e); }
