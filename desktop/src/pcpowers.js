@@ -19,7 +19,7 @@ const s = (v, n = 300) => (typeof v === 'string' ? v : v == null ? '' : String(v
 function createPowers(ctx) {
   const home = path.resolve(ctx.home);
   const lower = (p) => (ctx.caseless === false ? p : p.toLowerCase());
-  const inHome = (p) => { const r = lower(path.resolve(p)); const h = lower(home); return (r === h || r.startsWith(h + path.sep)) && !/[\\/]appdata([\\/]|$)/i.test(r); };
+  const inHome = (p) => { const r = lower(path.resolve(p)); const h = lower(home); if (r !== h && !r.startsWith(h + path.sep)) return false; return !/^appdata([\\/]|$)/i.test(r.slice(h.length + 1)); };
   const state = { last: [] }; // files found or touched by the previous step ("$last")
   const journal = ctx.journal || { read: () => [], write: () => {} };
 
