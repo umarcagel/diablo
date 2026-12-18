@@ -20,6 +20,9 @@ const jobs = require('./jobs');
 const pcsec = require('./pcsec');
 const { downloadFolder, safe } = require('./folder');
 const { createStream, isMedia } = require('./stream');
+const { createPowers } = require('./pcpowers');
+const doctext = require('./doctext');
+const battery = require('./battery');
 const { createPresence } = require('./presence');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
@@ -266,14 +269,92 @@ async function runAction(a) {
   const r = await run(c[0], c[1]);
   return r.e ? 'Windows did not accept that.' : a.kind === 'shutdown' || a.kind === 'restart' ? 'Done. It happens in 30 seconds. Say “cancel the shutdown” to stop it.' : 'Done.';
 }
+// ---- Practical powers: plain sentences -> a plan from the AI -> fixed, checked powers (see pcpowers.js) ----
+let powers = null; let localInput = null; let pendingPlan = null;
+function startMenuDirs() { return [path.join(process.env.ProgramData || 'C:\\ProgramData', 'Microsoft', 'Windows', 'Start Menu', 'Programs'), path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs')]; }
+function findShortcut(name) {
+  const want = name.toLowerCase(); let best = null;
+  const walk = (dir, depth) => {
+    let items; try { items = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
+    for (const it of items) {
+      if (it.isDirectory() && depth < 3) walk(path.join(dir, it.name), depth + 1);
+      else if (/\.lnk$/i.test(it.name)) {
+        const n = it.name.replace(/\.lnk$/i, '').toLowerCase();
+        if (/uninstall|readme|help/.test(n) && !/uninstall|readme|help/.test(want)) continue;
+        const score = n === want ? 3 : n.startsWith(want) ? 2 : n.includes(want) ? 1 : 0;
+        if (score && (!best || score > best.score || (score === best.score && n.length < best.len))) best = { p: path.join(dir, it.name), score, len: n.length };
+      }
+    }
+  };
+  for (const d of startMenuDirs()) walk(d, 0);
+  return best ? best.p : null;
+}
+async function systemInfo() {
+  const lines = [];
+  const b = await battery.read().catch(() => ({ bat: -1 }));
+  lines.push(b.bat >= 0 ? 'Battery: ' + b.bat + '%' + (b.chg ? ' (charging)' : '') : 'Battery: none (a desktop PC)');
+  const gb = diskFreeGb(); if (typeof gb === 'number') lines.push('Free space: ' + gb + ' GB');
+  lines.push('Memory: ' + Math.round((os.totalmem() - os.freemem()) / 1073741824 * 10) / 10 + ' GB used of ' + Math.round(os.totalmem() / 1073741824 * 10) / 10 + ' GB');
+  lines.push('On for: ' + (os.uptime() >= 86400 ? Math.floor(os.uptime() / 86400) + ' days ' : '') + Math.floor((os.uptime() % 86400) / 3600) + ' hours');
+  if (process.platform === 'win32') { const r = await run('netsh', ['wlan', 'show', 'interfaces']); const m = /^\s*SSID\s*:\s*(.+)$/m.exec(r.out); lines.push(m ? 'Wi-Fi: ' + m[1].trim() : 'Wi-Fi: not connected'); }
+  return lines.join('\n');
+}
+async function takeScreenshot() {
+  const d = screen.getPrimaryDisplay(); const w = Math.round(d.size.width * d.scaleFactor); const h = Math.round(d.size.height * d.scaleFactor);
+  const { desktopCapturer } = require('electron');
+  const srcs = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: w, height: h } });
+  const img = srcs[0] && srcs[0].thumbnail; if (!img || img.isEmpty()) return null;
+  const dir = path.join(app.getPath('pictures'), 'Diablo screenshots'); fs.mkdirSync(dir, { recursive: true });
+  const f = path.join(dir, 'Screenshot ' + new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19) + '.png');
+  fs.writeFileSync(f, img.toPNG()); return f;
+}
+function getPowers() {
+  if (powers) return powers;
+  const jf = path.join(app.getPath('userData'), 'pc-actions.json');
+  powers = createPowers({
+    home: app.getPath('home'),
+    dirs: { downloads: app.getPath('downloads'), documents: app.getPath('documents'), desktop: app.getPath('desktop'), pictures: app.getPath('pictures'), videos: app.getPath('videos'), music: app.getPath('music') },
+    run, shellOpen, showInFolder: (p) => shell.showItemInFolder(p), openExternal: (u) => shell.openExternal(u),
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    hideWindow: () => { try { if (win && !win.isDestroyed()) win.minimize(); } catch (e) { /* ignore */ } },
+    keys: (k) => { if (!localInput) localInput = makeRemote(false); localInput.input({ k: 'key', key: k }); },
+    typeText: (t) => { if (!localInput) localInput = makeRemote(false); localInput.input({ k: 'text', text: t }); },
+    findShortcut, search: (q, l) => sidx.search(q, l), indexReady: () => sidx.info().files > 0, systemInfo, screenshot: takeScreenshot,
+    clipboardRead: () => clipboard.readText(), clipboardWrite: (t) => clipboard.writeText(t),
+    readText: (p) => doctext.readText(p),
+    summarize: async (text, name) => { const r = await askAI(config.getAi(), [{ role: 'user', content: 'Summarise this file (' + name + ') in plain words, in 6 short bullet points at most. Say what it is and the main things the reader must know.\n\n' + text }]); return r.ok ? r.text : ''; },
+    trash: (p) => shell.trashItem(p),
+    caseless: process.platform === 'win32',
+    journal: { read: () => { try { return JSON.parse(fs.readFileSync(jf, 'utf8')); } catch (e) { return []; } }, write: (l) => { try { fs.writeFileSync(jf, JSON.stringify(l)); } catch (e) { logError('journal', e); } } },
+  });
+  return powers;
+}
+const YES = /^(yes|yes please|confirm|do it|go ahead|ok|okay|sure)$/; const NO = /^(no|cancel|stop|never mind|don't|do not)$/;
 /** Plain commands are handled here, on this PC. Everything else goes to the AI. */
 async function pcCommand(text) {
   const t = String(text || '').trim().toLowerCase().replace(/[.!?]+$/, '');
-  if (pendingRisk && Date.now() < pendingRisk.until && /^(yes|confirm|do it|go ahead|yes please)$/.test(t)) { const a = pendingRisk.a; pendingRisk = null; return { ok: true, text: await runAction(a), provider: 'This PC' }; }
-  if (pendingRisk && /^(no|cancel|stop|never mind)$/.test(t)) { pendingRisk = null; return { ok: true, text: 'Okay, I will not do that.', provider: 'This PC' }; }
+  const P = getPowers();
+  if (pendingPlan && Date.now() < pendingPlan.until && YES.test(t)) { const p = pendingPlan; pendingPlan = null; return { ok: true, text: (await P.execute(p.steps)).text, provider: 'This PC' }; }
+  if (pendingPlan && NO.test(t)) { pendingPlan = null; return { ok: true, text: 'Okay, I will not do that.', provider: 'This PC' }; }
+  if (pendingRisk && Date.now() < pendingRisk.until && YES.test(t)) { const a = pendingRisk.a; pendingRisk = null; return { ok: true, text: await runAction(a), provider: 'This PC' }; }
+  if (pendingRisk && NO.test(t)) { pendingRisk = null; return { ok: true, text: 'Okay, I will not do that.', provider: 'This PC' }; }
+  if (P.isHelp(text)) return { ok: true, text: P.capabilities(), provider: 'This PC' };
+  if (P.isUndo(text)) return { ok: true, ...P.undoLast(), provider: 'This PC' };
+  if (P.isLog(text)) return { ok: true, ...P.history(), provider: 'This PC' };
   const a = control.parse(text); if (!a) return null;
   if (a.risky) { pendingRisk = { a, until: Date.now() + 60000 }; return { ok: true, text: a.label + '? Say “yes” to confirm, or “no”.', provider: 'This PC' }; }
   return { ok: true, text: await runAction(a), provider: 'This PC' };
+}
+/** Sentences that are not simple commands: the AI picks powers (or just answers), Diablo checks and runs them. */
+async function smartChat(list) {
+  const P = getPowers();
+  const r = await askAI(config.getAi(), list, fetch, P.toolPrompt());
+  if (!r.ok) return r;
+  const plan = P.parsePlan(r.text);
+  if (!plan.steps.length) return { ok: true, text: plan.reply || r.text, provider: r.provider };
+  const lead = plan.reply ? plan.reply + '\n' : '';
+  if (P.needsOk(plan.steps)) { pendingPlan = { steps: plan.steps, until: Date.now() + 90000 }; return { ok: true, text: lead + 'I will:\n' + P.describe(plan.steps) + '\nSay “yes” to go ahead, or “no”.', provider: r.provider }; }
+  return { ok: true, text: lead + (await P.execute(plan.steps)).text, provider: r.provider + ' + this PC' };
 }
 async function protectionCheck() {
   if (process.platform !== 'win32') return pcsec.summarize(null);
@@ -345,7 +426,7 @@ async function openRemote(pid, remote, name, size) {
 }
 
 /** The mouse/keyboard/screen helper for phones (see remote.js). */
-function makeRemote() {
+function makeRemote(withBanner = true) {
   return createRemote({
     spawnHelper: (script) => {
       const file = path.join(app.getPath('userData'), 'remote-helper.ps1');
@@ -370,6 +451,7 @@ function makeRemote() {
       }
     },
     onActive: (on) => {
+      if (!withBanner) return;
       try {
         if (on) {
           if (!banner || banner.isDestroyed()) {
@@ -481,7 +563,7 @@ function ipc() {
   });
   ipcMain.handle('clearKeys', () => { config.clearAi(); keysWaitUntil = 0; return state(); });
   ipcMain.handle('command', (e, pid, cmd, text) => (cmd === 'say' || cmd === 'openapp') ? phones.command(String(pid), cmd, String(text || '')) : { ok: false, error: 'Unknown command.' });
-  ipcMain.handle('chat', async (e, messages) => { const list = Array.isArray(messages) ? messages : []; const last = list[list.length - 1]; if (last && last.role === 'user') { const c = await pcCommand(last.content); if (c) return c; } return askAI(config.getAi(), list); });
+  ipcMain.handle('chat', async (e, messages) => { const list = Array.isArray(messages) ? messages : []; const last = list[list.length - 1]; if (last && last.role === 'user') { const c = await pcCommand(last.content); if (c) return c; } return smartChat(list); });
   ipcMain.handle('ring', (e, pid) => phones.ring(String(pid)));
   ipcMain.handle('pickAndSend', async (e, pid) => {
     const r = await dialog.showOpenDialog(win, { title: 'Send to phone', properties: ['openFile', 'multiSelections'] });
