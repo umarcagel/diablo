@@ -1,5 +1,5 @@
 /** Private sharing between the user's own phones: pairing codes, folders, received items, sizes. Pure logic, unit tested. */
-export type Peer = { pid: string; name: string; host: string; port: number };
+export type Peer = { pid: string; name: string; host: string; port: number; nick?: string; owner?: string };
 export type Pc = { id: string; name: string; seen: number };
 export type LinkConfig = { name: string; on: boolean; roots: string[]; peers: Peer[]; pcs: Pc[]; sort: boolean };
 export type Nearby = { host: string; port: number; name: string; pairing: boolean };

@@ -43,7 +43,7 @@ function render() {
   const w = $('warn'); w.hidden = !st.startupBlocked; w.textContent = st.startupBlocked ? 'Windows has switched Diablo off at startup. Open Task Manager → Startup apps → Diablo → Enable.' : '';
   const ph = $('phones'); ph.innerHTML = '';
   if (!st.phones.length) ph.innerHTML = '<div class="group pad hint">No device yet. Add a phone or another PC below.</div>';
-  $('tidyOn').checked = !!st.tidyOn; $('pcmdOn').checked = !!st.phoneCmds; $('remoteOn').checked = !!st.remoteOn; $('repOn').checked = !st.reportOff;
+  $('devTools').hidden = !(st.phones && st.phones.length); $('quietL').textContent = st.quiet ? 'Wake all my devices' : 'Quiet all my devices'; $('clipShareOn').checked = !!st.clipShare; if (document.activeElement !== $('myName')) $('myName').value = st.myName || ''; $('nsOn').checked = st.nightShiftOn !== false; $('tidyOn').checked = !!st.tidyOn; $('pcmdOn').checked = !!st.phoneCmds; $('remoteOn').checked = !!st.remoteOn; $('repOn').checked = !st.reportOff;
   $('findH').textContent = st.index && st.index.at ? `${st.index.files.toLocaleString()} files and ${st.index.docs} notes remembered` + (st.index.building ? ' (updating…)' : '') : (st.index && st.index.building ? 'Building the search memory… a few minutes' : 'Names, text files and your phones\' notes');
   const rb = $('repBox'); rb.hidden = !st.report; if (st.report) rb.innerHTML = `<div class="small">Report · ${esc(new Date(st.report.at).toLocaleString())}</div>` + st.report.lines.map((l) => `<div>${esc(l)}</div>`).join('');
   $('explorer').checked = st.explorer !== false; $('clipOn').checked = !st.clipOff;
@@ -58,6 +58,7 @@ function render() {
         ${p.kind === 'pc' ? '' : `<button class="tile" data-a="notes">${mi('edit_note')}Notes &amp; tasks</button>`}
         <button class="tile" data-a="clip">${mi('content_paste')}Send clipboard</button>
         <button class="tile" data-a="speed">${mi('speed')}Speed test</button>
+        <button class="tile" data-a="nick">${mi('edit')}Rename</button>
         ${p.kind === 'pc' ? '' : `<button class="tile" data-a="ring">${mi('notifications_active')}Ring it</button>
         <button class="tile" data-a="say">${mi('record_voice_over')}Say on phone</button>
         <button class="tile" data-a="openapp">${mi('open_in_new')}Open an app</button>`}
@@ -133,11 +134,13 @@ async function act(p, a) {
     say('Testing… about 10 seconds.'); const r = await api.speedTest(p.pid);
     say(r.ok ? `From ${p.name} ${r.fromPhone.toFixed(1)} MB/s · To ${p.name} ${r.toPhone.toFixed(1)} MB/s${r.wifi ? ` · ${r.wifi.band} Wi-Fi` : ''}. ${r.advice}` : (r.error || 'Speed test failed.'));
   }
+  else if (a === 'nick') { pendingCmd = 'nick'; row.hidden = false; inp.value = p.nick || ''; inp.placeholder = 'Your own name for this device'; inp.focus(); say('Only you see this name. ' + (p.owner && p.owner !== p.name ? 'Its owner calls it “' + p.owner + '”. ' : '') + 'Leave it empty to remove your name.'); }
   else if (a === 'look') openBrowse(p);
   else if (a === 'notes') openNotes(p);
   else if (a === 'say' || a === 'openapp') {
     pendingCmd = a; row.hidden = false; inp.placeholder = a === 'say' ? 'What should the phone say?' : 'Name of the app to open'; inp.focus(); say(a === 'say' ? 'Needs “Let my computer give simple commands” on the phone, and Diablo open.' : '');
   } else if (a === 'cmdgo') {
+    if (pendingCmd === 'nick') { st = await api.setNick(p.pid, inp.value); pendingCmd = null; row.hidden = true; render(); return; }
     const t = inp.value.trim(); if (!t || !pendingCmd) return;
     const r = await api.command(p.pid, pendingCmd, t); say(r.ok ? 'Sent. It works while Diablo is open on the phone.' : (r.error || 'Could not send.'));
     if (r.ok) { inp.value = ''; row.hidden = true; }
@@ -514,6 +517,17 @@ async function runSecure() {
 }
 $('pcmdOn').onchange = async (e) => { st = await api.setPhoneCmds(e.target.checked); };
 $('remoteOn').onchange = async (e) => { st = await api.setRemoteOn(e.target.checked); };
+$('clipShareOn').onchange = async (e) => { st = await api.setClipShare(e.target.checked); };
+$('quietBtn').onclick = async () => { const on = !st.quiet; await api.quietAll(on); st = await api.state(); render(); };
+$('copiesBtn').onclick = async () => {
+  const box = $('copies'); if (!box.hidden) { box.hidden = true; return; }
+  const l = await api.clipList(); box.hidden = false;
+  box.innerHTML = l.length ? l.map((x, i) => `<button class="row" data-c="${i}"><span class="t"><span class="l">${esc(x.text.slice(0, 80))}</span><span class="h">${esc(x.from)} · ${new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · tap to copy again</span></span></button>`).join('') : 'Nothing copied yet.';
+  box.onclick = async (e) => { const b = e.target.closest('[data-c]'); if (b) { await api.clipCopy(b.dataset.c); $('copiesH').textContent = 'Copied again.'; } };
+};
+$('myName').onchange = async (e) => { st = await api.setMyName(e.target.value); render(); };
+$('nsOn').onchange = async (e) => { st = await api.setNightShift(e.target.checked); };
+$('nsBtn').onclick = async () => { $('nsHint').textContent = 'Working… this can take a while'; const r = await api.runNightShift(); $('nsHint').textContent = (r.lines || []).join(' '); };
 $('tidyOn').onchange = async (e) => { st = await api.setTidy(e.target.checked); };
 $('repOn').onchange = async (e) => { st = await api.setReport(e.target.checked); };
 $('nightBtn').onclick = async () => { $('nightBtn').disabled = true; st = await api.runNight(); $('nightBtn').disabled = false; render(); };

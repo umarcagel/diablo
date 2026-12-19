@@ -297,5 +297,51 @@
   "title": "Night jobs and protection",
   "says": "Optional nightly tidy of Downloads, a morning report, and a PC protection check.",
   "covers": []
+ },
+ {
+  "id": "c-night-shift",
+  "on": "pc",
+  "title": "Night shift",
+  "says": "At night the PC copies your phones' new photos and videos (when the phone battery is at least 30%), skips duplicates, shrinks big photos and keeps a checked list of what is safe on the PC.",
+  "covers": []
+ },
+ {
+  "id": "p-free",
+  "on": "phone",
+  "title": "Free my phone",
+  "says": "Remove big videos (over a size you choose) from the phone once they are safely on the PC; they wait 7 days in the recycle folder, and a preview stays so you can bring them back from the PC.",
+  "covers": []
+ },
+ {
+  "id": "l-search-all",
+  "on": "link",
+  "title": "Search from any device",
+  "says": "The phone can search the PC's shared files and the notes and tasks of all paired phones, and the PC searches its files plus the phones' notes.",
+  "covers": []
+ },
+ {
+  "id": "l-quiet",
+  "on": "link",
+  "title": "Shared quiet time",
+  "says": "One tap quiets every paired device (PC sound off, phones on do not disturb with alarms still ringing) and another wakes them.",
+  "covers": [
+   "pc:quiet_all",
+   "pc:wake_all",
+   "tool:quiet_devices"
+  ]
+ },
+ {
+  "id": "l-clipboard",
+  "on": "link",
+  "title": "Shared clipboard",
+  "says": "Text you copy on one device can be put on the clipboards of your other devices (off by default, switch it on), with a list of recent copies. Phone to PC works while Diablo is open on the phone.",
+  "covers": []
+ },
+ {
+  "id": "l-names",
+  "on": "link",
+  "title": "Device names",
+  "says": "Name your own phone or PC, and give any paired device your own nickname. Your nickname is shown first, then the owner's name, then the standard name; a hidden ID keeps devices apart.",
+  "covers": []
  }
 ]

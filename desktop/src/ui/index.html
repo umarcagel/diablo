@@ -19,6 +19,11 @@
   <div id="fw" class="group" hidden><button class="row" id="fwBtn"><i class="mi">shield</i><span class="t"><span class="l">Allow Diablo through the Windows firewall</span><span class="h">Without this your phone cannot send files to this PC. Windows will ask once.</span></span></button></div>
   <h2>Your devices</h2>
   <div id="phones"></div>
+  <div class="group" id="devTools" hidden>
+    <button class="row" id="quietBtn"><i class="mi">volume_off</i><span class="t"><span class="l" id="quietL">Quiet all my devices</span><span class="h">Mutes this PC and puts your phones on do not disturb. Alarms still ring.</span></span></button>
+    <button class="row" id="copiesBtn"><i class="mi">content_paste</i><span class="t"><span class="l">Recent copies</span><span class="h" id="copiesH">Text you copied lately, on this PC or sent from a phone</span></span></button>
+    <div id="copies" class="pad" hidden></div>
+  </div>
 
   <h2>Search and care</h2>
   <div class="group">
@@ -27,6 +32,10 @@
     <div id="repBox" class="pad" hidden></div>
     <label class="row"><i class="mi">settings_remote</i><span class="t"><span class="l">Let my phones control this PC</span><span class="h">Open apps, volume, lock, find files. Shutdown and restart always ask here first. Off by default.</span></span><input type="checkbox" id="pcmdOn" class="switch"></label>
     <label class="row"><i class="mi">mouse</i><span class="t"><span class="l">Let my phones use this PC’s mouse and keyboard</span><span class="h">A phone can move the cursor, click, type and see the screen. Shows a red bar while in use, stops by itself when idle, and Ctrl+Alt+Q stops it at once. Off by default.</span></span><input type="checkbox" id="remoteOn" class="switch"></label>
+    <label class="row"><i class="mi">badge</i><span class="t"><span class="l">Name of this PC</span><span class="h">Your phones and other PCs see this name.</span></span><input id="myName" class="nameIn" maxlength="40" spellcheck="false"></label>
+    <label class="row"><i class="mi">sync_alt</i><span class="t"><span class="l">Share what I copy with my phones</span><span class="h">Text you copy here is put on your phones’ clipboards automatically. Off by default, because passwords you copy would travel too.</span></span><input type="checkbox" id="clipShareOn" class="switch"></label>
+    <label class="row"><i class="mi">bedtime</i><span class="t"><span class="l">Night shift</span><span class="h">At night the PC copies your phones’ new photos and videos here (phone battery 30% or more), skips duplicates and shrinks big photos. Never touches the originals.</span></span><input type="checkbox" id="nsOn" class="switch"></label>
+    <button class="row" id="nsBtn"><i class="mi">cloud_sync</i><span class="t"><span class="l">Run Night shift now</span><span class="h" id="nsHint">Copies new photos and videos from your phones now</span></span></button>
     <label class="row"><i class="mi">cleaning_services</i><span class="t"><span class="l">Tidy old downloads at night</span><span class="h">Moves files older than 14 days into “Diablo sorted”. Never deletes.</span></span><input type="checkbox" id="tidyOn" class="switch"></label>
     <label class="row"><i class="mi">wb_twilight</i><span class="t"><span class="l">Morning report</span><span class="h">A short note each morning about what happened</span></span><input type="checkbox" id="repOn" class="switch"></label>
     <button class="row" id="nightBtn"><i class="mi">play_arrow</i><span class="t"><span class="l">Run the night jobs now</span><span class="h">Rebuilds the search memory and writes a report</span></span></button>

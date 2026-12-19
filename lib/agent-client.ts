@@ -95,6 +95,7 @@ const TOOL_LABELS: Record<string, string> = {
   share_text_to_phone: "Preparing to put that on your other phone",
   ring_other_phone: "Preparing to ring your other phone",
   pc_do: "Asking your PC",
+  quiet_devices: "Changing quiet time",
   set_alarm: "Setting the alarm",
   phone_call: "Preparing the call",
   phone_text: "Preparing the text",

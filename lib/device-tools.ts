@@ -411,6 +411,7 @@ export async function executeDeviceTool(
       case "share_to_phone":
       case "share_text_to_phone":
       case "pc_do":
+      case "quiet_devices":
       case "ring_other_phone": {
         const { runPhoneLinkTool } = await import("./device-tools-link");
         let out;

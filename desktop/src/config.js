@@ -29,7 +29,13 @@ class Config {
   setHost(pid, host, port) { const p = this.data.peers[pid]; if (p) { p.host = host; p.port = port; this.save(); } }
   secretFor(pid) { const p = this.data.peers[pid]; if (!p) return null; try { return Buffer.from(this.unprotect(p.secret), 'base64'); } catch (e) { return null; } }
   peerKind(pid) { const p = this.data.peers[pid]; return p && p.kind === 'pc' ? 'pc' : 'phone'; }
-  peerName(pid) { const p = this.data.peers[pid]; return p ? p.name : ''; }
+  /** What this PC shows for a device: my own nickname for it first, then the name its owner chose, then the name it had when it paired. */
+  peerName(pid) { const p = this.data.peers[pid]; return p ? (p.nick || p.owner || p.name) : ''; }
+  peerNick(pid) { const p = this.data.peers[pid]; return p ? p.nick || '' : ''; }
+  peerOwnerName(pid) { const p = this.data.peers[pid]; return p ? p.owner || p.name : ''; }
+  setNick(pid, nick) { const p = this.data.peers[pid]; if (!p) return; const n = String(nick || '').trim().slice(0, 40); if (n) p.nick = n; else delete p.nick; this.save(); }
+  /** The device told us its own name: keep it (only saves when it changed). */
+  setOwner(pid, name) { const p = this.data.peers[pid]; const n = String(name || '').trim().slice(0, 40); if (!p || !n || p.owner === n) return; p.owner = n; this.save(); }
   /** The AI keys handed over by the phone, locked to the Windows account. */
   setAi(list) { this.data.ai = { at: Date.now(), providers: list.map((k) => ({ id: k.id, model: k.model || '', key: this.protect(k.apiKey) })) }; this.save(); }
   getAi() { const a = this.data.ai; if (!a) return []; const out = []; for (const k of a.providers || []) { try { out.push({ id: k.id, model: k.model, apiKey: this.unprotect(k.key) }); } catch (e) { /* skip */ } } return out; }

@@ -1,0 +1,14 @@
+import { NO_NAMES, displayName, parseNames, withNick, withOwner } from "../shared/device-names";
+let bad = 0;
+const ok = (c: boolean, m: string) => { console.log(c ? "✓" : "✗", m); if (!c) bad++; };
+let n = NO_NAMES;
+ok(displayName(n, "a", "SM-A135F") === "SM-A135F", "standard name when nothing else");
+n = withOwner(n, "a", "Ada's phone"); ok(displayName(n, "a", "SM-A135F") === "Ada's phone", "owner's name next");
+n = withNick(n, "a", "Kitchen phone"); ok(displayName(n, "a", "SM-A135F") === "Kitchen phone", "my nickname first");
+n = withOwner(n, "a", "Ada A13"); ok(displayName(n, "a", "x") === "Kitchen phone", "owner renaming never beats my nickname");
+ok(withOwner(n, "a", "Ada A13") === n, "no change gives the same object (nothing to save)");
+n = withNick(n, "a", "   "); ok(displayName(n, "a", "x") === "Ada A13", "empty nickname removes it");
+ok(displayName(withNick(NO_NAMES, "b", "Same"), "b", "q") === "Same" && displayName(withNick(withNick(NO_NAMES, "b", "Same"), "c", "Same"), "c", "q") === "Same", "two devices may share a name (ids tell them apart)");
+ok(parseNames("garbage") === NO_NAMES && parseNames(JSON.stringify(n)).owner.a === "Ada A13", "saved names load back");
+ok(withNick(NO_NAMES, "a", "x".repeat(99)).nick.a.length === 40, "names are kept short");
+if (bad) process.exit(1);

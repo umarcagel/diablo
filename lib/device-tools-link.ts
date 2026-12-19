@@ -40,6 +40,14 @@ async function runPcDo(a: Args, confirm: Confirm): Promise<Out> {
 
 export async function runPhoneLinkTool(name: string, a: Args, confirm: Confirm): Promise<Out> {
   if (name === "pc_do") return runPcDo(a, confirm);
+  if (name === "quiet_devices") {
+    const on = a.on === true || String(a.on) === "true";
+    if (!(await confirm(on ? "Make this phone, your other phone and your PC quiet?" : "Wake up this phone, your other phone and your PC?"))) return { ok: false, error: "The user declined.", summary: "You chose not to" };
+    const { quietAll } = await import("./shared-devices");
+    const r = await quietAll(on);
+    const bits = [r.own ? "this phone" : "", r.devices ? `${r.devices} other device${r.devices === 1 ? "" : "s"}` : ""].filter(Boolean);
+    return bits.length ? { ok: true, summary: `${on ? "Quiet" : "Awake"}: ${bits.join(" and ")}`, result: { own: r.own, devices: r.devices, total: r.total, needsDndAccess: !r.own } } : { ok: false, error: "Nothing could be reached.", summary: "No device reached" };
+  }
   const { peer, error } = pick(a);
   if (!peer) return { ok: false, error, summary: error ?? "No phone" };
   const no = (what: string): Out => ({ ok: false, error: "The user declined.", summary: `You chose not to ${what}` });

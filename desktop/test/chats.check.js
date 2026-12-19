@@ -14,3 +14,4 @@ test('chats survive a restart, new chat keeps the old one', () => {
   assert.strictEqual(c2.remove(o.list[0].id).length, 0);
   fs.writeFileSync(f, 'garbage'); assert.deepStrictEqual(createChats(f).load().msgs, []);
 });
+

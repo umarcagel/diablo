@@ -304,6 +304,12 @@ export default function HomeScreen() {
   const chat = useChatState();
   const [usedFeatures, setUsedFeatures] = useState<string[]>([]);
   useEffect(() => { void loadUsed().then(setUsedFeatures); }, []);
+  // Shared clipboard: while Diablo is open, text copied here goes to the other devices (only if switched on in Devices).
+  useEffect(() => {
+    let stop: (() => void) | null = null;
+    void import("@/lib/shared-devices").then((m) => { stop = m.startClipShare(); }).catch(() => undefined);
+    return () => { stop?.(); };
+  }, []);
   const openPhone = (start: "phone" | "ring" | "clipboard" | "add" | "voice" = "phone") => {
     void markUsed(start === "ring" ? "ring" : "phone");
     linkKeep.current = false;
@@ -1651,6 +1657,7 @@ export default function HomeScreen() {
       })();
       void import("@/lib/phone-control").then((m) => {
         m.purgeOldRecycle();
+        void import("@/lib/free-phone").then((f) => f.purgeExpired()).catch(() => undefined);
         void import("@/lib/google-backup").then((g) => g.maybeAutoBackup()).catch(() => undefined);
         return m.startIndexIfAllowed();
       }).catch(() => undefined);

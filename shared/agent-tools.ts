@@ -1389,6 +1389,16 @@ export const TOOLS: readonly ToolSpec[] = [
     },
   },
   {
+    name: "quiet_devices",
+    description:
+      "Quiet time: put this phone and every paired device (the other phone and the Windows PC) on quiet (do not disturb, PC sound off, alarms still ring), or wake them all up again. The user approves first.",
+    where: "device",
+    confirm: "ask",
+    params: {
+      on: { type: "boolean", description: "true to make everything quiet, false to wake everything up.", required: true },
+    },
+  },
+  {
     name: "ring_other_phone",
     description:
       "Make the user's other paired phone ring loudly so they can find it. The user approves first.",

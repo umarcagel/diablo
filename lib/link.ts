@@ -6,6 +6,7 @@ import { absolutePath } from "./storage-api";
 import type { SharedFile } from "../shared/share";
 
 import { kv } from "./storage";
+import { NO_NAMES, displayName, parseNames, withNick, withOwner, type Names } from "../shared/device-names";
 import { applyPoll, type PeerLive } from "../shared/peer-live";
 import { buildSnapshot, planNoteEdit, shareOn, SHARE_KEY, CMDS_KEY, cmdsOn, keyPackage, destFolder, isFullPath, toFullPath, parseSelfCheck, type SelfStep, folderUri, parseQueue, transferId, updateVersionOf, type QueueEntry, mergeReceived, parseConfig, parseNearby, parseReceived, RECEIVED_KEY, type LinkConfig, type Nearby, type Peer, type Received } from "../shared/link";
 
@@ -75,9 +76,27 @@ export function nativeLink(): Native | null {
 }
 export const hasLink = (): boolean => Platform.OS === "android" && !!nativeLink();
 
+// Device names: my own nickname first, then the owner's name, then the name from pairing (see shared/device-names.ts).
+const NAMES_KEY = "diablo.deviceNames";
+let names: Names = NO_NAMES;
+void kv.getItem(NAMES_KEY).then((raw) => { names = parseNames(raw); }).catch(() => undefined);
+export const setNickname = async (pid: string, nick: string): Promise<void> => {
+  names = withNick(names, pid, nick);
+  try { await kv.setItem(NAMES_KEY, JSON.stringify(names)); } catch { /* the name still works until the app closes */ }
+};
+const learnOwner = (pid: string, name: unknown): void => {
+  const next = withOwner(names, pid, String(name ?? ""));
+  if (next === names) return;
+  names = next;
+  void kv.setItem(NAMES_KEY, JSON.stringify(names)).catch(() => undefined);
+};
+const named = (p: Peer): Peer => ({ ...p, nick: names.nick[p.pid], owner: names.owner[p.pid] ?? p.name, name: displayName(names, p.pid, p.name) });
+
 export const getConfig = (): LinkConfig => {
   const n = nativeLink();
-  return n ? parseConfig(n.config()) : { name: "My phone", on: false, roots: [], peers: [], pcs: [], sort: true };
+  if (!n) return { name: "My phone", on: false, roots: [], peers: [], pcs: [], sort: true };
+  const c = parseConfig(n.config());
+  return { ...c, peers: c.peers.map(named) };
 };
 
 export type Reply = { ok: boolean; error?: string; [k: string]: unknown };
@@ -178,7 +197,7 @@ export const listQueue = (): QueueEntry[] => parseQueue(nativeLink()?.queueList(
 export const removeQueued = (id: string): void => nativeLink()?.queueRemove(id);
 export const retryQueued = (id = ""): void => nativeLink()?.queueRetry(id);
 export const ringPhone = (peer: Peer): Promise<Reply> => ask(peer, { op: "ring" });
-export const hello = (peer: Peer): Promise<Reply> => ask(peer, { op: "hello" });
+export const hello = async (peer: Peer): Promise<Reply> => { const r = await ask(peer, { op: "hello" }); if (r.ok) learnOwner(peer.pid, r.name); return r; };
 
 export type Entry = { n: string; d: boolean; s: number; p: string };
 export async function browse(peer: Peer, path: string): Promise<{ ok: boolean; error?: string; path: string; entries: Entry[] }> {
@@ -282,11 +301,17 @@ export async function pullInbox(): Promise<{ list: Received[]; paired: string[] 
   }
   const all = Array.isArray(raw) ? (raw as Array<{ kind?: string; title?: string; text?: string; auto?: boolean; due?: string; id?: string; base?: number; time?: string; repeat?: string }>) : [];
   // Notes and tasks typed on the PC go straight into Diablo.
-  const auto = all.filter((i) => i.auto && (i.kind === "note" || i.kind === "task" || i.kind === "noteedit" || i.kind === "taskdone" || i.kind === "alarm" || i.kind === "alarmdel" || i.kind === "command"));
+  const auto = all.filter((i) => i.auto && (i.kind === "note" || i.kind === "task" || i.kind === "noteedit" || i.kind === "taskdone" || i.kind === "alarm" || i.kind === "alarmdel" || i.kind === "command" || i.kind === "clip" || i.kind === "quiet"));
   if (auto.length) {
     const { addNote, addTask, updateNote, completeTask, loadTasks, loadNotes } = await import("./storage");
     for (const a of auto) {
       const text = String(a.text ?? "") || String(a.title ?? "");
+      if (a.kind === "clip") {
+        // The text is already on the clipboard (the link service did that); keep it in the recent copies.
+        void import("./shared-devices").then((m) => { m.noteReceivedClip(text); void m.rememberClip(text, String((a as { from?: string }).from ?? "")); });
+        continue;
+      }
+      if (a.kind === "quiet") { void kv.setItem("diablo.quietOn", text === "on" ? "1" : "0"); continue; }
       if (a.kind === "noteedit") {
         if (!a.id) continue;
         const cur = (await loadNotes(kv)).find((x) => x.id === String(a.id));
@@ -705,6 +730,7 @@ export async function pollPeers(peers: Peer[]): Promise<void> {
           if (found) { const f = JSON.parse(found) as { host: string; port: number }; r = asReply(await n.call(p.pid, f.host, f.port, JSON.stringify({ op: "hello" }), "", "")); }
         }
       } catch { r = null; }
+      if (r?.ok) learnOwner(p.pid, r.name);
       liveMap.set(p.pid, applyPoll(liveMap.get(p.pid), r, Date.now()));
     }),
   );

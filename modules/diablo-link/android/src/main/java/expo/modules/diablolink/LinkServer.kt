@@ -110,6 +110,23 @@ object LinkServer {
   }
   private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
 
+  /** Puts text another device copied onto this phone's clipboard. */
+  private fun applyClip(ctx: Context, text: String) {
+    if (text.isBlank()) return
+    try {
+      val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+      cm.setPrimaryClip(android.content.ClipData.newPlainText("Diablo", text))
+    } catch (e: Exception) { /* the text still reaches the recent-copies list */ }
+  }
+
+  /** Quiet time: do not disturb on (alarms still ring) or off. Needs the one-time Do not disturb access. */
+  private fun applyQuiet(ctx: Context, on: Boolean) {
+    try {
+      val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+      if (nm.isNotificationPolicyAccessGranted) nm.setInterruptionFilter(if (on) android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY else android.app.NotificationManager.INTERRUPTION_FILTER_ALL)
+    } catch (e: Exception) { /* no access: nothing changes */ }
+  }
+
   private fun reply(w: FrameWriter, o: JSONObject) { w.write(o.toString().toByteArray()); w.end() }
   private fun fail(w: FrameWriter, why: String) = reply(w, JSONObject().put("ok", false).put("error", why))
   private fun drain(r: FrameReader) { while (r.read().isNotEmpty()) { } }
@@ -249,8 +266,15 @@ object LinkServer {
         }
         "item" -> {
           drain(r)
-          Arrivals.notify(ctx, from, h.optString("title").take(60).ifBlank { "A " + h.optString("kind", "text") }, null)
-          Inbox.add(JSONObject().put("kind", h.optString("kind", "text").take(12)).put("title", h.optString("title").take(200)).put("text", h.optString("text").take(200000)).put("from", from))
+          val kind = h.optString("kind", "text").take(12)
+          // A copied text or a quiet-time signal is acted on at once and quietly: no pop-up, no inbox clutter.
+          val silent = kind == "clip" || kind == "quiet"
+          if (!silent) Arrivals.notify(ctx, from, h.optString("title").take(60).ifBlank { "A " + h.optString("kind", "text") }, null)
+          val item = JSONObject().put("kind", kind).put("title", h.optString("title").take(200)).put("text", h.optString("text").take(200000)).put("from", from)
+          if (silent) item.put("auto", true)
+          if (kind == "clip") applyClip(ctx, h.optString("text").take(5000))
+          if (kind == "quiet") applyQuiet(ctx, h.optString("text") == "on")
+          Inbox.add(item)
           reply(w, JSONObject().put("ok", true))
         }
         "ring" -> {

@@ -1,0 +1,15 @@
+import { addClip, decideShare, parseClips } from "../shared/shared-devices";
+let bad = 0;
+const ok = (c: boolean, m: string) => { console.log(c ? "✓" : "✗", m); if (!c) bad++; };
+let l = addClip([], "a", "PC", 1); l = addClip(l, "b", "PC", 2); l = addClip(l, "a", "Phone", 3);
+ok(l.length === 2 && l[0].text === "a" && l[0].from === "Phone", "same text moves to the front");
+let big = [] as ReturnType<typeof addClip>; for (let i = 0; i < 15; i++) big = addClip(big, "t" + i, "x", i);
+ok(big.length === 10 && big[0].text === "t14", "only the last ten are kept");
+ok(addClip([], "x".repeat(6000), "p", 1).length === 0 && addClip([], "  ", "p", 1).length === 0, "huge or empty text is ignored");
+let s = { last: "", received: "" };
+let d = decideShare(s, "hello"); ok(d.share, "a new copy is shared"); s = d.state;
+d = decideShare(s, "hello"); ok(!d.share, "the same text is not shared twice");
+s = { ...s, received: "from pc" }; d = decideShare(s, "from pc"); ok(!d.share, "text that came from another device is not sent back"); s = d.state;
+d = decideShare(s, "hello"); ok(d.share, "copying earlier text again counts");
+ok(parseClips("nope").length === 0 && parseClips(JSON.stringify([{ text: "z", from: "PC", at: 5 }]))[0].text === "z", "recent copies load back");
+if (bad) process.exit(1);

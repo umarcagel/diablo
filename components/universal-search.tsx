@@ -13,6 +13,8 @@ import { loadContacts } from "@/lib/people";
 import { findApp, launchApp, openDialer } from "@/lib/phone-actions";
 import { nativeBool } from "@/lib/phone-control";
 import { matchPeople, matchSettings, type PersonHit, type SettingsHit } from "@/shared/quick-search";
+import { DOWNLOAD_DIR, getFile, hasLink } from "@/lib/link";
+import { findPc, searchPc, type PcHit } from "@/lib/pc-link";
 import { searchEverything, type EverythingResult } from "@/lib/phone-search";
 import { kv } from "@/lib/storage";
 import { docKind } from "@/shared/docs";
@@ -200,6 +202,30 @@ export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks, filesOnly =
   }, [q, scope, filesOnly]);
   const hasQuick = quick.settings.length + quick.apps.length + quick.people.length > 0;
 
+  // The paired Windows PC answers too: its shared files and the notes it holds (including the other phones' notes).
+  const [pcHits, setPcHits] = useState<{ pc: string; hits: PcHit[] }>({ pc: "", hits: [] });
+  useEffect(() => {
+    const t = q.trim();
+    if (!hasLink() || filesOnly || scope !== "everything" || t.length < 3) { setPcHits({ pc: "", hits: [] }); return; }
+    let live = true;
+    const id = setTimeout(async () => {
+      const r = await searchPc(t).catch(() => null);
+      if (live) setPcHits(r && r.ok ? { pc: r.pc, hits: r.hits } : { pc: "", hits: [] });
+    }, 450);
+    return () => { live = false; clearTimeout(id); };
+  }, [q, scope, filesOnly]);
+  const openPcHit = async (h: PcHit) => {
+    if (h.k !== "f" || !h.p) return;
+    setNote(`Getting ${h.n} from your PC…`);
+    const pc = await findPc();
+    if (!pc) { setNote("Your PC is not reachable."); return; }
+    const dest = `${DOWNLOAD_DIR}/${h.n.replace(/[\\/:*?"<>|]/g, "_")}`;
+    const r = await getFile(pc, h.p, dest);
+    if (!r.ok) { setNote(String(r.error ?? "Could not get it.")); return; }
+    setNote("");
+    openItem(dest, false);
+  };
+
   const files = res?.files?.items ?? [];
 
   const openHit = (h: SearchHit) => {
@@ -353,6 +379,20 @@ export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks, filesOnly =
                 ))}
               </View>
             ) : null}
+          {pcHits.hits.length ? (
+            <View style={{ gap: 8 }}>
+              <Text style={styles.group}>On your PC ({pcHits.pc})</Text>
+              {pcHits.hits.slice(0, 12).map((h, i) => (
+                <Pressable key={`${h.k}${h.p ?? h.n}${i}`} accessibilityRole="button" onPress={() => void openPcHit(h)} style={styles.row}>
+                  <MaterialIcons name={h.k === "d" ? "folder" : h.k === "n" ? "sticky-note-2" : "insert-drive-file"} size={24} color={LOOK.accent} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.name} numberOfLines={1}>{h.n}</Text>
+                    <Text style={styles.meta} numberOfLines={1}>{h.k === "n" ? `${h.from ? `Note from ${h.from} · ` : "Note · "}${h.sn ?? ""}` : h.k === "d" ? (h.p ?? "") : `${formatBytes(h.s ?? 0)} · tap to get it`}</Text>
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
           {res && (res.notes.length || res.tasks.length) ? (
             <View style={{ gap: 8 }}>
               {res.notes.length ? <Text style={styles.group}>Notes ({res.notes.length})</Text> : null}

@@ -274,10 +274,10 @@ export const SKILLS: readonly Skill[] = [
     description: "Ask your paired Windows PC to open an app, folder or website, change the volume, lock, sleep, shut down, restart or find a file.",
     version: 1,
     prerequisites: "A Windows PC must be paired (Menu, Devices) and must have Let my phones control this PC switched on. Shut down and sleep are confirmed on the PC.",
-    tools: ["pc_do"],
+    tools: ["pc_do", "quiet_devices"],
     confirmation: "ask-before-changes",
     instructions:
-      "When the user wants something done on their Windows PC (open an app, folder or site, volume up or down or mute, lock, sleep, shut down, restart, find a file), call pc_do with the request in plain words, one action per call. The app asks the user to confirm each one, so do not ask again yourself. Report what the PC answered. If it says the PC does not allow it, tell the user to switch on Let my phones control this PC in Diablo for Windows.",
+      "When the user wants something done on their Windows PC (open an app, folder or site, volume up or down or mute, lock, sleep, shut down, restart, find a file), call pc_do with the request in plain words, one action per call. The app asks the user to confirm each one, so do not ask again yourself. Report what the PC answered. If it says the PC does not allow it, tell the user to switch on Let my phones control this PC in Diablo for Windows. For \"make everything quiet\" or \"wake everything up\" use quiet_devices (this phone, the other phone and the PC together).",
   },
 ];
 

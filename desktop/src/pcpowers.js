@@ -129,6 +129,14 @@ function createPowers(ctx) {
       const r = await ctx.phonesApi.send(w.pid, files);
       return { text: r && r.ok ? (r.queued ? 'Queued ' + r.queued + ' file' + (r.queued === 1 ? '' : 's') + ' for ' + w.name + '; they go when it is reachable.' : 'Sent ' + r.sent + ' file' + (r.sent === 1 ? '' : 's') + ' to ' + w.name + '.') : 'Sending to ' + w.name + ' did not work' + (r && r.error ? ': ' + r.error : '.') };
     } },
+    quiet_all: { tier: 'safe', args: '', doc: 'Make this PC and all paired phones quiet (sound off, phones on do not disturb; alarms still ring)', async run() {
+      if (!ctx.phonesApi || !ctx.phonesApi.quiet) return { text: 'I cannot do that here.' };
+      const n = await ctx.phonesApi.quiet(true); return { text: 'Quiet time is on for this PC' + (n ? ' and ' + n + ' other device' + (n === 1 ? '' : 's') : '') + '. Say “wake everything up” to end it.' };
+    } },
+    wake_all: { tier: 'safe', args: '', doc: 'End quiet time on this PC and all paired phones', async run() {
+      if (!ctx.phonesApi || !ctx.phonesApi.quiet) return { text: 'I cannot do that here.' };
+      const n = await ctx.phonesApi.quiet(false); return { text: 'Quiet time is over' + (n ? ' on this PC and ' + n + ' other device' + (n === 1 ? '' : 's') : ' on this PC') + '.' };
+    } },
     clipboard_set: { tier: 'safe', args: 'text', doc: 'Put text on the clipboard', async run(a) { ctx.clipboardWrite(s(a.text, 5000)); return { text: 'Copied.' }; } },
     summarize_file: { tier: 'safe', args: 'path ("$last" for the first file just found)', doc: 'Read a text, Word or PDF file and summarise it in plain words', async run(a) {
       const p = filesFrom(a.path)[0]; if (!p) return { text: 'I could not find that file.' };

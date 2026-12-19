@@ -21,6 +21,9 @@ const pcsec = require('./pcsec');
 const { downloadFolder, safe } = require('./folder');
 const { createStream, isMedia } = require('./stream');
 const { createPowers } = require('./pcpowers');
+const { createNightShift } = require('./nightshift');
+const { createClipWatch } = require('./clipwatch');
+const audio = require('./audio');
 const doctext = require('./doctext');
 const battery = require('./battery');
 const { createChats } = require('./chats');
@@ -138,12 +141,12 @@ function state() {
     autoStart: !config.data.autoStartOff,
     startupBlocked: startupBlocked(),
     roots: config.data.roots || [],
-    phones: config.peerIds().map((pid) => ({ pid, name: config.peerName(pid), kind: config.peerKind(pid), waiting: outbox ? outbox.count(pid) : 0, lastSeen: contact[pid] || 0, online: presence ? presence.status(pid).online : null, bat: presence ? presence.status(pid).bat : undefined, chg: presence ? !!presence.status(pid).chg : false, seenAt: presence ? presence.status(pid).lastSeen : 0 })),
+    phones: config.peerIds().map((pid) => ({ pid, name: config.peerName(pid), nick: config.peerNick(pid), owner: config.peerOwnerName(pid), kind: config.peerKind(pid), waiting: outbox ? outbox.count(pid) : 0, lastSeen: contact[pid] || 0, online: presence ? presence.status(pid).online : null, bat: presence ? presence.status(pid).bat : undefined, chg: presence ? !!presence.status(pid).chg : false, seenAt: presence ? presence.status(pid).lastSeen : 0 })),
     explorer: !config.data.explorerOff, clipOff: !!config.data.clipOff, activity, update: upd ? upd.get() : { state: 'idle' }, firewall, packaged: app.isPackaged,
     recent,
     version: app.getVersion(),
     hasKeys: config.getAi().length > 0,
-    index: sidx ? sidx.info() : { at: 0, files: 0, docs: 0, building: false }, tidyOn: !!config.data.tidyOn, phoneCmds: !!config.data.phoneCmds, remoteOn: !!config.data.remoteOn, reportOff: !!config.data.reportOff, report: config.data.report || null,
+    index: sidx ? sidx.info() : { at: 0, files: 0, docs: 0, building: false }, tidyOn: !!config.data.tidyOn, nightShiftOn: !config.data.nightShiftOff, clipShare: !!config.data.clipShare, quiet: quietNow, myName: config.name, nsLast: nightShiftObj ? nightShiftObj.lastRun() : 0, phoneCmds: !!config.data.phoneCmds, remoteOn: !!config.data.remoteOn, reportOff: !!config.data.reportOff, report: config.data.report || null,
     waitingKeys: Date.now() < keysWaitUntil,
   };
 }
@@ -197,6 +200,7 @@ function trayMenu() {
     items.push({ label: 'Send clipboard text to ' + n, click: async () => { const t = clipboard.readText(); if (!t) return notify('Clipboard is empty', 'Copy some text first.'); const r = await phones.sendText(pid, t, t.slice(0, 40), config.peerKind(pid) === 'pc' ? 'clip' : 'text'); notify(r.ok ? 'Sent to ' + n : 'Could not send', r.ok ? t.slice(0, 60) : (r.error || '')); } });
     if (config.peerKind(pid) !== 'pc') items.push({ label: 'Ring ' + n, click: () => phones.ring(pid) });
   }
+  if (config.peerIds().length) items.push({ label: quietNow ? 'Wake all my devices' : 'Quiet all my devices', click: () => quietAll(!quietNow) });
   const u = upd ? upd.get() : { state: 'idle' };
   if (u.state === 'ready') items.unshift({ label: 'Restart to update to ' + u.version, click: () => upd.installNow() });
   else if (u.state !== 'checking' && u.state !== 'downloading') items.unshift({ label: 'Check for updates', click: () => upd && upd.check({ install: true }) });
@@ -309,6 +313,49 @@ async function takeScreenshot() {
   const f = path.join(dir, 'Screenshot ' + new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19) + '.png');
   fs.writeFileSync(f, img.toPNG()); return f;
 }
+/** The folders a paired phone may look in: the ones chosen (or the receive folder), plus Night shift's checked copies. */
+const sharedRoots = () => [...((config.data.roots || []).length ? config.data.roots : [config.receiveDir]), path.join(config.receiveDir, 'Night shift')];
+
+// ---- Shared quiet time and the shared clipboard ----
+let quietNow = false;
+function setQuiet(on) {
+  quietNow = !!on;
+  if (process.platform !== 'win32') return Promise.resolve();
+  return run('powershell.exe', audio.ARGS(!!on)).catch((e) => logError('quiet', e));
+}
+async function quietAll(on) {
+  await setQuiet(on);
+  let n = 0;
+  for (const pid of config.peerIds()) { try { const r = await phones.sendText(pid, on ? 'on' : 'off', on ? 'Quiet' : 'Wake', 'quiet'); if (r && r.ok) n++; } catch (e) { /* others still get it */ } }
+  return n;
+}
+const clipWatch = createClipWatch({
+  read: () => clipboard.readText(),
+  onLocalCopy: (t) => {
+    if (!config.data.clipShare) return;
+    for (const pid of config.peerIds()) { const st = presence ? presence.status(pid) : {}; if (st.online === false) continue; phones.sendText(pid, t, t.slice(0, 40), 'clip').catch(() => {}); }
+  },
+});
+let nightShiftObj = null;
+function nightShift() {
+  if (nightShiftObj) return nightShiftObj;
+  nightShiftObj = createNightShift({
+    file: path.join(app.getPath('userData'), 'nightshift.json'),
+    phones: { list: (pid, p) => phones.list(pid, p), fetchFile: (pid, r, d, cb) => phones.fetchFile(pid, r, d, cb) },
+    peers: () => config.peerIds().map((pid) => ({ pid, name: config.peerName(pid), kind: config.peerKind(pid) })),
+    status: (pid) => (presence ? presence.status(pid) : {}),
+    destRoot: () => config.receiveDir,
+    shrink: async (f) => {
+      const before = fs.statSync(f).size; const img = nativeImage.createFromPath(f); if (img.isEmpty()) return null;
+      const sz = img.getSize(); const k = Math.min(1, 3000 / Math.max(sz.width, sz.height));
+      const out = (k < 1 ? img.resize({ width: Math.round(sz.width * k), height: Math.round(sz.height * k), quality: 'best' }) : img).toJPEG(85);
+      if (!/\.jpe?g$/i.test(f) || out.length > before * 0.7) return null;
+      fs.writeFileSync(f, out); return { saved: before - out.length };
+    },
+    minBat: 30,
+  });
+  return nightShiftObj;
+}
 function getPowers() {
   if (powers) return powers;
   const jf = path.join(app.getPath('userData'), 'pc-actions.json');
@@ -328,6 +375,7 @@ function getPowers() {
       list: () => config.peerIds().map((pid) => ({ pid, name: config.peerName(pid), kind: config.peerKind(pid), online: presence ? presence.status(pid).online : null, bat: presence ? presence.status(pid).bat : undefined, chg: presence ? !!presence.status(pid).chg : false })),
       ring: (pid) => phones.ring(pid),
       send: (pid, files) => sendMany(pid, files),
+      quiet: (on) => quietAll(on),
     },
     trash: (p) => shell.trashItem(p),
     caseless: process.platform === 'win32',
@@ -369,6 +417,24 @@ async function protectionCheck() {
   return pcsec.summarize(j);
 }
 function diskFreeGb() { try { const s = fs.statfsSync(app.getPath('home')); return Math.round((s.bavail * s.bsize) / 1073741824 * 10) / 10; } catch (e) { return undefined; } }
+async function nightShiftTick(force) {
+  if (config.data.nightShiftOff && !force) return null;
+  const h = new Date().getHours(); const today = new Date().toDateString();
+  if (!force && (h < 1 || h >= 6 || config.data.nsDay === today)) return null;
+  let r;
+  try { r = await nightShift().run({ force: !!force }); } catch (e) { logError('night shift', e); return null; }
+  if (!r || r.busy) return r;
+  const waiting = r.phones.some((p) => !['done', 'nothing new'].includes(p.state));
+  if (!waiting || force || h >= 5) config.set('nsDay', today);
+  const lines = nightShift().summary(r);
+  if (r.copied || force) {
+    const rep = config.data.report || { at: Date.now(), lines: [] };
+    config.set('report', { at: Date.now(), lines: [...lines, ...rep.lines.filter((l) => !/^Night shift/.test(l))] });
+    notify('Night shift', lines[0]);
+    if (win && !win.isDestroyed()) win.webContents.send('recent');
+  }
+  return r;
+}
 async function nightly(force) {
   if (!force && !jobs.due(Date.now(), config.data.lastNight || 0, 2)) return;
   config.set('lastNight', Date.now());
@@ -534,6 +600,14 @@ function ipc() {
   ipcMain.handle('setRemoteOn', (e, on) => { config.set('remoteOn', !!on); if (!on && remote) remote.stop(); return state(); });
   ipcMain.handle('setPhoneCmds', (e, on) => { config.set('phoneCmds', !!on); return state(); });
   ipcMain.handle('phoneGuard', async (e, pid) => { const r = await phones.snap(String(pid)); return r && r.ok ? { ok: true, guard: r.guard || null, off: !!r.off, name: config.peerName(String(pid)) } : { ok: false, error: (r && r.error) || 'Could not reach the phone.' }; });
+  ipcMain.handle('setNightShift', (e, on) => { config.set('nightShiftOff', !on); return state(); });
+  ipcMain.handle('runNightShift', async () => { const r = await nightShiftTick(true); return { ok: true, lines: r ? nightShift().summary(r) : ['Night shift is already running.'] }; });
+  ipcMain.handle('setNick', (e, pid, nick) => { config.setNick(String(pid), nick); return state(); });
+  ipcMain.handle('setMyName', (e, n) => { const v = String(n || '').trim().slice(0, 40); config.set('name', v || os.hostname()); return state(); });
+  ipcMain.handle('quietAll', async (e, on) => { const n = await quietAll(!!on); return { ok: true, devices: n }; });
+  ipcMain.handle('clipList', () => clipWatch.list());
+  ipcMain.handle('clipCopy', (e, i) => { const x = clipWatch.list()[Number(i)]; if (!x) return false; clipboard.writeText(x.text); clipWatch.received(x.text, x.from); return true; });
+  ipcMain.handle('setClipShare', (e, on) => { config.set('clipShare', !!on); return state(); });
   ipcMain.handle('setTidy', (e, on) => { config.set('tidyOn', !!on); return state(); });
   ipcMain.handle('setReport', (e, on) => { config.set('reportOff', !on); return state(); });
   ipcMain.handle('runNight', async () => { await nightly(true); return state(); });
@@ -688,13 +762,13 @@ app.whenReady().then(async () => {
   try { fs.mkdirSync(config.receiveDir, { recursive: true }); } catch (e) { /* chosen later */ }
   phones = createPhones(config);
   streamer = createStream({ range: (pid, remote, from, len, sink) => phones.range(pid, remote, from, len, sink) });
-  presence = createPresence({ ids: () => config.peerIds(), ping: (pid) => phones.ping(pid), emit: (e) => { if (win && !win.isDestroyed()) win.webContents.send('presence', e); } });
+  presence = createPresence({ ids: () => config.peerIds(), ping: async (pid) => { const r = await phones.ping(pid); if (r && r.name) config.setOwner(pid, r.name); return r; }, emit: (e) => { if (win && !win.isDestroyed()) win.webContents.send('presence', e); } });
   presence.start();
   outbox = createOutbox(config, phones, () => { if (win && !win.isDestroyed()) win.webContents.send('recent'); });
   server = createServer({
     outbox, config, pairingSecret: () => (pairingActive() ? codeSecret(pairing.code) : null),
     onPaired: (i) => { pairing = null; notify(i.kind === 'pc' ? 'PC connected' : 'Phone paired', i.name + ' is now connected.'); if (win && !win.isDestroyed()) win.webContents.send('recent'); },
-    onPairFail: () => { if (pairing && ++pairing.fails >= 5) pairing = null; }, version: app.getVersion(), roots: () => ((config.data.roots || []).length ? config.data.roots : [config.receiveDir]),
+    onPairFail: () => { if (pairing && ++pairing.fails >= 5) pairing = null; }, version: app.getVersion(), roots: () => sharedRoots(),
     onBusy: (b) => { busy = b; push(); },
     onContact: (pid) => { contact[pid] = Date.now(); if (presence) presence.seen(pid); },
     onFailed: (i) => addActivity({ dir: 'in', name: i.name, from: i.from, ok: false, error: i.error }),
@@ -702,9 +776,14 @@ app.whenReady().then(async () => {
     onItem: (i) => {
       if (i.kind === 'clip') {
         if (config.data.clipOff) return;
-        try { clipboard.writeText(String(i.text || '')); notify('Text from ' + (i.from || 'another device') + ' copied', String(i.text || '').slice(0, 80)); } catch (e) { logError('clip', e); }
+        try {
+          clipboard.writeText(String(i.text || '')); clipWatch.received(String(i.text || ''), i.from);
+          // A quiet, automatic copy needs no pop-up; only a single sent one does.
+          if (!config.data.clipShare) notify('Text from ' + (i.from || 'another device') + ' copied', String(i.text || '').slice(0, 80));
+        } catch (e) { logError('clip', e); }
         return;
       }
+      if (i.kind === 'quiet') { setQuiet(String(i.text) === 'on'); notify(String(i.text) === 'on' ? 'Quiet time' : 'Quiet time is over', (i.from || 'Another device') + (String(i.text) === 'on' ? ' made everything quiet.' : ' woke everything up.')); return; }
       if (i.kind === 'keys') {
         // Only accepted when this PC asked for them a moment ago.
         if (Date.now() > keysWaitUntil) return;
@@ -732,6 +811,24 @@ app.whenReady().then(async () => {
       if (!remote) remote = makeRemote();
       return i.op === 'rscreen' ? remote.screen(i.h) : remote.input(i.h);
     },
+    onAsk: async (i) => {
+      try {
+        if (i.op === 'nsinfo') { const v = nightShift().verified(i.pid, Math.max(0, Number(i.h.off) || 0), 300); return { ok: true, items: v.items, next: v.next, total: v.total, name: config.name }; }
+        if (i.op === 'psearch') {
+          const q = String(i.h.q || '').slice(0, 80); if (q.trim().length < 2) return { ok: true, results: [] };
+          const roots = sharedRoots();
+          const inRoots = (p) => { const lp = String(p || '').toLowerCase(); return roots.some((r) => { const lr = String(r).toLowerCase().replace(/[\\/]+$/, ''); return lp === lr || lp.startsWith(lr + '\\') || lp.startsWith(lr + '/'); }); };
+          const out = [];
+          for (const x of sidx.search(q, 60)) {
+            if (x.kind === 'file' || x.kind === 'folder') { if (inRoots(x.path)) out.push({ k: x.kind === 'folder' ? 'd' : 'f', n: String(x.name).slice(0, 120), p: x.path, s: x.size || 0, m: x.mtime || 0 }); }
+            else out.push({ k: 'n', n: String(x.name).slice(0, 120), from: String(x.from || '').slice(0, 40), sn: String(x.snippet || '').slice(0, 100) });
+            if (out.length >= 25) break;
+          }
+          return { ok: true, results: out, name: config.name };
+        }
+      } catch (e) { logError('ask', e); }
+      return { ok: false, error: 'This PC could not do that.' };
+    },
     onRing: (i) => { shell.beep(); notify((i.from || 'Phone') + ' is looking for you', 'Rang this PC'); showWindow(); },
   });
   const port = await server.start();
@@ -745,10 +842,13 @@ app.whenReady().then(async () => {
   try { globalShortcut.register('Control+Alt+D', showWindow); } catch (e) { /* hotkey taken */ }
   try { globalShortcut.register('Control+Alt+Space', () => { showWindow(); if (win) win.webContents.send('goto-chat'); }); } catch (e) { /* hotkey taken */ }
   setupUpdater();
+  setInterval(() => clipWatch.poll(), 1500);
   setTimeout(() => { sidx.ready.then(() => { if (!sidx.info().at) return sidx.build(); }).catch((e) => logError('index', e)); }, 90000);
   cleanTemp(); setInterval(cleanTemp, 3600 * 1000);
   setTimeout(() => nightly(false).catch((e) => logError('night', e)), 60000);
   setInterval(() => nightly(false).catch((e) => logError('night', e)), 15 * 60 * 1000);
+  setTimeout(() => nightShiftTick(false).catch((e) => logError('night shift', e)), 90000);
+  setInterval(() => nightShiftTick(false).catch((e) => logError('night shift', e)), 15 * 60 * 1000);
   setExplorerMenu(!config.data.explorerOff).catch((e) => logError('explorer', e));
   queueSend(sendArgs(process.argv));
   setTimeout(() => { ensureFirewall().catch((e) => logError('firewall', e)); }, 2500);

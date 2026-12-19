@@ -11,7 +11,7 @@ import { appAlert } from "@/lib/app-alert";
 import { runReconnect } from "@/lib/reconnect-flow";
 import { copyText } from "@/lib/clipboard";
 import { nextSample, speedText, type Sample } from "@/shared/transfer-speed";
-import { peerLive, pollPeers, clearNeedsReconnect, needsReconnect, DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, openFolder, ringPhone, hello, getShareNotes, setShareNotes, getCommands, setCommands, getAutoSend, getAutoTargets, setAutoTargets, setAutoSend, saveReceived, sendFile, sendItem, sendToPc, setSort, startPairing, startPcPairing, stopPairing, stopPcPairing, clipboardNow, listQueue, removeQueued, retryQueued, type Entry, PACK_OVER, batteryOk, checkPeer, runSelfCheck, refreshPeer, pullPending, sendTestFile, clearSendLog, manufacturer, networkInfo, openBatterySettings, packFiles, sendLog, type LogEntry } from "@/lib/link";
+import { setNickname, peerLive, pollPeers, clearNeedsReconnect, needsReconnect, DOWNLOAD_DIR, approvePc, ask, browse, fetchFile, fetchFolder, findNearby, getConfig, hasLink, joinPhone, nativeLink, progress, pullInbox, receiving, openFolder, ringPhone, hello, getShareNotes, setShareNotes, getCommands, setCommands, getAutoSend, getAutoTargets, setAutoTargets, setAutoSend, saveReceived, sendFile, sendItem, sendToPc, setSort, startPairing, startPcPairing, stopPairing, stopPcPairing, clipboardNow, listQueue, removeQueued, retryQueued, type Entry, PACK_OVER, batteryOk, checkPeer, runSelfCheck, refreshPeer, pullPending, sendTestFile, clearSendLog, manufacturer, networkInfo, openBatterySettings, packFiles, sendLog, type LogEntry } from "@/lib/link";
 import { addNote, addTask, kv } from "@/lib/storage";
 import { contactsVcf, fileSizeOf, removeFile } from "@/lib/link-extras";
 import { VoiceRecorder } from "@/components/note-voice";
@@ -20,6 +20,7 @@ import { openItem as openWithApp } from "@/lib/files-api";
 import { SHARE_CHOICES, destFolder, fileNameOf, formatCode, formatPin, humanSize, isShared, isValidCode, parentOf, parseScan, queueLine, whenLine, autoLabel, toggleTarget, type QueueEntry, percent, phoneQrText, titleOf, toggleShared, type LinkConfig, type Nearby, type Pc, type Peer, type Received } from "@/shared/link";
 import type { SharePayload } from "@/shared/share";
 import { RefreshButton } from "@/components/refresh-button";
+import { DevicesExtras } from "@/components/devices-extras";
 import { PcRemotePanel } from "@/components/pc-remote-panel";
 import { liveText } from "@/shared/peer-live";
 
@@ -588,6 +589,8 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
               <SheetRow icon="folder-shared" label="Share folders" hint={cfg.roots.length ? `${cfg.roots.length} folder${cfg.roots.length === 1 ? "" : "s"} can be looked in` : "None: your other phone cannot look in this one"} onPress={() => setFolders(true)} />
             </SheetGroup>
 
+            <DevicesExtras hasDevices={cfg.peers.length + cfg.pcs.length > 0} />
+
             {queue.length ? (
               <SheetGroup title="Waiting to send">
                 <SheetRow icon="refresh" label="Try all now" hint="Looks for your other phone again and sends straight away" onPress={() => { retryQueued(""); setNote("Trying now…"); setTimeout(() => setQueue(listQueue()), 1500); }} />
@@ -684,7 +687,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
             <SheetGroup>
               <SheetRow icon="sync" label="Refresh connection" hint="Looks for the phone again and keeps everything" onPress={() => { const p = peerSheet; setPeerSheet(null); void refreshOne(p); }} />
               <SheetRow icon="vpn-key" label="Reconnect with a code" hint="If it stopped working after a reinstall. Both phones show the same code" onPress={() => { const p = peerSheet; setPeerSheet(null); void runReconnect(p.pid, p.name, setNote); }} />
-              <SheetRow icon="edit" label="Rename" onPress={() => { setNameIn(peerSheet.name); setRename(peerSheet); setPeerSheet(null); }} />
+              <SheetRow icon="edit" label="Rename" hint="Your own name for it. Only you see it." onPress={() => { setNameIn(peerSheet.nick ?? ""); setRename(peerSheet); setPeerSheet(null); }} />
               <SheetRow icon="link-off" label="Unpair" danger onPress={() => unpair(peerSheet)} />
             </SheetGroup>
           </>
@@ -849,8 +852,10 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
       </Sheet>
 
       <Sheet visible={!!rename || myName} title={myName ? "Name of this phone" : "Rename"} onClose={() => { setRename(null); setMyName(false); }}>
+        {!myName && rename?.owner && rename.owner !== nameIn ? <Text style={styles.hint}>Its owner calls it “{rename.owner}”. Leave this empty to use that name.</Text> : null}
+        {myName ? <Text style={styles.hint}>Your other devices see this name when they connect.</Text> : null}
         <TextInput value={nameIn} onChangeText={setNameIn} placeholder="Name" placeholderTextColor="#A19D96" style={styles.codeInput} />
-        <Pressable accessibilityRole="button" disabled={!nameIn.trim()} onPress={() => { if (myName) nativeLink()?.setName(nameIn); else if (rename) nativeLink()?.setPeerName(rename.pid, nameIn); setRename(null); setMyName(false); void refresh(); }} style={[styles.primary, !nameIn.trim() && { opacity: 0.4 }]}>
+        <Pressable accessibilityRole="button" disabled={myName && !nameIn.trim()} onPress={() => { if (myName) nativeLink()?.setName(nameIn); else if (rename) void setNickname(rename.pid, nameIn); setRename(null); setMyName(false); void refresh(); }} style={[styles.primary, myName && !nameIn.trim() && { opacity: 0.4 }]}>
           <Text style={styles.primaryText}>Save</Text>
         </Pressable>
       </Sheet>
