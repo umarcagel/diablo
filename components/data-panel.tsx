@@ -7,6 +7,7 @@ import { Press as Pressable } from "@/components/press";
 import { MaterialIcons } from "@expo/vector-icons";
 
 import { clearShortcuts, learningOn, loadShortcuts, setLearningOn } from "@/lib/learned";
+import { brainOn, brainStats, forgetBrain, setBrainOn } from "@/lib/brain";
 import { Switch } from "react-native";
 import { askUnlock, lockEnabled, setLockEnabled } from "@/lib/app-lock";
 import { lockMessage } from "@/shared/app-lock";
@@ -57,9 +58,13 @@ export function DataPanel({ onClose, onConversationChanged, onOpenProactive, onO
     await setLockEnabled(v);
   };
   const [learnedN, setLearnedN] = useState(0);
+  const [brain, setBrain] = useState(true);
+  const [brainN, setBrainN] = useState(0);
   useEffect(() => {
     void learningOn().then(setLearn);
     void loadShortcuts().then((l) => setLearnedN(l.filter((x) => x.active).length));
+    void brainOn().then(setBrain);
+    void brainStats().then((b) => setBrainN(b.confirmed));
   }, []);
   const [importText, setImportText] = useState("");
   const [pending, setPending] = useState<{ backup: BackupFile; summary: ImportSummary } | null>(null);
@@ -279,6 +284,17 @@ export function DataPanel({ onClose, onConversationChanged, onOpenProactive, onO
           {learnedN ? (
             <Pressable android_disableSound accessibilityRole="button" onPress={() => void clearShortcuts().then(() => setLearnedN(0))} style={[styles.secondary, { marginTop: 8 }]}>
               <Text style={styles.secondaryText}>Forget what it learned</Text>
+            </Pressable>
+          ) : null}
+
+          <Text style={styles.section}>Diablo's own knowledge</Text>
+          <View style={{ alignItems: "center", flexDirection: "row", gap: 12 }}>
+            <Text style={[styles.body, { flex: 1 }]}>Diablo keeps learning general knowledge from AI providers, from its own study every few hours, and from your other devices. It answers by itself when it is sure.{brainN ? ` Sure of ${brainN} answers so far.` : ""} Cards, PINs, passwords and anything personal are never kept or shared.</Text>
+            <Switch accessibilityLabel="Diablo's own knowledge" value={brain} onValueChange={(v) => { setBrain(v); void setBrainOn(v); }} />
+          </View>
+          {brainN ? (
+            <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Forget what Diablo learned" onPress={() => void forgetBrain().then(() => setBrainN(0))} style={[styles.secondary, { marginTop: 8 }]}>
+              <Text style={styles.secondaryText}>Reset Diablo's knowledge</Text>
             </Pressable>
           ) : null}
 

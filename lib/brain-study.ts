@@ -1,0 +1,110 @@
+/** Diablo's study session (every 6 hours while the app is running or opened) and sharing what it knows with paired devices. */
+import { AppState } from "react-native";
+import { learn, shareable, type Fact } from "../shared/brain/knowledge";
+import { dueForStudy, nextCursor, planStudy, studyPrompt, usableStudyAnswer, STUDY_BUDGET } from "../shared/brain/study";
+import { brainOn, loadFacts, loadStudy, markDirty, mergeIncoming, saveFacts, saveStudy, takeDirty } from "./brain";
+import { chatWithFailover } from "./failover";
+import { ask, getConfig } from "./link";
+import { loadRuntimes } from "./providers-store";
+import { loadSettings } from "./settings";
+import { kv } from "./storage";
+
+let running = false;
+
+/** One study session. Safe to call any time; does nothing unless one is due (or `force`). */
+export async function runStudy(force = false): Promise<{ ran: boolean; learned: number; verified: number }> {
+  const none = { ran: false, learned: 0, verified: 0 };
+  if (running || !(await brainOn())) return none;
+  const state = await loadStudy();
+  if (!force && !dueForStudy(state)) return none;
+  running = true;
+  try {
+    const settings = await loadSettings(kv);
+    const runtimes = await loadRuntimes(settings);
+    if (!runtimes.length) return none;
+    let facts = await loadFacts();
+    const jobs = planStudy(facts, state, runtimes.map((r) => r.id), STUDY_BUDGET);
+    let learned = 0;
+    let verified = 0;
+    let asked = 0;
+    for (const job of jobs) {
+      const pick = job.kind === "verify" ? runtimes.find((r) => !job.avoid.includes(r.id)) : runtimes[(state.runs + asked) % runtimes.length];
+      if (!pick) continue;
+      try {
+        const { result } = await chatWithFailover(
+          { messages: [{ role: "user", content: studyPrompt(job.q) }], context: { timezone: undefined, allowedTools: [] } },
+          { providers: [pick], defaultId: pick.id, autoSwitch: false },
+        );
+        asked++;
+        const text = result.type === "final" ? result.text : "";
+        if (!usableStudyAnswer(text)) continue;
+        const before = facts;
+        facts = learn(facts, job.q, text, pick.id);
+        if (facts !== before) job.kind === "verify" ? verified++ : learned++;
+      } catch {
+        break; // a limit or an outage: stop quietly, try again next session
+      }
+    }
+    await saveFacts(facts);
+    await saveStudy({ ...state, last: Date.now(), runs: state.runs + 1, learned: state.learned + learned, verified: state.verified + verified, asked: state.asked + asked, cursor: nextCursor(state, jobs) });
+    void syncBrain();
+    return { ran: true, learned, verified };
+  } catch {
+    return none;
+  } finally {
+    running = false;
+  }
+}
+
+const batch = (facts: Fact[]): string => {
+  let list = facts;
+  let text = JSON.stringify({ reply: true, facts: list });
+  while (text.length > 150_000 && list.length > 5) { list = list.slice(0, Math.floor(list.length / 2)); text = JSON.stringify({ reply: true, facts: list }); }
+  return text;
+};
+
+/** Tell every paired device (phones and PC) what Diablo has learned; each one answers with what it knows. */
+export async function syncBrain(): Promise<number> {
+  try {
+    if (!(await brainOn())) return 0;
+    const out = shareable(await loadFacts(), 0, 80);
+    if (!out.length) return 0;
+    const text = batch(out);
+    const peers = getConfig().peers;
+    const sent = await Promise.all(peers.map((p) => ask(p, { op: "item", kind: "brain", title: "brain", text }).then((r) => r.ok).catch(() => false)));
+    return sent.filter(Boolean).length;
+  } catch { return 0; }
+}
+
+/** What another device sent: merge it, and answer with our own knowledge when it asked for that. */
+export async function receiveBrain(text: string, fromName: string): Promise<void> {
+  try {
+    if (!(await brainOn())) return;
+    const msg = JSON.parse(text) as { reply?: boolean; facts?: unknown[] };
+    if (!Array.isArray(msg.facts)) return;
+    await mergeIncoming(msg.facts.slice(0, 200));
+    if (msg.reply) {
+      const peer = getConfig().peers.find((p) => p.name === fromName || p.owner === fromName || p.nick === fromName);
+      const out = shareable(await loadFacts(), 0, 80);
+      if (peer && out.length) await ask(peer, { op: "item", kind: "brain", title: "brain", text: JSON.stringify({ reply: false, facts: out }) }).catch(() => undefined);
+    }
+  } catch { /* a bad message from another device is ignored */ }
+}
+
+/** While Diablo is open: check every few minutes whether a study session is due, and share new knowledge. */
+export function startBrain(): () => void {
+  let busy = false;
+  const tick = async () => {
+    if (busy || AppState.currentState !== "active") return;
+    busy = true;
+    try {
+      await runStudy();
+      if (takeDirty()) await syncBrain();
+    } finally { busy = false; }
+  };
+  const first = setTimeout(() => void tick(), 20_000);
+  const timer = setInterval(() => void tick(), 5 * 60_000);
+  const sub = AppState.addEventListener("change", (s) => { if (s === "active") setTimeout(() => void tick(), 3_000); });
+  markDirty();
+  return () => { clearTimeout(first); clearInterval(timer); sub.remove(); };
+}

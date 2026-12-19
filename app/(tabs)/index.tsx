@@ -22,6 +22,8 @@ import { recentVoiceDiagnostics } from "@/lib/voice/diagnostics";
 import { AlarmScreen } from "@/components/alarm-screen";
 import { runOffline, runPhone, OFFLINE_HINT } from "@/lib/offline-agent";
 import { recordLearning, tryShortcut } from "@/lib/learned";
+import { brainAnswer, brainFeedback, brainLearn } from "@/lib/brain";
+import { lastProvider } from "@/lib/direct";
 import { cacheAnswer, cachedAnswer, enqueueQuestion, isOnline, pendingCount, restorePending, takePending } from "@/lib/pending";
 import { refreshRates } from "@/lib/currency";
 import { ScoutPanel } from "@/components/scout-panel";
@@ -308,6 +310,12 @@ export default function HomeScreen() {
   useEffect(() => {
     let stop: (() => void) | null = null;
     void import("@/lib/shared-devices").then((m) => { stop = m.startClipShare(); }).catch(() => undefined);
+    return () => { stop?.(); };
+  }, []);
+  // Diablo's brain: studies and shares what it learned with paired devices every few hours while the app is open.
+  useEffect(() => {
+    let stop: (() => void) | null = null;
+    void import("@/lib/brain-study").then((m) => { stop = m.startBrain(); }).catch(() => undefined);
     return () => { stop?.(); };
   }, []);
   const openPhone = (start: "phone" | "ring" | "clipboard" | "add" | "voice" = "phone") => {
@@ -923,6 +931,16 @@ export default function HomeScreen() {
         setProgress(null);
         return;
       }
+      // Diablo's own knowledge: answers it has learned and trusts are given here, with no AI and no internet.
+      void brainFeedback(text);
+      const known = await brainAnswer(text);
+      if (known) {
+        setMessages((cur) => [...cur, makeMessage("assistant", known, "text")]);
+        speak(known);
+        setAgentBusy(false);
+        setProgress(null);
+        return;
+      }
     }
     try {
       const priv = mode === "private";
@@ -992,6 +1010,7 @@ export default function HomeScreen() {
       if (atts.length === 0) {
         void recordLearning(text, result.executed);
         if (result.executed.length === 0 && result.trace.length === 0) void cacheAnswer(text, result.text);
+        if (result.executed.length === 0 && result.trace.length === 0) void brainLearn(text, result.text, lastProvider() ?? "backend");
       }
       const reply = makeMessage("assistant", result.text, "text");
       setMessages((cur) => [...cur, ...traceMessages, reply]);

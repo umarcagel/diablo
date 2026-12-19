@@ -268,7 +268,7 @@ object LinkServer {
           drain(r)
           val kind = h.optString("kind", "text").take(12)
           // A copied text or a quiet-time signal is acted on at once and quietly: no pop-up, no inbox clutter.
-          val silent = kind == "clip" || kind == "quiet"
+          val silent = kind == "clip" || kind == "quiet" || kind == "brain"
           if (!silent) Arrivals.notify(ctx, from, h.optString("title").take(60).ifBlank { "A " + h.optString("kind", "text") }, null)
           val item = JSONObject().put("kind", kind).put("title", h.optString("title").take(200)).put("text", h.optString("text").take(200000)).put("from", from)
           if (silent) item.put("auto", true)

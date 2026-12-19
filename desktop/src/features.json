@@ -343,5 +343,12 @@
   "title": "Device names",
   "says": "Name your own phone or PC, and give any paired device your own nickname. Your nickname is shown first, then the owner's name, then the standard name; a hidden ID keeps devices apart.",
   "covers": []
+ },
+ {
+  "id": "b-brain",
+  "on": "phone",
+  "title": "Diablo's own knowledge",
+  "says": "Diablo has its own brain: it keeps general knowledge it learned from AI providers, from its own study every 6 hours, and from your other devices (phones and PC), and answers by itself without an AI key or internet when it is sure. Answers start tentative and are confirmed when two sources agree. Cards, PINs, passwords and personal or time-sensitive things are never kept or shared. Switch and reset are in Data.",
+  "covers": []
  }
 ]

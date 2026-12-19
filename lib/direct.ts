@@ -16,6 +16,10 @@ import { recordRequest } from "./usage";
 
 export const HAS_BACKEND = Boolean(API_BASE_URL);
 
+let lastProviderId: ProviderId | null = null;
+/** Which provider answered most recently (Diablo's brain records who taught it what). */
+export const lastProvider = (): ProviderId | null => lastProviderId;
+
 export const NEED_KEY_MESSAGE =
   "Add an AI provider key first: open the menu, choose AI providers, paste a key and tap Save. Free keys: https://aistudio.google.com/apikey (Gemini) or https://openrouter.ai/keys (OpenRouter).";
 
@@ -34,6 +38,7 @@ export async function directStep(
     onSwitch,
   });
   void recordRequest(provider);
+  lastProviderId = provider;
   return result;
 }
 

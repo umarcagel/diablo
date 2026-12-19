@@ -23,6 +23,9 @@ const { createStream, isMedia } = require('./stream');
 const { createPowers } = require('./pcpowers');
 const { createNightShift } = require('./nightshift');
 const { createClipWatch } = require('./clipwatch');
+const { createBrain } = require('./brain');
+let brainInst = null;
+const brainStore = () => brainInst || (brainInst = createBrain(path.join(app.getPath('userData'), 'brain.json')));
 const audio = require('./audio');
 const doctext = require('./doctext');
 const battery = require('./battery');
@@ -774,6 +777,10 @@ app.whenReady().then(async () => {
     onFailed: (i) => addActivity({ dir: 'in', name: i.name, from: i.from, ok: false, error: i.error }),
     onReceived: (i) => { addActivity({ dir: 'in', name: i.name, size: i.size, from: i.from, ok: true, path: i.path, speed: i.ms > 0 ? (i.bytes || i.size) / 1048576 / (i.ms / 1000) : 0 }); notify('Received from ' + (i.from || 'phone'), i.name); },
     onItem: (i) => {
+      if (i.kind === 'brain') {
+        try { const back = brainStore().receive(i.text); if (back) phones.sendText(i.pid, back, 'brain', 'brain').catch(() => {}); } catch (e) { logError('brain', e); }
+        return;
+      }
       if (i.kind === 'clip') {
         if (config.data.clipOff) return;
         try {

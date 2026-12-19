@@ -301,7 +301,7 @@ export async function pullInbox(): Promise<{ list: Received[]; paired: string[] 
   }
   const all = Array.isArray(raw) ? (raw as Array<{ kind?: string; title?: string; text?: string; auto?: boolean; due?: string; id?: string; base?: number; time?: string; repeat?: string }>) : [];
   // Notes and tasks typed on the PC go straight into Diablo.
-  const auto = all.filter((i) => i.auto && (i.kind === "note" || i.kind === "task" || i.kind === "noteedit" || i.kind === "taskdone" || i.kind === "alarm" || i.kind === "alarmdel" || i.kind === "command" || i.kind === "clip" || i.kind === "quiet"));
+  const auto = all.filter((i) => i.auto && (i.kind === "note" || i.kind === "task" || i.kind === "noteedit" || i.kind === "taskdone" || i.kind === "alarm" || i.kind === "alarmdel" || i.kind === "command" || i.kind === "clip" || i.kind === "quiet" || i.kind === "brain"));
   if (auto.length) {
     const { addNote, addTask, updateNote, completeTask, loadTasks, loadNotes } = await import("./storage");
     for (const a of auto) {
@@ -311,6 +311,7 @@ export async function pullInbox(): Promise<{ list: Received[]; paired: string[] 
         void import("./shared-devices").then((m) => { m.noteReceivedClip(text); void m.rememberClip(text, String((a as { from?: string }).from ?? "")); });
         continue;
       }
+      if (a.kind === "brain") { void import("./brain-study").then((m) => m.receiveBrain(text, String((a as { from?: string }).from ?? ""))); continue; }
       if (a.kind === "quiet") { void kv.setItem("diablo.quietOn", text === "on" ? "1" : "0"); continue; }
       if (a.kind === "noteedit") {
         if (!a.id) continue;
