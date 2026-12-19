@@ -30,6 +30,7 @@ class BootReceiver : BroadcastReceiver() {
     AlarmScheduler.rearmAll(context)
     KeepAliveService.startIfEnabled(context)
     Scout.rearm(context)
+    Study.rearm(context)
     IndexJob.ensure(context)
   }
 }

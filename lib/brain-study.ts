@@ -2,6 +2,7 @@
 import { AppState } from "react-native";
 import { learn, shareable, type Fact } from "../shared/brain/knowledge";
 import { dueForStudy, nextCursor, planStudy, studyPrompt, usableStudyAnswer, STUDY_BUDGET } from "../shared/brain/study";
+import { ingestBackground, syncBackgroundPlan } from "./brain-bg";
 import { brainOn, loadFacts, loadStudy, markDirty, mergeIncoming, saveFacts, saveStudy, takeDirty } from "./brain";
 import { chatWithFailover } from "./failover";
 import { ask, getConfig } from "./link";
@@ -98,7 +99,9 @@ export function startBrain(): () => void {
     if (busy || AppState.currentState !== "active") return;
     busy = true;
     try {
+      await ingestBackground();
       await runStudy();
+      await syncBackgroundPlan();
       if (takeDirty()) await syncBrain();
     } finally { busy = false; }
   };

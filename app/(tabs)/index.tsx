@@ -25,6 +25,8 @@ import { recordLearning, tryShortcut } from "@/lib/learned";
 import { brainAnswer, brainFeedback, brainLearn } from "@/lib/brain";
 import { confirmHabit, habitOffer, noteSaid } from "@/lib/brain-habits";
 import { learnPersonal, personalAnswer, personalLines } from "@/lib/brain-personal";
+import { routineCommand, routineOffer } from "@/lib/brain-routines";
+import { CreatorSealPanel } from "@/components/creator-seal-panel";
 import { lastProvider } from "@/lib/direct";
 import { cacheAnswer, cachedAnswer, enqueueQuestion, isOnline, pendingCount, restorePending, takePending } from "@/lib/pending";
 import { refreshRates } from "@/lib/currency";
@@ -250,6 +252,7 @@ export default function HomeScreen() {
   const [sizeOpen, setSizeOpen] = useState(false);
   const [scoutOpen, setScoutOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [sealOpen, setSealOpen] = useState(false);
   const [dataPanelOpen, setDataPanelOpen] = useState(false);
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
   const [draft, setDraft] = useState("");
@@ -316,7 +319,7 @@ export default function HomeScreen() {
   }, []);
   // Habits: around the time you usually ask for something, Diablo offers it (once a day).
   useEffect(() => {
-    const t = setTimeout(() => { void habitOffer().then((m) => { if (m) addMessage("assistant", m, "text"); }); }, 8000);
+    const t = setTimeout(() => { void habitOffer().then(async (m) => { const r = m ?? (await routineOffer()); if (r) addMessage("assistant", r, "text"); }); }, 8000);
     return () => clearTimeout(t);
   }, []);
   // Diablo's brain: studies and shares what it learned with paired devices every few hours while the app is open.
@@ -834,6 +837,18 @@ export default function HomeScreen() {
     const shown = text || (atts.length ? "Please look at the attached file and tell me what matters." : text);
     const userMessage = addMessage("user", atts.length ? `${shown}\n${attachmentNote(atts)}` : shown, kind);
     setDraft("");
+    if (atts.length === 0) {
+      if (/^open the sealing room[.!]*$/i.test(text.trim())) { setSealOpen(true); setVoiceState("idle"); return; }
+      // Routines: "yes" to an offer, or "run my morning routine" runs the saved steps one after another.
+      const rt = await routineCommand(text);
+      if (rt) {
+        setMessages((cur) => [...cur, makeMessage("assistant", rt.reply, "text")]);
+        speak(rt.reply);
+        for (const step of rt.run ?? []) await runTurnInner(step, kind);
+        setVoiceState("idle");
+        return;
+      }
+    }
     if (atts.length === 0) {
       const wanted = parseStyleCommand(text);
       if (wanted) {
@@ -2388,6 +2403,7 @@ export default function HomeScreen() {
         ) : null}
         {infoPage === "whatsnew" ? <InfoPanel eyebrow="UPDATED" title="What's new" sections={releaseSections(newReleases.length ? newReleases : RELEASES.slice(0, 4))} onClose={() => { setInfoPage(null); setNewReleases([]); }} /> : null}
         {infoPage === "guide" ? <InfoPanel eyebrow="FOR TESTERS" title="Tester guide" sections={[...TESTER_GUIDE]} onClose={() => setInfoPage(null)} /> : null}
+        {sealOpen ? <CreatorSealPanel onClose={() => setSealOpen(false)} /> : null}
         {searchOpen ? <UniversalSearch onClose={() => setSearchOpen(false)} onOpenNotes={() => goTo(() => setSearchOpen(false), () => setNotesOpen(true), () => setSearchOpen(true))} onOpenTasks={() => goTo(() => setSearchOpen(false), () => setInboxOpen(true), () => setSearchOpen(true))} /> : null}
         {scoutOpen ? <ScoutPanel settings={settings} onClose={() => finishChild(() => setScoutOpen(false))} /> : null}
         {notesOpen ? <NotesPanel onClose={() => finishChild(() => setNotesOpen(false))} onOpenPhoneNotes={() => goTo(() => setNotesOpen(false), () => setDevNotesOpen(true), () => setNotesOpen(true))} onOpenInbox={() => goTo(() => setNotesOpen(false), () => setInboxOpen(true), () => setNotesOpen(true))} /> : null}
