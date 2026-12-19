@@ -25,8 +25,45 @@ const { createNightShift } = require('./nightshift');
 const { createClipWatch } = require('./clipwatch');
 const { createBrain } = require('./brain');
 const { createStudy } = require('./study');
+const { createLocal } = require('./localai');
+const localAi = createLocal();
+let localSetupState = { phase: 'idle', pct: 0, msg: '' };
+async function askBest(keys, msgs, f, system) { const r = await askAI(keys, msgs, f, system); if (r.ok) return r; const l = await localAi.ask(msgs); return l.ok ? l : r; }
 let brainInst = null;
 let studyInst = null;
+async function setupLocalAi() {
+  if (localSetupState.phase === 'download' || localSetupState.phase === 'install' || localSetupState.phase === 'model') return;
+  const set = (phase, pct, msg) => { localSetupState = { phase, pct: pct || 0, msg: msg || '' }; };
+  try {
+    let st = await localAi.status();
+    if (!st.running) {
+      const home = process.env.LOCALAPPDATA || '';
+      const exe = path.join(home, 'Programs', 'Ollama', 'ollama.exe');
+      if (home && fs.existsSync(exe)) {
+        require('child_process').spawn(exe, ['serve'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+      } else {
+        set('download', 0, 'Downloading the local AI program…');
+        const file = path.join(app.getPath('temp'), 'OllamaSetup.exe');
+        const r = await fetch('https://ollama.com/download/OllamaSetup.exe');
+        if (!r.ok || !r.body) throw new Error('The download did not start.');
+        const total = Number(r.headers.get('content-length')) || 0; let got = 0;
+        const out = fs.createWriteStream(file);
+        for await (const chunk of r.body) { out.write(chunk); got += chunk.length; if (total) set('download', Math.round(got / total * 100), 'Downloading the local AI program…'); }
+        await new Promise((res, rej) => { out.end(); out.on('finish', res); out.on('error', rej); });
+        set('install', 0, 'Installing… this takes a minute.');
+        require('child_process').spawn(file, ['/SILENT'], { detached: true, stdio: 'ignore' }).unref();
+      }
+      for (let i = 0; i < 90 && !st.running; i++) { await new Promise((r) => setTimeout(r, 3000)); st = await localAi.status(); }
+      if (!st.running) throw new Error('The local AI did not start. Open the Ollama app once, then try again.');
+    }
+    if (!st.ready) {
+      set('model', 0, 'Downloading the AI model (about 1 GB)…');
+      const r = await localAi.pull((pct) => set('model', pct, 'Downloading the AI model (about 1 GB)…'));
+      if (!r.ok) throw new Error(r.error || 'The model download failed.');
+    }
+    set('ready', 100, 'Ready');
+  } catch (e) { logError('local ai setup', e); set('error', 0, String((e && e.message) || e)); }
+}
 const brainStudy = () => studyInst || (studyInst = createStudy({
   file: path.join(app.getPath('userData'), 'brain-study.json'), brain: brainStore(),
   getKeys: () => validKeys(config.getAi()), ask: (keys, msgs) => askAI(keys, msgs),
@@ -380,7 +417,7 @@ function getPowers() {
     findShortcut, search: (q, l) => sidx.search(q, l), indexReady: () => sidx.info().files > 0, systemInfo, screenshot: takeScreenshot,
     clipboardRead: () => clipboard.readText(), clipboardWrite: (t) => clipboard.writeText(t),
     readText: (p) => doctext.readText(p),
-    summarize: async (text, name) => { const r = await askAI(config.getAi(), [{ role: 'user', content: 'Summarise this file (' + name + ') in plain words, in 6 short bullet points at most. Say what it is and the main things the reader must know.\n\n' + text }]); return r.ok ? r.text : ''; },
+    summarize: async (text, name) => { const r = await askBest(config.getAi(), [{ role: 'user', content: 'Summarise this file (' + name + ') in plain words, in 6 short bullet points at most. Say what it is and the main things the reader must know.\n\n' + text }]); return r.ok ? r.text : ''; },
     phonesApi: {
       list: () => config.peerIds().map((pid) => ({ pid, name: config.peerName(pid), kind: config.peerKind(pid), online: presence ? presence.status(pid).online : null, bat: presence ? presence.status(pid).bat : undefined, chg: presence ? !!presence.status(pid).chg : false })),
       ring: (pid) => phones.ring(pid),
@@ -412,7 +449,7 @@ async function pcCommand(text) {
 /** Sentences that are not simple commands: the AI picks powers (or just answers), Diablo checks and runs them. */
 async function smartChat(list) {
   const P = getPowers();
-  const r = await askAI(config.getAi(), list, fetch, P.toolPrompt(require('./about').aboutText(config.peerIds().some((pid) => config.peerKind(pid) !== 'pc'))));
+  const r = await askBest(config.getAi(), list, fetch, P.toolPrompt(require('./about').aboutText(config.peerIds().some((pid) => config.peerKind(pid) !== 'pc'))));
   if (!r.ok) return r;
   const plan = P.parsePlan(r.text);
   if (!plan.steps.length) return { ok: true, text: plan.reply || r.text, provider: r.provider };
@@ -610,6 +647,8 @@ function ipc() {
   ipcMain.handle('setRemoteOn', (e, on) => { config.set('remoteOn', !!on); if (!on && remote) remote.stop(); return state(); });
   ipcMain.handle('setPhoneCmds', (e, on) => { config.set('phoneCmds', !!on); return state(); });
   ipcMain.handle('phoneGuard', async (e, pid) => { const r = await phones.snap(String(pid)); return r && r.ok ? { ok: true, guard: r.guard || null, off: !!r.off, name: config.peerName(String(pid)) } : { ok: false, error: (r && r.error) || 'Could not reach the phone.' }; });
+  ipcMain.handle('localStatus', async () => ({ ...localSetupState, ...(await localAi.status()) }));
+  ipcMain.handle('localSetup', async () => { setupLocalAi().catch((e) => logError('local ai', e)); return localSetupState; });
   ipcMain.handle('setNightShift', (e, on) => { config.set('nightShiftOff', !on); return state(); });
   ipcMain.handle('runNightShift', async () => { const r = await nightShiftTick(true); return { ok: true, lines: r ? nightShift().summary(r) : ['Night shift is already running.'] }; });
   ipcMain.handle('setNick', (e, pid, nick) => { config.setNick(String(pid), nick); return state(); });
@@ -827,6 +866,12 @@ app.whenReady().then(async () => {
     },
     onAsk: async (i) => {
       try {
+        if (i.op === 'llm') {
+          const msgs = (Array.isArray(i.h.messages) ? i.h.messages : []).slice(-12).map((m) => ({ role: m && m.role === 'assistant' ? 'assistant' : 'user', content: String((m && m.content) || '').slice(0, 2000) })).filter((m) => m.content.trim());
+          if (!msgs.length || msgs[msgs.length - 1].role !== 'user') return { ok: false, error: 'Nothing to answer.' };
+          const r = await localAi.ask(msgs);
+          return r.ok ? { ok: true, text: r.text.slice(0, 20000), provider: 'The AI on ' + config.name } : { ok: false, error: r.error };
+        }
         if (i.op === 'nsinfo') { const v = nightShift().verified(i.pid, Math.max(0, Number(i.h.off) || 0), 300); return { ok: true, items: v.items, next: v.next, total: v.total, name: config.name }; }
         if (i.op === 'psearch') {
           const q = String(i.h.q || '').slice(0, 80); if (q.trim().length < 2) return { ok: true, results: [] };

@@ -40,3 +40,14 @@ export async function checkedCopies(pc: Peer): Promise<{ ok: boolean; items: Bac
   }
   return { ok: true, items };
 }
+
+/** Asks the free local AI on the paired PC (used when no online AI can be reached). Returns the answer or null. */
+export async function askPcLocal(question: string): Promise<string | null> {
+  try {
+    const pc = await findPc();
+    if (!pc) return null;
+    const r = await ask(pc, { op: "llm", messages: [{ role: "user", content: question.slice(0, 2000) }] });
+    const text = r.ok ? String((r as { text?: unknown }).text ?? "").trim() : "";
+    return text || null;
+  } catch { return null; }
+}

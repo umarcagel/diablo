@@ -132,7 +132,7 @@ function createServer(ctx) {
           await reply(ctx.onRemote ? await ctx.onRemote({ from, pid, op: h.op, h }) : { ok: false, error: 'This PC cannot be used like that.' });
           break;
         }
-        case 'psearch': case 'nsinfo': {
+        case 'psearch': case 'nsinfo': case 'llm': {
           await r.drain();
           await reply(ctx.onAsk ? await ctx.onAsk({ from, pid, op: h.op, h }) : { ok: false, error: 'This PC cannot do that.' });
           break;

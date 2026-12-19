@@ -527,6 +527,9 @@ $('copiesBtn').onclick = async () => {
 };
 $('myName').onchange = async (e) => { st = await api.setMyName(e.target.value); render(); };
 $('nsOn').onchange = async (e) => { st = await api.setNightShift(e.target.checked); };
+const localText = (r) => r.phase === 'ready' || r.ready ? 'Ready. Diablo uses it when no online AI can be reached.' : r.phase === 'error' ? 'Could not finish: ' + r.msg + ' Tap to try again.' : r.phase === 'idle' || !r.phase ? 'A free AI that runs on this PC and helps when no online AI can be reached. About 1.5 GB, one time.' : (r.msg || 'Working…') + (r.pct ? ' ' + r.pct + '%' : '');
+api.localStatus().then((r) => { $('localHint').textContent = localText(r); }).catch(() => {});
+$('localBtn').onclick = async () => { await api.localSetup(); const tick = async () => { const r = await api.localStatus(); $('localHint').textContent = localText(r); if (['download', 'install', 'model'].includes(r.phase)) setTimeout(tick, 2000); }; tick(); };
 $('nsBtn').onclick = async () => { $('nsHint').textContent = 'Working… this can take a while'; const r = await api.runNightShift(); $('nsHint').textContent = (r.lines || []).join(' '); };
 $('tidyOn').onchange = async (e) => { st = await api.setTidy(e.target.checked); };
 $('repOn').onchange = async (e) => { st = await api.setReport(e.target.checked); };

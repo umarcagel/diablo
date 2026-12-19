@@ -1,0 +1,15 @@
+import { answer, extract, lines, parse, remember, type Personal } from "../shared/brain/personal";
+let bad = 0;
+const ok = (c: boolean, m: string) => { console.log(c ? "✓" : "✗", m); if (!c) bad++; };
+let p: Personal[] = [];
+const say = (t: string) => { const f = extract(t); if (f) p = remember(p, f, 1); return f; };
+ok(say("my sister is Amina")?.v === "Amina" && say("My mum's name is Grace Okoro.")?.k === "mother", "family facts are picked up, including mum = mother");
+ok(say("I live in Lagos")?.k === "home" && say("I work at CAGEL Solar")?.v === "CAGEL Solar" && say("i work as a solar engineer")?.v === "solar engineer", "home and work are picked up");
+ok(say("what is my sister's name?") === null && say("my pin is 4821") === null && say("my phone number is 08031234567") === null, "questions and private details are never kept");
+ok(say("my battery is low") === null && say("if my sister is late we leave") === null, "passing remarks are not kept");
+ok(answer(p, "what is my sister's name?") === "Your sister's name is Amina." && answer(p, "Who is my mother") === "Your mother is Grace Okoro.", "it answers questions about the person");
+ok(answer(p, "where do I live?") === "You live in Lagos." && answer(p, "what is my brother's name") === null, "unknown things are not guessed");
+say("my sister is Zainab");
+ok(p.filter((x) => x.k === "sister").length === 1 && answer(p, "who is my sister") === "Your sister is Zainab.", "a new value replaces the old one");
+ok(lines(p).some((l) => /Lives in Lagos/.test(l)) && parse("x").length === 0 && parse(JSON.stringify(p)).length === p.length, "lines for the AI and loading work");
+if (bad) process.exit(1);

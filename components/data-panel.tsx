@@ -8,6 +8,7 @@ import { MaterialIcons } from "@expo/vector-icons";
 
 import { clearShortcuts, learningOn, loadShortcuts, setLearningOn } from "@/lib/learned";
 import { brainOn, brainStats, forgetBrain, setBrainOn } from "@/lib/brain";
+import { forgetPersonal } from "@/lib/brain-personal";
 import { Switch } from "react-native";
 import { askUnlock, lockEnabled, setLockEnabled } from "@/lib/app-lock";
 import { lockMessage } from "@/shared/app-lock";
@@ -289,11 +290,11 @@ export function DataPanel({ onClose, onConversationChanged, onOpenProactive, onO
 
           <Text style={styles.section}>Diablo's own knowledge</Text>
           <View style={{ alignItems: "center", flexDirection: "row", gap: 12 }}>
-            <Text style={[styles.body, { flex: 1 }]}>Diablo keeps learning general knowledge from AI providers, from its own study every few hours, and from your other devices. It answers by itself when it is sure.{brainN ? ` Sure of ${brainN} answers so far.` : ""} Cards, PINs, passwords and anything personal are never kept or shared.</Text>
+            <Text style={[styles.body, { flex: 1 }]}>Diablo keeps learning general knowledge from AI providers, from its own study every few hours, and from your other devices. It answers by itself when it is sure.{brainN ? ` Sure of ${brainN} answers so far.` : ""} Things you tell it about yourself stay on this phone only. Cards, PINs, passwords and contact details are never kept or shared.</Text>
             <Switch accessibilityLabel="Diablo's own knowledge" value={brain} onValueChange={(v) => { setBrain(v); void setBrainOn(v); }} />
           </View>
           {brainN ? (
-            <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Forget what Diablo learned" onPress={() => void forgetBrain().then(() => setBrainN(0))} style={[styles.secondary, { marginTop: 8 }]}>
+            <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Forget what Diablo learned" onPress={() => void Promise.all([forgetBrain(), forgetPersonal()]).then(() => setBrainN(0))} style={[styles.secondary, { marginTop: 8 }]}>
               <Text style={styles.secondaryText}>Reset Diablo's knowledge</Text>
             </Pressable>
           ) : null}

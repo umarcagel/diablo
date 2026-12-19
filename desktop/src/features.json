@@ -357,5 +357,19 @@
   "title": "Habits",
   "says": "Diablo notices what you ask for again and again at about the same time of day (at least 3 days) and offers it around that time, once a day; say yes and it does it. Stays on the phone, never shared.",
   "covers": []
+ },
+ {
+  "id": "b-local-ai",
+  "on": "pc",
+  "title": "Local AI on this PC",
+  "says": "The PC can run a small free AI (Ollama) with a one-tap setup in settings (about 1.5 GB). Diablo uses it as a helper when no online AI provider can be reached, in the PC chat and for the phones: a phone with no reachable AI asks the AI on the paired PC. It is slower and less clever than the online providers.",
+  "covers": []
+ },
+ {
+  "id": "b-personal",
+  "on": "phone",
+  "title": "What Diablo knows about you",
+  "says": "When you tell Diablo things about your life (my sister is Amina, I live in Lagos, I work at ...), it remembers them on the phone only, updates them when you say something new, and answers questions about them without any AI. Never shared with other devices, never sent for study.",
+  "covers": []
  }
 ]

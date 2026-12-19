@@ -24,6 +24,7 @@ import { runOffline, runPhone, OFFLINE_HINT } from "@/lib/offline-agent";
 import { recordLearning, tryShortcut } from "@/lib/learned";
 import { brainAnswer, brainFeedback, brainLearn } from "@/lib/brain";
 import { confirmHabit, habitOffer, noteSaid } from "@/lib/brain-habits";
+import { learnPersonal, personalAnswer, personalLines } from "@/lib/brain-personal";
 import { lastProvider } from "@/lib/direct";
 import { cacheAnswer, cachedAnswer, enqueueQuestion, isOnline, pendingCount, restorePending, takePending } from "@/lib/pending";
 import { refreshRates } from "@/lib/currency";
@@ -816,7 +817,7 @@ export default function HomeScreen() {
   const touchTurn = useRef<(() => void) | null>(null);
   const runTurnInner = async (text: string, kind: "text" | "voice") => {
     text = confirmHabit(text);
-    if (attachmentsRef.current.length === 0) void noteSaid(text);
+    if (attachmentsRef.current.length === 0) { void noteSaid(text); void learnPersonal(text); }
     const myTurn = turnId.current;
     const mode = askModeRef.current;
     if (mode === "private" && attachmentsRef.current.length > 0) {
@@ -941,7 +942,7 @@ export default function HomeScreen() {
       }
       // Diablo's own knowledge: answers it has learned and trusts are given here, with no AI and no internet.
       void brainFeedback(text);
-      const known = await brainAnswer(text);
+      const known = (await personalAnswer(text)) ?? (await brainAnswer(text));
       if (known) {
         setMessages((cur) => [...cur, makeMessage("assistant", known, "text")]);
         speak(known);
@@ -952,7 +953,7 @@ export default function HomeScreen() {
     }
     try {
       const priv = mode === "private";
-      const memoryLines = priv ? [] : await selectMemoryLines(kv, text).catch(() => [] as string[]);
+      const memoryLines = priv ? [] : [...(await selectMemoryLines(kv, text).catch(() => [] as string[])), ...(await personalLines())].slice(0, 16);
       const history = toWireHistory(priv ? [userMessage] : [...messagesRef.current, userMessage]);
       const doc = !priv ? docChatRef.current : null;
       let sendAtts = atts;
@@ -1044,6 +1045,19 @@ export default function HomeScreen() {
         } catch {
           /* report the original problem below */
         }
+      }
+      // No online AI: the free local AI on the paired PC can still answer a plain question.
+      if (!handled && atts.length === 0 && text.trim().length >= 3) {
+        try {
+          const { askPcLocal } = await import("@/lib/pc-link");
+          const local = await askPcLocal(text);
+          if (local) {
+            const reply = `I couldn't reach the online AI, so I asked the AI on your PC.\n\n${local}`;
+            setMessages((cur) => [...cur, makeMessage("assistant", reply, "text")]);
+            speak(local);
+            handled = true;
+          }
+        } catch { /* fall through */ }
       }
       if (!handled) {
         const base = friendlyError(errorMessage(error, "Something went wrong. Please try again."));
