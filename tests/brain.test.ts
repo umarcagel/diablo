@@ -1,6 +1,7 @@
 import { isGeneral, isPrivate } from "../shared/brain/private";
 import { ANSWER_THRESHOLD, factId, feedback, learn, mergeFacts, parseFacts, prune, recall, shareable, similarity, sureEnough, tokens, used, type Fact } from "../shared/brain/knowledge";
 import { CURRICULUM, dueForStudy, emptyStudy, nextCursor, planStudy } from "../shared/brain/study";
+import { readFileSync } from "fs";
 let bad = 0;
 const ok = (c: boolean, m: string) => { console.log(c ? "✓" : "✗", m); if (!c) bad++; };
 const T0 = 1_700_000_000_000, DAY = 86400000;
@@ -51,5 +52,6 @@ ok(jobs[0].kind === "verify" && (jobs[0] as { avoid: string[] }).avoid.includes(
 ok(!planStudy(lonely, st, ["gemini"]).some((j) => j.kind === "verify"), "with one provider nothing is verified against itself");
 ok(jobs.some((j) => j.kind === "learn") && jobs.length <= 12 && !jobs.some((j) => j.kind === "learn" && /rainbow/i.test(j.q)), "new topics are added and already-known ones are skipped");
 ok(CURRICULUM.every((q) => isGeneral(q)), "every study question is general (nothing personal is ever sent)");
+ok(JSON.stringify(JSON.parse(readFileSync("desktop/src/curriculum.json", "utf8"))) === JSON.stringify(CURRICULUM), "the PC study list is the same as the phone's");
 ok(nextCursor(st, jobs) !== st.cursor, "the next session starts on new topics");
 if (bad) process.exit(1);

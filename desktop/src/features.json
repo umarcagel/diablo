@@ -348,7 +348,14 @@
   "id": "b-brain",
   "on": "phone",
   "title": "Diablo's own knowledge",
-  "says": "Diablo has its own brain: it keeps general knowledge it learned from AI providers, from its own study every 6 hours, and from your other devices (phones and PC), and answers by itself without an AI key or internet when it is sure. Answers start tentative and are confirmed when two sources agree. Cards, PINs, passwords and personal or time-sensitive things are never kept or shared. Switch and reset are in Data.",
+  "says": "Diablo has its own brain: it keeps general knowledge it learned from AI providers, from its own study every 6 hours, and from your other devices (phones and PC; the PC also studies every 6 hours by itself with its own AI keys, even when the phone is closed), and answers by itself without an AI key or internet when it is sure. Answers start tentative and are confirmed when two sources agree. Cards, PINs, passwords and personal or time-sensitive things are never kept or shared. Switch and reset are in Data.",
+  "covers": []
+ },
+ {
+  "id": "b-habits",
+  "on": "phone",
+  "title": "Habits",
+  "says": "Diablo notices what you ask for again and again at about the same time of day (at least 3 days) and offers it around that time, once a day; say yes and it does it. Stays on the phone, never shared.",
   "covers": []
  }
 ]

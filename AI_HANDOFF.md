@@ -911,3 +911,8 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 - lib/brain.ts (store in kv `diablo.brain.facts.v1`, brainAnswer before the AI call in app/(tabs)/index.tsx, brainLearn after a plain provider answer, brainFeedback from the user's next words), lib/brain-study.ts (runStudy, startBrain timer: checks every 5 min while Diablo is open, syncBrain, receiveBrain). Sharing uses item kind `brain` (silent in LinkServer.kt, handled in lib/link.ts); the PC (desktop/src/brain.js, test/brain.check.js pins the same fact ids) merges, stores brain.json and replies with what it knows.
 - Not built yet: planning/routines from habits (stage B), local model plug-in (E), reasoning over life data (F), PC-side study sessions, study while the app is closed. Phone study runs only while the app is open (Android gives no reliable background timer).
 - Every new feature goes in desktop/src/features.json (b-brain added).
+
+## 3.35.0 — Diablo's brain, release 2 (Windows 1.21.0)
+- Habits: shared/brain/habits.ts (+tests/habits.test.ts), lib/brain-habits.ts. Phrases said on >= 3 different days within a 75-minute window become a habit; offered once a day when the time comes (chat message on app open); "yes" runs it (confirmHabit at the top of runTurnInner in app/(tabs)/index.tsx). Local only, never shared.
+- PC study: desktop/src/study.js (every 6 h, budget 12 calls, verify with a different provider, then curriculum topics from desktop/src/curriculum.json which tests/brain.test.ts keeps identical to shared/brain/study.ts CURRICULUM), brain.js gained learn/planStudy; main.js runs it from a 10-minute timer and shares results with online phones (item kind `brain`).
+- Still to build: local model plug-in (release 3), personal knowledge layer (release 4).

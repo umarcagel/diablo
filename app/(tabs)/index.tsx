@@ -23,6 +23,7 @@ import { AlarmScreen } from "@/components/alarm-screen";
 import { runOffline, runPhone, OFFLINE_HINT } from "@/lib/offline-agent";
 import { recordLearning, tryShortcut } from "@/lib/learned";
 import { brainAnswer, brainFeedback, brainLearn } from "@/lib/brain";
+import { confirmHabit, habitOffer, noteSaid } from "@/lib/brain-habits";
 import { lastProvider } from "@/lib/direct";
 import { cacheAnswer, cachedAnswer, enqueueQuestion, isOnline, pendingCount, restorePending, takePending } from "@/lib/pending";
 import { refreshRates } from "@/lib/currency";
@@ -311,6 +312,11 @@ export default function HomeScreen() {
     let stop: (() => void) | null = null;
     void import("@/lib/shared-devices").then((m) => { stop = m.startClipShare(); }).catch(() => undefined);
     return () => { stop?.(); };
+  }, []);
+  // Habits: around the time you usually ask for something, Diablo offers it (once a day).
+  useEffect(() => {
+    const t = setTimeout(() => { void habitOffer().then((m) => { if (m) addMessage("assistant", m, "text"); }); }, 8000);
+    return () => clearTimeout(t);
   }, []);
   // Diablo's brain: studies and shares what it learned with paired devices every few hours while the app is open.
   useEffect(() => {
@@ -809,6 +815,8 @@ export default function HomeScreen() {
   const stopNow = useRef<(() => void) | null>(null);
   const touchTurn = useRef<(() => void) | null>(null);
   const runTurnInner = async (text: string, kind: "text" | "voice") => {
+    text = confirmHabit(text);
+    if (attachmentsRef.current.length === 0) void noteSaid(text);
     const myTurn = turnId.current;
     const mode = askModeRef.current;
     if (mode === "private" && attachmentsRef.current.length > 0) {

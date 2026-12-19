@@ -99,6 +99,36 @@ function mergeFacts(local, incoming, now) {
 }
 const shareable = (facts, limit) => facts.filter((f) => f.status !== 'disputed' && isGeneral(f.q, f.a)).sort((a, b) => b.updated - a.updated).slice(0, limit || 80);
 
+const trustOf = (f) => (f.status === 'disputed' ? 0 : Math.max(0, (f.status === 'confirmed' ? 0.95 : 0.55 + Math.min(0.2, f.good * 0.07)) - f.bad * 0.2));
+function learn(facts, q, a, source, now) {
+  now = now || Date.now();
+  const question = normalize(q); const answer = String(a == null ? '' : a).trim();
+  if (question.length < 8 || question.length > 200 || !isGeneral(question, answer) || !goodAnswer(answer) || tokens(question).length < 2) return facts;
+  const id = factId(question); const i = facts.findIndex((f) => f.id === id);
+  if (i < 0) { const f = { id, q: question, a: answer, by: [source], status: 'tentative', good: 0, bad: 0, uses: 0, agree: 0, conflict: 0, created: now, updated: now, lastUsed: 0 }; f.status = statusOf(f); return prune(facts.concat([f]), now); }
+  const cur = facts[i]; const same = agreeScore(cur.a, answer) >= 0.5; const next = { ...cur, updated: now };
+  if (cur.by.includes(source)) { if (cur.status === 'tentative' && !same) next.a = answer; }
+  else if (same) { next.agree = cur.agree + 1; next.by = cur.by.concat([source]).slice(-4); }
+  else next.conflict = cur.conflict + 1;
+  next.status = statusOf(next);
+  const out = facts.slice(); out[i] = next; return out;
+}
+function similarity(a, b) {
+  const ta = tokens(a), tb = tokens(b); if (!ta.length || !tb.length) return 0;
+  const nums = (t) => t.filter((x) => /^\d/.test(x)).join(','); if (nums(ta) !== nums(tb)) return 0;
+  const sb = new Set(tb); const inter = ta.filter((x) => sb.has(x)).length; const u = ta.length + tb.length - inter; return u ? inter / u : 0;
+}
+const knows = (facts, q) => facts.some((f) => similarity(q, f.q) >= 0.85 && trustOf(f) > 0);
+/** This session's questions: first re-check single-source answers with another provider, then new general topics. */
+function planStudy(facts, cursor, providerIds, curriculum, budget) {
+  const jobs = [];
+  if (providerIds.length >= 2) {
+    for (const f of facts.filter((x) => x.status === 'tentative' && x.agree === 0 && x.conflict === 0 && providerIds.some((p) => !x.by.includes(p))).sort((a, b) => a.updated - b.updated).slice(0, Math.ceil(budget / 2))) jobs.push({ kind: 'verify', q: f.q, avoid: f.by });
+  }
+  for (let i = 0; i < curriculum.length && jobs.length < budget; i++) { const q = curriculum[(cursor + i) % curriculum.length]; if (!knows(facts, q)) jobs.push({ kind: 'learn', q }); }
+  return jobs;
+}
+
 function createBrain(file) {
   let facts = [];
   try { const v = JSON.parse(fs.readFileSync(file, 'utf8')); if (Array.isArray(v)) facts = v; } catch (e) { /* first run */ }
@@ -113,8 +143,12 @@ function createBrain(file) {
       return msg.reply ? JSON.stringify({ reply: false, facts: shareable(facts, 80) }) : null;
     },
     count() { return facts.length; },
+    facts() { return facts; },
+    set(next) { facts = next; save(); },
+    learnFrom(q, a, source) { const n = learn(facts, q, a, source); if (n !== facts) { facts = n; save(); return true; } return false; },
+    shareable(limit) { return shareable(facts, limit); },
     confirmed() { return facts.filter((f) => f.status === 'confirmed').length; },
     all() { return facts; },
   };
 }
-module.exports = { createBrain, mergeFacts, shareable, factId, tokens, isGeneral, isPrivate };
+module.exports = { planStudy, learn, createBrain, mergeFacts, shareable, factId, tokens, isGeneral, isPrivate };

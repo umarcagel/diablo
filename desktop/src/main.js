@@ -24,7 +24,14 @@ const { createPowers } = require('./pcpowers');
 const { createNightShift } = require('./nightshift');
 const { createClipWatch } = require('./clipwatch');
 const { createBrain } = require('./brain');
+const { createStudy } = require('./study');
 let brainInst = null;
+let studyInst = null;
+const brainStudy = () => studyInst || (studyInst = createStudy({
+  file: path.join(app.getPath('userData'), 'brain-study.json'), brain: brainStore(),
+  getKeys: () => validKeys(config.getAi()), ask: (keys, msgs) => askAI(keys, msgs),
+  share: async () => { const text = JSON.stringify({ reply: true, facts: brainStore().shareable(80) }); for (const pid of config.peerIds()) { const st = presence ? presence.status(pid) : {}; if (st.online === false) continue; await phones.sendText(pid, text, 'brain', 'brain').catch(() => {}); } },
+}));
 const brainStore = () => brainInst || (brainInst = createBrain(path.join(app.getPath('userData'), 'brain.json')));
 const audio = require('./audio');
 const doctext = require('./doctext');
@@ -856,6 +863,9 @@ app.whenReady().then(async () => {
   setInterval(() => nightly(false).catch((e) => logError('night', e)), 15 * 60 * 1000);
   setTimeout(() => nightShiftTick(false).catch((e) => logError('night shift', e)), 90000);
   setInterval(() => nightShiftTick(false).catch((e) => logError('night shift', e)), 15 * 60 * 1000);
+  // Diablo's brain studies on the PC every 6 hours (first check a few minutes after start).
+  setTimeout(() => brainStudy().run(false).catch((e) => logError('brain study', e)), 3 * 60 * 1000);
+  setInterval(() => brainStudy().run(false).catch((e) => logError('brain study', e)), 10 * 60 * 1000);
   setExplorerMenu(!config.data.explorerOff).catch((e) => logError('explorer', e));
   queueSend(sendArgs(process.argv));
   setTimeout(() => { ensureFirewall().catch((e) => logError('firewall', e)); }, 2500);
