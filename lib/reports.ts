@@ -1,4 +1,5 @@
 /** Diablo writes its own reports and weekly ideas as notes, then tells the person the title. */
+import { guessLine } from "./anticipate";
 import { usualLines } from "./screen-use";
 import { IDEAS_EVERY_MS, REPORT_NOTEBOOK, findingsNote, ideasFrom, ideasNote, ideasPrompt, noteAnnouncement, parseIdeas, type Signals } from "../shared/reports";
 import type { Finding } from "../shared/self-review";
@@ -41,7 +42,7 @@ export async function signals(): Promise<Signals> {
     gaps: await loadPhraseGaps(), lessons: await loadLessons(kv), findings: await loadFindings(),
     practised: stats.practised, right: stats.right, learned: stats.learned,
     facts: (await brainStats()).total, habits: Math.floor((await count("diablo.habits.events.v1")) / 10), routines: await count("diablo.routines.v1"),
-    usual: await usualLines(),
+    usual: await usualLines(), guess: await guessLine(),
     backupAgeDays: last ? Math.floor((Date.now() - last) / 86_400_000) : null,
   };
 }

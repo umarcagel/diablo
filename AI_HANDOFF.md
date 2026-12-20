@@ -950,3 +950,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.43.0 — usage learning (+ Windows 1.24.0 backup prune)
 - shared/usage.ts + lib/screen-use.ts: `noteUsed(menuItem)` from `selectMenuItem` in index.tsx records screen name + minute of day (kv `diablo.usage.v1`, in MEMORY_KEYS); `usuals()` finds screens opened on >=4 days within a 2 h window; lines feed Signals.usual (weekly ideas) and AI memoryLines (max 2). No content is stored.
 - desktop/src/backup-prune.js: nightly job keeps newest 7 `Diablo memory backup YYYY-MM-DD.dmem` per folder under the receive folder, rest to Recycle Bin.
+
+## 3.44.0 — asks before you ask
+- shared/anticipate.ts (pure: suggest/resolve/score) + lib/anticipate.ts (kv `diablo.predict.v1`, in MEMORY_KEYS). `anticipate()` runs after habitOffer/routineOffer on app open and on AppState active; max 3/day, 3 h apart. Guess kinds: task due/late, usual screen (from shared/usage.ts), unfinished note. A usual-screen guess is a hit if that screen is opened within 45 min; task/note guesses within 2 days. Kind+ref switched off after 5 tries with <30% hits. Weekly ideas note carries `Signals.guess`.

@@ -23,6 +23,7 @@ export type Signals = {
   habits: number;
   routines: number;
   backupAgeDays: number | null; // null = never backed up
+  guess?: string | null; // how often its guesses before being asked came true
   usual?: string[]; // screens he opens at about the same time most days
 };
 
@@ -49,7 +50,7 @@ export function ideasFrom(s: Signals): Idea[] {
 
 export function ideasNote(ideas: Idea[], extra: string[], s: Signals, now: Date): { title: string; text: string } {
   const lines: string[] = [`Diablo's ideas for the week of ${dayLabel(now)}.`, ""];
-  lines.push(`What I measured: ${s.facts} things in my own knowledge, ${s.learned} phrasings learned from practice, ${s.lessons.length} corrections remembered.`, "");
+  lines.push(`What I measured: ${s.facts} things in my own knowledge, ${s.learned} phrasings learned from practice, ${s.lessons.length} corrections remembered.${s.guess ? ` ${s.guess}` : ""}`, "");
   if (ideas.length) { lines.push("From my own numbers:"); ideas.forEach((i, n) => lines.push(`${n + 1}. ${i.title}`, `   ${i.why}`)); lines.push(""); }
   if (extra.length) { lines.push("Ideas from the AI helpers, to make me better:"); extra.forEach((e, n) => lines.push(`${n + 1}. ${e}`)); lines.push(""); }
   if (!ideas.length && !extra.length) lines.push("Nothing stands out this week. I will keep learning.", "");

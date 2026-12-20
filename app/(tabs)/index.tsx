@@ -32,6 +32,7 @@ import { bugReport, clearFindings, runSelfReview } from "@/lib/self-review";
 import { onAnnounce } from "@/lib/announce";
 import { reportFindings } from "@/lib/reports";
 import { reviewCommand } from "@/shared/self-review";
+import { anticipate } from "@/lib/anticipate";
 import { noteUsed, usualLines } from "@/lib/screen-use";
 import { confirmHabit, habitOffer, noteSaid } from "@/lib/brain-habits";
 import { learnPersonal, personalAnswer, personalLines } from "@/lib/brain-personal";
@@ -329,8 +330,9 @@ export default function HomeScreen() {
   // Habits: around the time you usually ask for something, Diablo offers it (once a day).
   useEffect(() => {
     const sr = setTimeout(() => { void runSelfReview().then((r) => { if (r && r.found.length) void reportFindings(r.found); }); }, 20000);
-    const t = setTimeout(() => { void habitOffer().then(async (m) => { const r = m ?? (await routineOffer()); if (r) addMessage("assistant", r, "text"); }); }, 8000);
-    return () => { clearTimeout(t); clearTimeout(sr); };
+    const t = setTimeout(() => { void habitOffer().then(async (m) => { const r = m ?? (await routineOffer()) ?? (await anticipate()); if (r) addMessage("assistant", r, "text"); }); }, 8000);
+    const again = AppState.addEventListener("change", (st) => { if (st === "active") void anticipate().then((r) => { if (r) addMessage("assistant", r, "text"); }); });
+    return () => { clearTimeout(t); clearTimeout(sr); again.remove(); };
   }, []);
   // Diablo tells you in the chat when it has written a note for you (reports, weekly ideas).
   useEffect(() => {
