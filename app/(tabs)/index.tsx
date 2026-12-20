@@ -24,6 +24,8 @@ import { runOffline, runPhone, OFFLINE_HINT } from "@/lib/offline-agent";
 import { recordLearning, tryShortcut } from "@/lib/learned";
 import { brainAnswer, brainFeedback, brainLearn } from "@/lib/brain";
 import { ritual } from "@/lib/creator";
+import { bugReport, clearFindings, runSelfReview } from "@/lib/self-review";
+import { reviewCommand } from "@/shared/self-review";
 import { confirmHabit, habitOffer, noteSaid } from "@/lib/brain-habits";
 import { learnPersonal, personalAnswer, personalLines } from "@/lib/brain-personal";
 import { routineCommand, routineOffer } from "@/lib/brain-routines";
@@ -319,8 +321,9 @@ export default function HomeScreen() {
   }, []);
   // Habits: around the time you usually ask for something, Diablo offers it (once a day).
   useEffect(() => {
+    const sr = setTimeout(() => { void runSelfReview().then((r) => { if (r && r.found.length) addMessage("assistant", `I looked at your screenshots of me and found ${r.found.length} thing${r.found.length === 1 ? "" : "s"} that look wrong. Say "show my bug report".`, "text"); }); }, 20000);
     const t = setTimeout(() => { void habitOffer().then(async (m) => { const r = m ?? (await routineOffer()); if (r) addMessage("assistant", r, "text"); }); }, 8000);
-    return () => clearTimeout(t);
+    return () => { clearTimeout(t); clearTimeout(sr); };
   }, []);
   // Diablo's brain: studies and shares what it learned with paired devices every few hours while the app is open.
   useEffect(() => {
@@ -851,6 +854,21 @@ export default function HomeScreen() {
     const userMessage = addMessage("user", atts.length ? `${shown}\n${attachmentNote(atts)}` : shown, kind);
     setDraft("");
     if (atts.length === 0) {
+      // Screenshot self-review: "show my bug report", "review my screenshots now", "clear my bug report".
+      const rc = reviewCommand(text);
+      if (rc) {
+        let reply: string;
+        if (rc === "report") reply = await bugReport();
+        else if (rc === "clear") { await clearFindings(); reply = "Cleared."; }
+        else {
+          const r = await runSelfReview(true);
+          reply = !r ? "I could not look just now. I need all-files access, screenshots switched on in Inbox settings, and an AI key." : r.found.length ? `I looked at ${r.looked} new screenshot${r.looked === 1 ? "" : "s"} of me and found ${r.found.length} thing${r.found.length === 1 ? "" : "s"}. Say "show my bug report".` : `I looked at ${r.looked} new screenshot${r.looked === 1 ? "" : "s"} of me and found nothing wrong.`;
+        }
+        setMessages((cur) => [...cur, makeMessage("assistant", reply, "text")]);
+        if (rc !== "report") speak(reply);
+        setVoiceState("idle");
+        return;
+      }
       // Routines: "yes" to an offer, or "run my morning routine" runs the saved steps one after another.
       const rt = await routineCommand(text);
       if (rt) {

@@ -1,0 +1,13 @@
+import { addFinding, isOwnShot, parseFindings, parseReview, reportText, reviewCommand, reviewDue, REVIEW_EVERY_MS } from "../shared/self-review";
+let bad = 0;
+const ok = (c: boolean, m: string) => { console.log(c ? "✓" : "✗", m); if (!c) bad++; };
+ok(isOwnShot("/sdcard/DCIM/Screenshots/Screenshot_20261219_120102_Diablo AI.jpg") && !isOwnShot("/sdcard/DCIM/Screenshots/Screenshot_20261219_Chrome.jpg") && !isOwnShot("/x/diablo-notes.txt"), "only screenshots named after Diablo count");
+ok(reviewDue(0, 5) && !reviewDue(1000, 1000 + REVIEW_EVERY_MS - 1) && reviewDue(1000, 1000 + REVIEW_EVERY_MS), "reviews come about once a day");
+const f = parseReview('Sure!\n{"issue":"Notes paragraph spacing missing","where":"Notes","severity":"HIGH","cause":"gap too small","fix":"raise the gap"}', "/a/Screenshot_1_Diablo AI.jpg", 5);
+ok(f?.severity === "high" && f.where === "Notes" && f.id === "Screenshot_1_Diablo AI.jpg", "a finding is read from the AI's reply");
+ok(parseReview('{"issue":"none"}', "a.jpg", 1) === null && parseReview("looks fine", "a.jpg", 1) === null && parseReview("{bad json}", "a.jpg", 1) === null, "no issue or an unusable reply gives nothing");
+let l = addFinding([], f!); l = addFinding(l, { ...f!, issue: "again" });
+ok(l.length === 1 && l[0].issue === "again" && parseFindings(JSON.stringify(l)).length === 1 && parseFindings("x").length === 0, "the same screenshot is not listed twice");
+ok(/Suggested fix: raise the gap/.test(reportText(l, "3.40.0")) && /not found anything/.test(reportText([])), "the bug report reads well");
+ok(reviewCommand("Show me my bug report.") === "report" && reviewCommand("review my screenshots now") === "run" && reviewCommand("clear my bug report") === "clear" && reviewCommand("hello") === null, "commands");
+if (bad) process.exit(1);

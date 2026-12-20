@@ -373,6 +373,13 @@
   "covers": []
  },
  {
+  "id": "b-self-review",
+  "on": "phone",
+  "title": "Screenshot self-review",
+  "says": "Screenshots you take of Diablo itself (named after the app) are looked at about once a day, when the app is opened: the AI examines each picture for errors or things that look wrong, and Diablo keeps a short bug report with a likely cause and a suggested fix. Say 'show my bug report' to read and copy it, 'review my screenshots now' to look right away, or 'clear my bug report'. Diablo cannot change its own code; the report is for whoever maintains the app. Screenshots that look like they hold secrets are skipped.",
+  "covers": []
+ },
+ {
   "id": "b-creator",
   "on": "phone",
   "title": "Knowing its creator",
