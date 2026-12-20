@@ -309,7 +309,7 @@
   "id": "p-free",
   "on": "phone",
   "title": "Free my phone",
-  "says": "Remove big videos (over a size you choose) from the phone once they are safely on the PC; they wait 7 days in the recycle folder, and a preview stays so you can bring them back from the PC.",
+  "says": "Removes big videos from the phone once they are safely on the PC, with a 7-day recycle folder.",
   "covers": []
  },
  {
@@ -348,7 +348,7 @@
   "id": "b-brain",
   "on": "phone",
   "title": "Diablo's own knowledge",
-  "says": "Diablo has its own brain: it keeps general knowledge it learned from AI providers, from its own study every 6 hours, and from your other devices (phones and PC; the PC also studies every 6 hours by itself with its own AI keys, even when the phone is closed), and answers by itself without an AI key or internet when it is sure. Answers start tentative and are confirmed when two sources agree. Cards, PINs, passwords and personal or time-sensitive things are never kept or shared. Switch and reset are in Data. It also studies by itself about every 6 hours with the app closed (a background job on the phone, using small general questions only) and learns from the answers when the app next opens.",
+  "says": "Keeps its own knowledge, learned from AI providers, its own study every 6 hours and your other devices, and answers without an AI key when sure. Answers start tentative and are confirmed when two sources agree. Cards, PINs, passwords and personal or time-sensitive things are never kept or shared. Switch and reset are in Data. It also studies by itself about every 6 hours with the app closed (a background job on the phone, using small general questions only) and learns from the answers when the app next opens.",
   "covers": []
  },
  {
@@ -411,7 +411,7 @@
   "id": "b-personal",
   "on": "phone",
   "title": "What Diablo knows about you",
-  "says": "When you tell Diablo things about your life (my sister is Amina, I live in Lagos, I work at ...), it remembers them on the phone only, updates them when you say something new, and answers questions about them without any AI. Never shared with other devices, never sent for study.",
+  "says": "Remembers things you tell it about your life, on this phone only, and answers about them without any AI. Never shared with other devices, never sent for study.",
   "covers": []
  },
  {
