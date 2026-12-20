@@ -25,45 +25,20 @@ const { createNightShift } = require('./nightshift');
 const { createClipWatch } = require('./clipwatch');
 const { createBrain } = require('./brain');
 const { createStudy } = require('./study');
-const { createLocal } = require('./localai');
-const localAi = createLocal();
-let localSetupState = { phase: 'idle', pct: 0, msg: '' };
+const { createEngine } = require('./engine');
+let engineInst = null; let hddCache = null;
+// What this PC can do, for the local AI check: processor, memory, free disk space, and whether the disk is a hard disk.
+async function pcInfo() {
+  const cpus = os.cpus(); let freeDiskGB = null;
+  try { const st = fs.statfsSync(app.getPath('userData')); freeDiskGB = st.bavail * st.bsize / 2 ** 30; } catch (e) { /* unknown */ }
+  if (hddCache === null) { hddCache = await new Promise((res) => { try { require('child_process').execFile('powershell', ['-NoProfile', '-Command', '(Get-PhysicalDisk | Select-Object -First 1).MediaType'], { windowsHide: true, timeout: 5000 }, (e, so) => res(!e && /HDD/i.test(String(so)))); } catch (e) { res(false); } }); }
+  return { cpuModel: (cpus[0] || {}).model || '', cores: cpus.length, totalRamGB: os.totalmem() / 2 ** 30, freeRamGB: os.freemem() / 2 ** 30, freeDiskGB, hdd: hddCache };
+}
+const engine = () => engineInst || (engineInst = createEngine({ dir: path.join(app.getPath('userData'), 'engine'), infoImpl: pcInfo }));
+const localAi = { ask: (...a) => engine().ask(...a), status: () => engine().status() };
 async function askBest(keys, msgs, f, system) { const r = await askAI(keys, msgs, f, system); if (r.ok) return r; const l = await localAi.ask(msgs); return l.ok ? l : r; }
 let brainInst = null;
 let studyInst = null;
-async function setupLocalAi() {
-  if (localSetupState.phase === 'download' || localSetupState.phase === 'install' || localSetupState.phase === 'model') return;
-  const set = (phase, pct, msg) => { localSetupState = { phase, pct: pct || 0, msg: msg || '' }; };
-  try {
-    let st = await localAi.status();
-    if (!st.running) {
-      const home = process.env.LOCALAPPDATA || '';
-      const exe = path.join(home, 'Programs', 'Ollama', 'ollama.exe');
-      if (home && fs.existsSync(exe)) {
-        require('child_process').spawn(exe, ['serve'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-      } else {
-        set('download', 0, 'Downloading the local AI program…');
-        const file = path.join(app.getPath('temp'), 'OllamaSetup.exe');
-        const r = await fetch('https://ollama.com/download/OllamaSetup.exe');
-        if (!r.ok || !r.body) throw new Error('The download did not start.');
-        const total = Number(r.headers.get('content-length')) || 0; let got = 0;
-        const out = fs.createWriteStream(file);
-        for await (const chunk of r.body) { out.write(chunk); got += chunk.length; if (total) set('download', Math.round(got / total * 100), 'Downloading the local AI program…'); }
-        await new Promise((res, rej) => { out.end(); out.on('finish', res); out.on('error', rej); });
-        set('install', 0, 'Installing… this takes a minute.');
-        require('child_process').spawn(file, ['/SILENT'], { detached: true, stdio: 'ignore' }).unref();
-      }
-      for (let i = 0; i < 90 && !st.running; i++) { await new Promise((r) => setTimeout(r, 3000)); st = await localAi.status(); }
-      if (!st.running) throw new Error('The local AI did not start. Open the Ollama app once, then try again.');
-    }
-    if (!st.ready) {
-      set('model', 0, 'Downloading the AI model (about 1 GB)…');
-      const r = await localAi.pull((pct) => set('model', pct, 'Downloading the AI model (about 1 GB)…'));
-      if (!r.ok) throw new Error(r.error || 'The model download failed.');
-    }
-    set('ready', 100, 'Ready');
-  } catch (e) { logError('local ai setup', e); set('error', 0, String((e && e.message) || e)); }
-}
 const brainStudy = () => studyInst || (studyInst = createStudy({
   file: path.join(app.getPath('userData'), 'brain-study.json'), brain: brainStore(),
   getKeys: () => validKeys(config.getAi()), ask: (keys, msgs) => askAI(keys, msgs),
@@ -647,8 +622,11 @@ function ipc() {
   ipcMain.handle('setRemoteOn', (e, on) => { config.set('remoteOn', !!on); if (!on && remote) remote.stop(); return state(); });
   ipcMain.handle('setPhoneCmds', (e, on) => { config.set('phoneCmds', !!on); return state(); });
   ipcMain.handle('phoneGuard', async (e, pid) => { const r = await phones.snap(String(pid)); return r && r.ok ? { ok: true, guard: r.guard || null, off: !!r.off, name: config.peerName(String(pid)) } : { ok: false, error: (r && r.error) || 'Could not reach the phone.' }; });
-  ipcMain.handle('localStatus', async () => ({ ...localSetupState, ...(await localAi.status()) }));
-  ipcMain.handle('localSetup', async () => { setupLocalAi().catch((e) => logError('local ai', e)); return localSetupState; });
+  ipcMain.handle('engineOverview', async () => engine().overview());
+  ipcMain.handle('engineInstall', async () => { engine().installEngine().then((r) => { if (!r.ok) logError('engine install', new Error(r.error)); }).catch((e) => logError('engine install', e)); return { ok: true }; });
+  ipcMain.handle('engineGetModel', async (e, id) => { engine().getModel(String(id)).then((r) => { if (!r.ok && !r.cancelled) logError('model download', new Error(r.error)); }).catch((x) => logError('model download', x)); return { ok: true }; });
+  ipcMain.handle('engineCancel', () => engine().cancel());
+  ipcMain.handle('engineRemoveModel', async (e, id) => engine().removeModel(String(id)));
   ipcMain.handle('setNightShift', (e, on) => { config.set('nightShiftOff', !on); return state(); });
   ipcMain.handle('runNightShift', async () => { const r = await nightShiftTick(true); return { ok: true, lines: r ? nightShift().summary(r) : ['Night shift is already running.'] }; });
   ipcMain.handle('setNick', (e, pid, nick) => { config.setNick(String(pid), nick); return state(); });

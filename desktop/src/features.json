@@ -361,8 +361,8 @@
  {
   "id": "b-local-ai",
   "on": "pc",
-  "title": "Local AI on this PC",
-  "says": "The PC can run a small free AI (Ollama) with a one-tap setup in settings (about 1.5 GB). Diablo uses it as a helper when no online AI provider can be reached, in the PC chat and for the phones: a phone with no reachable AI asks the AI on the paired PC. It is slower and less clever than the online providers.",
+  "title": "Local AI on this PC (own engine)",
+  "says": "The PC has its own local AI engine (no Ollama), an optional download inside the Local AI page: nothing is downloaded until the person presses a button. The page first checks this PC (processor, memory, free memory, free disk, hard disk or SSD) and warns plainly if it will probably run badly, but never blocks the download. Models are listed with size, what they are good for and how they fit this PC; downloads resume, can be stopped and models removed. With several models installed Diablo picks a small one for simple questions and a bigger one for hard ones. Diablo uses it as a helper when no online AI provider can be reached, in the PC chat and for the phones: a phone with no reachable AI asks the AI on the paired PC. It is slower and less clever than the online providers.",
   "covers": []
  },
  {

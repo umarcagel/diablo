@@ -11,9 +11,9 @@ const mi = (n) => `<i class="mi">${n}</i>`;
 document.fonts && document.fonts.load('22px "Material Icons"').then((f) => { if (!f.length) document.body.classList.add('nofont'); }).catch(() => document.body.classList.add('nofont'));
 
 // ---- Pages: one step back at a time ----
-const PAGES = ['home', 'sendto', 'browse', 'notes', 'chat', 'find', 'secure', 'chats'];
+const PAGES = ['home', 'sendto', 'browse', 'notes', 'chat', 'find', 'secure', 'chats', 'engine'];
 let stack = ['home'];
-const titles = { sendto: 'Send to', browse: 'Files', notes: 'Notes & tasks', chat: 'Ask Diablo', find: 'Search', secure: 'Protection' };
+const titles = { sendto: 'Send to', browse: 'Files', notes: 'Notes & tasks', chat: 'Ask Diablo', find: 'Search', secure: 'Protection', engine: 'Local AI' };
 function show(page, title, keepScroll) {
   PAGES.forEach((p) => { $(p).hidden = p !== page; });
   const home = page === 'home';
@@ -457,6 +457,7 @@ async function refreshPage() {
     else if (pg === 'notes') await loadSnap();
     else if (pg === 'find') { st = await api.state(); runFind(); }
     else if (pg === 'secure') await runSecure();
+    else if (pg === 'engine') await paintEngine();
   } catch (e) { /* the page keeps what it had */ }
   sc.scrollTop = at; b.classList.remove('spin'); refreshing = false;
 }
@@ -527,9 +528,43 @@ $('copiesBtn').onclick = async () => {
 };
 $('myName').onchange = async (e) => { st = await api.setMyName(e.target.value); render(); };
 $('nsOn').onchange = async (e) => { st = await api.setNightShift(e.target.checked); };
-const localText = (r) => r.phase === 'ready' || r.ready ? 'Ready. Diablo uses it when no online AI can be reached.' : r.phase === 'error' ? 'Could not finish: ' + r.msg + ' Tap to try again.' : r.phase === 'idle' || !r.phase ? 'A free AI that runs on this PC and helps when no online AI can be reached. About 1.5 GB, one time.' : (r.msg || 'Working…') + (r.pct ? ' ' + r.pct + '%' : '');
-api.localStatus().then((r) => { $('localHint').textContent = localText(r); }).catch(() => {});
-$('localBtn').onclick = async () => { await api.localSetup(); const tick = async () => { const r = await api.localStatus(); $('localHint').textContent = localText(r); if (['download', 'install', 'model'].includes(r.phase)) setTimeout(tick, 2000); }; tick(); };
+// ---- Local AI: Diablo's own engine, optional download, with a PC check and a model list ----
+let engTimer = null;
+const mb = (n) => (n >= 1024 ? (n / 1024).toFixed(1) + ' GB' : n + ' MB');
+async function paintEngine() {
+  clearTimeout(engTimer);
+  let o; try { o = await api.engineOverview(); } catch (e) { return; }
+  if (page() !== 'engine') return;
+  const lvl = { good: 'check_circle', slow: 'warning', poor: 'error_outline' }[o.check.level];
+  $('eCheck').innerHTML = '<div class="item">' + mi(lvl) + '<span class="t">' + esc(o.check.headline) + (o.check.reasons.length ? '<small>' + o.check.reasons.map(esc).join('<br>') + '</small>' : '') + '</span></div>';
+  const j = o.job; const busyEngine = j && j.what === 'engine';
+  $('eEng').innerHTML = busyEngine
+    ? '<div class="item">' + mi('downloading') + '<span class="t">' + esc(j.msg) + ' ' + j.pct + '%<small>Your progress is saved if you stop.</small></span><button class="pill" data-cancel="1">Stop</button></div>'
+    : o.engine.installed
+      ? '<div class="item">' + mi('check_circle') + '<span class="t">The engine is ready<small>Version ' + esc(o.engine.version || '') + '</small></span></div>'
+      : '<button class="row" data-engine="1">' + mi('download') + '<span class="t"><span class="l">Get the engine</span><span class="h">About 25 MB, one time. Diablo\'s program for running the AI on this PC. Needed before a model works.</span></span></button>';
+  $('eNote').textContent = 'A model is the AI itself. Bigger models are cleverer but slower and need more memory. Diablo picks a small one for quick questions and a bigger one for hard ones. Nothing here is downloaded unless you press its button.';
+  $('eList').innerHTML = o.models.map((m) => {
+    const mine = j && j.what === 'model:' + m.id; const warn = m.fit.level !== 'good';
+    const act = mine ? '<button class="pill" data-cancel="1">Stop</button>' : m.installed ? '<button class="pill" data-rm="' + m.id + '">Remove</button>' : '<button class="pill" data-get="' + m.id + '"' + (j ? ' disabled' : '') + '>Download</button>';
+    return '<div class="item">' + mi(m.installed ? 'check_circle' : 'psychology') + '<span class="t">' + esc(m.name) + ' · ' + mb(m.sizeMB) + '<small>' + esc(m.about) + '<br>Good for: ' + esc(m.good) + '<br>' + (warn ? '⚠ ' : '') + esc(m.fit.note) + (mine ? '<br><b>Downloading ' + j.pct + '%</b>' : '') + '</small></span>' + act + '</div>';
+  }).join('');
+  if (j) engTimer = setTimeout(paintEngine, 1500);
+}
+$('engine').onclick = async (e) => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.cancel) await api.engineCancel();
+  else if (t.dataset.engine) await api.engineInstall();
+  else if (t.dataset.rm) { if (!confirm('Remove this model from this PC?')) return; await api.engineRemoveModel(t.dataset.rm); }
+  else if (t.dataset.get) {
+    const o = await api.engineOverview(); const m = o.models.find((x) => x.id === t.dataset.get);
+    if (o.check.level === 'poor' && !confirm(o.check.headline + '\n\nDownload ' + m.name + ' (' + mb(m.sizeMB) + ') anyway?')) return;
+    await api.engineGetModel(t.dataset.get);
+  }
+  paintEngine();
+};
+api.engineOverview().then((r) => { $('localHint').textContent = r.engine.installed && r.models.some((m) => m.installed) ? 'Ready. Diablo uses it when no online AI can be reached.' : 'Diablo\'s own AI, running on this PC. Optional: nothing is downloaded until you choose.'; }).catch(() => {});
+$('localBtn').onclick = () => { curTitle = 'Local AI'; go('engine'); return paintEngine(); };
 $('nsBtn').onclick = async () => { $('nsHint').textContent = 'Working… this can take a while'; const r = await api.runNightShift(); $('nsHint').textContent = (r.lines || []).join(' '); };
 $('tidyOn').onchange = async (e) => { st = await api.setTidy(e.target.checked); };
 $('repOn').onchange = async (e) => { st = await api.setReport(e.target.checked); };
