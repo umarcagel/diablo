@@ -12,4 +12,6 @@ ok(answer(p, "where do I live?") === "You live in Lagos." && answer(p, "what is 
 say("my sister is Zainab");
 ok(p.filter((x) => x.k === "sister").length === 1 && answer(p, "who is my sister") === "Your sister is Zainab.", "a new value replaces the old one");
 ok(lines(p).some((l) => /Lives in Lagos/.test(l)) && parse("x").length === 0 && parse(JSON.stringify(p)).length === p.length, "lines for the AI and loading work");
+p = remember(p, { k: "creator", v: "Ada" }, 2);
+ok(answer(p, "who is your creator?") === "You are. You are the one who made me." && lines(p).some((l) => /your creator/.test(l)) && answer(parse("[]"), "who made you") === null, "the creator is known only when proved");
 if (bad) process.exit(1);

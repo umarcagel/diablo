@@ -53,13 +53,14 @@ export function answer(list: Personal[], question: string): string | null {
   if (/^where (?:do|did) i live\??$/i.test(q)) { const p = list.find((x) => x.k === "home"); return p ? `You live in ${p.v}.` : null; }
   if (/^where (?:do|did) i work\??$/i.test(q)) { const p = list.find((x) => x.k === "employer"); return p ? `You work at ${p.v}.` : null; }
   if (/^what (?:do|did) i do (?:for (?:a )?(?:living|work)|for a job)\??$/i.test(q)) { const p = list.find((x) => x.k === "job"); return p ? `You work as ${p.v}.` : null; }
+  if (/^(?:who (?:is|was) your (?:creator|maker)|who (?:made|created|built) you|am i your creator)\??$/i.test(q)) { const p = list.find((x) => x.k === "creator"); return p ? "You are. You are the one who made me." : null; }
   if (/^where am i from\??$/i.test(q)) { const p = list.find((x) => x.k === "from"); return p ? `You are from ${p.v}.` : null; }
   return null;
 }
 
 /** Lines the AI can be given as context about the person. */
 export function lines(list: Personal[], max = 12): string[] {
-  return list.slice(-max).map((p) => `[personal] ${p.k === "home" ? "Lives in" : p.k === "employer" ? "Works at" : p.k === "job" ? "Works as" : p.k === "from" ? "Is from" : "Their " + label(p.k) + " is"} ${p.v}`);
+  return list.slice(-max).map((p) => `[personal] ${p.k === "home" ? "Lives in" : p.k === "employer" ? "Works at" : p.k === "job" ? "Works as" : p.k === "from" ? "Is from" : p.k === "creator" ? "Is your creator, the one who made you:" : "Their " + label(p.k) + " is"} ${p.v}`);
 }
 
 export function parse(raw: string | null | undefined): Personal[] {

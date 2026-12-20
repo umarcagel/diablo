@@ -23,10 +23,10 @@ import { AlarmScreen } from "@/components/alarm-screen";
 import { runOffline, runPhone, OFFLINE_HINT } from "@/lib/offline-agent";
 import { recordLearning, tryShortcut } from "@/lib/learned";
 import { brainAnswer, brainFeedback, brainLearn } from "@/lib/brain";
+import { ritual } from "@/lib/creator";
 import { confirmHabit, habitOffer, noteSaid } from "@/lib/brain-habits";
 import { learnPersonal, personalAnswer, personalLines } from "@/lib/brain-personal";
 import { routineCommand, routineOffer } from "@/lib/brain-routines";
-import { CreatorSealPanel } from "@/components/creator-seal-panel";
 import { lastProvider } from "@/lib/direct";
 import { cacheAnswer, cachedAnswer, enqueueQuestion, isOnline, pendingCount, restorePending, takePending } from "@/lib/pending";
 import { refreshRates } from "@/lib/currency";
@@ -252,7 +252,7 @@ export default function HomeScreen() {
   const [sizeOpen, setSizeOpen] = useState(false);
   const [scoutOpen, setScoutOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [sealOpen, setSealOpen] = useState(false);
+  const [secretTyping, setSecretTyping] = useState(false);
   const [dataPanelOpen, setDataPanelOpen] = useState(false);
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
   const [draft, setDraft] = useState("");
@@ -819,6 +819,19 @@ export default function HomeScreen() {
   const stopNow = useRef<(() => void) | null>(null);
   const touchTurn = useRef<(() => void) | null>(null);
   const runTurnInner = async (text: string, kind: "text" | "voice") => {
+    // First of all, before anything is remembered or shown: the private creator exchange (its secret never enters chat, habits or any AI).
+    if (attachmentsRef.current.length === 0) {
+      const rit = await ritual.handle(text, kind);
+      setSecretTyping(ritual.wantsSecret());
+      if (rit) {
+        setDraft("");
+        if (rit.show) addMessage("user", rit.show, kind);
+        setMessages((cur) => [...cur, makeMessage("assistant", rit.reply, "text")]);
+        speak(rit.reply);
+        setVoiceState("idle");
+        return;
+      }
+    }
     text = confirmHabit(text);
     if (attachmentsRef.current.length === 0) { void noteSaid(text); void learnPersonal(text); }
     const myTurn = turnId.current;
@@ -838,7 +851,6 @@ export default function HomeScreen() {
     const userMessage = addMessage("user", atts.length ? `${shown}\n${attachmentNote(atts)}` : shown, kind);
     setDraft("");
     if (atts.length === 0) {
-      if (/^open the sealing room[.!]*$/i.test(text.trim())) { setSealOpen(true); setVoiceState("idle"); return; }
       // Routines: "yes" to an offer, or "run my morning routine" runs the saved steps one after another.
       const rt = await routineCommand(text);
       if (rt) {
@@ -2203,7 +2215,8 @@ export default function HomeScreen() {
             <TextInput
               accessibilityLabel="Message"
               editable={!isBusy && !isListening}
-              multiline
+              multiline={!secretTyping}
+              secureTextEntry={secretTyping}
               onChangeText={setDraft}
               onContentSizeChange={(e) => setInputHeight(Math.min(COMPOSER_MAX, Math.max(40, Math.ceil(e.nativeEvent.contentSize.height) + 16)))}
               scrollEnabled={inputHeight >= COMPOSER_MAX}
@@ -2403,7 +2416,6 @@ export default function HomeScreen() {
         ) : null}
         {infoPage === "whatsnew" ? <InfoPanel eyebrow="UPDATED" title="What's new" sections={releaseSections(newReleases.length ? newReleases : RELEASES.slice(0, 4))} onClose={() => { setInfoPage(null); setNewReleases([]); }} /> : null}
         {infoPage === "guide" ? <InfoPanel eyebrow="FOR TESTERS" title="Tester guide" sections={[...TESTER_GUIDE]} onClose={() => setInfoPage(null)} /> : null}
-        {sealOpen ? <CreatorSealPanel onClose={() => setSealOpen(false)} /> : null}
         {searchOpen ? <UniversalSearch onClose={() => setSearchOpen(false)} onOpenNotes={() => goTo(() => setSearchOpen(false), () => setNotesOpen(true), () => setSearchOpen(true))} onOpenTasks={() => goTo(() => setSearchOpen(false), () => setInboxOpen(true), () => setSearchOpen(true))} /> : null}
         {scoutOpen ? <ScoutPanel settings={settings} onClose={() => finishChild(() => setScoutOpen(false))} /> : null}
         {notesOpen ? <NotesPanel onClose={() => finishChild(() => setNotesOpen(false))} onOpenPhoneNotes={() => goTo(() => setNotesOpen(false), () => setDevNotesOpen(true), () => setNotesOpen(true))} onOpenInbox={() => goTo(() => setNotesOpen(false), () => setInboxOpen(true), () => setNotesOpen(true))} /> : null}

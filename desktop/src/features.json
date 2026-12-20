@@ -366,6 +366,13 @@
   "covers": []
  },
  {
+  "id": "b-creator",
+  "on": "phone",
+  "title": "Knowing its creator",
+  "says": "Diablo can recognise the person who made it through a private exchange that only that person can pass. It never describes or reveals how it works, and passing it grants no extra powers.",
+  "covers": []
+ },
+ {
   "id": "b-personal",
   "on": "phone",
   "title": "What Diablo knows about you",
