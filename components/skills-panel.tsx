@@ -45,7 +45,7 @@ const styles = StyleSheet.create({
   section: { color: "#A31621", fontSize: 13, fontWeight: "700", letterSpacing: 1, marginBottom: 8, marginTop: 20, textTransform: "uppercase" },
   body: { color: "#77736D", fontSize: 14, lineHeight: 21 },
   name: { color: "#1F1D1B", fontSize: 15, fontWeight: "600" },
-  row: { alignItems: "center", flexDirection: "row", gap: 10, marginTop: 12 },
+  row: { alignItems: "center", flexDirection: "row", gap: 12, marginTop: 12 },
   del: { alignItems: "center", height: 36, justifyContent: "center", width: 36 },
   delText: { color: "#77736D", fontSize: 16 },
 });
