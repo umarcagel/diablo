@@ -32,7 +32,7 @@ describe("a file location is always usable before it is sent", () => {
     expect(read("lib/device-tools-link.ts")).toMatch(/startsWith\("\/"\)/);
   });
   it("only the known screens call sendFile", () => {
-    const allowed = new Set(["lib/link.ts", "lib/device-tools-link.ts", "components/link-panel.tsx", "components/quick-send.tsx"]);
+    const allowed = new Set(["lib/link.ts", "lib/device-tools-link.ts", "components/link-panel.tsx", "components/quick-send.tsx", "lib/memory-box.ts"]);
     const hits: string[] = [];
     for (const dir of ["lib", "components", "app/(tabs)"]) {
       for (const f of readdirSync(new URL(dir + "/", root)).filter((x) => /\.tsx?$/.test(x))) {

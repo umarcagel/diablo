@@ -1,0 +1,11 @@
+import { buildMemory, isBackupName, mergeKey, parseMemory, todayName, MEMORY_KEYS } from "../shared/memory-box";
+let bad = 0;
+const ok = (c: boolean, m: string) => { console.log(c ? "✓" : "✗", m); if (!c) bad++; };
+const m = buildMemory({ "diablo.notes.v1": '[{"id":"a"}]', "diablo.google.token": "SECRET", "diablo.applock.v1": "x", "diablo.brain.facts.v1": "[]" }, "A06", new Date("2026-12-20T10:00:00"));
+ok(Object.keys(m.keys).length === 2 && !("diablo.google.token" in m.keys) && !("diablo.applock.v1" in m.keys), "only Diablo's own memory goes in; sign-ins and locks stay out");
+ok(parseMemory(JSON.stringify(m))?.from === "A06" && parseMemory("nope") === null && parseMemory(JSON.stringify({ ...m, keys: { "diablo.google.token": "x", "diablo.notes.v1": "[]" } }))?.keys["diablo.google.token"] === undefined, "reading it back ignores unknown keys");
+ok(mergeKey(null, "[1]") === "[1]" && mergeKey("[]", '[{"id":"a"}]') === '[{"id":"a"}]', "an empty device takes everything");
+ok(mergeKey('[{"id":"a","t":1}]', '[{"id":"a","t":2},{"id":"b"}]') === '[{"id":"a","t":1},{"id":"b"}]', "lists join by id, this device's version wins");
+ok(mergeKey("on", "off") === "on", "single values already here are kept");
+ok(todayName(new Date("2026-12-20T10:00:00")) === "Diablo memory backup 2026-12-20.dmem" && isBackupName(todayName()) && !isBackupName("photo.jpg") && MEMORY_KEYS.includes("diablo.lessons.v1"), "names");
+if (bad) process.exit(1);

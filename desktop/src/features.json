@@ -387,6 +387,20 @@
   "covers": []
  },
  {
+  "id": "b-reports",
+  "on": "phone",
+  "title": "Reports and ideas as notes",
+  "says": "Writes its own reports as notes. Screenshot problems it finds, and about once a week an ideas note with improvements it suggests, go into the Diablo reports notebook and Diablo tells you the title in chat. Diablo suggests; new features are built by whoever maintains the app.",
+  "covers": []
+ },
+ {
+  "id": "b-backup",
+  "on": "phone",
+  "title": "Back up everything Diablo knows",
+  "says": "Backs up everything Diablo knows. Locks its knowledge, habits, lessons, notes, chats and settings into one password-protected file (Data > Everything Diablo knows; 8+ character password) and about once a day sends a fresh locked copy to the paired PC and other phone (switchable). On a new phone, Restore from a file with the password brings it all back without throwing anything away. A lost password cannot be recovered. Google sign-in and app lock are not included.",
+  "covers": []
+ },
+ {
   "id": "b-creator",
   "on": "phone",
   "title": "Knowing its creator",

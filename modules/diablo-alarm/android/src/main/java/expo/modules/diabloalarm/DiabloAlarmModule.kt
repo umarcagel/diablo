@@ -329,6 +329,8 @@ class DiabloAlarmModule : Module() {
     Function("scoutConfigure") { json: String -> return@Function Scout.configure(ctx(), json) }
     Function("scoutDigestInputs") { since: Double, limit: Int -> return@Function Scout.digestInputs(ctx(), since.toLong(), limit) }
     Function("scoutSetAi") { json: String -> return@Function Scout.setAi(ctx(), json) }
+    AsyncFunction("memorySeal") { password: String, text: String -> return@AsyncFunction MemoryBox.seal(password, text) }
+    AsyncFunction("memoryOpen") { password: String, blob: String -> return@AsyncFunction MemoryBox.open(password, blob) }
     AsyncFunction("creatorOpen") { password: String, name: String, blob: String -> return@AsyncFunction Creator.open(password, name, blob) }
     Function("studySetup") { json: String -> return@Function Study.setup(ctx(), json) }
     Function("studyTake") { return@Function Study.takeResults(ctx()) }

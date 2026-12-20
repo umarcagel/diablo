@@ -1,0 +1,13 @@
+import { dayLabel, findingsNote, ideasFrom, ideasNote, noteAnnouncement, parseIdeas, type Signals } from "../shared/reports";
+let bad = 0;
+const ok = (c: boolean, m: string) => { console.log(c ? "✓" : "✗", m); if (!c) bad++; };
+const base: Signals = { gaps: [], lessons: [], findings: [], practised: 0, right: 0, learned: 0, facts: 12, habits: 0, routines: 0, backupAgeDays: 0 };
+ok(ideasFrom(base).length === 0, "nothing to suggest when nothing stands out");
+const s: Signals = { ...base, gaps: ["ring the bell at six", "ping me at 7"], lessons: [{ id: "a", at: 1, said: "x", wrong: "3:40 pm", right: "3:41 pm", n: 2 }], findings: [{ id: "a.jpg", at: 1, file: "a.jpg", issue: "Text cut off", where: "Notes", severity: "medium", cause: "c", fix: "wrap it" }], backupAgeDays: null, habits: 3 };
+const ideas = ideasFrom(s);
+ok(ideas[0].title.startsWith("Fix: Text cut off") && ideas.some((i) => /alarms and reminders/.test(i.title)) && ideas.some((i) => /Read the time back/.test(i.title)) && ideas.some((i) => /first locked backup/.test(i.title)) && ideas.some((i) => /routines/.test(i.title)), "ideas come from Diablo's own numbers");
+const n = ideasNote(ideas, ["Add a widget"], s, new Date("2026-12-21T10:00:00"));
+ok(n.title === "Diablo ideas: week of 21 Dec 2026" && /Add a widget/.test(n.text) && /tell Claude which number/.test(n.text), "the ideas note");
+ok(parseIdeas('Sure [" a  b ","c",3,"d","e"]').join("|") === "a b|c|d" && parseIdeas("none").length === 0, "AI ideas are read");
+ok(/screenshots, 21 Dec 2026/.test(findingsNote(s.findings, new Date("2026-12-21T10:00:00")).title) && /“Diablo ideas/.test(noteAnnouncement("Diablo ideas")) && dayLabel(new Date("2026-01-05T00:00:00")) === "5 Jan 2026", "titles and announcement");
+if (bad) process.exit(1);

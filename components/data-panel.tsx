@@ -10,6 +10,7 @@ import { clearShortcuts, learningOn, loadShortcuts, setLearningOn } from "@/lib/
 import { brainOn, brainStats, forgetBrain, setBrainOn } from "@/lib/brain";
 import { forgetPersonal } from "@/lib/brain-personal";
 import { Switch } from "react-native";
+import { MemoryBoxPanel } from "@/components/memory-box-panel";
 import { askUnlock, lockEnabled, setLockEnabled } from "@/lib/app-lock";
 import { lockMessage } from "@/shared/app-lock";
 import { readBackupFile, saveBackupFile } from "@/lib/backup-file";
@@ -309,6 +310,8 @@ export function DataPanel({ onClose, onConversationChanged, onOpenProactive, onO
           <Pressable android_disableSound accessibilityRole="button" onPress={() => void exportBackup()} style={[styles.secondary, { marginTop: 10 }]}>
             <Text style={styles.secondaryText}>Share backup as text</Text>
           </Pressable>
+
+          <MemoryBoxPanel />
 
           <Text style={styles.section}>Chat library</Text>
           <Text style={styles.hint}>

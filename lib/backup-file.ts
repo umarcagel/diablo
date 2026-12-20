@@ -21,3 +21,13 @@ export async function readBackupFile(): Promise<{ ok: true; text: string; name: 
   if (!text.trim()) return { ok: false, reason: `“${a.name}” is empty.` };
   return { ok: true, text, name: a.name };
 }
+
+/** Saves any text (the locked memory file) into a folder the person picks. */
+export async function saveTextFile(name: string, text: string): Promise<{ ok: true; name: string } | { ok: false; reason: string }> {
+  const SAF = FileSystem.StorageAccessFramework;
+  const perm = await SAF.requestDirectoryPermissionsAsync();
+  if (!perm.granted) return { ok: false, reason: "No folder was chosen, so nothing was saved." };
+  const uri = await SAF.createFileAsync(perm.directoryUri, name.replace(/\.dmem$/, ""), "application/octet-stream");
+  await FileSystem.writeAsStringAsync(uri, text, { encoding: FileSystem.EncodingType.UTF8 });
+  return { ok: true, name };
+}

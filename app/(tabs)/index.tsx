@@ -29,6 +29,8 @@ import { loadLast, setSaid } from "@/lib/last-alarm";
 import { parseCorrection } from "@/shared/corrections";
 import { lessonLines } from "@/shared/lessons";
 import { bugReport, clearFindings, runSelfReview } from "@/lib/self-review";
+import { onAnnounce } from "@/lib/announce";
+import { reportFindings } from "@/lib/reports";
 import { reviewCommand } from "@/shared/self-review";
 import { confirmHabit, habitOffer, noteSaid } from "@/lib/brain-habits";
 import { learnPersonal, personalAnswer, personalLines } from "@/lib/brain-personal";
@@ -325,9 +327,14 @@ export default function HomeScreen() {
   }, []);
   // Habits: around the time you usually ask for something, Diablo offers it (once a day).
   useEffect(() => {
-    const sr = setTimeout(() => { void runSelfReview().then((r) => { if (r && r.found.length) addMessage("assistant", `I looked at your screenshots of me and found ${r.found.length} thing${r.found.length === 1 ? "" : "s"} that look wrong. Say "show my bug report".`, "text"); }); }, 20000);
+    const sr = setTimeout(() => { void runSelfReview().then((r) => { if (r && r.found.length) void reportFindings(r.found); }); }, 20000);
     const t = setTimeout(() => { void habitOffer().then(async (m) => { const r = m ?? (await routineOffer()); if (r) addMessage("assistant", r, "text"); }); }, 8000);
     return () => { clearTimeout(t); clearTimeout(sr); };
+  }, []);
+  // Diablo tells you in the chat when it has written a note for you (reports, weekly ideas).
+  useEffect(() => {
+    onAnnounce((t) => setMessages((cur) => [...cur, makeMessage("assistant", t, "text")]));
+    return () => onAnnounce(null);
   }, []);
   // Diablo's brain: studies and shares what it learned with paired devices every few hours while the app is open.
   useEffect(() => {
@@ -879,7 +886,8 @@ export default function HomeScreen() {
         else if (rc === "clear") { await clearFindings(); reply = "Cleared."; }
         else {
           const r = await runSelfReview(true);
-          reply = !r ? "I could not look just now. I need all-files access, screenshots switched on in Inbox settings, and an AI key." : r.found.length ? `I looked at ${r.looked} new screenshot${r.looked === 1 ? "" : "s"} of me and found ${r.found.length} thing${r.found.length === 1 ? "" : "s"}. Say "show my bug report".` : `I looked at ${r.looked} new screenshot${r.looked === 1 ? "" : "s"} of me and found nothing wrong.`;
+          if (r && r.found.length) void reportFindings(r.found);
+          reply = !r ? "I could not look just now. I need all-files access, screenshots switched on in Inbox settings, and an AI key." : r.found.length ? `I looked at ${r.looked} new screenshot${r.looked === 1 ? "" : "s"} of me and found ${r.found.length} thing${r.found.length === 1 ? "" : "s"}. Say "show my bug report" to read it here.` : `I looked at ${r.looked} new screenshot${r.looked === 1 ? "" : "s"} of me and found nothing wrong.`;
         }
         setMessages((cur) => [...cur, makeMessage("assistant", reply, "text")]);
         if (rc !== "report") speak(reply);
