@@ -3,6 +3,8 @@ import { record, resolve, score, scoreLine, suggest, type Prediction } from "../
 import type { UseEvent } from "../shared/usage";
 import { brainOn } from "./brain";
 import { USAGE_KEY } from "./screen-use";
+import { loadRoutines } from "./brain-routines";
+import { routineKey } from "../shared/brain/routines";
 import { kv, loadNotes, loadTasks } from "./storage";
 
 export const PREDICT_KEY = "diablo.predict.v1";
@@ -18,7 +20,8 @@ async function context() {
     id: n.id, title: (n.title?.trim() || n.text.split("\n")[0] || "Untitled").slice(0, 60),
     updatedAt: Date.parse(n.updatedAt ?? n.createdAt) || 0, locked: Boolean((n as { locked?: boolean }).locked), deleted: Boolean(n.deletedAt),
   }));
-  return { events, tasks, notes };
+  const routines = (await loadRoutines().catch(() => [])).filter((r) => typeof r.minute === "number").map((r) => ({ key: routineKey(r.name), name: r.name, minute: r.minute as number, steps: r.steps, off: r.off }));
+  return { events, tasks, notes, routines };
 }
 
 /** Checks old guesses, then returns one gentle suggestion if the moment is right. Never changes anything itself. */

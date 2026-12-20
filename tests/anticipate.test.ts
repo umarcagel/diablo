@@ -39,4 +39,12 @@ ok(done[0].result === "hit", "finishing the task is a hit");
 let ev2 = events; for (const d of [3, 4, 5]) ev2 = recordUse(ev2, "notes", at(d, 7));
 const n = suggest({ events: ev2.filter((e) => e.k === "notes"), tasks: [], notes: [{ id: "n1", title: "Solar quote", updatedAt: at(4, 12).getTime() }] }, [], at(8, 12));
 ok(n?.kind === "note", "unfinished note");
+
+// a routine Diablo wrote is offered near its usual time, and counts as a hit when it is run
+const rctx: Context = { events: [], tasks: [], notes: [], routines: [{ key: "r-morning-routine", name: "morning routine", minute: 7 * 60 + 10, steps: ["read my tasks", "ring my other phone"] }] };
+const rs = suggest(rctx, [], at(8, 7, 20));
+ok(rs?.kind === "routine" && /run my morning routine/.test(rs.text), "offers a routine near its usual time");
+ok(suggest({ ...rctx, routines: [{ ...rctx.routines![0], off: true }] }, [], at(8, 7, 20)) === null, "a paused routine is never offered");
+const rl = record([], rs!, at(8, 7, 20).getTime());
+ok(resolve(rl, { ...rctx, events: recordUse([], "r-morning-routine", at(8, 7, 40)) }, at(8, 8, 30).getTime())[0].result === "hit", "running the routine is a hit");
 if (bad) process.exit(1);

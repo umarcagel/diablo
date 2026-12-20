@@ -23,4 +23,9 @@ ok(nextOffer(ev, [], {}, Date.now())?.key === cs[0].key && nextOffer(ev, [], { [
 ok(parseCommand(r.list, "run my morning routine")?.kind === "run" && parseCommand(r.list, "Morning routine")?.kind === "run" && parseCommand(r.list, "do the morning routine!")?.kind === "run", "it understands several ways to start it");
 ok(parseCommand(r.list, "what routines do I have")?.kind === "list" && parseCommand(r.list, "delete my morning routine")?.kind === "delete", "list and delete");
 ok(parseCommand(r.list, "run my evening routine")?.kind === "unknown" && parseCommand(r.list, "what is my daily routine like") === null && parseCommand(r.list, "set an alarm") === null, "unknown names are said so; ordinary sentences are left alone");
+const pl = [r.routine];
+const pz = parseCommand(pl, "pause my morning routine");
+ok(pz?.kind === "pause" && parseCommand(pl, "turn on my morning routine")?.kind === "resume", "pause and resume are understood");
+ok(parseCommand(pl, "stop the evening routine")?.kind === "unknown", "unknown name is reported");
+ok(r.routine.minute === cs[0].minute, "the usual time is kept with the routine");
 if (bad) process.exit(1);

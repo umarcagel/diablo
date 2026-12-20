@@ -418,7 +418,7 @@
   "id": "b-routines",
   "on": "phone",
   "title": "Routines",
-  "says": "When you do the same two to four things in the same order on at least three days, Diablo offers to save them as a routine (like 'morning routine'). Say yes to save it, then say 'run my morning routine' to do every step. 'What routines do I have' lists them and 'delete my morning routine' removes one. Stays on the phone.",
+  "says": "When you do the same two to four things in the same order on at least three days, Diablo offers to save them as a routine (like 'morning routine'). Say yes to save it, then say 'run my morning routine' to do every step. 'What routines do I have' lists them and 'delete my morning routine' removes one, and 'pause my morning routine' or 'turn on my morning routine' switches it (also in Data > What Diablo taught itself). Around the time you usually do a routine, Diablo reminds you it is there. Stays on the phone.",
   "covers": []
  }
 ]

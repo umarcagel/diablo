@@ -31,7 +31,7 @@ export function recordUse(events: UseEvent[], key: string, now: Date): UseEvent[
 /** Screens opened on at least USE_MIN_DAYS different days at about the same time of day. Chat is skipped (always open). */
 export function usuals(events: UseEvent[]): Usual[] {
   const by = new Map<string, UseEvent[]>();
-  for (const e of events) if (e.k !== "workspace") by.set(e.k, [...(by.get(e.k) ?? []), e]);
+  for (const e of events) if (e.k !== "workspace" && !e.k.startsWith("r-")) by.set(e.k, [...(by.get(e.k) ?? []), e]);
   const out: Usual[] = [];
   for (const [k, list] of by) {
     let best: { minute: number; days: number } | null = null;

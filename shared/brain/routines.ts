@@ -6,7 +6,10 @@
 import type { HabitEvent } from "./habits";
 import { minuteOfDay } from "./habits";
 
-export type Routine = { name: string; steps: string[]; keys: string[]; at: number };
+export type Routine = { name: string; steps: string[]; keys: string[]; at: number; minute?: number; off?: boolean };
+
+/** The key under which a routine's runs are counted in the usage record. */
+export const routineKey = (name: string): string => `r-${String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 26)}`;
 export type Candidate = { key: string; keys: string[]; steps: string[]; days: number; minute: number };
 
 const GAP = 8 * 60_000;
@@ -73,11 +76,11 @@ export function nextOffer(events: HabitEvent[], saved: Routine[], offered: Recor
 export const offerText = (c: Candidate): string => `You often do these in a row: ${c.steps.map((s, i) => `${i + 1}) ${s}`).join(", ")}. Want me to save them as a routine you can start with one phrase? Just say yes.`;
 
 export function save(list: Routine[], c: Candidate, now: number): { list: Routine[]; routine: Routine } {
-  const routine: Routine = { name: nameFor(c, list), steps: c.steps.slice(0, 4), keys: c.keys, at: now };
+  const routine: Routine = { name: nameFor(c, list), steps: c.steps.slice(0, 4), keys: c.keys, at: now, minute: c.minute };
   return { list: [...list, routine].slice(-20), routine };
 }
 
-export type Command = { kind: "run"; routine: Routine } | { kind: "list" } | { kind: "delete"; routine: Routine } | { kind: "unknown"; name: string };
+export type Command = { kind: "pause" | "resume"; routine: Routine } | { kind: "run"; routine: Routine } | { kind: "list" } | { kind: "delete"; routine: Routine } | { kind: "unknown"; name: string };
 
 const find = (list: Routine[], word: string): Routine | undefined => {
   const w = word.toLowerCase().replace(/^my\s+/, "").replace(/\s*routine$/, "").trim();
@@ -91,6 +94,8 @@ export function parseCommand(list: Routine[], text: string): Command | null {
   if (/^(?:what|which|show|list)(?: are)?(?: me)?(?: my| the)? routines?(?: do i have)?$/i.test(t) || /^my routines$/i.test(t)) return { kind: "list" };
   const del = /^(?:delete|remove|forget|cancel) (?:my |the )?(.+?) routine$/i.exec(t);
   if (del) { const r = find(list, del[1]); return r ? { kind: "delete", routine: r } : { kind: "unknown", name: del[1] }; }
+  const pr = /^(pause|turn off|switch off|disable|stop|resume|turn on|switch on|enable) (?:my |the )?(.+?) routine$/i.exec(t);
+  if (pr) { const r = find(list, pr[2]); return r ? { kind: /^(?:pause|turn off|switch off|disable|stop)$/i.test(pr[1]) ? "pause" : "resume", routine: r } : { kind: "unknown", name: pr[2] }; }
   const run = /^(?:(?:please )?(?:run|do|start|begin|play|go through|open|launch) )?(?:my |the )?(.+?) routine$/i.exec(t);
   if (run) {
     const r = find(list, run[1]);

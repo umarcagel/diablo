@@ -5,10 +5,11 @@
  */
 import { partOfDay, useName, usuals, type UseEvent } from "./usage";
 
-export type Prediction = { id: string; kind: "usual" | "task" | "note"; ref: string; at: number; result?: "hit" | "miss" };
+export type Prediction = { id: string; kind: "usual" | "task" | "note" | "routine"; ref: string; at: number; result?: "hit" | "miss" };
 export type TaskLite = { id: string; title: string; done?: boolean; dropped?: boolean; dueDate?: string };
 export type NoteLite = { id: string; title: string; updatedAt: number; locked?: boolean; deleted?: boolean };
-export type Context = { events: UseEvent[]; tasks: TaskLite[]; notes: NoteLite[] };
+export type RoutineLite = { key: string; name: string; minute: number; steps: string[]; off?: boolean };
+export type Context = { events: UseEvent[]; tasks: TaskLite[]; notes: NoteLite[]; routines?: RoutineLite[] };
 export type Suggestion = { id: string; kind: Prediction["kind"]; ref: string; text: string };
 
 const MIN = 60_000;
@@ -30,7 +31,7 @@ export function resolve(log: Prediction[], ctx: Context, now: number): Predictio
   const out = log.map((p) => {
     if (p.result) return p;
     let r: Prediction["result"];
-    if (p.kind === "usual") {
+    if (p.kind === "usual" || p.kind === "routine") {
       if (ctx.events.some((e) => e.k === p.ref && e.at > p.at && e.at <= p.at + USUAL_WINDOW)) r = "hit";
       else if (now > p.at + USUAL_WINDOW) r = "miss";
     } else if (p.kind === "task") {
@@ -80,7 +81,16 @@ export function suggest(ctx: Context, log: Prediction[], now: Date): Suggestion 
     return { id: `t${t}`, kind: "task", ref: task.id, text: `“${cut(task.title)}” ${when}. Want to deal with it now?` };
   }
 
-  // 2. A screen he usually opens around now and has not opened today.
+  // 2. A routine Diablo wrote for him, around the time he usually does it.
+  const minute0 = now.getHours() * 60 + now.getMinutes();
+  const ran = (k: string): boolean => ctx.events.some((e) => e.k === k && dayKey(e.at) === dayKey(t));
+  const routine = (ctx.routines ?? []).find((r) => {
+    const d = Math.abs(r.minute - minute0);
+    return !r.off && Math.min(d, 1440 - d) <= 40 && !ran(r.key) && !asked("routine", r.key, DAY) && reliable(log, "routine", r.key);
+  });
+  if (routine) return { id: `r${t}`, kind: "routine", ref: routine.key, text: `It is about the time you usually do your ${routine.name} (${routine.steps.slice(0, 3).join(", ")}). Say “run my ${routine.name}” and I'll do it.` };
+
+  // 3. A screen he usually opens around now and has not opened today.
   const minute = now.getHours() * 60 + now.getMinutes();
   const openedToday = (k: string): boolean => ctx.events.some((e) => e.k === k && dayKey(e.at) === dayKey(t));
   const u = usuals(ctx.events).find((x) => {
@@ -93,7 +103,7 @@ export function suggest(ctx: Context, log: Prediction[], now: Date): Suggestion 
     return { id: `u${t}`, kind: "usual", ref: u.k, text: `It is about the time you usually open ${useName(u.k)} (${partOfDay(u.minute)}).${extra}` };
   }
 
-  // 3. A note he was working on a few days ago and left.
+  // 4. A note he was working on a few days ago and left.
   const note = ctx.notes.filter((n) => !n.locked && !n.deleted && t - n.updatedAt > 2 * DAY && t - n.updatedAt < 10 * DAY && !asked("note", n.id, 5 * DAY) && reliable(log, "note", n.id)).sort((a, b) => b.updatedAt - a.updatedAt)[0];
   if (note && ctx.events.filter((e) => e.k === "notes").length >= 3) return { id: `n${t}`, kind: "note", ref: note.id, text: `You left “${cut(note.title)}” unfinished a few days ago. Want to pick it up?` };
   return null;
