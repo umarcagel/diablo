@@ -1,0 +1,14 @@
+import { parseCorrection } from "../shared/corrections";
+let bad = 0;
+const ok = (c: boolean, m: string) => { console.log(c ? "✓" : "✗", m); if (!c) bad++; };
+const now = new Date("2026-12-20T12:00:00");
+const t = (s: string, prev?: number) => parseCorrection(s, prev, now);
+ok(JSON.stringify(t("no make it 3:41 pm")) === JSON.stringify({ kind: "time", hour: 15, minute: 41 }), "his exact case: make it 3:41 pm");
+ok(t("Oh no, make it 3:41 p.m. instead of 3:40 p.m.")?.kind === "time" && (t("Oh no, make it 3:41 p.m. instead of 3:40 p.m.") as any).minute === 41, "instead of …");
+ok((t("make it 3:41", 15) as any)?.hour === 15 && (t("make it 3:41", 9) as any)?.hour === 3, "no am/pm: same half of the day as the alarm");
+ok((t("change it to 7 in the evening") as any)?.hour === 19 && (t("actually 6:45 am") as any)?.hour === 6, "parts of the day and a bare time after 'actually'");
+ok((t("I meant 8:15 pm") as any)?.hour === 20 && (t("make that 9 tomorrow") as any)?.date === "2026-12-21", "I meant / tomorrow");
+ok(t("cancel that")?.kind === "cancel" && t("never mind")?.kind === "cancel" && t("no, delete it")?.kind === "cancel", "cancel");
+ok(t("undo")?.kind === "undo" && t("change it back")?.kind === "undo", "undo");
+ok(t("set an alarm for 6:30 am") === null && t("what time is it") === null && t("make it a surprise") === null && t("remind me to call Musa at 5") === null && t("make a note about 3 things") === null, "ordinary requests are not corrections");
+if (bad) process.exit(1);

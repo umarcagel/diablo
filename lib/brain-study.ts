@@ -6,6 +6,7 @@ import { ingestBackground, syncBackgroundPlan } from "./brain-bg";
 import { brainOn, loadFacts, loadStudy, markDirty, mergeIncoming, saveFacts, saveStudy, takeDirty } from "./brain";
 import { chatWithFailover } from "./failover";
 import { ask, getConfig } from "./link";
+import { runPhraseStudy } from "./phrase-study";
 import { loadRuntimes } from "./providers-store";
 import { loadSettings } from "./settings";
 import { kv } from "./storage";
@@ -101,6 +102,7 @@ export function startBrain(): () => void {
     try {
       await ingestBackground();
       await runStudy();
+      await runPhraseStudy();
       await syncBackgroundPlan();
       if (takeDirty()) await syncBrain();
     } finally { busy = false; }

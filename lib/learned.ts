@@ -81,3 +81,20 @@ export async function tryShortcut(text: string, ctx: DeviceToolContext): Promise
     return null;
   }
 }
+
+/** Phrasings checked by practice (two providers agree): learned straight away, no need to see them twice. */
+export async function learnVerified(items: Array<{ say: string; time: string }>): Promise<number> {
+  try {
+    if (!(await learningOn())) return 0;
+    let list = await loadShortcuts(); let n = 0;
+    for (const it of items) {
+      const c = candidateFrom(it.say, [{ name: "set_alarm", arguments: JSON.stringify({ time: it.time }), ok: true }]);
+      if (!c) continue;
+      list = observe(observe(list, c), c); n++;
+    }
+    if (n) await save(list);
+    return n;
+  } catch {
+    return 0;
+  }
+}

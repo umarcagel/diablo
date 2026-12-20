@@ -24,6 +24,10 @@ import { runOffline, runPhone, OFFLINE_HINT } from "@/lib/offline-agent";
 import { recordLearning, tryShortcut } from "@/lib/learned";
 import { brainAnswer, brainFeedback, brainLearn } from "@/lib/brain";
 import { ritual } from "@/lib/creator";
+import { applyCorrection, loadLessons } from "@/lib/corrections";
+import { loadLast, setSaid } from "@/lib/last-alarm";
+import { parseCorrection } from "@/shared/corrections";
+import { lessonLines } from "@/shared/lessons";
 import { bugReport, clearFindings, runSelfReview } from "@/lib/self-review";
 import { reviewCommand } from "@/shared/self-review";
 import { confirmHabit, habitOffer, noteSaid } from "@/lib/brain-habits";
@@ -854,6 +858,19 @@ export default function HomeScreen() {
     const userMessage = addMessage("user", atts.length ? `${shown}\n${attachmentNote(atts)}` : shown, kind);
     setDraft("");
     if (atts.length === 0) {
+      // Corrections: "no, make it 3:41", "cancel that", "undo" change the alarm or reminder just made.
+      {
+        const lastA = await loadLast(kv);
+        const cor = lastA ? parseCorrection(text, lastA.snap?.hour ?? lastA.before?.hour) : null;
+        const fixed = cor ? await applyCorrection(cor, kv, alarmScheduler) : null;
+        if (fixed) {
+          setMessages((cur) => [...cur, makeMessage("assistant", fixed, "text")]);
+          speak(fixed);
+          setVoiceState("idle");
+          return;
+        }
+        setSaid(text);
+      }
       // Screenshot self-review: "show my bug report", "review my screenshots now", "clear my bug report".
       const rc = reviewCommand(text);
       if (rc) {
@@ -998,7 +1015,7 @@ export default function HomeScreen() {
     }
     try {
       const priv = mode === "private";
-      const memoryLines = priv ? [] : [...(await selectMemoryLines(kv, text).catch(() => [] as string[])), ...(await personalLines())].slice(0, 16);
+      const memoryLines = priv ? [] : [...(await selectMemoryLines(kv, text).catch(() => [] as string[])), ...(await personalLines()), ...lessonLines(await loadLessons(kv))].slice(0, 16);
       const history = toWireHistory(priv ? [userMessage] : [...messagesRef.current, userMessage]);
       const doc = !priv ? docChatRef.current : null;
       let sendAtts = atts;

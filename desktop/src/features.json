@@ -369,21 +369,28 @@
   "id": "b-notes-voice",
   "on": "phone",
   "title": "Speak into notes",
-  "says": "In a note, tap the microphone and speak: the words are typed into the note at the cursor as you talk, in a new or an old note. Tap a line in a note to edit it right there, and long-press text to select and copy it.",
+  "says": "Speak into notes with the microphone, tap a line to edit it. In a note, tap the microphone and speak: the words are typed into the note at the cursor as you talk, in a new or an old note. Tap a line in a note to edit it right there, and long-press text to select and copy it.",
+  "covers": []
+ },
+ {
+  "id": "b-corrections",
+  "on": "phone",
+  "title": "Corrections and learning from mistakes",
+  "says": "Changes the alarm just made when you correct yourself ('no, make it 3:41'), 'undo' puts it back, and learns lessons from corrections. When the person changes their mind right after setting an alarm or reminder (for example 'change it to 7 in the evening', 'I meant 8:15 pm', 'cancel that'), Diablo changes the alarm it just made straight away instead of ignoring it or adding a second one, and says so. Each correction becomes a lesson it remembers and gives the AI. Diablo understands many ways of asking for alarms and reminders, and every six hours it practises more phrasings with the AI keys: a second AI must agree before it learns one, and phrasings it still misses are kept as a list of gaps.",
   "covers": []
  },
  {
   "id": "b-self-review",
   "on": "phone",
   "title": "Screenshot self-review",
-  "says": "Screenshots you take of Diablo itself (named after the app) are looked at about once a day, when the app is opened: the AI examines each picture for errors or things that look wrong, and Diablo keeps a short bug report with a likely cause and a suggested fix. Say 'show my bug report' to read and copy it, 'review my screenshots now' to look right away, or 'clear my bug report'. Diablo cannot change its own code; the report is for whoever maintains the app. Screenshots that look like they hold secrets are skipped.",
+  "says": "Reviews screenshots you take of Diablo and keeps a bug report. Screenshots you take of Diablo itself (named after the app) are looked at about once a day, when the app is opened: the AI examines each picture for errors or things that look wrong, and Diablo keeps a short bug report with a likely cause and a suggested fix. Say 'show my bug report' to read and copy it, 'review my screenshots now' to look right away, or 'clear my bug report'. Diablo cannot change its own code; the report is for whoever maintains the app. Screenshots that look like they hold secrets are skipped.",
   "covers": []
  },
  {
   "id": "b-creator",
   "on": "phone",
   "title": "Knowing its creator",
-  "says": "Diablo can recognise the person who made it through a private exchange that only that person can pass. It never describes or reveals how it works, and passing it grants no extra powers.",
+  "says": "Knows its creator. Diablo can recognise the person who made it through a private exchange that only that person can pass. It never describes or reveals how it works, and passing it grants no extra powers.",
   "covers": []
  },
  {

@@ -2,6 +2,7 @@
  * Alarm storage and lifecycle. The OS-level scheduling is injected (`Scheduler`),
  * so this logic is tested in Node without React Native.
  */
+import { markAlarm } from "./last-alarm";
 import { MAX_ALARMS, describeAlarm, nextOneOff, parseClock, type AlarmItem, type Repeat } from "../shared/alarms";
 import { newId } from "../shared/backup";
 import type { KV } from "./storage/store";
@@ -112,6 +113,7 @@ export async function createAlarm(
     return { ok: false, error: `The phone would not schedule the alarm: ${e instanceof Error ? e.message : "unknown error"}. Allow notifications and alarms for Diablo in Android settings.` };
   }
   await saveAlarms(kv, [...alarms, alarm]);
+  await markAlarm(kv, alarm).catch(() => undefined);
   return { ok: true, alarm };
 }
 

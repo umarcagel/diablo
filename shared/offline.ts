@@ -72,14 +72,32 @@ function clockFrom(t: string): { hour: number; minute: number } | null {
   const loose = /\b(\d{1,2}[:.]\d{2}\s*(?:[ap]\.?m\.?)?|\d{1,2}\s*[ap]\.?m\.?)(?=\s|$)/.exec(t);
   const candidate = at?.[1] ?? bare?.[1] ?? loose?.[1];
   if (!candidate) return null;
-  return parseClock(candidate.replace(/\s+/g, ""));
+  const clock = parseClock(candidate.replace(/\s+/g, ""));
+  if (!clock || /[ap]\.?m/i.test(candidate)) return clock;
+  // "6:30 in the morning", "7 in the evening", "at 9 at night": the part of the day says am or pm.
+  const part = /\b(?:in the |at |this )?(morning|afternoon|evening|night|tonight)\b/.exec(t)?.[1];
+  if (!part || clock.hour > 12) return clock;
+  if (part === "morning") return { hour: clock.hour === 12 ? 0 : clock.hour, minute: clock.minute };
+  return { hour: clock.hour === 12 ? (part === "night" || part === "tonight" ? 0 : 12) : clock.hour + 12, minute: clock.minute };
+}
+
+const WHEN = "(?:(?:at|by|around|for|on)\\s+)?(?:\\d{1,2}(?:[:.]\\d{2})?\\s*(?:[ap]\\.?m\\.?)?(?:\\s+(?:in the |at )?(?:morning|afternoon|evening|night))?|noon|midnight)";
+
+/** What the reminder is about, without the time words ("call Musa tomorrow by 10 p.m." -> "call Musa"). */
+export function tidyLabel(raw: string): string | undefined {
+  let l = ` ${raw} `;
+  l = l.replace(new RegExp(`\\s${WHEN}(?=\\s|$)`, "gi"), " ")
+    .replace(/\s(?:tomorrow|today|tonight|this (?:morning|afternoon|evening)|(?:every ?day|daily|on weekdays|every weekday))(?=\s|$)/gi, " ")
+    .replace(/\s(?:in the )?(?:morning|afternoon|evening)(?=\s|$)/gi, " ");
+  l = l.replace(/\s+/g, " ").trim().replace(/^(?:to|me to|for me to)\s+/i, "").replace(/\s+(?:by|at|on|for|to|in)$/i, "").replace(/^(?:by|at|on|for)\s+/i, "").trim();
+  if (!l || l.length > 80 || /^(?:ring|wake me|wake up|ring me|go off|alert me|call me|notify me|remind me)$/i.test(l) || /^ring\b/i.test(l)) return undefined;
+  return l;
 }
 
 function labelFrom(t: string): string | undefined {
-  const m = /\b(?:to|called|named|labell?ed|about)\s+(?!wake\b)(.+)$/.exec(t);
+  const m = /\b(?:called|named|labell?ed|about)\s+(?!wake\b)(.+)$/i.exec(t) ?? /\bremind me\b.*?\bto\s+(.+)$/i.exec(t) ?? /\b(?:to)\s+(?!wake\b|ring\b)(.+)$/i.exec(t);
   if (!m) return undefined;
-  const label = m[1].replace(/^to\s+/, "").replace(/\b(tomorrow|every ?day|daily|on weekdays|every weekday)\b/g, "").replace(/\s+/g, " ").trim();
-  return label && label.length <= 80 && !/^\d/.test(label) ? label : undefined;
+  return tidyLabel(m[1]);
 }
 
 export function parseOffline(input: string, now: Date = new Date()): OfflineCommand {
@@ -102,16 +120,16 @@ export function parseOffline(input: string, now: Date = new Date()): OfflineComm
     return { kind: "cancel_alarms", which: generic ? "all" : named!.trim() };
   }
 
-  const alarmish = /\b(alarm|wake me|wake up|timer|remind me|reminder)\b/.test(t);
+  const alarmish = /\b(alarm|wake me|wake up|timer|remind me|reminder|ring me)\b/.test(t) || /\bset (?:it |one )?to ring\b/.test(t);
   if (alarmish) {
     const monthly = monthlyFrom(t);
     const repeat: Repeat = monthly ? ruleToRepeat(monthly) : /\b(every ?day|daily|each day)\b/.test(t) ? "daily" : /\b(weekdays?|every weekday|monday to friday)\b/.test(t) ? "weekdays" : "none";
-    const label = labelFrom(t.replace(/\b(?:on )?(?:the )?(?:(?:last|first|second|third|fourth|\d{1,2}(?:st|nd|rd|th)?)(?: [a-z]+day)? of )?(?:every|each) month(?: on the \d{1,2}(?:st|nd|rd|th)?)?\b/g, "").replace(/^remind me (?:in [^ ]+(?: [^ ]+)? |at [^ ]+(?: [ap]m)? )?/, "to ").replace(/^(set |make |create )?(an? )?(alarm|timer)( for| at| in)?/, ""));
+    const label = labelFrom(clean(input, false).replace(/\b(?:on )?(?:the )?(?:(?:last|first|second|third|fourth|\d{1,2}(?:st|nd|rd|th)?)(?: [a-z]+day)? of )?(?:every|each) month(?: on the \d{1,2}(?:st|nd|rd|th)?)?\b/gi, ""));
     const reminderOnly = /\bremind me\b/.test(t);
     const mins = durationMinutes(t);
     const clock = clockFrom(t);
     if (mins !== null && !clock && repeat === "none") {
-      return { kind: "set_alarm", minutesFromNow: mins, repeat, label: reminderOnly ? labelFrom(t) : undefined };
+      return { kind: "set_alarm", minutesFromNow: mins, repeat, label: reminderOnly ? labelFrom(clean(input, false)) : undefined };
     }
     if (clock) {
       const tomorrow = /\btomorrow\b/.test(t);

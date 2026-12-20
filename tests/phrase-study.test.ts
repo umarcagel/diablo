@@ -1,0 +1,12 @@
+import { agreed, grade, parsePractice, parseVerify, addGaps, phrasePrompt } from "../shared/phrase-study";
+let bad = 0;
+const ok = (c: boolean, m: string) => { console.log(c ? "✓" : "✗", m); if (!c) bad++; };
+const reply = 'Here you go: [{"say":"set an alarm for 6:30 a.m.","time":"06:30","label":null,"tomorrow":false},{"say":"can you remind me to call Musa tomorrow by 10 p.m.","time":"22:00","label":"call Musa","tomorrow":true},{"say":"six thirty sharp please ring the bell","time":"06:30","label":null,"tomorrow":false},{"bad":1},{"say":"x","time":"25:00"}]';
+const p = parsePractice(reply);
+ok(p.length === 3 && p[1].tomorrow && p[1].label === "call Musa", "practice phrasings are read and checked");
+const g = grade(p, new Date("2026-12-20T12:00:00"));
+ok(g.right.length === 2 && g.wrong.length === 1 && g.wrong[0].say.startsWith("six thirty"), "Diablo grades its own understanding");
+const v = parseVerify('[{"say":"six thirty sharp please ring the bell","time":"6:30"},{"say":"other","time":"09:00"}]');
+ok(agreed(g.wrong, v).length === 1 && agreed(g.wrong, new Map([["six thirty sharp please ring the bell", "07:30"]])).length === 0, "only phrasings both providers read the same are kept");
+ok(addGaps(["a"], ["b", "a"]).join() === "b,a" && /JSON/.test(phrasePrompt(3)), "gaps and prompt");
+if (bad) process.exit(1);
