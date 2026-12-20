@@ -348,7 +348,7 @@
   "id": "b-brain",
   "on": "phone",
   "title": "Diablo's own knowledge",
-  "says": "Keeps its own knowledge, learned from AI providers, its own study every 6 hours and your other devices, and answers without an AI key when sure. Answers start tentative and are confirmed when two sources agree. Cards, PINs, passwords and personal or time-sensitive things are never kept or shared. Switch and reset are in Data. It also studies by itself about every 6 hours with the app closed (a background job on the phone, using small general questions only) and learns from the answers when the app next opens.",
+  "says": "Keeps its own knowledge, learned from AI providers, its own study every 6 hours and your other devices, and answers without an AI key when sure. Answers start tentative and are confirmed when two sources agree. Cards, PINs, passwords and personal or time-sensitive things are never kept or shared. Switch and reset are in Data. It also studies by itself about every 6 hours with the app closed (a background job on the phone, using small general questions only) and learns from the answers when the app next opens. Diablos also teach each other over the internet: only ways of saying a request (like 'wake me at {time}') are shared, never data; a lesson is used only after 3 separate Diablos agree and this phone re-tests it; two switches in Data > Learning together turn receiving and sharing on or off (both on by default).",
   "covers": []
  },
  {

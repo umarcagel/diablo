@@ -7,6 +7,7 @@ import { brainOn, loadFacts, loadStudy, markDirty, mergeIncoming, saveFacts, sav
 import { chatWithFailover } from "./failover";
 import { ask, getConfig } from "./link";
 import { runAutoBackup } from "./memory-box";
+import { receiveLessons, sendLessons } from "./lesson-share";
 import { runWeeklyIdeas } from "./reports";
 import { runPhraseStudy } from "./phrase-study";
 import { loadRuntimes } from "./providers-store";
@@ -107,6 +108,8 @@ export function startBrain(): () => void {
       await runPhraseStudy();
       await runAutoBackup();
       await runWeeklyIdeas();
+      await receiveLessons();
+      await sendLessons();
       await syncBackgroundPlan();
       if (takeDirty()) await syncBrain();
     } finally { busy = false; }

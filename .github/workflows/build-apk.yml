@@ -9,6 +9,8 @@ on:
     paths-ignore:
       - "desktop/**"
       - ".github/workflows/build-desktop.yml"
+      - "shared-lessons/**"
+      - ".github/workflows/share-lessons.yml"
 
 permissions:
   contents: write
@@ -40,6 +42,8 @@ jobs:
         run: pnpm test
 
       - name: Generate the Android project
+        env:
+          DIABLO_SHARE_TOKEN: ${{ secrets.DIABLO_SHARE_TOKEN }}
         run: pnpm exec expo prebuild --platform android --clean --no-install
 
       - name: Give the build more memory (the app is large now)

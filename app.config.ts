@@ -57,12 +57,14 @@ const publicRuntime = {
     process.env.EXPO_PUBLIC_APP_ID ??
     "",
   apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL ?? "",
+  // A key that can only open "issues" on the Diablo repo, so this phone can report lessons (see shared-lessons/). Empty = sharing out is off.
+  shareKey: process.env.DIABLO_SHARE_TOKEN ?? "",
 };
 
 const config: ExpoConfig = {
   name: env.appName,
   slug: env.appSlug,
-  version: "3.44.0",
+  version: "3.45.0",
   extra: publicRuntime,
   orientation: "portrait",
   icon: "./assets/images/icon.png",
@@ -84,7 +86,7 @@ const config: ExpoConfig = {
     },
     predictiveBackGestureEnabled: false,
     package: env.androidPackage,
-    versionCode: 4250,
+    versionCode: 4260,
     permissions: [
       "POST_NOTIFICATIONS",
       "RECORD_AUDIO",

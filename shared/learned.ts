@@ -10,6 +10,8 @@ export const ACTIVATE_AFTER = 2;
 export const MAX_SHORTCUTS = 100;
 
 export type Shortcut = {
+  /** Came from other Diablos (see shared-lessons/). */
+  shared?: boolean;
   id: string;
   template: string;
   example: string;

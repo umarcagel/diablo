@@ -1,0 +1,28 @@
+name: Collect shared lessons
+on:
+  issues:
+    types: [opened]
+permissions:
+  contents: write
+  issues: write
+concurrency:
+  group: share-lessons
+  cancel-in-progress: false
+jobs:
+  tally:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node shared-lessons/tally.js
+      - name: Save lessons
+        run: |
+          git config user.name "diablo-lessons"
+          git config user.email "lessons@users.noreply.github.com"
+          git add shared-lessons/votes.json shared-lessons/lessons.json
+          git diff --cached --quiet || (git commit -m "Update shared lessons" && git pull --rebase -q && git push -q)
+      - name: Close the report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X PATCH repos/${{ github.repository }}/issues/${{ github.event.issue.number }} -f state=closed -f state_reason=not_planned
+          gh api -X PUT repos/${{ github.repository }}/issues/${{ github.event.issue.number }}/lock -f lock_reason=resolved || true

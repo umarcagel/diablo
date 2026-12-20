@@ -1,30 +1,35 @@
-import { StyleSheet, Text } from "react-native";
+import { useEffect, useState } from "react";
+import { StyleSheet, Switch, Text, View } from "react-native";
 
-import { Sheet, SheetGroup, SheetRow } from "@/components/sheet";
-import { LOOK } from "@/constants/look";
-import { actionsFor, classify, linkIn, shareTitle, type ShareAction, type SharePayload } from "@/shared/share";
+import { canSendOut, loadShare, receiveLessons, setShare, type ShareState } from "@/lib/lesson-share";
 
-export function SharePanel({ payload, onChoose, onClose, canSendToPhone }: { payload: SharePayload; onChoose: (a: ShareAction) => void; onClose: () => void; canSendToPhone?: boolean }) {
-  const kind = classify(payload);
-  const actions = actionsFor(kind, payload, { phone: canSendToPhone });
-  const preview = (linkIn(payload.text) ?? payload.text).trim().slice(0, 240);
+/** Two small switches: take in lessons from other Diablos, and share this Diablo's lessons (never your data). */
+export function SharePanel() {
+  const [s, setS] = useState<ShareState | null>(null);
+  useEffect(() => { void loadShare().then(setS); }, []);
+  if (!s) return null;
+  const flip = async (part: { receive?: boolean; send?: boolean }) => {
+    setS(await setShare(part));
+    if (part.receive) void receiveLessons(true).then(() => loadShare().then(setS));
+  };
   return (
-    <Sheet visible title={shareTitle(kind, payload)} onClose={onClose}>
-      {preview ? <Text style={styles.preview} numberOfLines={4}>{preview}</Text> : null}
-      {payload.files.length ? <Text style={styles.hint} numberOfLines={2}>{payload.files.slice(0, 3).map((f) => f.name).join(", ")}{payload.files.length > 3 ? "…" : ""}</Text> : null}
-      {actions.length === 0 ? <Text style={styles.hint}>Diablo can use shared text, links, pictures and PDFs.</Text> : null}
-      <SheetGroup>
-        {actions.map((a) => (
-          <SheetRow key={a.action} label={a.label} onPress={() => onChoose(a.action)} />
-        ))}
-      </SheetGroup>
-      <Text style={styles.hint}>Nothing is sent to an AI unless you choose to ask Diablo.</Text>
-    </Sheet>
+    <View>
+      <Text style={styles.section}>Learning together</Text>
+      <Text style={styles.body}>Diablos around the world can teach each other better ways of understanding requests, like “wake me at 6”. Only the way of saying it is shared, never your data, names, times or anything from your life. A lesson is used only after several separate Diablos agree and this phone has tested it.</Text>
+      <View style={styles.row}>
+        <Text style={[styles.body, { flex: 1 }]}>Learn from other Diablos{s.got ? ` (${s.got} learned so far)` : ""}</Text>
+        <Switch accessibilityLabel="Learn from other Diablos" value={s.receive} onValueChange={(v) => void flip({ receive: v })} />
+      </View>
+      <View style={styles.row}>
+        <Text style={[styles.body, { flex: 1 }]}>Share what this Diablo learns{!canSendOut() ? " (waiting for the sharing key to be added to this version)" : s.sentCount ? ` (${s.sentCount} shared)` : ""}</Text>
+        <Switch accessibilityLabel="Share what this Diablo learns" value={s.send} onValueChange={(v) => void flip({ send: v })} />
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  preview: { backgroundColor: LOOK.card, borderColor: LOOK.line, borderRadius: 16, borderWidth: 1, color: LOOK.ink, fontSize: 14, lineHeight: 20, marginBottom: 12, padding: 12 },
-  hint: { color: LOOK.muted, fontSize: 12, lineHeight: 18, marginBottom: 8, paddingHorizontal: 4 },
+  section: { color: "#A31621", fontSize: 13, fontWeight: "700", letterSpacing: 1, marginBottom: 8, marginTop: 20, textTransform: "uppercase" },
+  body: { color: "#77736D", fontSize: 14, lineHeight: 21 },
+  row: { alignItems: "center", flexDirection: "row", gap: 12, marginTop: 14 },
 });
-
