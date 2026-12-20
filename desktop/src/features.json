@@ -366,6 +366,13 @@
   "covers": []
  },
  {
+  "id": "b-notes-voice",
+  "on": "phone",
+  "title": "Speak into notes",
+  "says": "In a note, tap the microphone and speak: the words are typed into the note at the cursor as you talk, in a new or an old note. Tap a line in a note to edit it right there, and long-press text to select and copy it.",
+  "covers": []
+ },
+ {
   "id": "b-creator",
   "on": "phone",
   "title": "Knowing its creator",

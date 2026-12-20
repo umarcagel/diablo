@@ -5,9 +5,9 @@ import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { LOOK } from "@/constants/look";
 import { parseBlocks, type Inline } from "@/shared/note-format";
 
-function Spans({ spans, size, base, onNote }: { spans: Inline[]; size: number; base?: object; onNote?: (title: string) => void }) {
+function Spans({ spans, size, base, onNote, onTap }: { spans: Inline[]; size: number; base?: object; onNote?: (title: string) => void; onTap?: () => void }) {
   return (
-    <Text style={[{ color: LOOK.ink, fontSize: size, lineHeight: Math.round(size * 1.5) }, base]}>
+    <Text selectable onPress={onTap} style={[{ color: LOOK.ink, fontSize: size, lineHeight: Math.round(size * 1.5) }, base]}>
       {spans.map((s, i) => (
         <Text
           key={i}
@@ -28,7 +28,7 @@ function Spans({ spans, size, base, onNote }: { spans: Inline[]; size: number; b
 }
 
 /** A note, drawn: headers, lists, tick-boxes you can tap, quotes, code, dividers and tables. */
-export function NoteBody({ text, size, onToggleCheck, onNote, onHeadingY, collapsible }: { text: string; size: number; onToggleCheck?: (line: number) => void; onNote?: (title: string) => void; onHeadingY?: (line: number, y: number) => void; collapsible?: boolean }) {
+export function NoteBody({ text, size, onToggleCheck, onNote, onHeadingY, collapsible, onTapLine }: { text: string; onTapLine?: (line: number) => void; size: number; onToggleCheck?: (line: number) => void; onNote?: (title: string) => void; onHeadingY?: (line: number, y: number) => void; collapsible?: boolean }) {
   const [folded, setFolded] = useState<number[]>([]);
   const blocks = parseBlocks(text);
   let skip = 0; // while above 0, blocks under a folded header are left out
@@ -41,7 +41,7 @@ export function NoteBody({ text, size, onToggleCheck, onNote, onHeadingY, collap
         } else if (skip) return null;
         switch (b.k) {
           case "gap":
-            return <View key={b.line} style={{ height: Math.round(size * 0.6) }} />;
+            return <View key={b.line} style={{ height: Math.round(size * 1.5) }} />;
           case "h":
             {
               const shut = folded.includes(b.line);
@@ -68,7 +68,7 @@ export function NoteBody({ text, size, onToggleCheck, onNote, onHeadingY, collap
               <View key={b.line} style={[styles.row, { paddingLeft: b.depth * 20 }]}>
                 <Text style={{ color: LOOK.muted, fontSize: size, lineHeight: Math.round(size * 1.5), minWidth: 22 }}>{b.ordered ? `${b.n}.` : "•"}</Text>
                 <View style={{ flex: 1 }}>
-                  <Spans spans={b.spans} size={size} onNote={onNote} />
+                  <Spans spans={b.spans} size={size} onNote={onNote} onTap={onTapLine ? () => onTapLine(b.line) : undefined} />
                 </View>
               </View>
             );
@@ -93,7 +93,7 @@ export function NoteBody({ text, size, onToggleCheck, onNote, onHeadingY, collap
           case "quote":
             return (
               <View key={b.line} style={styles.quote}>
-                <Spans spans={b.spans} size={size} onNote={onNote} base={{ color: LOOK.soft }} />
+                <Spans spans={b.spans} size={size} onNote={onNote} base={{ color: LOOK.soft }} onTap={onTapLine ? () => onTapLine(b.line) : undefined} />
               </View>
             );
           case "code":
@@ -121,7 +121,7 @@ export function NoteBody({ text, size, onToggleCheck, onNote, onHeadingY, collap
             );
           }
           default:
-            return <Spans key={b.line} spans={b.spans} size={size} onNote={onNote} />;
+            return <Spans key={b.line} spans={b.spans} size={size} onNote={onNote} onTap={onTapLine ? () => onTapLine(b.line) : undefined} />;
         }
       })}
     </View>

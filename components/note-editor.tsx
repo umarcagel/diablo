@@ -25,6 +25,7 @@ import { useResume } from "@/lib/position";
 import { NAV_PAD } from "@/constants/nav";
 import { LOOK } from "@/constants/look";
 import { copyText } from "@/lib/clipboard";
+import { nativeSttAvailable, startNativeStt, type NativeSession } from "@/lib/native-stt";
 import { notesChanged } from "@/lib/notes-events";
 import { addNote, addTask, binNote, kv, setNoteState, updateNote } from "@/lib/storage";
 import type { NoteItem } from "@/shared/backup";
@@ -211,9 +212,57 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
     });
     return () => sub.remove();
   }, []);
-  const startEdit = () => {
+  /** Tap a line of the note to edit it with the cursor at the end of that line. */
+  const startEdit = (ln?: unknown) => {
+    if (typeof ln === "number") {
+      const rows = text.split("\n");
+      let off = 0;
+      for (let i = 0; i < ln && i < rows.length; i++) off += rows[i].length + 1;
+      off += rows[Math.min(ln, rows.length - 1)]?.length ?? 0;
+      place(Math.min(off, text.length), Math.min(off, text.length));
+    }
     setEditing(true);
-    setTimeout(() => bodyRef.current?.focus(), 50);
+    setTimeout(() => bodyRef.current?.focus(), 80);
+  };
+
+  // Dictation: speak and the words are typed into the note where the cursor is, live, like Claude's microphone.
+  const [dictating, setDictating] = useState(false);
+  const dictSession = useRef<NativeSession | null>(null);
+  const dictBase = useRef({ before: "", after: "" });
+  useEffect(() => () => { try { dictSession.current?.abort(); } catch { /* ignore */ } }, []);
+  const toggleDictation = async () => {
+    if (dictSession.current) { dictSession.current.stop(); return; }
+    if (!nativeSttAvailable()) { appAlert("Dictation", "This phone has no speech service available. Check Android Settings > Google > Speech."); return; }
+    const at = editing ? Math.min(sel.end, text.length) : text.length;
+    dictBase.current = { before: text.slice(0, at), after: text.slice(at) };
+    if (!editing) setEditing(true);
+    const join = (spoken: string) => {
+      const { before, after } = dictBase.current;
+      const lead = before && !/\s$/.test(before) ? " " : "";
+      const trail = after && !/^\s/.test(after) ? " " : "";
+      const head = before + lead + spoken;
+      return { text: head + trail + after, caret: head.length };
+    };
+    setDictating(true);
+    const end = (spoken: string) => {
+      dictSession.current = null;
+      setDictating(false);
+      if (!spoken) return;
+      const j = join(spoken);
+      setText(j.text);
+      latest.current.text = j.text;
+      place(j.caret, j.caret);
+      pushHistory(j.text);
+      touch();
+    };
+    const sess = await startNativeStt({
+      patientMs: 15000,
+      onPartial: (t) => { const j = join(t); setText(j.text); latest.current.text = j.text; dirty.current = true; },
+      onFinal: (t) => end(t),
+      onError: (m, code) => { dictSession.current = null; setDictating(false); if (code !== "no-speech" && code !== "speech-timeout") appAlert("Dictation", m); touch(); },
+    });
+    if (sess) dictSession.current = sess;
+    else setDictating(false);
   };
 
   const main: Tool[] = [
@@ -222,6 +271,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
     { icon: "format-italic", label: "Italic", run: () => inline("*") },
     { icon: "format-list-bulleted", label: "Bullet list", run: () => line("bullet") },
     { icon: "check-box", label: "Checklist", run: () => line("check") },
+    { icon: dictating ? "stop" : "mic", label: dictating ? "Stop dictating" : "Dictate", run: () => void toggleDictation(), active: dictating },
     { icon: "add-circle-outline", label: "Insert", run: () => setMenu(menu === "insert" ? null : "insert"), active: menu === "insert" },
     { icon: "undo", label: "Undo", run: () => undo(-1) },
     { icon: "redo", label: "Redo", run: () => undo(1) },
@@ -356,6 +406,25 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
   };
   const fullText = `${title.trim() ? `${title.trim()}\n\n` : ""}${text}`;
 
+  const chipsRow = (
+    <View style={styles.chips}>
+      <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Change notebook" onPress={() => setPick("notebook")} style={styles.chip}>
+        <MaterialIcons name="book" size={16} color={LOOK.soft} />
+        <Text style={styles.chipText} numberOfLines={1}>{bookName}</Text>
+      </Pressable>
+      {tags.map((t) => (
+        <Pressable key={t} android_disableSound accessibilityRole="button" accessibilityLabel={`Remove tag ${t}`} onPress={() => setTagList(withoutTag(tags, t))} style={styles.chip}>
+          <Text style={styles.chipText}>{t}</Text>
+          <MaterialIcons name="close" size={14} color={LOOK.muted} />
+        </Pressable>
+      ))}
+      <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Add tag" onPress={() => setPick("tag")} style={styles.chip}>
+        <MaterialIcons name="add" size={16} color={LOOK.accent} />
+        <Text style={[styles.chipText, { color: LOOK.accent }]}>Add tag</Text>
+      </Pressable>
+    </View>
+  );
+
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={Platform.OS === "android" ? 12 : 0}>
       <View style={styles.header}>
@@ -382,6 +451,34 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
         </View>
       </View>
 
+      {editing ? (
+        <View style={{ flex: 1, paddingBottom: 4 }}>
+          <TextInput value={title} onChangeText={(v) => (setTitle(v), touch())} placeholder="Title" placeholderTextColor={LOOK.faint} style={[styles.title, { fontSize: Math.round(size * 1.7), maxHeight: 96 }]} multiline maxLength={200} />
+          {note?.updatedAt || note?.createdAt ? <Text style={styles.when}>{when(note.updatedAt ?? note.createdAt)}</Text> : null}
+          {chipsRow}
+          <TextInput
+            ref={bodyRef}
+            value={text}
+            onChangeText={onChange}
+            selection={forced}
+            onSelectionChange={(e) => (setSel(e.nativeEvent.selection), setForced(undefined))}
+            placeholder="Start writing…"
+            placeholderTextColor={LOOK.faint}
+            style={[styles.body, { flex: 1, minHeight: 120, fontSize: size, lineHeight: Math.round(size * 1.5) }]}
+            multiline
+            textAlignVertical="top"
+            maxLength={20000}
+            autoFocus={!note}
+          />
+          {atts.length ? (
+            <View style={{ maxHeight: 110 }}>
+              <ScrollView keyboardShouldPersistTaps="handled">
+                <NoteAttachments items={atts} width={screenW - 40} noteTitle={title} onRemove={(a) => void dropAtt(kv, savedId.current!, a.id).then(reloadAtts)} onDraw={(a) => setOverlay({ sketch: a.uri })} onTranscribe={(a) => void transcribe(a)} />
+              </ScrollView>
+            </View>
+          ) : null}
+        </View>
+      ) : (
       <ScrollView
         ref={scroller}
         onScroll={(e) => {
@@ -401,27 +498,12 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
         {editing ? (
           <TextInput value={title} onChangeText={(v) => (setTitle(v), touch())} placeholder="Title" placeholderTextColor={LOOK.faint} style={[styles.title, { fontSize: Math.round(size * 1.7) }]} multiline maxLength={200} />
         ) : (
-          <Pressable accessibilityRole="button" onPress={prefs.editProtect ? undefined : startEdit}>
+          <Pressable accessibilityRole="button" onPress={prefs.editProtect ? undefined : () => startEdit()}>
             <Text style={[styles.title, { fontSize: Math.round(size * 1.7) }]}>{title.trim() || (note ? "Untitled" : "")}</Text>
           </Pressable>
         )}
         {note?.updatedAt || note?.createdAt ? <Text style={styles.when}>{when(note.updatedAt ?? note.createdAt)}</Text> : null}
-        <View style={styles.chips}>
-          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Change notebook" onPress={() => setPick("notebook")} style={styles.chip}>
-            <MaterialIcons name="book" size={16} color={LOOK.soft} />
-            <Text style={styles.chipText} numberOfLines={1}>{bookName}</Text>
-          </Pressable>
-          {tags.map((t) => (
-            <Pressable key={t} android_disableSound accessibilityRole="button" accessibilityLabel={`Remove tag ${t}`} onPress={() => setTagList(withoutTag(tags, t))} style={styles.chip}>
-              <Text style={styles.chipText}>{t}</Text>
-              <MaterialIcons name="close" size={14} color={LOOK.muted} />
-            </Pressable>
-          ))}
-          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Add tag" onPress={() => setPick("tag")} style={styles.chip}>
-            <MaterialIcons name="add" size={16} color={LOOK.accent} />
-            <Text style={[styles.chipText, { color: LOOK.accent }]}>Add tag</Text>
-          </Pressable>
-        </View>
+        {chipsRow}
         {editing ? (
           <TextInput
             ref={bodyRef}
@@ -439,12 +521,13 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
             autoFocus={!note}
           />
         ) : (
-          <Pressable accessibilityRole="button" accessibilityLabel="Edit note" onPress={prefs.editProtect ? undefined : startEdit} onLayout={(e) => (bodyY.current = e.nativeEvent.layout.y)} style={{ minHeight: 200, marginTop: 8 }}>
+          <View onLayout={(e) => (bodyY.current = e.nativeEvent.layout.y)} style={{ minHeight: 200, marginTop: 8 }}>
             {text.trim() ? (
               <NoteBody
                 text={text}
                 size={size}
                 collapsible
+                onTapLine={prefs.editProtect ? undefined : startEdit}
                 onNote={(t) => void goNote(t)}
                 onHeadingY={(ln, y) => (headY.current[ln] = y)}
                 onToggleCheck={(ln) => {
@@ -455,9 +538,10 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
                 }}
               />
             ) : (
-              <Text style={{ color: LOOK.faint, fontSize: size }}>This note is empty. Tap to write.</Text>
+              <Text style={{ color: LOOK.faint, fontSize: size }} onPress={prefs.editProtect ? undefined : () => startEdit()}>This note is empty. Tap to write.</Text>
             )}
-          </Pressable>
+            {prefs.editProtect ? null : <Pressable accessibilityRole="button" accessibilityLabel="Write at the end" onPress={() => startEdit(text.split("\n").length - 1)} style={{ minHeight: 140 }} />}
+          </View>
         )}
         <NoteAttachments items={atts} width={screenW - 40} noteTitle={title} onRemove={(a) => void dropAtt(kv, savedId.current!, a.id).then(reloadAtts)} onDraw={(a) => setOverlay({ sketch: a.uri })} onTranscribe={(a) => void transcribe(a)} />
         {!editing && linkedFrom.length ? (
@@ -472,6 +556,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
           </View>
         ) : null}
       </ScrollView>
+      )}
       <ResumePill show={resume.resumed} bottom={NAV_PAD + 24} onStartOver={resume.startOver} />
 
       {overlay === "voice" ? (
@@ -634,8 +719,14 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
         </SheetFrame>
       ) : null}
 
+      {!editing ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Dictate into this note" onPress={() => void toggleDictation()} style={[styles.fab, { backgroundColor: LOOK.card, borderColor: LOOK.line, borderWidth: 1, right: prefs.editProtect ? 72 : 4 }]}>
+          <MaterialIcons name="mic" size={26} color={LOOK.accent} />
+        </Pressable>
+      ) : null}
+
       {!editing && prefs.editProtect ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Edit note" onPress={startEdit} style={styles.fab}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Edit note" onPress={() => startEdit()} style={styles.fab}>
           <MaterialIcons name="edit" size={26} color="#FFFFFF" />
         </Pressable>
       ) : null}
