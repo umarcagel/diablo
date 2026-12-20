@@ -953,3 +953,5 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.44.0 — asks before you ask
 - shared/anticipate.ts (pure: suggest/resolve/score) + lib/anticipate.ts (kv `diablo.predict.v1`, in MEMORY_KEYS). `anticipate()` runs after habitOffer/routineOffer on app open and on AppState active; max 3/day, 3 h apart. Guess kinds: task due/late, usual screen (from shared/usage.ts), unfinished note. A usual-screen guess is a hit if that screen is opened within 45 min; task/note guesses within 2 days. Kind+ref switched off after 5 tries with <30% hits. Weekly ideas note carries `Signals.guess`.
+
+(3.44.0 rebuilt with shorter feature lines so the AI feature list keeps its "no device paired" line.)
