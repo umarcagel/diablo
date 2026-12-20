@@ -1,0 +1,17 @@
+import { partOfDay, recordUse, usuals, usualLine } from "../shared/usage";
+let bad = 0;
+const ok = (c: boolean, m: string) => { console.log(c ? "✓" : "✗", m); if (!c) bad++; };
+const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m);
+let e: ReturnType<typeof recordUse> = [];
+for (const d of [1, 2, 3, 5, 6]) e = recordUse(e, "files", at(d, 20, d));
+e = recordUse(e, "notes", at(2, 9));
+const u = usuals(e);
+ok(u.length === 1 && u[0].k === "files", "finds the screen opened at the same time on several days");
+ok(/Files most days in the evening/.test(usualLine(u[0])), "says it in plain words");
+let f = recordUse([], "files", at(1, 8));
+f = recordUse(f, "files", at(1, 8, 5));
+ok(f.length === 1, "same screen within ten minutes counts once");
+ok(usuals(recordUse(recordUse(f, "workspace", at(2, 8)), "workspace", at(3, 8))).length === 0, "chat is ignored");
+ok(recordUse(f, "bad key!", at(2, 8)) === f, "odd names ignored");
+ok(partOfDay(7 * 60) === "in the morning" && partOfDay(23 * 60) === "late at night", "names the part of the day");
+if (bad) process.exit(1);

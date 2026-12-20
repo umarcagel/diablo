@@ -23,6 +23,7 @@ export type Signals = {
   habits: number;
   routines: number;
   backupAgeDays: number | null; // null = never backed up
+  usual?: string[]; // screens he opens at about the same time most days
 };
 
 export type Idea = { title: string; why: string; kind: "fix" | "feature" | "habit" };
@@ -41,6 +42,7 @@ export function ideasFrom(s: Signals): Idea[] {
   if (s.backupAgeDays === null) out.push({ kind: "habit", title: "Make your first locked backup of everything Diablo knows", why: "It is not backed up anywhere yet. Losing the phone would mean starting again. Data > Everything Diablo knows." });
   else if (s.backupAgeDays > 3) out.push({ kind: "habit", title: "Backups are not reaching your PC or other phone", why: `The last locked copy was ${s.backupAgeDays} days ago. Check that the PC app is on and paired.` });
   if (s.habits > 0 && s.routines === 0) out.push({ kind: "feature", title: "Turn your repeated steps into routines", why: "Diablo has noticed things you do on repeat. Say yes when it offers a routine." });
+  if (s.usual?.length) out.push({ kind: "habit", title: "Offer your usual screens at the right time", why: `${s.usual[0]} Diablo could offer it by itself around then.` });
   if (s.practised >= 20 && s.right / Math.max(1, s.practised) < 0.8) out.push({ kind: "fix", title: "Improve everyday command understanding", why: `In practice it understood ${Math.round((s.right / s.practised) * 100)}% of ${s.practised} phrasings.` });
   return out.slice(0, 6);
 }

@@ -32,6 +32,7 @@ import { bugReport, clearFindings, runSelfReview } from "@/lib/self-review";
 import { onAnnounce } from "@/lib/announce";
 import { reportFindings } from "@/lib/reports";
 import { reviewCommand } from "@/shared/self-review";
+import { noteUsed, usualLines } from "@/lib/screen-use";
 import { confirmHabit, habitOffer, noteSaid } from "@/lib/brain-habits";
 import { learnPersonal, personalAnswer, personalLines } from "@/lib/brain-personal";
 import { routineCommand, routineOffer } from "@/lib/brain-routines";
@@ -1023,7 +1024,7 @@ export default function HomeScreen() {
     }
     try {
       const priv = mode === "private";
-      const memoryLines = priv ? [] : [...(await selectMemoryLines(kv, text).catch(() => [] as string[])), ...(await personalLines()), ...lessonLines(await loadLessons(kv))].slice(0, 16);
+      const memoryLines = priv ? [] : [...(await selectMemoryLines(kv, text).catch(() => [] as string[])), ...(await personalLines()), ...lessonLines(await loadLessons(kv)), ...(await usualLines()).slice(0, 2)].slice(0, 16);
       const history = toWireHistory(priv ? [userMessage] : [...messagesRef.current, userMessage]);
       const doc = !priv ? docChatRef.current : null;
       let sendAtts = atts;
@@ -1846,6 +1847,7 @@ export default function HomeScreen() {
 
   const selectMenuItem = (item: MenuItem) => {
     returnTo.current = null;
+    void noteUsed(item);
     setSelectedMenu(item);
     setMenuOpen(false);
     if (item === "model") {

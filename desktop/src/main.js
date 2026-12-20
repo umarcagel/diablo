@@ -463,6 +463,7 @@ async function nightly(force) {
   let moved = 0;
   if (config.data.tidyOn) { try { moved = jobs.tidy(app.getPath('downloads'), 14).length; } catch (e) { logError('tidy', e); } }
   try { await sidx.build(); } catch (e) { logError('index', e); }
+  try { await require('./backup-prune').prune({ root: config.receiveDir, trash: (p) => shell.trashItem(p) }); } catch (e) { logError('backup prune', e); }
   const away = config.peerIds().filter((pid) => Date.now() - (contact[pid] || 0) > 3 * 86400000 && contact[pid]).map((pid) => config.peerName(pid));
   const u = upd ? upd.get() : {};
   const lines = jobs.report({ received: receivedSince, indexFiles: sidx.info().files, indexDocs: sidx.info().docs, moved, freeGb: diskFreeGb(), update: u.state === 'ready' ? u.version : '', phonesAway: away });

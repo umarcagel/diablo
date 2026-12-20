@@ -154,7 +154,7 @@ Reminders and schedules (Phase 5), web search/fetch, SQLite + full-text memory, 
 ## 1.7.1 - spend fewer AI credits
 - Alarm lines refresh at most once per 24 h per repeating alarm (kv diablo.alarm.refreshed.v1), not on every launch.
 - shared/history.ts: only the last 10 messages are sent (assistant replies trimmed to 700 chars) plus a one-line digest of earlier user messages. Local, no AI call.
-- lib/usage.ts counts AI requests per provider per day (kv diablo.usage.v1); shown at the bottom of AI providers.
+- lib/screen-use.ts counts AI requests per provider per day (kv diablo.usage.v1); shown at the bottom of AI providers.
 - OpenRouter default model "openrouter/free" (random free model matching required capabilities); saved "openrouter/auto" is treated as retired. max_tokens 700 -> 600.
 
 ## 1.7.2 - simpler menu
@@ -946,3 +946,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.42.0 — memory file backup, reports and ideas as notes (desktop unchanged)
 - Kotlin MemoryBox.kt (PBKDF2-SHA256 310k + AES-256-GCM, blob "DM1."+base64url) exposed as AsyncFunction memorySeal/memoryOpen. shared/memory-box.ts lists the kv keys that go in (device-bound keys such as Google token, app lock, alarm schedules are excluded) and merges on restore (lists by id, local wins). lib/memory-box.ts: lockMemory/restoreMemory, password kept in expo-secure-store, runAutoBackup (daily, from the startBrain tick) sends `Diablo memory backup YYYY-MM-DD.dmem` to paired phones (sendFile) and PCs (sendToPc). UI: components/memory-box-panel.tsx inside Data.
 - shared/reports.ts + lib/reports.ts: weekly ideas note (Diablo's own measurements + 3 AI ideas, anonymous counts only) and screenshot findings saved with addNote into the "Diablo reports" notebook; lib/announce.ts tells the chat. First ideas note comes ~2 days after install.
+
+## 3.43.0 — usage learning (+ Windows 1.24.0 backup prune)
+- shared/usage.ts + lib/screen-use.ts: `noteUsed(menuItem)` from `selectMenuItem` in index.tsx records screen name + minute of day (kv `diablo.usage.v1`, in MEMORY_KEYS); `usuals()` finds screens opened on >=4 days within a 2 h window; lines feed Signals.usual (weekly ideas) and AI memoryLines (max 2). No content is stored.
+- desktop/src/backup-prune.js: nightly job keeps newest 7 `Diablo memory backup YYYY-MM-DD.dmem` per folder under the receive folder, rest to Recycle Bin.
