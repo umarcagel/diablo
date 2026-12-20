@@ -41,6 +41,15 @@ jobs:
         continue-on-error: true
         run: pnpm test
 
+      - name: Check the sharing key (prints only yes or no, never the key)
+        env:
+          DIABLO_SHARE_TOKEN: ${{ secrets.DIABLO_SHARE_TOKEN }}
+        run: |
+          if [ -z "$DIABLO_SHARE_TOKEN" ]; then echo "SHARING KEY: missing"; exit 0; fi
+          echo "SHARING KEY: present"
+          code=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $DIABLO_SHARE_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${{ github.repository }}/issues?per_page=1")
+          echo "SHARING KEY: can read issues = $code"
+
       - name: Generate the Android project
         env:
           DIABLO_SHARE_TOKEN: ${{ secrets.DIABLO_SHARE_TOKEN }}

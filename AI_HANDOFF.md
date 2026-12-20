@@ -963,3 +963,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.46.0 — Diablo's own skills made visible and controllable
 - Routine gets `minute` (usual time) and `off`; commands pause/resume in shared/brain/routines.ts; paused routines are never run or suggested. Running a routine records usage key `routineKey(name)` ("r-…") via lib/screen-use. shared/anticipate.ts gains kind "routine" (offered within 40 min of its usual time, hit if run within 45 min); usuals() ignores "r-" keys. components/skills-panel.tsx in Data lists routines with switch/delete and counts learned phrasings (own vs from other Diablos).
+
+## 3.46.1 — sharing key injected
+- build-apk.yml now prints whether DIABLO_SHARE_TOKEN is present and can read issues (status code only). No app logic changed.
