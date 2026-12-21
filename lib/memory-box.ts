@@ -2,11 +2,13 @@
 import * as FileSystem from "expo-file-system/legacy";
 import * as SecureStore from "expo-secure-store";
 
+import { exportActivity, importActivity, logActivity } from "./activity";
 import { buildMemory, mergeKey, parseMemory, todayName, MEMORY_KEYS } from "../shared/memory-box";
 import { callAsync } from "./files-api";
 import { getConfig, sendFile, sendToPc } from "./link";
 import { kv } from "./storage";
 
+const ACT = "diablo.act2.all";
 const PW = "diablo.mem.pw";
 const AUTO = "diablo.mem.auto.v1";
 const LAST = "diablo.mem.last.v1";
@@ -14,14 +16,14 @@ const DAY = 22 * 3600_000;
 
 export type Locked = { ok: true; blob: string } | { ok: false; error: string };
 
-export async function lockMemory(password: string): Promise<Locked> {
+export async function lockMemory(password: string, quiet = false): Promise<Locked> {
   if (password.length < 8) return { ok: false, error: "Use a password of at least 8 characters." };
   const values: Record<string, string | null> = {};
-  for (const k of MEMORY_KEYS) values[k] = await kv.getItem(k).catch(() => null);
+  for (const k of MEMORY_KEYS) values[k] = k === ACT ? await exportActivity(kv).catch(() => null) : await kv.getItem(k).catch(() => null);
   const text = JSON.stringify(buildMemory(values, getConfig().name));
   const r = await callAsync("memorySeal", password, text);
   const d = r.data as { ok?: boolean; blob?: string; error?: string } | undefined;
-  if (r.ok && d?.ok && d.blob) return { ok: true, blob: d.blob };
+  if (r.ok && d?.ok && d.blob) { if (!quiet) void logActivity({ tool: "backup", cat: "backup", summary: "Made a locked backup of everything Diablo knows" }); return { ok: true, blob: d.blob }; }
   return { ok: false, error: d?.error || r.error || "Could not lock the backup." };
 }
 
@@ -34,10 +36,12 @@ export async function restoreMemory(password: string, blob: string): Promise<{ o
   if (!mem) return { ok: false, error: "That file is not a Diablo memory file." };
   let count = 0;
   for (const [k, v] of Object.entries(mem.keys)) {
+    if (k === ACT) { count += await importActivity(kv, v); continue; }
     const local = await kv.getItem(k).catch(() => null);
     const next = mergeKey(local, v);
     if (next !== local) { await kv.setItem(k, next); count++; }
   }
+  void logActivity({ tool: "backup", cat: "backup", summary: `Restored a locked backup from ${mem.from} (${count} items)` });
   return { ok: true, count, from: mem.from };
 }
 
@@ -55,7 +59,7 @@ export async function runAutoBackup(force = false): Promise<boolean> {
     if (!force && Date.now() - (await lastBackup()) < DAY) return false;
     const cfg = getConfig();
     if (!cfg.peers.length && !cfg.pcs.length) return false;
-    const locked = await lockMemory(pw);
+    const locked = await lockMemory(pw, true);
     if (!locked.ok) return false;
     const name = todayName();
     const uri = `${FileSystem.cacheDirectory}${name}`;
@@ -64,6 +68,7 @@ export async function runAutoBackup(force = false): Promise<boolean> {
     for (const p of cfg.peers) await sendFile(p, { uri, name, size }).catch(() => undefined);
     if (cfg.pcs.length) sendToPc("file", name, "", uri, size);
     await kv.setItem(LAST, String(Date.now()));
+    void logActivity({ tool: "backup", cat: "backup", summary: `Made the daily locked backup and sent it to ${cfg.peers.length + cfg.pcs.length} device${cfg.peers.length + cfg.pcs.length === 1 ? "" : "s"}`, size });
     return true;
   } catch {
     return false;

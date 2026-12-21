@@ -2,6 +2,7 @@
  * Alarm storage and lifecycle. The OS-level scheduling is injected (`Scheduler`),
  * so this logic is tested in Node without React Native.
  */
+import { logActivity } from "./activity";
 import { markAlarm } from "./last-alarm";
 import { MAX_ALARMS, describeAlarm, nextOneOff, parseClock, type AlarmItem, type Repeat } from "../shared/alarms";
 import { newId } from "../shared/backup";
@@ -114,6 +115,7 @@ export async function createAlarm(
   }
   await saveAlarms(kv, [...alarms, alarm]);
   await markAlarm(kv, alarm).catch(() => undefined);
+  void logActivity({ tool: "alarm", cat: "alarm", summary: `${input.minutesFromNow !== undefined ? "Started a timer" : "Set an alarm"} for ${describeAlarm(alarm)}${alarm.label ? ` (${alarm.label})` : ""}` });
   return { ok: true, alarm };
 }
 
@@ -134,6 +136,7 @@ export async function cancelAlarms(kv: KV, sched: Scheduler, which: string): Pro
   const gone = alarms.filter(hit);
   for (const a of gone) await sched.cancel(a.notificationIds).catch(() => undefined);
   await saveAlarms(kv, alarms.filter((a) => !hit(a)));
+  for (const a of gone) void logActivity({ tool: "alarm", cat: "alarm", summary: `Cancelled the alarm for ${describeAlarm(a)}${a.label ? ` (${a.label})` : ""}` });
   return gone;
 }
 
@@ -146,6 +149,7 @@ export async function finishAlarm(kv: KV, sched: Scheduler, id: string): Promise
     await sched.cancel(a.notificationIds).catch(() => undefined);
     await saveAlarms(kv, alarms.filter((x) => x.id !== id));
   }
+  void logActivity({ tool: "alarm", cat: "alarm", summary: `The alarm for ${describeAlarm(a)}${a.label ? ` (${a.label})` : ""} rang and was dismissed` });
 }
 
 /** Remove alarms whose single ring time is long gone (e.g. missed while the phone was off). */

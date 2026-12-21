@@ -1,4 +1,5 @@
 /** Persistence and execution of learned shortcuts (see shared/learned.ts). */
+import { recordActivity } from "./activity";
 import { candidateFrom, matchShortcut, observe, type Shortcut } from "../shared/learned";
 import { executeDeviceTool, type DeviceToolContext } from "./device-tools";
 import { runOffline } from "./offline-agent";
@@ -74,6 +75,7 @@ export async function tryShortcut(text: string, ctx: DeviceToolContext): Promise
     } else {
       const out = await executeDeviceTool({ id: "shortcut", name: hit.shortcut.tool, arguments: JSON.stringify(hit.args) }, ctx);
       reply = out.trace.ok ? `Done. ${out.trace.summary}.` : null;
+      void recordActivity(ctx.kv, [out.trace]);
     }
     if (reply) await save(list.map((s) => (s.id === hit.shortcut.id ? { ...s, uses: s.uses + 1 } : s)));
     return reply;

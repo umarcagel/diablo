@@ -54,6 +54,10 @@ const { createPresence } = require('./presence');
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
 // Never die from a stray error: write it down and carry on.
+const actlog = () => (alogInst || (alogInst = require('./activitylog').createLog(path.join(app.getPath('userData'), 'activity'))));
+let alogInst = null; let actAlert = null; // actAlert: { text } while the log is big or slow and the person has not decided yet
+/** Writes any action into the activity log (transfers have their own line in addActivity). */
+function logEvent(summary, ok = true, extra = {}) { try { const e = { at: Date.now(), cat: 'event', summary: String(summary || '').slice(0, 300), ok: ok !== false, ...extra }; actlog().append(e); activity.unshift(e); activity.length = Math.min(activity.length, 60); if (win && !win.isDestroyed()) win.webContents.send('recent'); } catch (x) { /* ignore */ } }
 function logError(where, e) { try { fs.appendFileSync(path.join(app.getPath('userData'), 'diablo-pc.log'), `${new Date().toISOString()} ${where}: ${e && e.stack || e}\n`); } catch (x) { /* ignore */ } }
 process.on('uncaughtException', (e) => logError('uncaughtException', e));
 process.on('unhandledRejection', (e) => logError('unhandledRejection', e));
@@ -116,6 +120,7 @@ function speedAdvice(res, wifi) {
 }
 
 function addActivity(a) {
+  try { actlog().append({ at: Date.now(), cat: 'file', ...a, summary: (a.dir === 'in' ? 'Received ' : 'Sent ') + a.name + (a.ok ? '' : ' (failed' + (a.error ? ': ' + a.error : '') + ')') + (a.dir === 'in' ? ' from ' + (a.from || 'a phone') : ' to ' + (a.to || 'a phone')) }); } catch (e) { /* ignore */ }
   activity.unshift({ at: Date.now(), ...a });
   activity.length = Math.min(activity.length, 60);
   if (a.dir === 'in' && a.ok) receivedSince++;
@@ -155,6 +160,8 @@ function myAddress() {
   return all.find((a) => /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a)) || all[0] || '';
 }
 
+let actInfoCache = { at: 0, v: { entries: 0, bytes: 0 } };
+function actInfo() { if (Date.now() - actInfoCache.at > 30000) { try { const z = actlog().size(); actInfoCache = { at: Date.now(), v: { entries: z.entries, bytes: z.bytes } }; } catch (e) { /* ignore */ } } return actInfoCache.v; }
 function state() {
   return {
     name: config.name,
@@ -164,7 +171,7 @@ function state() {
     startupBlocked: startupBlocked(),
     roots: config.data.roots || [],
     phones: config.peerIds().map((pid) => ({ pid, name: config.peerName(pid), nick: config.peerNick(pid), owner: config.peerOwnerName(pid), kind: config.peerKind(pid), waiting: outbox ? outbox.count(pid) : 0, lastSeen: contact[pid] || 0, online: presence ? presence.status(pid).online : null, bat: presence ? presence.status(pid).bat : undefined, chg: presence ? !!presence.status(pid).chg : false, seenAt: presence ? presence.status(pid).lastSeen : 0 })),
-    explorer: !config.data.explorerOff, clipOff: !!config.data.clipOff, activity, update: upd ? upd.get() : { state: 'idle' }, firewall, packaged: app.isPackaged,
+    explorer: !config.data.explorerOff, clipOff: !!config.data.clipOff, activity, actAlert, actInfo: actInfo(), update: upd ? upd.get() : { state: 'idle' }, firewall, packaged: app.isPackaged,
     recent,
     version: app.getVersion(),
     hasKeys: config.getAi().length > 0,
@@ -403,6 +410,8 @@ function getPowers() {
     caseless: process.platform === 'win32',
     journal: { read: () => { try { return JSON.parse(fs.readFileSync(jf, 'utf8')); } catch (e) { return []; } }, write: (l) => { try { fs.writeFileSync(jf, JSON.stringify(l)); } catch (e) { logError('journal', e); } } },
   });
+  const exec0 = powers.execute.bind(powers);
+  powers.execute = async (...a) => { const r = await exec0(...a); try { logEvent('Ran on this PC: ' + String(r && r.text || 'done').replace(/\s+/g, ' ').slice(0, 200)); } catch (e) { /* ignore */ } return r; };
   return powers;
 }
 const YES = /^(yes|yes please|confirm|do it|go ahead|ok|okay|sure)$/; const NO = /^(no|cancel|stop|never mind|don't|do not)$/;
@@ -417,9 +426,17 @@ async function pcCommand(text) {
   if (P.isHelp(text)) return { ok: true, text: P.capabilities(), provider: 'This PC' };
   if (P.isUndo(text)) return { ok: true, ...P.undoLast(), provider: 'This PC' };
   if (P.isLog(text)) return { ok: true, ...P.history(), provider: 'This PC' };
+  { const L = require('./activitylog'); const c = L.parseClear(text);
+    if (c) { const sure = c.keep > 0 || (await dialog.showMessageBox(win, { type: 'warning', buttons: ['Keep it', 'Clear all activity'], defaultId: 0, cancelId: 0, message: 'Clear all activity?', detail: 'Every entry will be removed. This cannot be undone.' })).response === 1;
+      if (!sure) return { ok: true, text: 'Okay, I left the activity log as it is.', provider: 'This PC' };
+      const n = actlog().clear(c.keep); actAlert = null; actInfoCache.at = 0; activity.length = 0; logEvent('Cleared ' + L.words(c.keep) + ' from the activity log (' + n + ' entr' + (n === 1 ? 'y' : 'ies') + ')');
+      return { ok: true, text: n ? 'Done. I cleared ' + n + ' old entr' + (n === 1 ? 'y' : 'ies') + (c.keep ? ' and kept the last ' + (c.keep === 1 ? 'day' : c.keep + ' days') : '') + '.' : 'There was nothing older to clear.', provider: 'This PC' }; }
+    const sh = L.parseShow(text);
+    if (sh) { const r = actlog().since(sh.days, 40); const when = (t) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      return { ok: true, text: r.total ? 'Activity (' + r.total + (r.total > r.list.length ? ', newest ' + r.list.length : '') + '):\n' + r.list.map((e) => when(e.at) + '  ' + (e.ok === false ? '✗ ' : '') + e.summary).join('\n') : 'Nothing logged in that time.', provider: 'This PC' }; } }
   const a = control.parse(text); if (!a) return null;
   if (a.risky) { pendingRisk = { a, until: Date.now() + 60000 }; return { ok: true, text: a.label + '? Say “yes” to confirm, or “no”.', provider: 'This PC' }; }
-  return { ok: true, text: await runAction(a), provider: 'This PC' };
+  { const said = await runAction(a); logEvent(a.label ? a.label : 'Did something on this PC'); return { ok: true, text: said, provider: 'This PC' }; }
 }
 /** Sentences that are not simple commands: the AI picks powers (or just answers), Diablo checks and runs them. */
 async function smartChat(list) {
@@ -463,7 +480,7 @@ async function nightly(force) {
   let moved = 0;
   if (config.data.tidyOn) { try { moved = jobs.tidy(app.getPath('downloads'), 14).length; } catch (e) { logError('tidy', e); } }
   try { await sidx.build(); } catch (e) { logError('index', e); }
-  try { await require('./backup-prune').prune({ root: config.receiveDir, trash: (p) => shell.trashItem(p) }); } catch (e) { logError('backup prune', e); }
+  try { const pr = await require('./backup-prune').prune({ root: config.receiveDir, trash: (p) => shell.trashItem(p) }); if (pr && pr.removed) logEvent('Moved ' + pr.removed + ' old backup cop' + (pr.removed === 1 ? 'y' : 'ies') + ' to the Recycle Bin'); } catch (e) { logError('backup prune', e); }
   const away = config.peerIds().filter((pid) => Date.now() - (contact[pid] || 0) > 3 * 86400000 && contact[pid]).map((pid) => config.peerName(pid));
   const u = upd ? upd.get() : {};
   const lines = jobs.report({ received: receivedSince, indexFiles: sidx.info().files, indexDocs: sidx.info().docs, moved, freeGb: diskFreeGb(), update: u.state === 'ready' ? u.version : '', phonesAway: away });
@@ -651,6 +668,7 @@ function ipc() {
   ipcMain.handle('setSort', (e, on) => { config.set('sort', !!on); return state(); });
   ipcMain.handle('pair', async (e, code, addr) => {
     let r; try { r = await phones.pair(String(code), String(addr || '')); } catch (err) { logError('pair', err); r = { ok: false, error: 'Pairing failed: ' + (err && err.message || err) }; }
+    logEvent(r && r.ok ? 'Paired with a phone' : 'Could not pair with a phone' + (r && r.error ? ': ' + r.error : ''), !!(r && r.ok));
     return { ...r, state: state() };
   });
   ipcMain.handle('diagnose', async (e, addr) => {
@@ -670,7 +688,14 @@ function ipc() {
     try { fs.appendFileSync(path.join(app.getPath('userData'), 'diablo-pc.log'), new Date().toISOString() + ' check: ' + JSON.stringify(steps) + '\n'); } catch (x) { /* ignore */ }
     return steps;
   });
-  ipcMain.handle('removePhone', (e, pid) => { config.removePeer(String(pid)); return state(); });
+  ipcMain.handle('removePhone', (e, pid) => { logEvent('Removed ' + config.peerName(String(pid))); config.removePeer(String(pid)); return state(); });
+  ipcMain.handle('activityClear', async (e, keep) => {
+    const k = Math.max(0, Math.min(365, Number(keep) || 0)); const L = require('./activitylog');
+    if (k === 0) { const r = await dialog.showMessageBox(win, { type: 'warning', buttons: ['Keep it', 'Clear all activity'], defaultId: 0, cancelId: 0, message: 'Clear all activity?', detail: 'Every entry will be removed. This cannot be undone.' }); if (r.response !== 1) return state(); }
+    const n = actlog().clear(k); actAlert = null; actInfoCache.at = 0; activity.length = 0;
+    logEvent('Cleared ' + L.words(k) + ' from the activity log (' + n + ' entr' + (n === 1 ? 'y' : 'ies') + ')');
+    return state();
+  });
   ipcMain.handle('check', (e, pid) => phones.hello(String(pid)));
   ipcMain.handle('sendClipboard', async (e, pid) => { const t = clipboard.readText(); if (!t) return { ok: false, error: 'The clipboard is empty. Copy some text first.' }; return phones.sendText(String(pid), t, t.slice(0, 40), config.peerKind(String(pid)) === 'pc' ? 'clip' : 'text'); });
   ipcMain.handle('allowFirewall', async () => { const ok = await allowFirewall(); return { ok, state: state() }; });
@@ -891,6 +916,18 @@ app.whenReady().then(async () => {
   setTimeout(() => brainStudy().run(false).catch((e) => logError('brain study', e)), 3 * 60 * 1000);
   setInterval(() => brainStudy().run(false).catch((e) => logError('brain study', e)), 10 * 60 * 1000);
   setExplorerMenu(!config.data.explorerOff).catch((e) => logError('explorer', e));
+  try { for (const e of actlog().recent(60)) activity.push(e); } catch (e) { logError('activity seed', e); }
+  const checkActLog = () => {
+    try {
+      const L = require('./activitylog'); const z = actlog().size(); const f = path.join(app.getPath('userData'), 'activity-alert.json');
+      let last = null; try { last = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { /* never alerted */ }
+      const a = L.alertFor({ bytes: z.bytes, loadMs: z.bytes > 5 * 1048576 ? actlog().loadMs() : 0, entries: z.entries, last, now: Date.now() });
+      if (!a) { if (z.bytes < L.BIG_BYTES * 0.8) actAlert = null; return; }
+      fs.writeFileSync(f, JSON.stringify({ at: Date.now(), bytes: z.bytes })); actAlert = { text: a.text };
+      notify('Activity log is getting big', 'Open Diablo to choose what to clear.'); if (win && !win.isDestroyed()) win.webContents.send('recent');
+    } catch (e) { logError('activity check', e); }
+  };
+  setTimeout(checkActLog, 60000); setInterval(checkActLog, 3600 * 1000);
   queueSend(sendArgs(process.argv));
   setTimeout(() => { ensureFirewall().catch((e) => logError('firewall', e)); }, 2500);
   setTimeout(() => outbox.flush(), 5000);

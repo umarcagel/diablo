@@ -35,6 +35,8 @@ import { addNotebook, emptyState as emptyNbState, parseState as parseNbState, ty
 import { makeMeta as makeChatMeta, parseIndex as parseChatIndex, upsertMeta as upsertChatMeta } from "../../shared/chats";
 import { archiveNote, createNote, editNote, lockNote, openNotes, purgeBin, restoreNote, searchNotesIn, setPrivate, trashNote, unarchiveNote, unlockNote, visibleNotes } from "../../shared/notes";
 
+import { logActivity } from "../activity";
+
 export type KV = {
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;
@@ -277,7 +279,16 @@ export async function addNote(kv: KV, text: string, title?: string, place?: { no
   const items = await loadNotes(kv);
   const note = createNote({ title, text, ...place });
   await saveList(kv, "notes", [...items, note]);
+  void logActivity({ tool: "notes", cat: "note", summary: `Created a note${note.title ? ` “${note.title.slice(0, 60)}”` : ""}` });
   return note;
+}
+
+const lastEdit = new Map<string, number>();
+function logNoteEdit(n: NoteItem): void {
+  const now = Date.now();
+  if (now - (lastEdit.get(n.id) ?? 0) < 600_000) return; // typing saves many times; one line per ten minutes is enough
+  lastEdit.set(n.id, now);
+  void logActivity({ tool: "notes", cat: "note", summary: n.private ? "Edited a private note" : `Edited a note${n.title ? ` “${n.title.slice(0, 60)}”` : ""}` });
 }
 
 /** Changes one note and saves. Returns null when the note does not exist. */
@@ -288,6 +299,7 @@ export async function updateNote(kv: KV, id: string, change: Parameters<typeof e
   const next = editNote(items[at], change);
   items[at] = next;
   await saveList(kv, "notes", items);
+  logNoteEdit(next);
   return next;
 }
 
@@ -298,6 +310,7 @@ export async function binNote(kv: KV, id: string): Promise<NoteItem | null> {
   if (at < 0) return null;
   items[at] = trashNote(items[at]);
   await saveList(kv, "notes", items);
+  void logActivity({ tool: "notes", cat: "note", summary: items[at].private ? "Moved a private note to the bin" : `Moved a note to the bin${items[at].title ? ` “${items[at].title.slice(0, 60)}”` : ""}` });
   return items[at];
 }
 
@@ -316,6 +329,7 @@ export async function setNoteState(kv: KV, id: string, change: "archive" | "unar
 export async function setNotesPrivate(kv: KV, ids: string[], on: boolean): Promise<number> {
   const r = setPrivate(await loadNotes(kv), ids, on);
   if (r.changed) await saveList(kv, "notes", r.notes);
+  if (r.changed) void logActivity({ tool: "notes", cat: "note", summary: `Marked ${r.changed} note${r.changed === 1 ? "" : "s"} ${on ? "private" : "not private"}` });
   return r.changed;
 }
 
@@ -332,6 +346,7 @@ export async function eraseNote(kv: KV, id: string, keepForSync = false): Promis
   const items = await loadNotes(kv);
   if (!items.some((n) => n.id === id && n.deletedAt)) return false;
   await saveList(kv, "notes", keepForSync ? items.map((n) => (n.id === id ? { ...n, erased: true } : n)) : items.filter((n) => n.id !== id));
+  void logActivity({ tool: "notes", cat: "note", summary: "Erased a note from the bin for good" });
   return true;
 }
 
@@ -340,6 +355,7 @@ export async function emptyNoteBin(kv: KV, keepForSync = false): Promise<number>
   const items = await loadNotes(kv);
   const inBin = items.filter((n) => n.deletedAt && !n.erased).length;
   if (inBin) await saveList(kv, "notes", keepForSync ? items.map((n) => (n.deletedAt ? { ...n, erased: true } : n)) : items.filter((n) => !n.deletedAt));
+  if (inBin) void logActivity({ tool: "notes", cat: "note", summary: `Emptied the note bin (${inBin} note${inBin === 1 ? "" : "s"})` });
   return inBin;
 }
 
@@ -380,6 +396,7 @@ export async function addTask(
     createdAt: new Date().toISOString(),
   };
   await saveList(kv, "tasks", [...items, task]);
+  void logActivity({ tool: "tasks", cat: "task", summary: `Added a task “${task.title.slice(0, 80)}”` });
   return task;
 }
 
@@ -391,6 +408,8 @@ export async function listTasks(kv: KV, status: "open" | "done" | "all" = "open"
 export async function removeTask(kv: KV, id: string): Promise<void> {
   const items = await loadTasks(kv);
   await saveList(kv, "tasks", items.filter((t) => t.id !== id));
+  const gone = items.find((t) => t.id === id);
+  if (gone) void logActivity({ tool: "tasks", cat: "task", summary: `Deleted a task “${gone.title.slice(0, 80)}”` });
 }
 
 /** Snooze (days>=1) or drop a task. Returns the updated task. */
@@ -437,6 +456,7 @@ export async function completeTask(kv: KV, idOrWords: string): Promise<TaskMatch
     "tasks",
     items.map((t) => (t.id === done.id ? done : t)),
   );
+  void logActivity({ tool: "tasks", cat: "task", summary: `Finished a task “${done.title.slice(0, 80)}”` });
   return { kind: "one", item: done };
 }
 
@@ -573,6 +593,7 @@ export async function importBackup(kv: KV, backup: BackupFile): Promise<ImportSu
   await saveList(kv, "notes", mergeById(await loadNotes(kv), incomingNotes));
   await saveList(kv, "tasks", mergeById(await loadTasks(kv), backup.tasks));
   await mergeSavedChats(kv, backup.chats ?? []);
+  void logActivity({ tool: "backup", cat: "backup", summary: `Restored from a backup file (${summary.notesAdded} notes, ${summary.tasksAdded} tasks, ${summary.memoriesAdded} memories added)` });
   return summary;
 }
 

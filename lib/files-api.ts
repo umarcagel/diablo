@@ -2,9 +2,18 @@
 import { addOp, canUndo, describeTransfer, lastUndoableMove, planRename, undoAction, undoGroups, type FileItem, type FileOp, type Favorite, type RenameOptions, type RenameStep } from "../shared/files";
 import type { ArchiveEntry } from "../shared/archive-view";
 import { base64ToBytes, extractLegacyText, isLegacyOffice, LEGACY_MAX_BYTES } from "../shared/legacy-text";
+import { logActivity } from "./activity";
 import { hasModule, nativeBool, nativeFor, nativeJson, parseNative, type NativeResult } from "./phone-control";
 
 const OPS_KEY = "diablo.fileops.v1";
+
+const leaf = (p: string): string => String(p ?? "").split("/").filter(Boolean).pop() || String(p ?? "");
+/** Writes one file action into the activity log and hands the result straight back. */
+function logged(r: NativeResult, text: string, bad: string, size?: number): NativeResult {
+  void logActivity({ tool: "files", cat: "file", ok: r.ok, size, summary: r.ok ? text : `${bad}${r.error ? `: ${r.error}` : ""}` });
+  return r;
+}
+const OP_WORDS: Record<string, string> = { copy: "Copied", move: "Moved", rename: "Renamed", trash: "Deleted", zip: "Zipped", unzip: "Unzipped", sort: "Sorted" };
 
 export async function callAsync(name: string, ...args: unknown[]): Promise<NativeResult> {
   const t = nativeFor(name);
@@ -45,6 +54,7 @@ export async function recordOp(kind: FileOp["kind"], pairs: [string, string][], 
 
 async function record(kind: FileOp["kind"], pairs: [string, string][], failed: number): Promise<void> {
   if (pairs.length === 0) return;
+  void logActivity({ tool: "files", cat: "file", ok: failed === 0, summary: `${OP_WORDS[kind] ?? kind} ${pairs.length === 1 ? leaf(pairs[0][0]) : `${pairs.length} items`}${failed ? ` (${failed} failed)` : ""}` });
   await saveOps(addOp(await loadOps(), { at: Date.now(), kind, pairs, failed }, newId));
 }
 
@@ -186,16 +196,18 @@ function synced(r: NativeResult, paths: (string | undefined)[]): NativeResult {
   return r;
 }
 
-export const makeFolder = (parent: string, name: string): NativeResult => nativeJson("makeFolder", parent, name);
+export const makeFolder = (parent: string, name: string): NativeResult => logged(nativeJson("makeFolder", parent, name), `Made a folder ${name}`, `Could not make the folder ${name}`);
 export const renameItem = (path: string, name: string): NativeResult => {
   const r = nativeJson("renameFile", path, name);
+  logged(r, `Renamed ${leaf(path)} to ${name}`, `Could not rename ${leaf(path)}`);
   return synced(r, [path, r.data?.path as string | undefined]);
 };
 export const zipItem = async (path: string): Promise<NativeResult> => {
   const r = await callAsync("zipPath", path);
+  logged(r, `Zipped ${leaf(path)}`, `Could not zip ${leaf(path)}`);
   return synced(r, [r.data?.path as string | undefined]);
 };
-export const trashItem = (path: string): NativeResult => synced(nativeJson("trashFile", path), [path]);
+export const trashItem = (path: string): NativeResult => { const r = nativeJson("trashFile", path); logged(r, `Moved ${leaf(path)} to the recycle folder`, `Could not delete ${leaf(path)}`); return synced(r, [path]); };
 /** Deletes (to the recycle folder) and logs it, so one tap on Undo puts everything back. */
 export async function trashMany(paths: string[]): Promise<{ gone: string[]; failed: number; opId?: string }> {
   const gone: string[] = [];
@@ -221,10 +233,11 @@ export const listRecycle = (): RecycleItem[] => {
 };
 export const restoreItem = (name: string): NativeResult => {
   const r = nativeJson("restoreFile", name);
+  logged(r, `Restored ${name} from the recycle folder`, `Could not restore ${name}`);
   return synced(r, [r.data?.path as string | undefined]);
 };
-export const deleteRecycled = (name: string): NativeResult => nativeJson("deleteRecycled", name);
-export const emptyRecycle = (): NativeResult => nativeJson("emptyRecycle");
+export const deleteRecycled = (name: string): NativeResult => logged(nativeJson("deleteRecycled", name), `Deleted ${name} from the recycle folder for good`, `Could not delete ${name}`);
+export const emptyRecycle = (): NativeResult => logged(nativeJson("emptyRecycle"), "Emptied the recycle folder", "Could not empty the recycle folder");
 export function storageLine(): { free: number; total: number } | null {
   try {
     const r = nativeJson("phoneStatus");
@@ -261,10 +274,12 @@ export async function sevenZipPaths(paths: string[], name = ""): Promise<NativeR
 }
 export async function zipWithPassword(paths: string[], password: string, name = ""): Promise<NativeResult> {
   const r = await callAsync("zipProtected", JSON.stringify(paths), name, password);
+  logged(r, `Made a password-protected zip of ${paths.length === 1 ? leaf(paths[0]) : `${paths.length} items`}`, "Could not make the zip");
   return synced(r, [r.data?.path as string | undefined]);
 }
 export async function zipPaths(paths: string[], name = ""): Promise<NativeResult> {
   const r = await callAsync("zipMany", JSON.stringify(paths), name);
+  logged(r, `Zipped ${paths.length === 1 ? leaf(paths[0]) : `${paths.length} items`}`, "Could not zip");
   return synced(r, [r.data?.path as string | undefined]);
 }
 export async function folderSize(path: string): Promise<{ bytes: number; files: number; partial: boolean } | null> {
@@ -275,9 +290,10 @@ export function readText(path: string): { ok: boolean; text: string; error?: str
   const r = nativeJson("readTextFile", path);
   return r.ok ? { ok: true, text: String(r.data?.text ?? "") } : { ok: false, text: "", error: r.error ?? "That file could not be read." };
 }
-export const saveText = (path: string, text: string): NativeResult => nativeJson("saveTextFile", path, text);
+export const saveText = (path: string, text: string): NativeResult => logged(nativeJson("saveTextFile", path, text), `Saved changes to ${leaf(path)}`, `Could not save ${leaf(path)}`);
 export const createText = (folder: string, name: string, text = ""): NativeResult => {
   const r = nativeJson("createTextFile", folder, name, text);
+  logged(r, `Created the file ${name}`, `Could not create ${name}`);
   return synced(r, [r.data?.path as string | undefined]);
 };
 

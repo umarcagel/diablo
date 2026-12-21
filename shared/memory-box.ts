@@ -7,7 +7,7 @@ export const MEMORY_FORMAT = "diablo-memory";
 /** What is kept. Device-bound things (Google sign-in, app lock, pending queues, alarm schedules) are left out on purpose. */
 export const MEMORY_KEYS: readonly string[] = [
   "diablo.brain.facts.v1", "diablo.brain.study.v1", "diablo.brain.on.v1", "diablo.personal.v1",
-  "diablo.habits.events.v1", "diablo.usage.v1", "diablo.predict.v1", "diablo.share.v1", "diablo.intentphrases.v1", "diablo.intent.stats.v1", "diablo.intent.blocked.v1", "diablo.habits.offered.v1", "diablo.routines.v1", "diablo.routines.offered.v1",
+  "diablo.habits.events.v1", "diablo.usage.v1", "diablo.predict.v1", "diablo.share.v1", "diablo.intentphrases.v1", "diablo.intent.stats.v1", "diablo.intent.blocked.v1", "diablo.act2.all", "diablo.habits.offered.v1", "diablo.routines.v1", "diablo.routines.offered.v1",
   "diablo.shortcuts.v1", "diablo.shortcuts.on.v1", "diablo.lessons.v1", "diablo.phrasegaps.v1", "diablo.phrasestats.v1",
   "diablo.ideas.v1", "diablo.selfreview.findings.v1", "diablo.memories.v1", "diablo.notes.v1", "diablo.notebooks.v1", "diablo.notehist.v1", "diablo.notes.prefs.v1",
   "diablo.tasks.v1", "diablo.conversation.v1", "diablo.chats.index.v1", "diablo.favorites.v1", "diablo.settings.v1", "diablo.deviceNames",

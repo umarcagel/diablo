@@ -94,3 +94,5 @@ textarea{min-height:200px;width:100%;resize:vertical}
 #chList .row .iconbtn{margin-left:auto;background:none;border:0;color:var(--muted,#77736D);cursor:pointer}
 
 .nameIn{width:150px;border:1px solid #E7E4DE;border-radius:12px;padding:8px 10px;background:#F0EEE9;color:inherit;font:inherit}
+
+#actChoices:not([hidden]){display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}

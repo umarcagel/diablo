@@ -6,6 +6,7 @@
 import { toBase64, utf8 } from "../shared/zip";
 import { codeOf, withoutPrivate, contentHash, DRIVE_FOLDER, driveFileName, fileTextToNote, idFromCode, noteToFileText, parseFileName, planSync, resolveBoth, trashNote, createNote, type RemoteFile, type SyncMeta, type SyncMetaMap } from "../shared/notes";
 import type { NoteItem } from "../shared/backup";
+import { logActivity } from "./activity";
 import { loadNbState, loadNotes, notebookByName, purgeOldBin, saveNotes, type KV } from "./storage/store";
 
 export type GoogleFn = (action: string, params: Record<string, unknown>) => Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; error: string }>;
@@ -71,8 +72,17 @@ let running: Promise<SyncResult> | null = null;
 
 /** Runs one sync. A second call while one is running waits for the same result. */
 export function syncNotes(deps: SyncDeps): Promise<SyncResult> {
-  if (!running) running = run(deps).finally(() => (running = null));
+  if (!running) running = run(deps).then(logSync).finally(() => (running = null));
   return running;
+}
+
+/** One line in the activity log per sync that did something or failed (a quiet sync with nothing to do is not noise). */
+function logSync(r: SyncResult): SyncResult {
+  if (r.skipped) return r;
+  const moved = r.pushed + r.pulled + r.imported + r.binned;
+  if (r.ok && !moved && !r.conflicts) return r;
+  void logActivity({ tool: "sync", cat: "sync", ok: r.ok, summary: r.ok ? `Synced notes with Google Drive: ${r.pushed} sent, ${r.pulled} received${r.imported ? `, ${r.imported} new` : ""}${r.conflicts ? `, ${r.conflicts} kept both copies` : ""}` : `Could not sync notes with Google Drive${r.error ? `: ${r.error}` : ""}` });
+  return r;
 }
 
 async function run(deps: SyncDeps): Promise<SyncResult> {

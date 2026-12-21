@@ -72,7 +72,16 @@ function render() {
   });
   const act8 = (st.activity || []).slice(0, 8);
   const rc = $('recent'); rc.hidden = !act8.length; $('actH').hidden = !act8.length;
-  rc.innerHTML = act8.map((r, i) => `<button class="row${r.ok ? '' : ' danger'}" data-i="${i}">${mi(!r.ok ? 'error_outline' : r.dir === 'in' ? 'south' : 'north')}<span class="t"><span class="l">${esc(r.name)}</span><span class="h">${r.ok ? `${r.dir === 'in' ? 'from ' + esc(r.from || 'phone') : 'to ' + esc(r.to || 'phone')} · ${size(r.size || 0)}${r.speed ? ' · ' + r.speed.toFixed(1) + ' MB/s' : ''}${r.path ? ' · tap to show' : ''}` : 'failed: ' + esc(r.error || 'unknown')}</span></span></button>`).join('');
+  const when = (t) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  rc.innerHTML = act8.map((r, i) => r.cat === 'event'
+    ? `<button class="row${r.ok === false ? ' danger' : ''}" data-i="${i}">${mi(r.ok === false ? 'error_outline' : 'bolt')}<span class="t"><span class="l">${esc(r.summary || '')}</span><span class="h">${when(r.at)}</span></span></button>`
+    : `<button class="row${r.ok ? '' : ' danger'}" data-i="${i}">${mi(!r.ok ? 'error_outline' : r.dir === 'in' ? 'south' : 'north')}<span class="t"><span class="l">${esc(r.name)}</span><span class="h">${r.ok ? `${r.dir === 'in' ? 'from ' + esc(r.from || 'phone') : 'to ' + esc(r.to || 'phone')} · ${size(r.size || 0)}${r.speed ? ' · ' + r.speed.toFixed(1) + ' MB/s' : ''}${r.path ? ' · tap to show' : ''}` : 'failed: ' + esc(r.error || 'unknown')}</span></span></button>`).join('');
+  // Everything is kept until you clear it. The clear choices appear only when the log has grown big or slow.
+  const ai = st.actInfo || { entries: 0, bytes: 0 };
+  $('actNote').hidden = !(ai.entries > 0);
+  $('actText').textContent = (st.actAlert ? st.actAlert.text + ' ' : '') + 'All activity is kept until you clear it (' + ai.entries.toLocaleString('en-US') + ' entries, ' + size(ai.bytes) + '). Ask Diablo “show activity”, or say “clear activity except the last 7 days”.';
+  $('actChoices').hidden = !st.actAlert;
+  $('actChoices').onclick = async (e) => { const k = e.target.dataset && e.target.dataset.keep; if (k !== undefined) { st = await api.activityClear(Number(k)); render(); } };
   rc.onclick = (e) => { const b = e.target.closest('[data-i]'); const r = b && act8[b.dataset.i]; if (r && r.path) api.showItem(r.path); };
   $('fw').hidden = st.firewall !== false;
   $('fwH').textContent = st.firewall === false ? 'Blocked. Your phone cannot send files to this PC.' : 'Allowed'; $('fwBtn2').hidden = st.firewall !== false; $('fwRow').hidden = false;

@@ -6,7 +6,7 @@ import { convertWithSavedRates } from "./currency";
 import type { OfflineCommand } from "../shared/offline";
 import { executeDeviceTool } from "./device-tools";
 import type { PhoneCommand } from "../shared/offline";
-import { recordActivity } from "./activity";
+import { logActivity, recordActivity } from "./activity";
 import { cancelAlarms, createAlarm, loadAlarms, matchAlarms } from "./alarm-store";
 import { alarmScheduler } from "./alarm-scheduler";
 import { addMemory, addNote, addTask, type KV } from "./storage/store";
@@ -18,6 +18,13 @@ export type OfflineContext = { kv: KV; confirm: (message: string) => Promise<boo
 
 /** Returns the reply to show and speak, or null when the command is not one it can run. */
 export async function runOffline(cmd: OfflineCommand, ctx: OfflineContext, now = new Date()): Promise<string | null> {
+  const said = await runOfflineInner(cmd, ctx, now);
+  // Alarms, tasks and notes log themselves where they are saved; plain questions are logged here.
+  if (said && (cmd.kind === "time" || cmd.kind === "date" || cmd.kind === "list_alarms")) void logActivity({ tool: "clock", cat: "alarm", summary: cmd.kind === "time" ? "Told you the time" : cmd.kind === "date" ? "Told you the date" : "Listed your alarms" });
+  return said;
+}
+
+async function runOfflineInner(cmd: OfflineCommand, ctx: OfflineContext, now: Date): Promise<string | null> {
   switch (cmd.kind) {
     case "set_alarm": {
       const res = await createAlarm(

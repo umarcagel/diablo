@@ -6,6 +6,7 @@ import { absolutePath } from "./storage-api";
 import type { SharedFile } from "../shared/share";
 
 import { kv } from "./storage";
+import { logGot, logInbox, logItem, logSent, noteCancelled, peerName, syncQueueLog } from "./transfer-log";
 import { NO_NAMES, displayName, parseNames, withNick, withOwner, type Names } from "../shared/device-names";
 import { applyPoll, type PeerLive } from "../shared/peer-live";
 import { buildSnapshot, planNoteEdit, shareOn, SHARE_KEY, CMDS_KEY, cmdsOn, keyPackage, destFolder, isFullPath, toFullPath, parseSelfCheck, type SelfStep, folderUri, parseQueue, transferId, updateVersionOf, type QueueEntry, mergeReceived, parseConfig, parseNearby, parseReceived, RECEIVED_KEY, type LinkConfig, type Nearby, type Peer, type Received } from "../shared/link";
@@ -174,28 +175,34 @@ export async function sendFile(peer: Peer, f: SendFile): Promise<Reply> {
   f = { ...f, uri: toFullPath(f.uri, absolutePath) };
   if (!isFullPath(f.uri)) return { ok: false, error: `Diablo could not find ${f.name}. Pick the file again.` };
   const tid = transferId(peer.pid, f.rel ?? "", f.name, f.size, f.mt ?? 0);
-  return asReply(await n.queueFile(peer.pid, f.uri, f.name, f.size, f.rel ?? "", f.mt ?? 0, tid));
+  const queued = asReply(await n.queueFile(peer.pid, f.uri, f.name, f.size, f.rel ?? "", f.mt ?? 0, tid));
+  void logSent(peerLabel(peer), f.name, f.size, queued.ok, queued.error);
+  return queued;
 }
 /** Fetches one shared file, trying again (and carrying on from the part already saved) if the connection drops. */
 export async function getFile(peer: Peer, path: string, saveTo: string): Promise<Reply> {
   let last: Reply = { ok: false, error: "Could not get the file." };
   for (let attempt = 0; attempt < 4; attempt++) {
     last = await ask(peer, { op: "get", path }, "", saveTo);
-    if (last.ok || !last.unreachable) return last;
+    if (last.ok || !last.unreachable) break;
     await pause(1500);
   }
+  void logGot(peerLabel(peer), path.split("/").pop() || path, Number(last.size) || 0, last.ok, last.error);
   return last;
 }
 /** Puts a note, task, link or text on the send list. */
 export const sendItem = async (peer: Peer, kind: "note" | "task" | "link" | "text", title: string, text: string): Promise<Reply> => {
   const n = nativeLink();
   if (!n) return { ok: false, error: "This version cannot share between phones." };
-  return asReply(n.queueItem(peer.pid, kind, title, text));
+  const r = asReply(n.queueItem(peer.pid, kind, title, text));
+  void logItem("to", kind, title, peerLabel(peer), r.ok, r.error);
+  return r;
 };
 
 export const listQueue = (): QueueEntry[] => parseQueue(nativeLink()?.queueList() ?? "[]");
-export const removeQueued = (id: string): void => nativeLink()?.queueRemove(id);
+export const removeQueued = (id: string): void => { noteCancelled(id); nativeLink()?.queueRemove(id); };
 export const retryQueued = (id = ""): void => nativeLink()?.queueRetry(id);
+const peerLabel = (p: Peer): string => p.nick || p.name || "a phone";
 export const ringPhone = (peer: Peer): Promise<Reply> => ask(peer, { op: "ring" });
 export const hello = async (peer: Peer): Promise<Reply> => { const r = await ask(peer, { op: "hello" }); if (r.ok) learnOwner(peer.pid, r.name); return r; };
 
@@ -300,6 +307,8 @@ export async function pullInbox(): Promise<{ list: Received[]; paired: string[] 
     raw = [];
   }
   const all = Array.isArray(raw) ? (raw as Array<{ kind?: string; title?: string; text?: string; auto?: boolean; due?: string; id?: string; base?: number; time?: string; repeat?: string }>) : [];
+  void logInbox(all as Parameters<typeof logInbox>[0]);
+  void syncQueueLog(listQueue(), (pid) => peerName(pid, getConfig().peers));
   // Notes and tasks typed on the PC go straight into Diablo.
   const auto = all.filter((i) => i.auto && (i.kind === "note" || i.kind === "task" || i.kind === "noteedit" || i.kind === "taskdone" || i.kind === "alarm" || i.kind === "alarmdel" || i.kind === "command" || i.kind === "clip" || i.kind === "quiet" || i.kind === "brain"));
   if (auto.length) {
@@ -403,7 +412,10 @@ export const approvePc = (token: string): string => {
 export const stopPcPairing = (): void => nativeLink()?.pcPairStop();
 
 /** Puts a note, link or file where the PC page can pick it up. */
-export const sendToPc = (kind: "note" | "link" | "text" | "file", title: string, text: string, uri = "", size = 0): void => nativeLink()?.outboxAdd(kind, title, text, uri, size);
+export const sendToPc = (kind: "note" | "link" | "text" | "file", title: string, text: string, uri = "", size = 0): void => {
+  nativeLink()?.outboxAdd(kind, title, text, uri, size);
+  void (kind === "file" ? logSent("your PC", title, size, true) : logItem("to", kind, title, "your PC"));
+};
 
 /** Keeps the PC page's Notes and Tasks view up to date. */
 let guardCache: Record<string, unknown> & { at: number } | null = null;

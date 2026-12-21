@@ -5,6 +5,7 @@
  * again here (defence in depth) and unknown tools are refused. Tools marked
  * confirm:"ask" run only after the user approves through `confirm`.
  */
+import { quietly } from "./activity";
 import { dayKey, hushUntilDate, parseDueDate } from "../shared/reminders";
 import { loadPrefs, rescheduleReminders, savePrefs } from "./reminders";
 import { acceptSuggestion, dismissSuggestion, loadInbox, scanNotesForTasks } from "./inbox";
@@ -59,7 +60,12 @@ export type DeviceToolOutcome = { content: string; trace: TraceEntry };
 const short = (s: string, n = 60) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 
-export async function executeDeviceTool(
+/** Runs one tool. The tool's own result is logged by whoever called it, so the low-level hooks stay quiet meanwhile (nothing twice). */
+export function executeDeviceTool(call: ToolCall, ctx: DeviceToolContext): Promise<DeviceToolOutcome> {
+  return quietly(() => runDeviceTool(call, ctx));
+}
+
+async function runDeviceTool(
   call: ToolCall,
   ctx: DeviceToolContext,
 ): Promise<DeviceToolOutcome> {

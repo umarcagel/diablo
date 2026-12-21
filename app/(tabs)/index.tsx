@@ -30,6 +30,8 @@ import { parseCorrection } from "@/shared/corrections";
 import { lessonLines } from "@/shared/lessons";
 import { bugReport, clearFindings, runSelfReview } from "@/lib/self-review";
 import { onAnnounce } from "@/lib/announce";
+import { clearLog } from "@/lib/activity-guard";
+import { clearWords, parseClearCommand } from "@/shared/activity-log";
 import { reportFindings } from "@/lib/reports";
 import { reviewCommand } from "@/shared/self-review";
 import { anticipate } from "@/lib/anticipate";
@@ -897,6 +899,14 @@ export default function HomeScreen() {
         }
         setMessages((cur) => [...cur, makeMessage("assistant", reply, "text")]);
         if (rc !== "report") speak(reply);
+        setVoiceState("idle");
+        return;
+      }
+      // "Clear my activity except the last 7 days": asked and confirmed here, never done silently.
+      const clearMode = parseClearCommand(text);
+      if (clearMode) {
+        const said = (await confirmWithUser(`Clear ${clearWords(clearMode)} from the activity log?`)) ? await clearLog(clearMode) : "Okay, I left your activity log as it is.";
+        setMessages((cur) => [...cur, makeMessage("assistant", said, "text")]);
         setVoiceState("idle");
         return;
       }
