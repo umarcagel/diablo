@@ -33,6 +33,7 @@ import { onAnnounce } from "@/lib/announce";
 import { reportFindings } from "@/lib/reports";
 import { reviewCommand } from "@/shared/self-review";
 import { anticipate } from "@/lib/anticipate";
+import { activityReply, materialLines, searchReply } from "@/lib/material";
 import { noteUsed, usualLines } from "@/lib/screen-use";
 import { confirmHabit, habitOffer, noteSaid } from "@/lib/brain-habits";
 import { learnPersonal, personalAnswer, personalLines } from "@/lib/brain-personal";
@@ -897,6 +898,13 @@ export default function HomeScreen() {
         setVoiceState("idle");
         return;
       }
+      // Questions about its own activity and phone-wide searches are answered on the phone itself.
+      const own = (await activityReply(text)) ?? (await searchReply(text));
+      if (own) {
+        setMessages((cur) => [...cur, makeMessage("assistant", own, "text")]);
+        setVoiceState("idle");
+        return;
+      }
       // Routines: "yes" to an offer, or "run my morning routine" runs the saved steps one after another.
       const rt = await routineCommand(text);
       if (rt) {
@@ -1026,7 +1034,7 @@ export default function HomeScreen() {
     }
     try {
       const priv = mode === "private";
-      const memoryLines = priv ? [] : [...(await selectMemoryLines(kv, text).catch(() => [] as string[])), ...(await personalLines()), ...lessonLines(await loadLessons(kv)), ...(await usualLines()).slice(0, 2)].slice(0, 16);
+      const memoryLines = priv ? [] : [...(await selectMemoryLines(kv, text).catch(() => [] as string[])), ...(await personalLines()), ...lessonLines(await loadLessons(kv)), ...(await usualLines()).slice(0, 2), ...(await materialLines(text))].slice(0, 16);
       const history = toWireHistory(priv ? [userMessage] : [...messagesRef.current, userMessage]);
       const doc = !priv ? docChatRef.current : null;
       let sendAtts = atts;

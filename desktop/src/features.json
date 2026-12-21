@@ -390,7 +390,7 @@
   "id": "b-reports",
   "on": "phone",
   "title": "Reports, ideas and gentle suggestions",
-  "says": "Writes its own reports as notes and suggests things before you ask. Screenshot problems and a weekly ideas note go into the Diablo reports notebook, with the title announced in chat. It also shows one gentle suggestion (at most 3 a day, never changing anything by itself) when a task is due, a note is unfinished, or around the time you usually open a screen, then checks whether the guess came true and stops guessing what keeps missing. Diablo suggests; new features are built by whoever maintains the app.",
+  "says": "Writes its own reports as notes and suggests things before you ask. Screenshot problems and a weekly ideas note go into the Diablo reports notebook, with the title announced in chat. It also shows one gentle suggestion (at most 3 a day, never changing anything by itself) when a task is due, a note is unfinished, or around the time you usually open a screen, then checks whether the guess came true and stops guessing what keeps missing. Diablo suggests; new features are built by whoever maintains the app. Diablo can also answer from its own material on the phone itself: 'what did I do today', 'when did I last send a file', 'search my notes for solar', and it hands the AI a few relevant lines from your notes, tasks and activity when you ask about your own things (never private notes, and nothing that looks private).",
   "covers": []
  },
  {

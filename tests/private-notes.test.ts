@@ -50,7 +50,7 @@ const LOCAL_ONLY = new Set([
   "components/phone-strip.tsx", // counts only, shown on this phone
   "lib/note-import.ts", // brings notes in
   "lib/storage/store.ts", // the store (helpers there use openNotes)
-  "lib/inbox.ts", "lib/phone-search.ts", // use openNotes
+  "lib/inbox.ts", "lib/phone-search.ts", "lib/material.ts", // use openNotes
   "lib/device-tools.ts", "lib/link.ts", "lib/notes-sync.ts", "lib/reader.ts", "lib/reminder-checkin.ts", "lib/anticipate.ts", "lib/notes-export.ts", "app/(tabs)/index.tsx",
 ]);
 const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (f === "node_modules" ? [] : walk(p)) : /\.(ts|tsx)$/.test(f) ? [p] : []; });
