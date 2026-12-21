@@ -46,7 +46,9 @@ import { UniversalSearch } from "@/components/universal-search";
 import { ingestScoutFindings, syncScoutTasks } from "@/lib/scout";
 import { syncDigestKey } from "@/lib/scout-digest";
 import { scoutStatus } from "@/lib/scout";
-import { LOCAL_FIRST, parseOffline, parsePhone } from "@/shared/offline";
+import { isClockKind, type Understood } from "@/shared/intent";
+import { understandLocal } from "@/lib/intent";
+import { LOCAL_FIRST, parseOffline, parsePhone, type OfflineCommand, type PhoneCommand } from "@/shared/offline";
 import { LIFT, LOOK } from "@/constants/look";
 import { chatFolder, saveToday } from "@/lib/chat-folder";
 import { buildHistory } from "@/shared/history";
@@ -977,8 +979,12 @@ export default function HomeScreen() {
     setProgress(waitingLine(settingsRef.current.personaStyle, settingsRef.current.personaAddress));
     // Plain alarm, timer and clock commands run right here: instant, free, and they work without internet.
     if (atts.length === 0) {
+      let heard: Understood | null = null;
       {
-        const phone = parsePhone(text);
+        // The strict patterns first; then Diablo's own understanding of the same requests said in other words (no AI, no internet).
+        const strictPhone = parsePhone(text);
+        heard = strictPhone ? null : parseOffline(text).kind === "none" ? await understandLocal(text) : null;
+        const phone = strictPhone ?? (heard && !isClockKind(heard.cmd.kind) ? (heard.cmd as PhoneCommand) : null);
         if (phone && allowedToolsFor(settingsRef.current.enabledSkills).includes(phone.kind)) {
           try {
             const reply = await runPhone(phone, { kv, confirm: confirmWithUser, originMessageId: userMessage.id }, allowedToolsFor(settingsRef.current.enabledSkills));
@@ -995,7 +1001,8 @@ export default function HomeScreen() {
           }
         }
       }
-      const local = parseOffline(text);
+      const parsed = parseOffline(text);
+      const local = parsed.kind === "none" && heard && isClockKind(heard.cmd.kind) ? (heard.cmd as OfflineCommand) : parsed;
       if (LOCAL_FIRST.includes(local.kind)) {
         try {
           const reply = await runOffline(local, { kv, confirm: confirmWithUser, originMessageId: userMessage.id });
