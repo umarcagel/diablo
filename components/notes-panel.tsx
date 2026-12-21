@@ -27,7 +27,7 @@ import { notesChanged, onNotesChanged } from "@/lib/notes-events";
 import { syncNotesNow } from "@/lib/notes-autosync";
 import { loadNotesPrefs, saveNotesPrefs } from "@/lib/notes-prefs";
 import { lastNotesSync, notesSyncEnabled, setNotesSync, syncStatusLine } from "@/lib/notes-sync";
-import { addNote, emptyNoteBin, eraseNote, kv, loadNbState, loadNotes, saveNbState, saveNotes, setNoteState, unbinNote, updateNote } from "@/lib/storage";
+import { addNote, emptyNoteBin, eraseNote, kv, loadNbState, loadNotes, saveNbState, saveNotes, setNoteState, setNotesPrivate, unbinNote, updateNote } from "@/lib/storage";
 import type { NoteItem } from "@/shared/backup";
 import { snippetOf } from "@/shared/note-format";
 import { archivedNotes, binNotes, noteTitle, searchNotesIn } from "@/shared/notes";
@@ -37,7 +37,7 @@ import { RefreshButton } from "@/components/refresh-button";
 
 type Page = { page: "list" } | { page: "bin" } | { page: "archive" } | { page: "edit"; id: string | null };
 type Tab = "home" | "notes" | "books";
-type Sheet = null | "sort" | "more" | { move: string };
+type Sheet = null | "sort" | "more" | { move: string } | { moveMany: string[] };
 
 const day = (iso?: string) => {
   const d = iso ? new Date(iso) : null;
@@ -52,6 +52,16 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
+  /** Notes ticked in the list (long-press one to start). */
+  const [chosen, setChosen] = useState<string[]>([]);
+  const tick = (id: string) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+  const markPrivate = async (on: boolean) => {
+    const n = await setNotesPrivate(kv, chosen, on);
+    setChosen([]);
+    notesChanged();
+    void refresh();
+    appAlert(on ? "Private" : "Not private", n ? `${n} note${n === 1 ? " is" : "s are"} now ${on ? "private. They stay on this phone and are never sent to any AI, shared or synced." : "no longer private."}` : "Nothing changed.");
+  };
   const [importing, setImporting] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const runImport = (chosen?: { uri: string; name: string; size?: number }[]) => {
@@ -112,6 +122,7 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       if (sheet) setSheet(null);
+      else if (chosen.length) setChosen([]);
       else if (page.page === "bin" || page.page === "archive") setPage({ page: "list" });
       else if (page.page === "list" && searching) (setSearching(false), setQuery(""));
       else if (page.page === "list" && (filter.notebook || filter.tag)) setFilter({});
@@ -121,7 +132,7 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
       return true;
     });
     return () => sub.remove();
-  }, [sheet, page.page, searching, filter, tab, onClose]);
+  }, [sheet, chosen.length, page.page, searching, filter, tab, onClose]);
 
   const syncNow = async () => {
     setSyncing(true);
@@ -256,7 +267,27 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
   return (
     <View style={styles.panel}>
       <ScreenFade />
-      <View style={styles.header}>
+      {chosen.length ? (
+        <View style={styles.header}>
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Clear selection" onPress={() => setChosen([])} style={styles.iconBtn}>
+            <MaterialIcons name="close" size={26} color={LOOK.accent} />
+          </Pressable>
+          <Text style={[styles.rowTitle, { flex: 1 }]}>{chosen.length} selected</Text>
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Select all notes shown" onPress={() => setChosen(shown.map((x) => x.id))} style={styles.iconBtn}>
+            <MaterialIcons name="select-all" size={24} color={LOOK.ink} />
+          </Pressable>
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Make private" onPress={() => void markPrivate(true)} style={styles.iconBtn}>
+            <MaterialIcons name="shield" size={24} color={LOOK.ink} />
+          </Pressable>
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Make not private" onPress={() => void markPrivate(false)} style={styles.iconBtn}>
+            <MaterialIcons name="remove-moderator" size={24} color={LOOK.ink} />
+          </Pressable>
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Move to notebook" onPress={() => setSheet({ moveMany: chosen })} style={styles.iconBtn}>
+            <MaterialIcons name="drive-file-move-outline" size={24} color={LOOK.ink} />
+          </Pressable>
+        </View>
+      ) : null}
+      <View style={[styles.header, chosen.length ? { display: "none" } : null]}>
         <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close notes" onPress={onClose} style={styles.iconBtn}>
           <MaterialIcons name="arrow-back" size={26} color={LOOK.accent} />
         </Pressable>
@@ -308,9 +339,11 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
         renderItem={({ item: n }) => {
           const snip = n.locked ? "Locked" : prefs.snippets ? snippetOf(n) : "";
           return (
-            <Pressable android_disableSound accessibilityRole="button" onPress={() => open(n.id)} onLongPress={() => setSheet({ move: n.id })} style={styles.row}>
+            <Pressable android_disableSound accessibilityRole="button" onPress={() => (chosen.length ? tick(n.id) : open(n.id))} onLongPress={() => tick(n.id)} style={[styles.row, chosen.includes(n.id) && { backgroundColor: LOOK.line }]}>
               <View style={{ flexDirection: "row", gap: 8 }}>
                 <Text style={[styles.rowTitle, { flex: 1 }]} numberOfLines={1}>{noteTitle(n)}</Text>
+                {chosen.includes(n.id) ? <MaterialIcons name="check-circle" size={18} color={LOOK.accent} /> : null}
+                {n.private ? <MaterialIcons name="shield" size={16} color={LOOK.muted} /> : null}
                 {n.locked ? <MaterialIcons name="lock-outline" size={16} color={LOOK.muted} /> : null}
                 {n.pinned ? <MaterialIcons name="push-pin" size={16} color={LOOK.accent} /> : null}
               </View>
@@ -362,7 +395,7 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
       ) : null}
       {sheet && typeof sheet === "object" ? (
         <SheetFrame title="Move to notebook" onClose={() => setSheet(null)}>
-          <NotebookList nb={nb} notes={notes} current={notebookIdOf(notes.find((n) => n.id === sheet.move) ?? {}, nb)} onPick={(id) => void updateNote(kv, sheet.move, { notebook: id }).then(() => (setSheet(null), notesChanged(), refresh()))} />
+          <NotebookList nb={nb} notes={notes} current={"move" in sheet ? notebookIdOf(notes.find((n) => n.id === sheet.move) ?? {}, nb) : ""} onPick={(id) => void Promise.all(("move" in sheet ? [sheet.move] : sheet.moveMany).map((nid) => updateNote(kv, nid, { notebook: id }))).then(() => (setSheet(null), setChosen([]), notesChanged(), refresh()))} />
         </SheetFrame>
       ) : null}
 

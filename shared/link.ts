@@ -124,7 +124,7 @@ export const formatPin = (p: string): string => p.replace(/\s+/g, "");
 
 type Stamp = string | number;
 const ms = (x: Stamp | undefined): number => (typeof x === "number" ? x : x ? Date.parse(x) || 0 : 0);
-type SnapNote = { id?: string; title?: string; text: string; createdAt: Stamp; updatedAt?: Stamp; pinned?: boolean; deletedAt?: Stamp; erased?: boolean; locked?: boolean; archivedAt?: Stamp };
+type SnapNote = { id?: string; title?: string; text: string; createdAt: Stamp; updatedAt?: Stamp; pinned?: boolean; deletedAt?: Stamp; erased?: boolean; locked?: boolean; private?: boolean; archivedAt?: Stamp };
 export type SnapAlarm = { id: string; hour: number; minute: number; label?: string; repeat?: string; enabled: boolean; at?: string };
 type SnapTask = { id?: string; title: string; done: boolean; due?: string; dueDate?: string; dropped?: boolean; createdAt: Stamp };
 /** What the PC page shows of the notes and tasks: no deleted items, newest first, capped so the file stays small. */
@@ -133,7 +133,7 @@ export function buildSnapshot(notes: SnapNote[], tasks: SnapTask[], now = Date.n
   if (extra.off) return JSON.stringify({ at: now, off: true, cmds: !!extra.cmds, notes: [], tasks: [], alarms: [] });
   const at = (x: SnapNote) => ms(x.updatedAt) || ms(x.createdAt);
   const n = notes
-    .filter((x) => !x.deletedAt && !x.erased && !x.locked && !x.archivedAt && (x.text || x.title))
+    .filter((x) => !x.deletedAt && !x.erased && !x.locked && !x.private && !x.archivedAt && (x.text || x.title))
     .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || at(b) - at(a))
     .slice(0, 300)
     .map((x) => ({ id: x.id ?? "", title: (x.title ?? "").slice(0, 200), text: x.text.slice(0, 12000), at: at(x) }));

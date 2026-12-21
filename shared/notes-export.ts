@@ -8,7 +8,7 @@ export type ExportAttachment = { name: string };
 
 const clean = (s: string) => s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "_").replace(/\s+/g, " ").trim().slice(0, 80);
 
-export const exportable = (notes: NoteItem[]): NoteItem[] => notes.filter((n) => !n.deletedAt && !n.erased);
+export const exportable = (notes: NoteItem[]): NoteItem[] => notes.filter((n) => !n.deletedAt && !n.erased && !n.private); // private notes are never exported
 
 const nbName = (n: NoteItem, nb: NbState) => nb.notebooks.find((b) => b.id === notebookIdOf(n, nb))?.name ?? "Notes";
 

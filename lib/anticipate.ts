@@ -16,7 +16,7 @@ const arr = async <T,>(key: string): Promise<T[]> => {
 async function context() {
   const events = await arr<UseEvent>(USAGE_KEY);
   const tasks = (await loadTasks(kv).catch(() => [])).map((t) => ({ id: t.id, title: t.title, done: t.done, dropped: t.dropped, dueDate: t.dueDate }));
-  const notes = (await loadNotes(kv).catch(() => [])).map((n) => ({
+  const notes = (await loadNotes(kv).catch(() => [])).filter((n) => !n.private).map((n) => ({
     id: n.id, title: (n.title?.trim() || n.text.split("\n")[0] || "Untitled").slice(0, 60),
     updatedAt: Date.parse(n.updatedAt ?? n.createdAt) || 0, locked: Boolean((n as { locked?: boolean }).locked), deleted: Boolean(n.deletedAt),
   }));

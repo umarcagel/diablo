@@ -61,6 +61,8 @@ export type NoteItem = {
   tags?: string[];
   /** Hidden behind the phone's fingerprint or PIN; kept away from search, the assistant and the inbox. */
   locked?: boolean;
+  /** Never leaves this phone: kept away from every AI, sharing, Drive sync and other devices. Still shown and editable here, and included in backups. */
+  private?: boolean;
   /** Put away without deleting: out of the main list, kept in "Archived". */
   archivedAt?: string;
 };
@@ -184,6 +186,7 @@ function readNote(v: unknown, where: string, errs: Errors): NoteItem | null {
   if (pinned === true) out.pinned = true;
   if (isIso(deletedAt)) out.deletedAt = deletedAt;
   if (locked === true) out.locked = true;
+  if (v.private === true) out.private = true;
   if (isIso(archivedAt)) out.archivedAt = archivedAt;
   if (typeof notebook === "string" && notebook && notebook.length <= 60) out.notebook = notebook;
   if (Array.isArray(tags)) {

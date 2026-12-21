@@ -84,7 +84,26 @@ export function purgeBin(notes: NoteItem[], now: Date = new Date()): { notes: No
 export const isDeleted = (n: NoteItem) => Boolean(n.deletedAt);
 
 /** Notes the assistant, search results and the inbox may read: never the locked ones. */
-export const openNotes = (notes: NoteItem[]): NoteItem[] => notes.filter((n) => !n.locked);
+export const openNotes = (notes: NoteItem[]): NoteItem[] => notes.filter((n) => !n.locked && !n.private);
+
+// ---------- private notes: they never leave the phone ----------
+export const isPrivate = (n: Pick<NoteItem, "private">): boolean => n.private === true;
+/** Everything that may be sent anywhere (an AI, Drive, another device, a share or export). */
+export const withoutPrivate = (notes: NoteItem[]): NoteItem[] => notes.filter((n) => !n.private);
+/** Marks or unmarks many notes at once. Only the notes whose mark really changes get a new updatedAt. */
+export function setPrivate(notes: NoteItem[], ids: ReadonlySet<string> | string[], on: boolean, now: Date = new Date()): { notes: NoteItem[]; changed: number } {
+  const want = new Set(ids);
+  let changed = 0;
+  const out = notes.map((n) => {
+    if (!want.has(n.id) || Boolean(n.private) === on) return n;
+    changed++;
+    const m: NoteItem = { ...n, updatedAt: now.toISOString() };
+    if (on) m.private = true;
+    else delete m.private;
+    return m;
+  });
+  return { notes: out, changed };
+}
 
 /** Archived notes, most recently changed first (deleted ones stay in the bin). */
 export const archivedNotes = (notes: NoteItem[]): NoteItem[] =>

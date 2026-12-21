@@ -27,7 +27,7 @@ import { LOOK } from "@/constants/look";
 import { copyText } from "@/lib/clipboard";
 import { nativeSttAvailable, startNativeStt, type NativeSession } from "@/lib/native-stt";
 import { notesChanged } from "@/lib/notes-events";
-import { addNote, addTask, binNote, kv, setNoteState, updateNote } from "@/lib/storage";
+import { addNote, addTask, binNote, kv, setNoteState, setNotesPrivate, updateNote } from "@/lib/storage";
 import type { NoteItem } from "@/shared/backup";
 import { headings, insertBlock, onTyping, toggleCheck, toggleInline, toggleLine, type LineKind, type Sel } from "@/shared/note-format";
 import { TEXT_PX, type NotesPrefs } from "@/shared/notes-prefs";
@@ -101,6 +101,13 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
       return;
     }
     await setNoteState(kv, savedId.current!, lockedNow ? "unlock" : "lock");
+    setPick(null);
+    notesChanged();
+    onDone();
+  };
+  const privateNow = Boolean(notes.find((n) => n.id === savedId.current)?.private);
+  const togglePrivate = async () => {
+    await setNotesPrivate(kv, [savedId.current!], !privateNow);
     setPick(null);
     notesChanged();
     onDone();
@@ -575,13 +582,14 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
             <>
               {[
                 { icon: "task-alt", label: "Make a task or reminder", run: () => setPick("task") },
-                { icon: "auto-awesome", label: "AI helper (tidy, summarise, translate)", run: () => setPick("ai") },
+                ...(privateNow ? [] : [{ icon: "auto-awesome", label: "AI helper (tidy, summarise, translate)", run: () => setPick("ai") }]),
                 ...(atts.some((a) => a.kind !== "sketch") ? [{ icon: "download", label: "Save all attachments to phone", run: () => void saveAll() }] : []),
                 { icon: "history", label: "Earlier versions", run: () => void openHistory() },
-                { icon: "share", label: "Share", run: () => (setPick(null), void Share.share({ message: fullText })) },
+                ...(privateNow ? [] : [{ icon: "share", label: "Share", run: () => (setPick(null), void Share.share({ message: fullText })) }]),
                 { icon: copied ? "check" : "content-copy", label: "Copy text", run: () => void copyText(fullText).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500))) },
                 ...(savedId.current
                   ? [
+                      { icon: privateNow ? "remove-moderator" : "shield", label: privateNow ? "Make not private" : "Make private (never leaves this phone)", run: () => void togglePrivate() },
                       { icon: lockedNow ? "lock-open" : "lock-outline", label: lockedNow ? "Unlock this note" : "Lock this note", run: () => void toggleLock() },
                       { icon: "archive", label: "Archive note", run: () => void setNoteState(kv, savedId.current!, "archive").then(() => (setPick(null), notesChanged(), onDone())) },
                     ]

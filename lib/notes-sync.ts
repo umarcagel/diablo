@@ -4,7 +4,7 @@
  * The decisions live in shared/notes.ts (planSync); this file carries them out, one step at a time.
  */
 import { toBase64, utf8 } from "../shared/zip";
-import { contentHash, DRIVE_FOLDER, driveFileName, fileTextToNote, idFromCode, noteToFileText, parseFileName, planSync, resolveBoth, trashNote, createNote, type RemoteFile, type SyncMeta, type SyncMetaMap } from "../shared/notes";
+import { codeOf, withoutPrivate, contentHash, DRIVE_FOLDER, driveFileName, fileTextToNote, idFromCode, noteToFileText, parseFileName, planSync, resolveBoth, trashNote, createNote, type RemoteFile, type SyncMeta, type SyncMetaMap } from "../shared/notes";
 import type { NoteItem } from "../shared/backup";
 import { loadNbState, loadNotes, notebookByName, purgeOldBin, saveNotes, type KV } from "./storage/store";
 
@@ -99,7 +99,14 @@ async function run(deps: SyncDeps): Promise<SyncResult> {
 
   await purgeOldBin(kv);
   const meta = await loadMeta(kv);
-  const plan = planSync({ notes: await loadNotes(kv), remote, meta });
+  // Private notes never go to Drive: leave them (and any Drive file that belongs to one) out of the plan completely.
+  const allNotes = await loadNotes(kv);
+  const privateCodes = new Set(allNotes.filter((n) => n.private).map((n) => codeOf(n.id)));
+  const plan = planSync({
+    notes: withoutPrivate(allNotes),
+    remote: remote.filter((r) => !privateCodes.has(parseFileName(r.name)?.code ?? "")),
+    meta: Object.fromEntries(Object.entries(meta).filter(([id]) => !allNotes.some((n) => n.id === id && n.private))),
+  });
   res.skippedDeletes = plan.skippedDeletes;
 
   /** Changes one note on the phone without disturbing edits made while syncing. */

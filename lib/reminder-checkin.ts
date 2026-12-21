@@ -12,7 +12,7 @@ export async function reminderCheckIn(kv: KV, taskId: string, say: (text: string
   const task = taskId ? open.find((t) => t.id === taskId) : undefined;
   if (!task) {
     const text = briefingText(open, new Date());
-    const old = oldNotes(await loadNotes(kv), new Date(), 2);
+    const old = oldNotes((await loadNotes(kv)).filter((n) => !n.private), new Date(), 2);
     const resurfaced = old.length ? `\n\nOld notes worth another look:\n${old.map((n) => `• ${noteTitle(n)}`).join("\n")}` : "";
     const suggestions = await scanNotesForTasks(kv).catch(() => 0);
     const ask = suggestions ? `\n\nI also found ${suggestions} possible task${suggestions === 1 ? "" : "s"} in your notes. Open Tasks & inbox to answer.` : "";

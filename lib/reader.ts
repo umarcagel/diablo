@@ -71,6 +71,7 @@ export async function readPdf(fileUri?: string, fromStart = false): Promise<Read
 export async function readNoteAloud(kv: KV, words: string, fromStart = false): Promise<ReadResult> {
   const n = findNote(await loadNotes(kv), words);
   if (!n) return { ok: false, error: "I couldn't find that note." };
+  if (n.private) return { ok: false, error: "That note is private, so I will not read it out in the chat. Open it in Notes." };
   const title = n.title || n.text.split("\n")[0].slice(0, 60) || "Note";
   return begin(docId("note", n.id), title, `${title}.\n\n${n.text}`, fromStart);
 }

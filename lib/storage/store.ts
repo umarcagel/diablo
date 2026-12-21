@@ -33,7 +33,7 @@ import {
 } from "../../shared/backup";
 import { addNotebook, emptyState as emptyNbState, parseState as parseNbState, type NbState } from "../../shared/notebooks";
 import { makeMeta as makeChatMeta, parseIndex as parseChatIndex, upsertMeta as upsertChatMeta } from "../../shared/chats";
-import { archiveNote, createNote, editNote, lockNote, openNotes, purgeBin, restoreNote, searchNotesIn, trashNote, unarchiveNote, unlockNote, visibleNotes } from "../../shared/notes";
+import { archiveNote, createNote, editNote, lockNote, openNotes, purgeBin, restoreNote, searchNotesIn, setPrivate, trashNote, unarchiveNote, unlockNote, visibleNotes } from "../../shared/notes";
 
 export type KV = {
   getItem(key: string): Promise<string | null>;
@@ -310,6 +310,13 @@ export async function setNoteState(kv: KV, id: string, change: "archive" | "unar
   items[at] = f(items[at]);
   await saveList(kv, "notes", items);
   return items[at];
+}
+
+/** Marks or unmarks many notes as private in one go. Returns how many changed. */
+export async function setNotesPrivate(kv: KV, ids: string[], on: boolean): Promise<number> {
+  const r = setPrivate(await loadNotes(kv), ids, on);
+  if (r.changed) await saveList(kv, "notes", r.notes);
+  return r.changed;
 }
 
 export async function unbinNote(kv: KV, id: string): Promise<void> {

@@ -369,7 +369,7 @@
   "id": "b-notes-voice",
   "on": "phone",
   "title": "Speak into notes",
-  "says": "Speak into notes with the microphone, tap a line to edit it. In a note, tap the microphone and speak: the words are typed into the note at the cursor as you talk, in a new or an old note. Tap a line in a note to edit it right there, and long-press text to select and copy it.",
+  "says": "Speak into notes with the microphone, tap a line to edit it. In a note, tap the microphone and speak: the words are typed into the note at the cursor as you talk, in a new or an old note. Tap a line in a note to edit it right there, and long-press text to select and copy it. Notes can be marked Private (in a note's menu, or long-press notes in the list to tick many and tap the shield): a private note stays on this phone only, is never sent to any AI, shared, synced to Drive or other devices, and is included in every backup.",
   "covers": []
  },
  {

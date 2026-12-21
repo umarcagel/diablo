@@ -316,7 +316,7 @@ export async function pullInbox(): Promise<{ list: Received[]; paired: string[] 
       if (a.kind === "noteedit") {
         if (!a.id) continue;
         const cur = (await loadNotes(kv)).find((x) => x.id === String(a.id));
-        if (cur?.locked) continue;
+        if (cur?.locked || cur?.private) continue;
         const stamp = cur ? Number(cur.updatedAt) || Date.parse(String(cur.updatedAt ?? "")) || 0 : 0;
         const plan = planNoteEdit(cur ? { updatedAt: stamp } : undefined, typeof a.base === "number" ? a.base : undefined);
         // Changed on the phone since the computer read it: keep both, never lose either.
@@ -414,7 +414,7 @@ export async function syncPcSnapshot(): Promise<void> {
     const { loadNotes, loadTasks } = await import("./storage");
     const { loadAlarms } = await import("./alarm-store");
     const off = !shareOn(await kv.getItem(SHARE_KEY));
-    const snap = JSON.parse(buildSnapshot(await loadNotes(kv), await loadTasks(kv), Date.now(), { off, cmds: cmdsOn(await kv.getItem(CMDS_KEY)), alarms: off ? [] : await loadAlarms(kv) })) as Record<string, unknown>;
+    const snap = JSON.parse(buildSnapshot((await loadNotes(kv)).filter((n) => !n.private), await loadTasks(kv), Date.now(), { off, cmds: cmdsOn(await kv.getItem(CMDS_KEY)), alarms: off ? [] : await loadAlarms(kv) })) as Record<string, unknown>;
     if (!off) {
       if (guardCache && Date.now() - guardCache.at < 10 * 60 * 1000) snap.guard = guardCache;
       else try {

@@ -1367,7 +1367,7 @@ export default function HomeScreen() {
   const noteCard = async (title: string, act: "open" | "phone") => {
     if (act === "open") return setNotesOpen(true);
     const n = (await loadNotes(kv)).find((x) => !x.deletedAt && (x.title ?? x.text.split("\n")[0]) === title);
-    if (!n) return setNotesOpen(true);
+    if (!n || n.private) return setNotesOpen(true);
     void markUsed("phone");
     linkKeep.current = false;
     setLinkStart(undefined);

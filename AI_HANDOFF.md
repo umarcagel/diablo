@@ -966,3 +966,8 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.46.1 — sharing key injected
 - build-apk.yml now prints whether DIABLO_SHARE_TOKEN is present and can read issues (status code only). No app logic changed.
+
+## 3.47.0 — private notes
+- NoteItem.private (shared/backup.ts). shared/notes.ts: openNotes also drops private; isPrivate/withoutPrivate/setPrivate. Routes closed: AI tools (device-tools read/update/delete), chat read-aloud (reader), Drive sync (notes-sync filters notes, their Drive files and meta), PC/phone snapshot (shared/link.ts buildSnapshot + link.ts noteedit), inbox/phone-search (openNotes), export (exportable), editor AI helper + Share hidden, reminder check-in, anticipate. Backups (MEMORY_KEYS diablo.notes.v1, backup file) keep every note incl. private.
+- UI: long-press a note in components/notes-panel.tsx starts selection (header: select all, make private, make not private, move); editor tools menu has Make private. tests/private-notes.test.ts scans lib/components/app: any NEW file calling loadNotes( fails until it is added to LOCAL_ONLY after handling private notes.
+- Known limit: a note already copied to Drive/another device before being marked private is not deleted there.
