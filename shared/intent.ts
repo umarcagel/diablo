@@ -160,9 +160,10 @@ function details(input: string): Understood | null {
 }
 
 /** What the sentence means, or null when not sure. `extra` are phrasings Diablo learned later (own study, corrections, other Diablos). */
-export function understand(input: string, extra: Extra[] = []): Understood | null {
+export function understand(input: string, extra: Extra[] = [], blocked: string[] = []): Understood | null {
   const raw = String(input ?? "").trim();
   if (!raw || raw.length > 160) return null;
+  if (blocked.length && blocked.includes(meaning(raw).join(" "))) return null; // you corrected this reading before: leave it to the AI
   return details(raw) ?? catalogueMatch(meaning(raw), extra);
 }
 
@@ -221,4 +222,45 @@ export function gradeTaught(items: Extra[], extra: Extra[] = []): { right: Extra
   const right: Extra[] = [], wrong: Extra[] = [];
   for (const x of items.filter((i) => goodPhrase(i.say))) (understand(x.say, extra)?.id === x.id ? right : wrong).push(x);
   return { right, wrong };
+}
+
+
+// ---------------------------------------------------------------- fusion: Diablo's own reading next to the AI's
+/** Skills whose AI tool has the same name as the command, so what the AI chose can be compared and taught back. */
+const BY_TOOL = new Map(CATALOGUE.filter((e) => e.cmd.kind === e.id).map((e) => [e.id, e.id]));
+export const MAX_BLOCKED = 100;
+
+export type Verdict = { outcome: "agree" | "learned" | "disagree" | "ai-only"; learn?: Extra; block?: string };
+
+/**
+ * The judge. After the AI finished a turn: which of Diablo's skills did the AI use, and what did Diablo itself make of the sentence?
+ * Same skill = agree. Diablo missed it = learn the sentence for next time. Diablo read it as another skill = remember that reading
+ * as wrong for this sentence. The AI using something Diablo does not cover is not a comparison at all.
+ */
+export function judge(text: string, executed: Array<{ name: string; ok: boolean }>, extra: Extra[] = [], blocked: string[] = []): Verdict {
+  const ai = executed.filter((x) => x.ok && BY_TOOL.has(x.name));
+  if (executed.length !== 1 || ai.length !== 1) return { outcome: "ai-only" };
+  const id = BY_TOOL.get(ai[0].name)!;
+  const mine = understand(text, extra, blocked);
+  if (mine?.id === id) return { outcome: "agree" };
+  if (mine) return { outcome: "disagree", block: meaning(text).join(" "), learn: goodPhrase(text) ? { id, say: text.trim() } : undefined };
+  return goodPhrase(text) && !hasPrivateLook(text) ? { outcome: "learned", learn: { id, say: text.trim() } } : { outcome: "ai-only" };
+}
+
+const hasPrivateLook = (s: string): boolean => /\b(?:pin|password|passcode|otp|card|cvv|iban|secret)\b/i.test(s);
+
+/** "No", "not that", "that's wrong": a quick correction right after Diablo acted on its own reading. */
+export const isCorrection = (s: string): boolean => {
+  const t = String(s ?? "").toLowerCase().replace(/[^a-z' ]+/g, " ").trim();
+  return t.split(/\s+/).length <= 8 && /^(?:no|nope|nah|not that|wrong|that is wrong|that's wrong|that is not what i (?:asked|meant|wanted)|that's not what i (?:asked|meant|wanted)|i did not ask for that|i didn't ask for that|not what i asked)\b/.test(t);
+};
+
+export const addBlocked = (cur: string[], key: string): string[] => (key && !cur.includes(key) ? [...cur, key] : cur).slice(-MAX_BLOCKED);
+export const parseBlocked = (raw: unknown): string[] => (Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string" && x.length > 0 && x.length < 200).slice(-MAX_BLOCKED) : []);
+
+/** One plain line about how much Diablo managed on its own. Empty until there is something to say. */
+export function aloneLine(heard: number, aiSame: number, corrected: number): string {
+  const total = heard + aiSame;
+  if (total < 5) return "";
+  return `I handled ${heard} of ${total} everyday requests by myself, with no AI.${corrected ? ` You corrected me ${corrected} time${corrected === 1 ? "" : "s"}, and I will not repeat those.` : ""}`;
 }

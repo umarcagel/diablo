@@ -47,7 +47,7 @@ import { ingestScoutFindings, syncScoutTasks } from "@/lib/scout";
 import { syncDigestKey } from "@/lib/scout-digest";
 import { scoutStatus } from "@/lib/scout";
 import { isClockKind, type Understood } from "@/shared/intent";
-import { understandLocal } from "@/lib/intent";
+import { fuseWithAI, noteCorrection, understandLocal } from "@/lib/intent";
 import { LOCAL_FIRST, parseOffline, parsePhone, type OfflineCommand, type PhoneCommand } from "@/shared/offline";
 import { LIFT, LOOK } from "@/constants/look";
 import { chatFolder, saveToday } from "@/lib/chat-folder";
@@ -982,6 +982,7 @@ export default function HomeScreen() {
       let heard: Understood | null = null;
       {
         // The strict patterns first; then Diablo's own understanding of the same requests said in other words (no AI, no internet).
+        await noteCorrection(text);
         const strictPhone = parsePhone(text);
         heard = strictPhone ? null : parseOffline(text).kind === "none" ? await understandLocal(text) : null;
         const phone = strictPhone ?? (heard && !isClockKind(heard.cmd.kind) ? (heard.cmd as PhoneCommand) : null);
@@ -1106,6 +1107,7 @@ export default function HomeScreen() {
       void recordActivity(kv, result.trace);
       if (atts.length === 0) {
         void recordLearning(text, result.executed);
+        if (!priv) void fuseWithAI(text, result.executed);
         if (result.executed.length === 0 && result.trace.length === 0) void cacheAnswer(text, result.text);
         if (result.executed.length === 0 && result.trace.length === 0) void brainLearn(text, result.text, lastProvider() ?? "backend");
       }

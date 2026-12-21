@@ -8,6 +8,7 @@ import { brainStats } from "./brain";
 import { chatWithFailover } from "./failover";
 import { loadLessons } from "./corrections";
 import { lastBackup } from "./memory-box";
+import { aloneSummary } from "./intent";
 import { loadPhraseGaps, loadPhraseStats } from "./phrase-study";
 import { loadRuntimes } from "./providers-store";
 import { loadFindings } from "./self-review";
@@ -42,7 +43,7 @@ export async function signals(): Promise<Signals> {
     gaps: await loadPhraseGaps(), lessons: await loadLessons(kv), findings: await loadFindings(),
     practised: stats.practised, right: stats.right, learned: stats.learned,
     facts: (await brainStats()).total, habits: Math.floor((await count("diablo.habits.events.v1")) / 10), routines: await count("diablo.routines.v1"),
-    usual: await usualLines(), guess: await guessLine(),
+    usual: await usualLines(), guess: [await guessLine(), await aloneSummary()].filter(Boolean).join(" ") || null,
     backupAgeDays: last ? Math.floor((Date.now() - last) / 86_400_000) : null,
   };
 }

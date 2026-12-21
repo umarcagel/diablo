@@ -1,4 +1,4 @@
-import { CATALOGUE, meaning, understand } from "../shared/intent";
+import { CATALOGUE, aloneLine, addBlocked, isCorrection, judge, meaning, understand } from "../shared/intent";
 let bad = 0;
 const ok = (c: boolean, m: string) => { console.log(c ? "✓" : "✗", m); if (!c) bad++; };
 
@@ -47,4 +47,19 @@ ok(understand("a ".repeat(100)) === null && understand("") === null, "odd input 
 // learned phrasings extend it
 ok(understand("wassup with my gadget") === null && understand("wassup with my gadget", [{ id: "phone_status", say: "wassup with my gadget" }])?.id === "phone_status", "learned phrasings are used");
 ok(meaning("What's my battery doing?").includes("battery"), "cleaning keeps the meaning words");
+
+// fusion: Diablo's reading next to the AI's
+const J = (t: string, names: string[]) => judge(t, names.map((name) => ({ name, ok: true })));
+ok(J("how much battery is left", ["phone_status"]).outcome === "agree", "same skill as the AI: agree");
+const lrn = J("yo what's happening with my juice", ["phone_status"]);
+ok(lrn.outcome === "learned" && lrn.learn?.id === "phone_status", "Diablo missed it, the AI used the skill: learn the sentence");
+ok(J("what is the weather", ["web_search"]).outcome === "ai-only", "AI used something Diablo does not cover: nothing to compare");
+ok(J("tidy my downloads", ["phone_status"]).outcome === "disagree" && !!J("tidy my downloads", ["phone_status"]).block, "different skill: remember the reading as wrong");
+ok(J("my pin is 1234 show battery", ["phone_status"]).outcome === "ai-only", "nothing with numbers is learned");
+ok(J("my password battery thing", ["phone_status"]).learn === undefined, "nothing that looks private is learned");
+ok(J("how much battery is left", ["phone_status", "list_recycle"]).outcome === "ai-only", "several tools: not a clean comparison");
+ok(isCorrection("no") && isCorrection("No, not that") && isCorrection("that's not what I asked") && !isCorrection("no problem, now show my alarms please thanks a lot"), "corrections recognised");
+const bl = addBlocked([], meaning("how much battery is left").join(" "));
+ok(understand("how much battery is left", [], bl) === null && understand("how much battery is left") !== null, "a blocked sentence is left to the AI");
+ok(aloneLine(2, 1, 0) === "" && /handled 8 of 10/.test(aloneLine(8, 2, 1)) && /corrected me 1 time,/.test(aloneLine(8, 2, 1)), "handled-alone line");
 if (bad) process.exit(1);

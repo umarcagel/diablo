@@ -1,5 +1,5 @@
 /** Diablo's local understanding (see shared/intent.ts): the learned phrasings, a counter of how much it handled alone, and the nightly practice. */
-import { addExtras, gradeTaught, parseExtras, parseTeach, parseVerify, SKILL_IDS, teachPrompt, understand, verifyPrompt, type Extra, type Understood } from "../shared/intent";
+import { addBlocked, addExtras, aloneLine, gradeTaught, isCorrection, judge, meaning, parseBlocked, parseExtras, parseTeach, parseVerify, SKILL_IDS, teachPrompt, understand, verifyPrompt, type Extra, type Understood } from "../shared/intent";
 import { chatWithFailover } from "./failover";
 import { loadRuntimes } from "./providers-store";
 import { loadSettings } from "./settings";
@@ -8,17 +8,25 @@ import { kv } from "./storage";
 const EXTRA = "diablo.intentphrases.v1";
 const STATS = "diablo.intent.stats.v1";
 const LAST = "diablo.intentstudy.last.v1";
+const BLOCKED = "diablo.intent.blocked.v1";
 const EVERY = 6 * 3_600_000;
 let cache: Extra[] | null = null;
+let blockedCache: string[] | null = null;
+let lastHeard: { text: string; at: number } | null = null;
 let running = false;
 
-export type IntentStats = { heard: number; byId: Record<string, number>; practised: number; right: number; learned: number; runs: number };
+export type IntentStats = { aiSame?: number; fromAI?: number; disagreed?: number; corrected?: number; heard: number; byId: Record<string, number>; practised: number; right: number; learned: number; runs: number };
 const none = (): IntentStats => ({ heard: 0, byId: {}, practised: 0, right: 0, learned: 0, runs: 0 });
 
 async function extras(): Promise<Extra[]> {
   if (cache) return cache;
   try { cache = parseExtras(JSON.parse((await kv.getItem(EXTRA)) ?? "[]")); } catch { cache = []; }
   return cache;
+}
+async function blocked(): Promise<string[]> {
+  if (blockedCache) return blockedCache;
+  try { blockedCache = parseBlocked(JSON.parse((await kv.getItem(BLOCKED)) ?? "[]")); } catch { blockedCache = []; }
+  return blockedCache;
 }
 export async function loadIntentStats(): Promise<IntentStats> {
   try { return { ...none(), ...(JSON.parse((await kv.getItem(STATS)) ?? "{}") as Partial<IntentStats>) }; } catch { return none(); }
@@ -27,9 +35,49 @@ const saveStats = (s: IntentStats) => kv.setItem(STATS, JSON.stringify(s)).catch
 
 /** What Diablo understands by itself, or null. Counts it, so the weekly note can say how much it handled alone. */
 export async function understandLocal(text: string): Promise<Understood | null> {
-  const u = understand(text, await extras());
-  if (u) { const s = await loadIntentStats(); s.heard++; s.byId[u.id] = (s.byId[u.id] ?? 0) + 1; await saveStats(s); }
+  const u = understand(text, await extras(), await blocked());
+  if (u) { const s = await loadIntentStats(); s.heard++; s.byId[u.id] = (s.byId[u.id] ?? 0) + 1; await saveStats(s); lastHeard = { text, at: Date.now() }; }
   return u;
+}
+
+/** "No, not that" right after Diablo acted on its own reading: never read that sentence that way again. */
+export async function noteCorrection(text: string): Promise<boolean> {
+  try {
+    const h = lastHeard;
+    lastHeard = null;
+    if (!h || Date.now() - h.at > 120_000 || !isCorrection(text)) return false;
+    const key = meaning(h.text).join(" ");
+    blockedCache = addBlocked(await blocked(), key);
+    await kv.setItem(BLOCKED, JSON.stringify(blockedCache));
+    const s = await loadIntentStats();
+    await saveStats({ ...s, corrected: (s.corrected ?? 0) + 1 });
+    return true;
+  } catch { return false; }
+}
+
+/** After the AI finished a turn: compare with Diablo's own reading, learn what it missed, remember what it got wrong. */
+export async function fuseWithAI(text: string, executed: Array<{ name: string; ok: boolean }>): Promise<string> {
+  try {
+    const cur = await extras();
+    const v = judge(text, executed, cur, await blocked());
+    if (v.outcome === "ai-only") return v.outcome;
+    const s = await loadIntentStats();
+    if (v.outcome === "agree") s.aiSame = (s.aiSame ?? 0) + 1;
+    if (v.outcome === "disagree") s.disagreed = (s.disagreed ?? 0) + 1;
+    if (v.block) { blockedCache = addBlocked(await blocked(), v.block); await kv.setItem(BLOCKED, JSON.stringify(blockedCache)); }
+    if (v.learn) {
+      const next = addExtras(cur, [v.learn]);
+      if (next.length !== cur.length || next.some((x, i) => x !== cur[i])) { cache = next; await kv.setItem(EXTRA, JSON.stringify(next)); s.fromAI = (s.fromAI ?? 0) + 1; }
+    }
+    await saveStats(s);
+    return v.outcome;
+  } catch { return "ai-only"; }
+}
+
+/** One line for the weekly note: how much Diablo did alone. */
+export async function aloneSummary(): Promise<string> {
+  const s = await loadIntentStats();
+  return aloneLine(s.heard, s.aiSame ?? 0, s.corrected ?? 0);
 }
 
 /** Every six hours: a provider writes varied phrasings, Diablo checks which it already understands, a second provider confirms the rest. */
