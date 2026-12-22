@@ -11,7 +11,7 @@ import { brainOn, brainStats, forgetBrain, setBrainOn } from "@/lib/brain";
 import { forgetPersonal } from "@/lib/brain-personal";
 import { Switch } from "react-native";
 import { MemoryBoxPanel } from "@/components/memory-box-panel";
-import { SkillsPanel } from "@/components/skills-panel";
+import { TaughtPanel } from "@/components/taught-panel";
 import { SharePanel } from "@/components/share-panel";
 import { askUnlock, lockEnabled, setLockEnabled } from "@/lib/app-lock";
 import { lockMessage } from "@/shared/app-lock";
@@ -314,7 +314,7 @@ export function DataPanel({ onClose, onConversationChanged, onOpenProactive, onO
           </Pressable>
 
           <MemoryBoxPanel />
-          <SkillsPanel />
+          <TaughtPanel />
           <SharePanel />
 
           <Text style={styles.section}>Chat library</Text>
