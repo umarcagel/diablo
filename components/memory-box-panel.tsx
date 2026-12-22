@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { MaterialIcons } from "@expo/vector-icons";
 import { StyleSheet, Switch, Text, TextInput, View } from "react-native";
 
 import { Press as Pressable } from "@/components/press";
@@ -9,6 +10,7 @@ import { todayName } from "@/shared/memory-box";
 /** Back up and restore everything Diablo knows: one file, locked with a password. */
 export function MemoryBoxPanel() {
   const [pw, setPw] = useState("");
+  const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [auto, setAuto] = useState(false);
@@ -42,7 +44,12 @@ export function MemoryBoxPanel() {
     <View>
       <Text style={styles.section}>Everything Diablo knows</Text>
       <Text style={styles.body}>One locked file with everything Diablo has learned about you and your work: its knowledge, habits, lessons, notes, chats and settings. Use it to move to a new phone, or to get everything back after losing one.</Text>
-      <TextInput value={pw} onChangeText={setPw} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder="Password (8 or more characters)" placeholderTextColor="#77736D" style={styles.input} accessibilityLabel="Backup password" />
+      <View style={{ justifyContent: "center" }}>
+        <TextInput value={pw} onChangeText={setPw} secureTextEntry={!show} autoCapitalize="none" autoCorrect={false} placeholder="Password (8 or more characters)" placeholderTextColor="#77736D" style={[styles.input, { paddingRight: 36 }]} accessibilityLabel="Backup password" />
+        <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={show ? "Hide password" : "Show password"} onPress={() => setShow((v) => !v)} style={{ alignItems: "center", height: 44, justifyContent: "center", position: "absolute", right: 2, width: 44 }}>
+          <MaterialIcons name={show ? "visibility-off" : "visibility"} size={22} color="#77736D" />
+        </Pressable>
+      </View>
       <Pressable android_disableSound accessibilityRole="button" disabled={busy || pw.length < 8} onPress={() => void save()} style={[styles.primary, (busy || pw.length < 8) && { opacity: 0.5 }]}>
         <Text style={styles.primaryText}>Lock and save to a file</Text>
       </Pressable>

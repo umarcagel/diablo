@@ -31,6 +31,9 @@ import { lessonLines } from "@/shared/lessons";
 import { bugReport, clearFindings, runSelfReview } from "@/lib/self-review";
 import { onAnnounce } from "@/lib/announce";
 import { clearLog } from "@/lib/activity-guard";
+import { recipeReply } from "@/lib/recipes";
+import { selfTestReply } from "@/lib/selftest";
+import { isSelfTestCommand } from "@/shared/selftest";
 import { clearWords, parseClearCommand } from "@/shared/activity-log";
 import { reportFindings } from "@/lib/reports";
 import { reviewCommand } from "@/shared/self-review";
@@ -911,7 +914,11 @@ export default function HomeScreen() {
         return;
       }
       // Questions about its own activity and phone-wide searches are answered on the phone itself.
-      const own = (await activityReply(text)) ?? (await searchReply(text));
+      const own =
+        (isSelfTestCommand(text) ? await selfTestReply() : null) ??
+        (await recipeReply(text, { kv, confirm: confirmWithUser, originMessageId: userMessage.id }, allowedToolsFor(settingsRef.current.enabledSkills))) ??
+        (await activityReply(text)) ??
+        (await searchReply(text));
       if (own) {
         setMessages((cur) => [...cur, makeMessage("assistant", own, "text")]);
         setVoiceState("idle");

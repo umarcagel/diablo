@@ -987,3 +987,8 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.51.1 — Skills menu restored
 - 3.46.0 had overwritten components/skills-panel.tsx (the Skills menu) with the "What Diablo taught itself" list, so the menu rendered inline at the bottom of the chat. Original restored; the routines list moved to components/taught-panel.tsx (TaughtPanel, used in data-panel.tsx). tests/panel-props.test.ts now fails if any panel opened from index.tsx with onClose no longer accepts it. Lesson: before creating a component file, check the name is not already used (git ls-files).
+
+## 3.52.0 — self-test, recipes, show password
+- shared/selftest.ts + lib/selftest.ts: runSelfTest() runs guarded checks (storage, notes/tasks/alarm logic on a scratch in-memory kv inside quietly() so the real activity log is untouched, native alarm module, understanding, activity log, locked backup seal/open with right and wrong password, phone tools, AI keys, link to each paired device via checkPeer). "test yourself" etc. -> selfTestReply in index.tsx; weeklySelfTest in the brain tick announces only on failure (device-link failures alone do not announce).
+- shared/recipes.ts + lib/recipes.ts: RECIPES (morning_brief, end_of_day, tidy_and_backup, phone_checkup, free_up_space) matched on plain words (not intent synonyms: "day" must not mean "date"), Dice >= 0.8 with 0.1 margin; steps run existing tools through runPhone with the normal confirmations and skip tools that are switched off. Brief built by buildBrief from alarms, open tasks, notes touched in 2 days (never private). Recipes are tried before activity/search in index.tsx.
+- components/memory-box-panel.tsx: eye toggle. tests/recipes.test.ts.

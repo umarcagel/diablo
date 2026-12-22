@@ -12,6 +12,8 @@ import { receiveLessons, sendLessons } from "./lesson-share";
 import { runWeeklyIdeas } from "./reports";
 import { runPhraseStudy } from "./phrase-study";
 import { checkActivitySize } from "./activity-guard";
+import { announce } from "./announce";
+import { weeklySelfTest } from "./selftest";
 import { loadRuntimes } from "./providers-store";
 import { loadSettings } from "./settings";
 import { kv } from "./storage";
@@ -115,6 +117,7 @@ export function startBrain(): () => void {
       await sendLessons();
       await syncBackgroundPlan();
       await checkActivitySize();
+      await weeklySelfTest(announce);
       if (takeDirty()) await syncBrain();
     } finally { busy = false; }
   };
