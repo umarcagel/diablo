@@ -13,7 +13,10 @@ function clean(raw) {
   const routines = (Array.isArray(o.routines) ? o.routines.slice(0, 30) : []).filter((r) => r && typeof r.name === 'string' && /^[A-Za-z0-9' ]{3,60}$/.test(r.name) && Array.isArray(r.steps) && r.steps.length >= 2 && r.steps.length <= 10 && r.steps.every((s) => plain(s, 3, 120)))
     .map((r) => ({ name: r.name.trim(), steps: r.steps.slice(), keys: Array.isArray(r.keys) ? r.keys.filter((k) => typeof k === 'string' && k.length < 40).slice(0, 10) : [], at: Number(r.at) || 0, ...(typeof r.minute === 'number' ? { minute: r.minute } : {}) }));
   const gone = (Array.isArray(o.gone) ? o.gone.slice(0, 60) : []).filter((g) => typeof g === 'string' && g.length > 0 && g.length < 40);
-  return { v: 1, at: Number(o.at) || 0, phrases, blocked, routines, gone };
+  // Skills are checked in full on the phones; the PC only keeps well-shaped, small ones.
+  const skills = (Array.isArray(o.skills) ? o.skills.slice(0, 40) : []).filter((k) => k && typeof k.id === 'string' && /^s-[a-z0-9-]{1,26}$/.test(k.id) && typeof k.name === 'string' && k.name.length < 41 && Array.isArray(k.say) && Array.isArray(k.steps) && JSON.stringify(k).length < 6000)
+    .map((k) => ({ id: k.id, name: k.name, say: k.say.slice(0, 6), steps: k.steps, made: 'device', at: Number(k.at) || 0 }));
+  return { v: 1, at: Number(o.at) || 0, phrases, blocked, routines, gone, skills };
 }
 
 function merge(mine, inc) {
@@ -34,7 +37,9 @@ function merge(mine, inc) {
     if (names.has(k) || (sk && steps.has(sk)) || gone.includes(k)) continue;
     names.add(k); if (sk) steps.add(sk); routines.push(r);
   }
-  return { v: 1, at: Math.max(mine.at, inc.at), phrases: phrases.slice(-300), blocked: blocked.slice(-100), routines: routines.slice(-20), gone };
+  const skills = mine.skills.filter((k) => !inc.gone.includes(k.id));
+  for (const k of inc.skills) if (!gone.includes(k.id) && !skills.some((m) => m.id === k.id)) skills.push(k);
+  return { v: 1, at: Math.max(mine.at, inc.at), phrases: phrases.slice(-300), blocked: blocked.slice(-100), routines: routines.slice(-20), gone, skills: skills.slice(-40) };
 }
 
 function createPack(file) {
@@ -46,13 +51,13 @@ function createPack(file) {
     receive(raw) {
       const inc = clean(raw);
       const next = merge(pack, inc);
-      const changed = JSON.stringify([next.phrases, next.blocked, next.routines, next.gone]) !== JSON.stringify([pack.phrases, pack.blocked, pack.routines, pack.gone]);
+      const changed = JSON.stringify([next.phrases, next.blocked, next.routines, next.gone, next.skills]) !== JSON.stringify([pack.phrases, pack.blocked, pack.routines, pack.gone, pack.skills]);
       pack = next;
       if (changed) save();
       return changed;
     },
     get: () => pack,
-    has: () => pack.phrases.length + pack.blocked.length + pack.routines.length + pack.gone.length > 0,
+    has: () => pack.phrases.length + pack.blocked.length + pack.routines.length + pack.gone.length + pack.skills.length > 0,
   };
 }
 

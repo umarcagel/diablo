@@ -63,6 +63,7 @@ export async function runWeeklyIdeas(force = false): Promise<boolean> {
         if (result.type === "final") extra = parseIdeas(result.text);
       } catch { /* the note still has Diablo's own ideas */ }
     }
+    try { extra = [...extra, ...(await (await import("./taught-skills")).takeRequests())]; } catch { /* optional */ }
     const ideas = ideasFrom(s);
     await kv.setItem(IDEAS, JSON.stringify(ideas));
     const n = ideasNote(ideas, extra, s, new Date());

@@ -17,4 +17,10 @@ test('merges phrases, blocks, routines and removals; drops anything personal', (
   assert.strictEqual(hub.receive(a), false, 'removed routine is not re-added');
   assert.deepStrictEqual(createPack(f).get().blocked, ['x>y'], 'saved to disk');
   assert.deepStrictEqual(clean('junk').phrases, []);
+  const sk = { id: 's-check', name: 'Check', say: ['do my check'], steps: [{ do: 'what is the time' }], at: 1 };
+  assert.strictEqual(hub.receive({ skills: [sk, { id: 'bad id', name: 'x' }] }), true);
+  assert.strictEqual(hub.get().skills.length, 1);
+  assert.strictEqual(hub.receive({ gone: ['s-check'] }), true);
+  assert.strictEqual(hub.get().skills.length, 0, 'a skill removed on a phone is removed here');
+  assert.strictEqual(hub.receive({ skills: [sk] }), false, 'and not brought back');
 });

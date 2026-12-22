@@ -38,8 +38,8 @@ export const RECIPES: readonly Recipe[] = [
 
 // Plain words, not the skills' synonym groups: "day" must not mean "date" here.
 const STOP = new Set(["please", "can", "could", "would", "you", "the", "a", "an", "me", "my", "i", "to", "for", "of", "do", "now", "hey", "diablo", "just", "kindly"]);
-const words = (s: string): string[] => String(s ?? "").toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((w) => w && !STOP.has(w));
-const dice = (a: string[], b: string[]): number => {
+export const words = (s: string): string[] => String(s ?? "").toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((w) => w && !STOP.has(w));
+export const dice = (a: string[], b: string[]): number => {
   const bs = new Set(b); const shared = a.filter((x) => bs.has(x)).length;
   return a.length + b.length ? (2 * shared) / (a.length + b.length) : 0;
 };

@@ -13,7 +13,7 @@ ok(p.phrases.length === 1, "only plain known phrasings are kept");
 ok(p.blocked.length === 1 && p.blocked[0] === "a>b", "only short corrections are kept");
 ok(p.routines.length === 1 && p.routines[0].name === "morning routine", "routines with numbers or one step are dropped");
 ok(p.gone.length === 1, "removals are kept");
-ok(!hasContent(parsePack("junk")) && !hasContent(parsePack(null)) && !hasContent(parsePack({ phrases: "x" })), "junk gives an empty pack");
+ok(parsePack({ skills: "x" }).skills.length === 0 && !hasContent(parsePack("junk")) && !hasContent(parsePack(null)) && !hasContent(parsePack({ phrases: "x" })), "junk gives an empty pack");
 
 // merging
 const mine = makePack([], [], [], [], 1);

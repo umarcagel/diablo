@@ -1,3 +1,4 @@
+import { MySkills } from "@/components/my-skills";
 import { ScreenFade } from "@/components/screen-fade";
 import { MaterialIcons } from "@expo/vector-icons";
 import { SCREEN_PANEL } from "@/constants/screen";
@@ -135,6 +136,7 @@ export function SkillsPanel({ settings, onSettingsChange, onClose }: Props) {
               </View>
             );
           })}
+          <MySkills />
           <View style={styles.card}>
             <Text style={styles.name}>Permissions</Text>
             <Text style={styles.hint}>Android keeps these in a special list, not in the normal permission screen. Tap to open the right page, switch Diablo AI on, then come back.</Text>

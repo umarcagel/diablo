@@ -998,3 +998,8 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 - lib/intent.ts loadLearned/saveLearned; lib/brain-routines.ts tombstones (diablo.routines.gone.v1, saveGone).
 - PC hub: desktop/src/learnpack.js (learn-pack.json), main.js brain handler merges, replies and forwards to other phones. Test desktop/test/learnpack.check.js, tests/learn-pack.test.ts.
 - components/memory-box-panel.tsx: confirm field, post-save check (checkMemory in lib/memory-box.ts), Test a backup file.
+
+## 3.54.0 / Windows 1.27.0 — taught skills
+- shared/taught-skills.ts: Skill data (say phrases + Op steps: do/say/set/add/if/repeat/stop), parseSkill with NEVER words (private/password/pin…), riskOf (RISKY words → needs allow), pure plan() bounded (MAX_ACTIONS 20, MAX_EVAL 300, depth 3, repeat ≤5), trial() on scratch times, matchSkill (Dice), mergeSkills/arrivalLine, parseSkillCmd, MAKE_PROMPT/parseMade. lib/taught-skills.ts: store diablo.skills.taught.v1, tombstones via shared gone list, noteSkillRun auto-pause after 3 fails, makeSkill (3 AI calls/day), request list diablo.skillrequests.v1 → weekly ideas note, skillCommand hooked in app/(tabs)/index.tsx before the own-answers chain (steps run through runTurnInner).
+- Skills ride in the pack (shared/learn-pack.ts skills field; PC hub desktop/src/learnpack.js keeps them). components/my-skills.tsx shown in SkillsPanel above Permissions.
+- tests/taught-skills.test.ts.

@@ -3,6 +3,7 @@ import { hasContent, learnedLine, makePack, mergePack, packKey, parsePack, type 
 import { logActivity } from "./activity";
 import { announce } from "./announce";
 import { loadGone, loadRoutines, saveGone, saveRoutines } from "./brain-routines";
+import { loadSkills, storeSkills } from "./taught-skills";
 import { loadLearned, saveLearned } from "./intent";
 import { kv } from "./storage";
 
@@ -11,7 +12,8 @@ const SENT = "diablo.pack.sent.v1";
 /** What this device holds right now. */
 export async function buildPack(): Promise<Pack> {
   const l = await loadLearned();
-  return makePack(l.phrases, l.blocked, await loadRoutines(), await loadGone(), Date.now());
+  const skills = (await loadSkills()).filter((k) => k.allowed !== false);
+  return makePack(l.phrases, l.blocked, await loadRoutines(), await loadGone(), Date.now(), skills);
 }
 
 /** True when the pack differs from the one last sent, so devices are not nagged with copies. */
@@ -26,13 +28,15 @@ export async function applyPack(raw: unknown, from: string): Promise<void> {
     const incoming = parsePack(raw);
     if (!hasContent(incoming)) return;
     const l = await loadLearned();
-    const mine = makePack(l.phrases, l.blocked, await loadRoutines(), await loadGone(), 0);
+    const mineSkills = await loadSkills();
+    const mine = makePack(l.phrases, l.blocked, await loadRoutines(), await loadGone(), 0, mineSkills);
     const m = mergePack(mine, incoming);
     const line = learnedLine(m, from);
     if (!line) return;
     if (m.newPhrases || m.newBlocked) await saveLearned(m.pack.phrases, m.pack.blocked);
     if (m.newRoutines.length || m.removed.length) await saveRoutines(m.pack.routines, true);
     await saveGone(m.pack.gone);
+    if (m.skills.added.length || m.skills.waiting.length || m.skills.removed.length) await storeSkills([...m.pack.skills, ...mineSkills.filter((k) => k.allowed === false && !m.pack.skills.some((x) => x.id === k.id) && !m.pack.gone.includes(k.id))]);
     await logActivity({ tool: "learn", cat: "device", who: from, summary: line });
     announce(line + " You can see and delete routines under Skills.");
   } catch { /* a bad pack is ignored */ }

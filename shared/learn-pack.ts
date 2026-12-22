@@ -5,10 +5,11 @@
  */
 import { addBlocked, addExtras, goodPhrase, parseBlocked, parseExtras, type Extra } from "./intent";
 import { routineKey, type Routine } from "./brain/routines";
+import { arrivalLine, mergeSkills, parseSkills, type Merge as SkillMerge, type Skill } from "./taught-skills";
 
-export type Pack = { v: 1; at: number; phrases: Extra[]; blocked: string[]; routines: Routine[]; gone: string[] };
+export type Pack = { v: 1; at: number; phrases: Extra[]; blocked: string[]; routines: Routine[]; gone: string[]; skills: Skill[] };
 
-export const emptyPack = (): Pack => ({ v: 1, at: 0, phrases: [], blocked: [], routines: [], gone: [] });
+export const emptyPack = (): Pack => ({ v: 1, at: 0, phrases: [], blocked: [], routines: [], gone: [], skills: [] });
 const plainStep = (s: unknown): s is string => typeof s === "string" && s.length >= 3 && s.length <= 120 && /^[A-Za-z' ,?]+$/.test(s);
 const plainName = (s: unknown): s is string => typeof s === "string" && s.length >= 3 && s.length <= 60 && /^[A-Za-z0-9' ]+$/.test(s);
 
@@ -29,15 +30,15 @@ export function parsePack(raw: unknown): Pack {
   const blocked = parseBlocked(Array.isArray(o.blocked) ? o.blocked.slice(0, 100) : []);
   const routines = (Array.isArray(o.routines) ? o.routines.slice(0, 30) : []).map(cleanRoutine).filter((r): r is Routine => !!r);
   const gone = (Array.isArray(o.gone) ? o.gone.slice(0, 60) : []).filter((g): g is string => typeof g === "string" && g.length > 0 && g.length < 40);
-  return { v: 1, at: Number(o.at) || 0, phrases, blocked, routines, gone };
+  return { v: 1, at: Number(o.at) || 0, phrases, blocked, routines, gone, skills: parseSkills(o.skills) };
 }
 
 /** Build the pack to send from what this device holds. */
-export function makePack(phrases: Extra[], blocked: string[], routines: Routine[], gone: string[], now: number): Pack {
-  return parsePack({ at: now, phrases, blocked, routines, gone });
+export function makePack(phrases: Extra[], blocked: string[], routines: Routine[], gone: string[], now: number, skills: Skill[] = []): Pack {
+  return parsePack({ at: now, phrases, blocked, routines, gone, skills });
 }
 
-export type Merged = { pack: Pack; newPhrases: number; newBlocked: number; newRoutines: Routine[]; removed: string[] };
+export type Merged = { pack: Pack; newPhrases: number; newBlocked: number; newRoutines: Routine[]; removed: string[]; skills: SkillMerge };
 
 /** Fold an incoming pack into what we hold. Our own settings (paused, minute) always win; deletions travel as `gone`. */
 export function mergePack(mine: Pack, incoming: Pack): Merged {
@@ -58,7 +59,8 @@ export function mergePack(mine: Pack, incoming: Pack): Merged {
     have.add(k); names.add(routineKey(r.name)); newRoutines.push({ ...r, off: false });
   }
   phrases = phrases.slice();
-  return { pack: { v: 1, at: Math.max(mine.at, incoming.at), phrases, blocked, routines: [...kept, ...newRoutines].slice(-20), gone }, newPhrases, newBlocked, newRoutines, removed };
+  const sk = mergeSkills(mine.skills, incoming.skills, gone);
+  return { pack: { v: 1, at: Math.max(mine.at, incoming.at), phrases, blocked, routines: [...kept, ...newRoutines].slice(-20), gone, skills: sk.list }, newPhrases, newBlocked, newRoutines, removed, skills: sk };
 }
 
 /** A short line for the chat: what was learned and from whom, or null when nothing changed. */
@@ -68,10 +70,12 @@ export function learnedLine(m: Merged, from: string): string | null {
   if (m.newBlocked > 0) parts.push(`${m.newBlocked} correction${m.newBlocked === 1 ? "" : "s"}`);
   if (m.newRoutines.length) parts.push(m.newRoutines.length === 1 ? `a routine, “${m.newRoutines[0].name}”` : `${m.newRoutines.length} routines`);
   if (m.removed.length) parts.push(`dropped ${m.removed.length === 1 ? `“${m.removed[0]}”` : `${m.removed.length} routines`} you removed there`);
-  return parts.length ? `I learned from ${from || "your other device"}: ${parts.join(", ")}.` : null;
+  const first = parts.length ? `I learned from ${from || "your other device"}: ${parts.join(", ")}.` : null;
+  const sk = arrivalLine(m.skills, from);
+  return first && sk ? `${first} ${sk}` : first ?? sk;
 }
 
 /** True when there is anything worth sending. */
-export const hasContent = (p: Pack): boolean => p.phrases.length + p.blocked.length + p.routines.length + p.gone.length > 0;
-export const packKey = (p: Pack): string => JSON.stringify([p.phrases, p.blocked, p.routines.map((r) => [r.name, r.steps]), p.gone]);
+export const hasContent = (p: Pack): boolean => p.phrases.length + p.blocked.length + p.routines.length + p.gone.length + p.skills.length > 0;
+export const packKey = (p: Pack): string => JSON.stringify([p.phrases, p.blocked, p.routines.map((r) => [r.name, r.steps]), p.gone, p.skills.map((k) => [k.id, JSON.stringify(k.steps), k.say])]);
 export { goodPhrase };

@@ -32,6 +32,7 @@ import { bugReport, clearFindings, runSelfReview } from "@/lib/self-review";
 import { onAnnounce } from "@/lib/announce";
 import { clearLog } from "@/lib/activity-guard";
 import { recipeReply } from "@/lib/recipes";
+import { noteSkillRun, skillCommand } from "@/lib/taught-skills";
 import { selfTestReply } from "@/lib/selftest";
 import { isSelfTestCommand } from "@/shared/selftest";
 import { clearWords, parseClearCommand } from "@/shared/activity-log";
@@ -910,6 +911,17 @@ export default function HomeScreen() {
       if (clearMode) {
         const said = (await confirmWithUser(`Clear ${clearWords(clearMode)} from the activity log?`)) ? await clearLog(clearMode) : "Okay, I left your activity log as it is.";
         setMessages((cur) => [...cur, makeMessage("assistant", said, "text")]);
+        setVoiceState("idle");
+        return;
+      }
+      // Skills Diablo learned or made: "what skills did you make", "allow …", "teach yourself to …", or a skill's own phrase.
+      const sk = await skillCommand(text);
+      if (sk) {
+        setMessages((cur) => [...cur, makeMessage("assistant", sk.reply, "text")]);
+        speak(sk.reply);
+        let good = true;
+        for (const step of sk.run ?? []) { try { await runTurnInner(step, kind); } catch { good = false; break; } }
+        if (sk.skill) void noteSkillRun(sk.skill, good);
         setVoiceState("idle");
         return;
       }
