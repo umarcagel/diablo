@@ -33,6 +33,8 @@ import { onAnnounce } from "@/lib/announce";
 import { clearLog } from "@/lib/activity-guard";
 import { recipeReply } from "@/lib/recipes";
 import { noteSkillRun, skillCommand } from "@/lib/taught-skills";
+import { scorecardReply } from "@/lib/claude-watch";
+import { webReply } from "@/lib/web-skills";
 import { selfTestReply } from "@/lib/selftest";
 import { isSelfTestCommand } from "@/shared/selftest";
 import { clearWords, parseClearCommand } from "@/shared/activity-log";
@@ -929,6 +931,8 @@ export default function HomeScreen() {
       const own =
         (isSelfTestCommand(text) ? await selfTestReply() : null) ??
         (await recipeReply(text, { kv, confirm: confirmWithUser, originMessageId: userMessage.id }, allowedToolsFor(settingsRef.current.enabledSkills))) ??
+        (await scorecardReply(text)) ??
+        (await webReply(text)) ??
         (await activityReply(text)) ??
         (await searchReply(text));
       if (own) {

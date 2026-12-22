@@ -7,15 +7,16 @@
  */
 import { dice, words } from "./recipes";
 import { goodPhrase } from "./intent";
+import { plainQuery, SERVICES, type Service } from "./web-skills";
 
 export type Cond = { var: string; op: "is" | "not" | "over" | "under"; value: number | string };
 export type Op =
-  | { do: string } | { say: string } | { set: string; to: number | string } | { add: string; by: number }
+  | { do: string } | { say: string } | { web: Service; q: string } | { set: string; to: number | string } | { add: string; by: number }
   | { if: Cond; then: Op[]; else?: Op[] } | { repeat: number; do: Op[] } | { stop: true };
-export type Skill = { id: string; name: string; say: string[]; steps: Op[]; made: "you" | "device" | "diablo"; from?: string; at: number; off?: boolean; allowed?: boolean; fails?: number };
+export type Skill = { id: string; name: string; say: string[]; steps: Op[]; made: "you" | "device" | "diablo"; for?: string; from?: string; at: number; off?: boolean; allowed?: boolean; fails?: number };
 export type Tier = "free" | "ask";
 
-export const MAX_SKILLS = 40, MAX_ACTIONS = 20, MAX_EVAL = 300, MAX_DEPTH = 3, MAX_REPEAT = 5, MAX_FAILS = 3;
+export const MAX_SKILLS = 40, MAX_ACTIONS = 20, MAX_EVAL = 300, MAX_DEPTH = 3, MAX_REPEAT = 5, MAX_FAILS = 3, MAX_WEB = 3;
 const plain = (s: unknown, max = 120): s is string => typeof s === "string" && s.length >= 2 && s.length <= max && /^[A-Za-z0-9' ,?.:!{}-]+$/.test(s);
 const varName = (s: unknown): s is string => typeof s === "string" && /^[a-z][a-z0-9]{0,11}$/.test(s);
 export const skillKey = (name: string): string => `s-${String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 26)}`;
@@ -26,6 +27,7 @@ const RISKY = /\b(send|text|sms|message|email|mail|call|dial|ring|share|post|upl
 const NEVER = /\b(private|password|passwords|passcode|pin|secret|card|cvv|otp|token|key|keys|login)\b/i;
 
 export const doTexts = (ops: Op[]): string[] => ops.flatMap((o) => ("do" in o && typeof o.do === "string" ? [o.do] : "if" in o ? [...doTexts(o.then), ...doTexts(o.else ?? [])] : "repeat" in o ? doTexts(o.do) : []));
+export const hasWork = (ops: Op[]): boolean => ops.some((o) => "do" in o && typeof o.do === "string" || "web" in o || ("if" in o && (hasWork(o.then) || hasWork(o.else ?? []))) || ("repeat" in o && hasWork(o.do)));
 export const riskOf = (s: Pick<Skill, "steps">): Tier => (doTexts(s.steps).some((t) => RISKY.test(t)) ? "ask" : "free");
 
 function cleanOps(raw: unknown, depth: number, budget: { n: number }): Op[] | null {
@@ -34,6 +36,7 @@ function cleanOps(raw: unknown, depth: number, budget: { n: number }): Op[] | nu
   for (const o of raw.slice(0, 20) as Array<Record<string, unknown>>) {
     if (++budget.n > 40 || !o || typeof o !== "object") return null;
     if ("do" in o && !("repeat" in o)) { if (!plain(o.do) || NEVER.test(o.do)) return null; out.push({ do: o.do.trim() }); }
+    else if ("web" in o) { if (!SERVICES.includes(o.web as Service) || !plainQuery(o.q) || NEVER.test(o.q)) return null; out.push({ web: o.web as Service, q: String(o.q).trim() }); }
     else if ("say" in o) { if (!plain(o.say, 200) || NEVER.test(o.say)) return null; out.push({ say: o.say.trim() }); }
     else if ("set" in o) { if (!varName(o.set) || !(typeof o.to === "number" || plain(o.to, 30))) return null; out.push({ set: o.set, to: o.to as number | string }); }
     else if ("add" in o) { if (!varName(o.add) || typeof o.by !== "number" || Math.abs(o.by) > 1000) return null; out.push({ add: o.add, by: o.by }); }
@@ -57,15 +60,15 @@ export function parseSkill(raw: unknown, made: Skill["made"] = "device", from?: 
   if (!x || typeof x.name !== "string" || !/^[A-Za-z0-9' ]{3,40}$/.test(x.name) || NEVER.test(x.name)) return null;
   const say = (Array.isArray(x.say) ? x.say : []).filter((p): p is string => typeof p === "string" && goodPhrase(p) && !NEVER.test(p)).slice(0, 6);
   const steps = cleanOps(x.steps, 1, { n: 0 });
-  if (!say.length || !steps || !steps.length || !doTexts(steps).length) return null;
+  if (!say.length || !steps || !steps.length || !hasWork(steps)) return null;
   const k = skillKey(x.name);
-  return { id: k, name: x.name.trim(), say, steps, made, ...(from ? { from } : {}), at: Number(x.at) || 0 };
+  return { id: k, name: x.name.trim(), say, steps, made, ...(from ? { from } : {}), ...(typeof x.for === "string" && /^[a-z]{2,20}$/.test(x.for) ? { for: x.for } : {}), at: Number(x.at) || 0 };
 }
 export const parseSkills = (raw: unknown, made: Skill["made"] = "device", from?: string): Skill[] =>
   (Array.isArray(raw) ? raw.slice(0, MAX_SKILLS) : []).map((s) => parseSkill(s, made, from)).filter((s): s is Skill => !!s);
 
 // ------------------------------------------------------------------ planning
-export type Action = { t: "do" | "say"; text: string };
+export type Action = { t: "do" | "say" | "web"; text: string; service?: Service };
 export type Plan = { actions: Action[]; error?: string };
 export type Env = Record<string, number | string>;
 
@@ -90,6 +93,7 @@ export function plan(steps: Op[], env0: Env): Plan {
       if (stopped || error) return;
       if (++evals > MAX_EVAL) { error = "too many steps"; return; }
       if ("do" in o && typeof o.do === "string") { actions.push({ t: "do", text: fill(o.do, env) }); if (actions.length > MAX_ACTIONS) { error = "too many actions"; return; } }
+      else if ("web" in o) { if (actions.filter((a) => a.t === "web").length >= MAX_WEB) { error = "too many web lookups"; return; } actions.push({ t: "web", text: o.q, service: o.web }); }
       else if ("say" in o) { actions.push({ t: "say", text: fill(o.say, env) }); if (actions.length > MAX_ACTIONS) { error = "too many actions"; return; } }
       else if ("set" in o) env[o.set] = o.to;
       else if ("add" in o) env[o.add] = (Number(env[o.add]) || 0) + o.by;
@@ -107,7 +111,7 @@ export function trial(s: Pick<Skill, "steps">): string | null {
   for (const h of [7, 13, 22]) for (const d of [new Date(2026, 0, 5, h, 0), new Date(2026, 0, 10, h, 0)]) {
     const p = plan(s.steps, envAt(d));
     if (p.error) return `it ${p.error}`;
-    if (!p.actions.some((a) => a.t === "do")) return "it does nothing on some days";
+    if (!p.actions.some((a) => a.t === "do" || a.t === "web")) return "it does nothing on some days";
   }
   return null;
 }
@@ -174,7 +178,7 @@ export const findByName = (list: Skill[], name: string): Skill | undefined => { 
 
 // ------------------------------------------------------------------ asking an AI to write one
 export const MAKE_PROMPT = (what: string): string =>
-  `Write ONE small skill for a phone assistant. The person wants: "${what}".\nA skill is JSON: {"name": 2-4 plain words, "say": [2-4 short ways to ask for it, letters only], "steps": [...]}.\nEach step is {"do":"a short plain sentence the assistant already understands, such as what is the time, read my tasks, how much battery is left, tidy my downloads, back up to google now"} or {"say":"a short message"} or {"if":{"var":"hour","op":"under","value":12},"then":[...],"else":[...]} or {"repeat":2,"do":[...]} or {"set":"x","to":1}. Variables you may read: hour, minute, weekday (mon..sun), weekend (yes/no), day.\nUse only things a phone assistant can do by saying a sentence. No private data, no passwords. If it truly needs new app code, answer {"needsCode":"one sentence on what is missing"} instead.\nAnswer with the JSON only.`;
+  `Write ONE small skill for a phone assistant. The person wants: "${what}".\nA skill is JSON: {"name": 2-4 plain words, "say": [2-4 short ways to ask for it, letters only], "steps": [...]}.\nEach step is {"do":"a short plain sentence the assistant already understands, such as what is the time, read my tasks, how much battery is left, tidy my downloads, back up to google now"} or {"say":"a short message"} or {"web":"weather","q":"Lagos"} (web services: weather = a city, wiki = a topic, define = one word; the query is plain letters, written literally) or {"if":{"var":"hour","op":"under","value":12},"then":[...],"else":[...]} or {"repeat":2,"do":[...]} or {"set":"x","to":1}. Variables you may read: hour, minute, weekday (mon..sun), weekend (yes/no), day.\nUse only things a phone assistant can do by saying a sentence. No private data, no passwords. If it truly needs new app code, answer {"needsCode":"one sentence on what is missing"} instead.\nAnswer with the JSON only.`;
 
 export type Made = { skill: Skill } | { needsCode: string } | { error: string };
 export function parseMade(reply: string): Made {

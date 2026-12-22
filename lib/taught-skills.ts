@@ -1,6 +1,7 @@
 /** Skills Diablo learned or made (see shared/taught-skills.ts): stored on the phone, shared between your own devices, run through the normal chat path. */
 import { envAt, findByName, matchSkill, MAKE_PROMPT, MAX_FAILS, MAX_SKILLS, parseMade, parseSkillCmd, plan, riskOf, describeSkill, type Skill } from "../shared/taught-skills";
 import { skillKey } from "../shared/taught-skills";
+import { runWeb } from "./web-skills";
 import { logActivity } from "./activity";
 import { loadGone, saveGone } from "./brain-routines";
 import { chatWithFailover } from "./failover";
@@ -48,7 +49,7 @@ export async function takeRequests(): Promise<string[]> {
 }
 
 /** Asks an AI to write a skill. At most three AI calls a day for this; the result must pass the fixed rules and the scratch trial. */
-export async function makeSkill(what: string): Promise<string> {
+export async function makeSkill(what: string, forAbility?: string): Promise<string> {
   const today = new Date().toISOString().slice(0, 10);
   let used = { day: today, n: 0 };
   try { const v = JSON.parse((await kv.getItem(AIDAY)) ?? "{}") as typeof used; if (v.day === today) used = v; } catch { /* new day */ }
@@ -68,7 +69,7 @@ export async function makeSkill(what: string): Promise<string> {
   const s = made.skill;
   if (list.some((x) => x.id === s.id)) return `I already have a skill called “${s.name}”.`;
   const risky = riskOf(s) === "ask";
-  await saveSkills([...list, { ...s, allowed: !risky, at: Date.now() }]);
+  await saveSkills([...list, { ...s, allowed: !risky, at: Date.now(), ...(forAbility ? { for: forAbility } : {}) }]);
   void logActivity({ tool: "skill", cat: "other", summary: `Made the skill “${s.name}”${risky ? " (waiting for your yes)" : ""}` });
   return risky
     ? `I made a skill “${s.name}”, but it sends, deletes or changes things, so I will not use it until you say “allow ${s.name}”. ${describeSkill(s)}`
@@ -96,8 +97,10 @@ export async function skillCommand(text: string): Promise<SkillResult | null> {
     const p = plan(s.steps, envAt(new Date()));
     const says = p.actions.filter((a) => a.t === "say").map((a) => a.text);
     const run = p.actions.filter((a) => a.t === "do").map((a) => a.text);
+    // Web lookups: the answers are shown, never run as commands.
+    for (const a of p.actions.filter((x) => x.t === "web")) says.push(await runWeb(a.service!, a.text));
     void logActivity({ tool: "skill", cat: "other", summary: `Ran the skill “${s.name}”` });
-    return { reply: [`Running “${s.name}”.`, ...says].join(" "), run, skill: s.id };
+    return { reply: [`Running “${s.name}”.`, ...says].join("\n"), run, skill: s.id };
   } catch { return null; }
 }
 export { skillKey };

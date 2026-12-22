@@ -3,6 +3,7 @@ import { AppState } from "react-native";
 import { learn, shareable, type Fact } from "../shared/brain/knowledge";
 import { dueForStudy, nextCursor, planStudy, studyPrompt, usableStudyAnswer, STUDY_BUDGET } from "../shared/brain/study";
 import { ingestBackground, syncBackgroundPlan } from "./brain-bg";
+import { runClaudeWatch } from "./claude-watch";
 import { hasContent, type Pack } from "../shared/learn-pack";
 import { buildPack, applyPack, markPackSent, packChanged } from "./learn-pack";
 import { brainOn, loadFacts, loadStudy, markDirty, mergeIncoming, saveFacts, saveStudy, takeDirty } from "./brain";
@@ -132,6 +133,7 @@ export function startBrain(): () => void {
       await syncBackgroundPlan();
       await checkActivitySize();
       await weeklySelfTest(announce);
+      await runClaudeWatch();
       const dirty = takeDirty();
       const pack = await buildPack();
       if (dirty || (hasContent(pack) && (await packChanged(pack)))) await syncBrain();
