@@ -64,7 +64,7 @@ const publicRuntime = {
 const config: ExpoConfig = {
   name: env.appName,
   slug: env.appSlug,
-  version: "3.55.0",
+  version: "3.56.0",
   extra: publicRuntime,
   orientation: "portrait",
   icon: "./assets/images/icon.png",
@@ -86,7 +86,7 @@ const config: ExpoConfig = {
     },
     predictiveBackGestureEnabled: false,
     package: env.androidPackage,
-    versionCode: 4360,
+    versionCode: 4370,
     permissions: [
       "POST_NOTIFICATIONS",
       "RECORD_AUDIO",

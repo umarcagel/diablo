@@ -33,6 +33,7 @@ import { onAnnounce } from "@/lib/announce";
 import { clearLog } from "@/lib/activity-guard";
 import { recipeReply } from "@/lib/recipes";
 import { noteSkillRun, skillCommand } from "@/lib/taught-skills";
+import { p2pCommand } from "@/lib/p2p";
 import { scorecardReply } from "@/lib/claude-watch";
 import { webReply } from "@/lib/web-skills";
 import { selfTestReply } from "@/lib/selftest";
@@ -931,6 +932,7 @@ export default function HomeScreen() {
       const own =
         (isSelfTestCommand(text) ? await selfTestReply() : null) ??
         (await recipeReply(text, { kv, confirm: confirmWithUser, originMessageId: userMessage.id }, allowedToolsFor(settingsRef.current.enabledSkills))) ??
+        (await p2pCommand(text)) ??
         (await scorecardReply(text)) ??
         (await webReply(text)) ??
         (await activityReply(text)) ??

@@ -1007,3 +1007,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.55.0 — web skills, Claude watch, scorecard
 - shared/web-skills.ts (+lib/web-skills.ts): services weather/wiki/define, WEB_HOSTS allowlist, plainQuery; Op {web,q} in shared/taught-skills.ts (MAX_WEB 3, shown not run). parseWebCmd chat commands via webReply in index.tsx own chain.
 - shared/scorecard.ts (+lib/claude-watch.ts): fixed WATCH_SITES/WATCH_HOSTS, scan() keyword counting only (page text never reaches an AI: tests/web-and-scorecard.test.ts greps for it), pickGaps from ABILITIES with `fill`, scorecardText, weekly note, runClaudeWatch in brain tick, makeSkill(what, forAbility) tags skills with `for`.
+
+## 3.56.0 — signed skill sharing (peer to peer)
+- Kotlin Identity.kt (Android Keystore EC P-256; identityInfo/identitySign/identityVerify in DiabloAlarmModule.kt; CI-compiled only, never run on a device). shared/p2p.ts (bundle = {diablo:'skills',v:1,key,name,payload,sig}; judgeBundle: badsig/unknown/trusted; shortId; chat commands), lib/p2p.ts (shareSkills via saveTextFile .dskills, importSkills via readBackupFile, trust list diablo.p2p.trusted.v1, pending diablo.p2p.pending.v1), hooked in index.tsx own chain; components/my-skills.tsx has Share/Import links. tests/p2p.test.ts. No server, no auto-pull: by design (trust is local; bad skills cannot be recalled).

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, Switch, Text, View } from "react-native";
 
 import { Press as Pressable } from "@/components/press";
+import { importSkills, shareSkills } from "@/lib/p2p";
 import { loadSkills, saveSkills, storeSkills } from "@/lib/taught-skills";
 import { doTexts, riskOf, type Skill } from "@/shared/taught-skills";
 
@@ -10,12 +11,13 @@ export function MySkills() {
   const [list, setList] = useState<Skill[]>([]);
   const load = useCallback(async () => setList(await loadSkills()), []);
   useEffect(() => { void load(); }, [load]);
-  if (!list.length) return null;
+  const [note, setNote] = useState("");
   const change = async (next: Skill[]) => { setList(next); await storeSkills(next); };
   return (
     <View style={styles.card}>
       <Text style={styles.name}>Skills Diablo learned or made</Text>
       <Text style={styles.hint}>Safe ones switch on by themselves and Diablo tells you in the chat. Ones that send, delete or call wait for your Allow.</Text>
+      {!list.length ? <Text style={[styles.hint, { marginTop: 8 }]}>None yet. Say “teach yourself to …” and I will try.</Text> : null}
       {list.map((s) => {
         const waiting = riskOf(s) === "ask" && !s.allowed;
         return (
@@ -37,6 +39,11 @@ export function MySkills() {
           </View>
         );
       })}
+      <View style={{ flexDirection: "row", gap: 12, marginTop: 12 }}>
+        {list.length ? <Pressable android_disableSound accessibilityRole="button" onPress={() => void shareSkills().then(setNote)}><Text style={styles.link}>Share my skills</Text></Pressable> : null}
+        <Pressable android_disableSound accessibilityRole="button" onPress={() => void importSkills().then((t) => { setNote(t); void load(); })}><Text style={styles.link}>Import skills</Text></Pressable>
+      </View>
+      {note ? <Text style={[styles.hint, { marginTop: 8 }]}>{note}</Text> : null}
     </View>
   );
 }
@@ -48,6 +55,7 @@ const styles = StyleSheet.create({
   row: { alignItems: "center", flexDirection: "row", gap: 12, marginTop: 12 },
   allow: { backgroundColor: "#A31621", borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
   allowText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  link: { color: "#A31621", fontSize: 14, fontWeight: "600" },
   del: { alignItems: "center", height: 36, justifyContent: "center", width: 36 },
   delText: { color: "#77736D", fontSize: 16 },
 });
