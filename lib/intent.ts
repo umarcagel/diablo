@@ -28,6 +28,15 @@ async function blocked(): Promise<string[]> {
   try { blockedCache = parseBlocked(JSON.parse((await kv.getItem(BLOCKED)) ?? "[]")); } catch { blockedCache = []; }
   return blockedCache;
 }
+/** What this phone learned, for sharing with its own other devices. */
+export const loadLearned = async (): Promise<{ phrases: Extra[]; blocked: string[] }> => ({ phrases: await extras(), blocked: await blocked() });
+/** Keep what another of our devices taught us (already merged and checked by shared/learn-pack). */
+export async function saveLearned(phrases: Extra[], blockedKeys: string[]): Promise<void> {
+  cache = parseExtras(phrases);
+  blockedCache = parseBlocked(blockedKeys);
+  await kv.setItem(EXTRA, JSON.stringify(cache));
+  await kv.setItem(BLOCKED, JSON.stringify(blockedCache));
+}
 export async function loadIntentStats(): Promise<IntentStats> {
   try { return { ...none(), ...(JSON.parse((await kv.getItem(STATS)) ?? "{}") as Partial<IntentStats>) }; } catch { return none(); }
 }

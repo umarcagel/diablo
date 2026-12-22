@@ -191,11 +191,11 @@ export async function getFile(peer: Peer, path: string, saveTo: string): Promise
   return last;
 }
 /** Puts a note, task, link or text on the send list. */
-export const sendItem = async (peer: Peer, kind: "note" | "task" | "link" | "text", title: string, text: string): Promise<Reply> => {
+export const sendItem = async (peer: Peer, kind: "note" | "task" | "link" | "text" | "brain", title: string, text: string): Promise<Reply> => {
   const n = nativeLink();
   if (!n) return { ok: false, error: "This version cannot share between phones." };
   const r = asReply(n.queueItem(peer.pid, kind, title, text));
-  void logItem("to", kind, title, peerLabel(peer), r.ok, r.error);
+  if (kind !== "brain") void logItem("to", kind, title, peerLabel(peer), r.ok, r.error);
   return r;
 };
 

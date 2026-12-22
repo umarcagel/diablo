@@ -4,13 +4,15 @@ import { StyleSheet, Switch, Text, TextInput, View } from "react-native";
 
 import { Press as Pressable } from "@/components/press";
 import { readBackupFile, saveTextFile } from "@/lib/backup-file";
-import { autoBackupOn, lastBackup, lockMemory, restoreMemory, rememberPassword, runAutoBackup, setAutoBackup } from "@/lib/memory-box";
+import { autoBackupOn, checkMemory, lastBackup, lockMemory, restoreMemory, rememberPassword, runAutoBackup, setAutoBackup } from "@/lib/memory-box";
 import { todayName } from "@/shared/memory-box";
 
 /** Back up and restore everything Diablo knows: one file, locked with a password. */
 export function MemoryBoxPanel() {
   const [pw, setPw] = useState("");
+  const [again, setAgain] = useState("");
   const [show, setShow] = useState(false);
+  const same = show || pw === again;
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [auto, setAuto] = useState(false);
@@ -20,13 +22,17 @@ export function MemoryBoxPanel() {
   const save = async () => {
     setBusy(true); setNote("Locking everything…");
     try {
+      if (!same) { setNote("The two passwords are different. Type them again, or tap the eye to see what you typed."); return; }
       const r = await lockMemory(pw);
       if (!r.ok) { setNote(r.error); return; }
+      // Check right away that this password opens what was just made.
+      const c = await checkMemory(pw, r.blob);
+      if (!c.ok) { setNote("The backup did not open with that password, so it was not saved. Please try again."); return; }
       await rememberPassword(pw);
       setAuto(true);
       void runAutoBackup(true).then(() => lastBackup().then(setLast));
       const s = await saveTextFile(todayName(), r.blob);
-      setNote(s.ok ? `Saved “${s.name}”. A copy also goes to your PC and other phone every day. Keep your password safe: nobody can recover it.` : s.reason || "Not saved.");
+      setNote(s.ok ? `Saved “${s.name}”. A copy also goes to your PC and other phone every day. Checked: it opens with your password. Keep the password safe: nobody can recover it.` : s.reason || "Not saved.");
     } finally { setBusy(false); }
   };
   const restore = async () => {
@@ -40,6 +46,17 @@ export function MemoryBoxPanel() {
     } finally { setBusy(false); }
   };
 
+  const test = async () => {
+    if (pw.length < 8) { setNote("Type the password you want to test first."); return; }
+    setBusy(true); setNote("Opening…");
+    try {
+      const f = await readBackupFile();
+      if (!f.ok) { setNote(f.reason); return; }
+      const r = await checkMemory(pw, f.text);
+      setNote(r.ok ? `Opens correctly with this password (backup from ${r.from}). Nothing was changed.` : r.error);
+    } finally { setBusy(false); }
+  };
+
   return (
     <View>
       <Text style={styles.section}>Everything Diablo knows</Text>
@@ -50,11 +67,16 @@ export function MemoryBoxPanel() {
           <MaterialIcons name={show ? "visibility-off" : "visibility"} size={22} color="#77736D" />
         </Pressable>
       </View>
-      <Pressable android_disableSound accessibilityRole="button" disabled={busy || pw.length < 8} onPress={() => void save()} style={[styles.primary, (busy || pw.length < 8) && { opacity: 0.5 }]}>
+      {show ? null : <TextInput value={again} onChangeText={setAgain} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder="Type it again" placeholderTextColor="#77736D" style={[styles.input, { marginTop: 8 }]} accessibilityLabel="Backup password again" />}
+      {!show && again.length > 0 && pw !== again ? <Text style={[styles.note, { color: "#B4233C", marginTop: 6 }]}>Not the same yet.</Text> : null}
+      <Pressable android_disableSound accessibilityRole="button" disabled={busy || pw.length < 8 || !same} onPress={() => void save()} style={[styles.primary, (busy || pw.length < 8 || !same) && { opacity: 0.5 }]}>
         <Text style={styles.primaryText}>Lock and save to a file</Text>
       </Pressable>
       <Pressable android_disableSound accessibilityRole="button" disabled={busy} onPress={() => void restore()} style={styles.secondary}>
         <Text style={styles.secondaryText}>Restore from a file</Text>
+      </Pressable>
+      <Pressable android_disableSound accessibilityRole="button" disabled={busy} onPress={() => void test()} style={{ alignItems: "center", paddingVertical: 10 }}>
+        <Text style={[styles.body, { color: "#A31621" }]}>Test a backup file (changes nothing)</Text>
       </Pressable>
       <View style={{ alignItems: "center", flexDirection: "row", gap: 12, marginTop: 14 }}>
         <Text style={[styles.body, { flex: 1 }]}>Send a fresh locked copy to my PC and other phone every day{last ? ` (last: ${new Date(last).toLocaleDateString()})` : ""}. Your password is kept on this phone, in Android's protected storage, so this can happen by itself.</Text>

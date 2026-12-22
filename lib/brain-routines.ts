@@ -12,7 +12,22 @@ const EVENTS = "diablo.habits.events.v1";
 let pending: { c: Candidate; at: number } | null = null;
 
 export const loadRoutines = async (): Promise<Routine[]> => { try { return parseList(await kv.getItem(ROUTINES)); } catch { return []; } };
-export const saveRoutines = async (l: Routine[]): Promise<void> => { try { await kv.setItem(ROUTINES, JSON.stringify(l)); } catch { /* best effort */ } };
+const GONE = "diablo.routines.gone.v1";
+export const loadGone = async (): Promise<string[]> => { try { const v = JSON.parse((await kv.getItem(GONE)) ?? "[]") as unknown; return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; } catch { return []; } };
+export const saveGone = async (g: string[]): Promise<void> => { try { await kv.setItem(GONE, JSON.stringify(g.slice(-60))); } catch { /* best effort */ } };
+/** Saves the list; a routine that disappeared from it is remembered as removed so other devices stop re-sharing it. */
+export const saveRoutines = async (l: Routine[], keepGone = false): Promise<void> => {
+  try {
+    if (!keepGone) {
+      const before = await loadRoutines();
+      const left = new Set(l.map((r) => routineKey(r.name)));
+      const dropped = before.map((r) => routineKey(r.name)).filter((k) => !left.has(k));
+      const gone = [...new Set([...(await loadGone()), ...dropped])].filter((k) => !left.has(k)).slice(-60);
+      await kv.setItem(GONE, JSON.stringify(gone));
+    }
+    await kv.setItem(ROUTINES, JSON.stringify(l));
+  } catch { /* best effort */ }
+};
 
 /** A line offering to save a repeated sequence as a routine, or null. At most once a day per sequence. */
 export async function routineOffer(): Promise<string | null> {

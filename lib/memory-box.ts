@@ -45,6 +45,15 @@ export async function restoreMemory(password: string, blob: string): Promise<{ o
   return { ok: true, count, from: mem.from };
 }
 
+/** Opens a backup only to see whether the password fits and the file is whole. Nothing on this phone changes. */
+export async function checkMemory(password: string, blob: string): Promise<{ ok: true; from: string } | { ok: false; error: string }> {
+  const r = await callAsync("memoryOpen", password, blob);
+  const d = r.data as { ok?: boolean; text?: string; error?: string } | undefined;
+  if (!r.ok || !d?.ok || !d.text) return { ok: false, error: "Wrong password, or the file is damaged." };
+  const mem = parseMemory(d.text);
+  return mem ? { ok: true, from: mem.from } : { ok: false, error: "That file is not a Diablo backup." };
+}
+
 export const autoBackupOn = async (): Promise<boolean> => (await kv.getItem(AUTO).catch(() => null)) !== "off" && !!(await SecureStore.getItemAsync(PW).catch(() => null));
 export async function rememberPassword(password: string): Promise<void> { await SecureStore.setItemAsync(PW, password); await kv.setItem(AUTO, "on"); }
 export async function setAutoBackup(on: boolean): Promise<void> { await kv.setItem(AUTO, on ? "on" : "off"); }

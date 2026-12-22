@@ -44,6 +44,8 @@ const brainStudy = () => studyInst || (studyInst = createStudy({
   getKeys: () => validKeys(config.getAi()), ask: (keys, msgs) => askAI(keys, msgs),
   share: async () => { const text = JSON.stringify({ reply: true, facts: brainStore().shareable(80) }); for (const pid of config.peerIds()) { const st = presence ? presence.status(pid) : {}; if (st.online === false) continue; await phones.sendText(pid, text, 'brain', 'brain').catch(() => {}); } },
 }));
+let packInst = null;
+const packHub = () => packInst || (packInst = require('./learnpack').createPack(path.join(app.getPath('userData'), 'learn-pack.json')));
 const brainStore = () => brainInst || (brainInst = createBrain(path.join(app.getPath('userData'), 'brain.json')));
 const audio = require('./audio');
 const doctext = require('./doctext');
@@ -828,7 +830,16 @@ app.whenReady().then(async () => {
     onReceived: (i) => { addActivity({ dir: 'in', name: i.name, size: i.size, from: i.from, ok: true, path: i.path, speed: i.ms > 0 ? (i.bytes || i.size) / 1048576 / (i.ms / 1000) : 0 }); notify('Received from ' + (i.from || 'phone'), i.name); },
     onItem: (i) => {
       if (i.kind === 'brain') {
-        try { const back = brainStore().receive(i.text); if (back) phones.sendText(i.pid, back, 'brain', 'brain').catch(() => {}); } catch (e) { logError('brain', e); }
+        try {
+          let msg = null; try { msg = JSON.parse(String(i.text || '')); } catch (e) { /* not json */ }
+          let grew = false;
+          if (msg && msg.pack) grew = packHub().receive(msg.pack);
+          let back = brainStore().receive(i.text);
+          // The PC keeps one merged copy of what the phones learned and hands it back (and on to the other phones when it grew).
+          if (msg && msg.pack && packHub().has()) { const o = back ? JSON.parse(back) : { reply: false, facts: [] }; o.pack = packHub().get(); back = JSON.stringify(o); }
+          if (back) phones.sendText(i.pid, back, 'brain', 'brain').catch(() => {});
+          if (grew) { const t = JSON.stringify({ reply: false, facts: [], pack: packHub().get() }); for (const pid of config.peerIds()) { if (pid !== i.pid) phones.sendText(pid, t, 'brain', 'brain').catch(() => {}); } }
+        } catch (e) { logError('brain', e); }
         return;
       }
       if (i.kind === 'clip') {

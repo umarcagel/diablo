@@ -3,9 +3,11 @@ import { AppState } from "react-native";
 import { learn, shareable, type Fact } from "../shared/brain/knowledge";
 import { dueForStudy, nextCursor, planStudy, studyPrompt, usableStudyAnswer, STUDY_BUDGET } from "../shared/brain/study";
 import { ingestBackground, syncBackgroundPlan } from "./brain-bg";
+import { hasContent, type Pack } from "../shared/learn-pack";
+import { buildPack, applyPack, markPackSent, packChanged } from "./learn-pack";
 import { brainOn, loadFacts, loadStudy, markDirty, mergeIncoming, saveFacts, saveStudy, takeDirty } from "./brain";
 import { chatWithFailover } from "./failover";
-import { ask, getConfig } from "./link";
+import { ask, getConfig, sendItem } from "./link";
 import { runAutoBackup } from "./memory-box";
 import { runIntentStudy } from "./intent";
 import { receiveLessons, sendLessons } from "./lesson-share";
@@ -65,10 +67,11 @@ export async function runStudy(force = false): Promise<{ ran: boolean; learned: 
   }
 }
 
-const batch = (facts: Fact[]): string => {
+const batch = (facts: Fact[], pack?: Pack): string => {
   let list = facts;
-  let text = JSON.stringify({ reply: true, facts: list });
-  while (text.length > 150_000 && list.length > 5) { list = list.slice(0, Math.floor(list.length / 2)); text = JSON.stringify({ reply: true, facts: list }); }
+  const make = () => JSON.stringify({ reply: true, facts: list, ...(pack ? { pack } : {}) });
+  let text = make();
+  while (text.length > 150_000 && list.length > 5) { list = list.slice(0, Math.floor(list.length / 2)); text = make(); }
   return text;
 };
 
@@ -77,10 +80,18 @@ export async function syncBrain(): Promise<number> {
   try {
     if (!(await brainOn())) return 0;
     const out = shareable(await loadFacts(), 0, 80);
-    if (!out.length) return 0;
-    const text = batch(out);
+    const pack = await buildPack();
+    const sharePack = hasContent(pack) && (await packChanged(pack));
+    if (!out.length && !sharePack) return 0;
+    const text = batch(out, sharePack ? pack : undefined);
     const peers = getConfig().peers;
-    const sent = await Promise.all(peers.map((p) => ask(p, { op: "item", kind: "brain", title: "brain", text }).then((r) => r.ok).catch(() => false)));
+    // Live when the other device is reachable; otherwise the pack waits in the send list and is delivered even with the app closed.
+    const sent = await Promise.all(peers.map(async (p) => {
+      const live = await ask(p, { op: "item", kind: "brain", title: "brain", text }).then((r) => r.ok).catch(() => false);
+      if (!live && sharePack) return (await sendItem(p, "brain", "brain", JSON.stringify({ reply: false, facts: [], pack })).catch(() => ({ ok: false }))).ok;
+      return live;
+    }));
+    if (sharePack) await markPackSent(pack);
     return sent.filter(Boolean).length;
   } catch { return 0; }
 }
@@ -89,13 +100,15 @@ export async function syncBrain(): Promise<number> {
 export async function receiveBrain(text: string, fromName: string): Promise<void> {
   try {
     if (!(await brainOn())) return;
-    const msg = JSON.parse(text) as { reply?: boolean; facts?: unknown[] };
+    const msg = JSON.parse(text) as { reply?: boolean; facts?: unknown[]; pack?: unknown };
     if (!Array.isArray(msg.facts)) return;
-    await mergeIncoming(msg.facts.slice(0, 200));
+    if (msg.facts.length) await mergeIncoming(msg.facts.slice(0, 200));
+    if (msg.pack) await applyPack(msg.pack, fromName);
     if (msg.reply) {
       const peer = getConfig().peers.find((p) => p.name === fromName || p.owner === fromName || p.nick === fromName);
       const out = shareable(await loadFacts(), 0, 80);
-      if (peer && out.length) await ask(peer, { op: "item", kind: "brain", title: "brain", text: JSON.stringify({ reply: false, facts: out }) }).catch(() => undefined);
+      const pack = msg.pack ? await buildPack() : null;
+      if (peer && (out.length || pack)) await ask(peer, { op: "item", kind: "brain", title: "brain", text: JSON.stringify({ reply: false, facts: out, ...(pack && hasContent(pack) ? { pack } : {}) }) }).catch(() => undefined);
     }
   } catch { /* a bad message from another device is ignored */ }
 }
@@ -104,7 +117,8 @@ export async function receiveBrain(text: string, fromName: string): Promise<void
 export function startBrain(): () => void {
   let busy = false;
   const tick = async () => {
-    if (busy || AppState.currentState !== "active") return;
+    // Also while the app is in the background (the process is still alive); not when the system has stopped it.
+    if (busy || (AppState.currentState !== "active" && AppState.currentState !== "background")) return;
     busy = true;
     try {
       await ingestBackground();
@@ -118,7 +132,9 @@ export function startBrain(): () => void {
       await syncBackgroundPlan();
       await checkActivitySize();
       await weeklySelfTest(announce);
-      if (takeDirty()) await syncBrain();
+      const dirty = takeDirty();
+      const pack = await buildPack();
+      if (dirty || (hasContent(pack) && (await packChanged(pack)))) await syncBrain();
     } finally { busy = false; }
   };
   const first = setTimeout(() => void tick(), 20_000);
