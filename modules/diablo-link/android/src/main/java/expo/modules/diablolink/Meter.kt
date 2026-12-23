@@ -27,6 +27,10 @@ object Meter {
   private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
   fun on(c: Context): Boolean = prefs(c).getBoolean("on", true)
   fun setOn(c: Context, v: Boolean) { prefs(c).edit().putBoolean("on", v).apply() }
+  fun overlayOn(c: Context): Boolean = prefs(c).getBoolean("overlay", true)
+  fun overlaySize(c: Context): Int = prefs(c).getInt("osize", 16)
+  fun overlayPos(c: Context): Int = prefs(c).getInt("opos", 2)
+  fun setOverlay(c: Context, on: Boolean, size: Int, pos: Int) { prefs(c).edit().putBoolean("overlay", on).putInt("osize", size.coerceIn(10, 30)).putInt("opos", pos.coerceIn(0, 2)).apply() }
   fun details(c: Context): Boolean = prefs(c).getBoolean("details", false)
   fun setDetails(c: Context, v: Boolean) { prefs(c).edit().putBoolean("details", v).apply() }
   /** Set when the notification is tapped; the app reads it once and opens Data use. */

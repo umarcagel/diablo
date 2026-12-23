@@ -46,6 +46,13 @@ class DiabloLinkModule : Module() {
     Function("shareStart") { -> return@Function Share.start(ctx()) }
     Function("shareStop") { -> Share.stop(); return@Function "{\"ok\":true}" }
     AsyncFunction("lanScan") { -> LanScan.scan(ctx()) }
+    Function("overlayInfo") { -> val c = ctx(); return@Function "{\"on\":${Meter.overlayOn(c)},\"size\":${Meter.overlaySize(c)},\"pos\":${Meter.overlayPos(c)},\"can\":${SpeedOverlay.canDraw(c)}}" }
+    Function("overlaySet") { on: Boolean, size: Int, pos: Int -> val c = ctx(); Meter.setOverlay(c, on, size, pos); if (!on) SpeedOverlay.hide(c); return@Function true }
+    Function("overlayOpenSettings") { ->
+      val c = ctx()
+      try { c.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + c.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Throwable) {}
+      return@Function true
+    }
     Function("meterDetails") { -> return@Function Meter.details(ctx()) }
     Function("meterSetDetails") { on: Boolean -> Meter.setDetails(ctx(), on); return@Function true }
     Function("meterTapped") { -> return@Function Meter.takeTapped(ctx()) }

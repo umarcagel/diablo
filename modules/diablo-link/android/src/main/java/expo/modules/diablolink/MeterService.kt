@@ -31,7 +31,8 @@ import androidx.core.graphics.drawable.IconCompat
 class MeterService : Service() {
   companion object {
     const val CHANNEL = "diablo-meter-top"
-    const val ALERT_CHANNEL = "diablo-meter-alert"
+    const val BAR_CHANNEL = "diablo-meter-bar"
+    const val ALERT_CHANNEL = "diablo-meter-alert-s"
     const val ID = 7301
     const val ALERT_ID = 7302
 
@@ -57,7 +58,7 @@ class MeterService : Service() {
     }
   }
   private val screen = object : BroadcastReceiver() {
-    override fun onReceive(c: Context?, i: Intent?) { h.removeCallbacks(tick); h.post(tick) }
+    override fun onReceive(c: Context?, i: Intent?) { if (i?.action == Intent.ACTION_SCREEN_OFF) SpeedOverlay.hide(this@MeterService); h.removeCallbacks(tick); h.post(tick) }
   }
 
   override fun onBind(intent: Intent?): IBinder? = null
@@ -67,7 +68,8 @@ class MeterService : Service() {
     if (Build.VERSION.SDK_INT >= 26) {
       val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
       nm.createNotificationChannel(NotificationChannel(CHANNEL, "Internet speed", NotificationManager.IMPORTANCE_DEFAULT).also { it.setShowBadge(false); it.setSound(null, null); it.enableVibration(false); it.enableLights(false) })
-      nm.createNotificationChannel(NotificationChannel(ALERT_CHANNEL, "Data plan alerts", NotificationManager.IMPORTANCE_DEFAULT))
+      nm.createNotificationChannel(NotificationChannel(ALERT_CHANNEL, "Data plan alerts", NotificationManager.IMPORTANCE_LOW))
+      nm.createNotificationChannel(NotificationChannel(BAR_CHANNEL, "Internet speed (shown on the status bar)", NotificationManager.IMPORTANCE_MIN).also { it.setShowBadge(false); it.setSound(null, null); it.enableVibration(false); it.enableLights(false) })
     }
   }
 
@@ -85,6 +87,7 @@ class MeterService : Service() {
   override fun onDestroy() {
     running = false
     h.removeCallbacks(tick)
+    SpeedOverlay.hide(this)
     try { unregisterReceiver(screen) } catch (e: Throwable) {}
     flush()
     super.onDestroy()
@@ -109,6 +112,7 @@ class MeterService : Service() {
         Meter.pushLive((dr / secs).toLong(), (dt / secs).toLong())
         shownSpeed = bps
         show(bps, (dr / secs).toLong(), (dt / secs).toLong())
+        SpeedOverlay.show(this, Meter.icon(bps))
       }
     }
     lastRx = rx; lastTx = tx; lastMr = mr; lastMt = mt; lastAt = now
@@ -149,14 +153,15 @@ class MeterService : Service() {
   private fun notification(iconText: String, title: String, text: String?): Notification {
     val bold = SpannableString(title); bold.setSpan(StyleSpan(Typeface.BOLD), 0, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     val tap = PendingIntent.getActivity(this, 2, Intent(this, MeterTapActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-    val b =
-    NotificationCompat.Builder(this, CHANNEL)
-      .setSmallIcon(IconCompat.createWithBitmap(textIcon(iconText)))
+    // When the number is drawn on the status bar itself, the notification shows no icon there and stays minimal.
+    val bar = SpeedOverlay.active(this)
+    val icon = if (bar) IconCompat.createWithBitmap(Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)) else IconCompat.createWithBitmap(textIcon(iconText))
+    val b = NotificationCompat.Builder(this, if (bar) BAR_CHANNEL else CHANNEL)
+      .setSmallIcon(icon)
       .setContentTitle(bold)
       .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setSilent(true)
-      .setWhen(System.currentTimeMillis() + 3_650L * 24 * 3600 * 1000).setSortKey("0")
-      .setGroup("diablo-speed")
-      .setPriority(NotificationCompat.PRIORITY_DEFAULT).setCategory(NotificationCompat.CATEGORY_SERVICE)
+      .setSortKey("0")
+      .setPriority(if (bar) NotificationCompat.PRIORITY_MIN else NotificationCompat.PRIORITY_DEFAULT).setCategory(NotificationCompat.CATEGORY_SERVICE)
       .setContentIntent(tap)
     if (text != null) b.setContentText(text)
     return b.build()

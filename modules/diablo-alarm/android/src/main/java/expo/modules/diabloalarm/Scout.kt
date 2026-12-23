@@ -34,13 +34,13 @@ import java.util.Calendar
  */
 object Scout {
   private const val PREFS = "diablo_scout"
-  private const val CHANNEL = "diablo_scout"
+  private const val CHANNEL = "diablo_scout_s"
   const val JOB_ID = 7302
   const val ACTION_BRIEF = "expo.modules.diabloalarm.SCOUT_BRIEF"
   const val ACTION_EVENING = "expo.modules.diabloalarm.SCOUT_EVENING"
   const val ACTION_LISTEN = "expo.modules.diabloalarm.SCOUT_LISTEN"
   private const val BRIEF_ID = 7303
-  private const val BRIEF_CHANNEL = "diablo_briefing"
+  private const val BRIEF_CHANNEL = "diablo_briefing_s"
   const val ACTION_NOT_USEFUL = "expo.modules.diabloalarm.SCOUT_NOT_USEFUL"
   private const val PER_CATEGORY = 5
   val CATEGORIES = listOf("deadlines", "money", "cleanup", "apps", "unfinished")
@@ -358,7 +358,7 @@ object Scout {
       if (!NotificationManagerCompat.from(c).areNotificationsEnabled()) return
       val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
       if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Diablo suggestions", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Diablo suggestions", NotificationManager.IMPORTANCE_LOW))
       }
       val nid = f.id.hashCode()
       val launch = c.packageManager.getLaunchIntentForPackage(c.packageName)
@@ -529,7 +529,7 @@ object Scout {
       if (!NotificationManagerCompat.from(app).areNotificationsEnabled()) return
       val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
       if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(BRIEF_CHANNEL) == null) {
-        nm.createNotificationChannel(NotificationChannel(BRIEF_CHANNEL, "Diablo daily briefing", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(BRIEF_CHANNEL, "Diablo daily briefing", NotificationManager.IMPORTANCE_LOW))
       }
       val launch = app.packageManager.getLaunchIntentForPackage(app.packageName)
       val open = launch?.let { PendingIntent.getActivity(app, nid, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }

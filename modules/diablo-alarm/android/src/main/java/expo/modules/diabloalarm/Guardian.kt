@@ -40,7 +40,7 @@ import java.io.File
  * Everything returns JSON text; problems come back as {"error": "..."} (never a crash).
  */
 object Guardian {
-  private const val CHANNEL = "diablo_guardian"
+  private const val CHANNEL = "diablo_guardian_s"
   const val JOB_ID = 7301
   private const val KEEP_DAYS = 30
 
@@ -234,7 +234,7 @@ object Guardian {
       if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(c, "android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) return
       val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
       if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Device Guardian", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Device Guardian", NotificationManager.IMPORTANCE_LOW))
       }
       val launch = c.packageManager.getLaunchIntentForPackage(c.packageName)
       val pi = launch?.let { PendingIntent.getActivity(c, id, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }

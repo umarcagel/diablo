@@ -5,6 +5,7 @@ import { answer, parseDataQuestion, parseDays, parsePlan, type Days, type Plan }
 import { callAsync } from "./files-api";
 
 type Meter = {
+  overlayInfo(): string; overlaySet(on: boolean, size: number, pos: number): boolean; overlayOpenSettings(): boolean;
   meterDetails(): boolean; meterSetDetails(on: boolean): boolean; meterTapped(): boolean;
   meterOn(): boolean; meterSet(on: boolean): boolean; meterEnsure(): boolean; meterStats(): string; meterLive(): string; meterBoot(): string;
   meterPlan(json: string): boolean; meterPlanUsed(): number; meterApps(days: number): string; meterHasUsage(): boolean;
@@ -26,6 +27,15 @@ export async function loadMeter(): Promise<MeterData> {
     return { days: parseDays(o.days), on: o.on !== false, plan: parsePlan(o.plan) };
   } catch { return { days: {}, on: false, plan: null }; }
 }
+export type OverlayInfo = { on: boolean; size: number; pos: number; can: boolean };
+export function overlayInfo(): OverlayInfo {
+  try {
+    const o = json(native()?.overlayInfo());
+    return { on: o.on !== false, size: Math.min(30, Math.max(10, Number(o.size) || 16)), pos: [0, 1, 2].includes(Number(o.pos)) ? Number(o.pos) : 2, can: o.can === true };
+  } catch { return { on: true, size: 16, pos: 2, can: false }; }
+}
+export const setOverlay = (on: boolean, size: number, pos: number): boolean => { try { return !!native()?.overlaySet(on, size, pos); } catch { return false; } };
+export const openOverlaySettings = (): void => { try { native()?.overlayOpenSettings(); } catch { /* ignore */ } };
 export const meterDetails = (): boolean => { try { return !!native()?.meterDetails(); } catch { return false; } };
 export const setMeterDetails = (on: boolean): boolean => { try { return !!native()?.meterSetDetails(on); } catch { return false; } };
 /** True once after the speed notification was tapped. */

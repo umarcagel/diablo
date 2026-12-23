@@ -1033,3 +1033,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.58.1 — voice into composer, duplicate fix
 - Voice: both transcription paths now setDraft(appendTranscript(...)) in index.tsx; no pending card/countdown (pending state is never set; TranscriptReview unused); auto-send switch removed from components/voice-panel.tsx (setting still exists, unused). Conversation mode unchanged.
 - Duplicates: runTurnInner reuses earlierUserMessage when retryMeta is set (shared/retry.ts), history via historyFor; runTurn drops a saved copy via dropPendingQuestion (lib/pending.ts); runTurnInner returns early when turnId changed (late answer after Stop/timeout). tests/retry.test.ts.
+
+## 3.58.2 — status-bar speed overlay
+- Kotlin SpeedOverlay.kt (TYPE_APPLICATION_OVERLAY TextView over the status bar, not touchable, size/pos prefs in Meter: overlay/osize/opos), hidden when screen off; MeterService notification uses channel diablo-meter-bar (MIN, transparent icon) when overlay active, else the number icon; removed setWhen(+10y) (One UI printed 12/20/36) and setGroup. Passive/DEFAULT channels moved to LOW under new ids (scout_s, briefing_s, guardian_s, prompts-s, meter-alert-s). SYSTEM_ALERT_WINDOW in diablo-link manifest. JS: overlayInfo/setOverlay/openOverlaySettings; card in data-meter-panel. Kotlin CI-compiled only, never run on a device.

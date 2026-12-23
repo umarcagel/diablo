@@ -6,7 +6,7 @@ import { Press as Pressable } from "@/components/press";
 import { RefreshButton } from "@/components/refresh-button";
 import { ScreenFade } from "@/components/screen-fade";
 import { SCREEN_PANEL } from "@/constants/screen";
-import { meterDetails, setMeterDetails, hasUsageAccess, liveSamples, loadApps, loadMeter, openUsageAccess, savePlan, setMeterOn, sinceBoot, type AppUse, type MeterData } from "@/lib/data-meter";
+import { meterDetails, openOverlaySettings, overlayInfo, setOverlay, type OverlayInfo, setMeterDetails, hasUsageAccess, liveSamples, loadApps, loadMeter, openUsageAccess, savePlan, setMeterOn, sinceBoot, type AppUse, type MeterData } from "@/lib/data-meter";
 import { appRates, type AppRate, type AppTotal } from "@/shared/lan";
 import { averagePerDay, bytes, parseSize, planState, ranges, speed, type Plan } from "@/shared/data-meter";
 
@@ -18,6 +18,7 @@ export function DataMeterPanel({ onClose }: { onClose: () => void }) {
   const [details, setDetails] = useState<boolean>(() => meterDetails());
   const [top, setTop] = useState<AppRate[]>([]);
   const prevApps = useRef<{ at: number; apps: AppTotal[] } | null>(null);
+  const [ov, setOv] = useState<OverlayInfo>(() => overlayInfo());
   const [live, setLive] = useState<Array<[number, number]>>([]);
   const [apps, setApps] = useState<AppUse[] | null>(null);
   const [appDays, setAppDays] = useState<(typeof APP_DAYS)[number]>(1);
@@ -37,6 +38,9 @@ export function DataMeterPanel({ onClose }: { onClose: () => void }) {
     if (ok) { const r = loadApps(appDays); setApps(r.ok ? r.apps : []); }
   }, [appDays]);
   useEffect(() => { void reload(); }, [reload]);
+  // Coming back from Android's "Display over other apps" screen: look again.
+  useEffect(() => { const t = setInterval(() => setOv(overlayInfo()), 2000); return () => clearInterval(t); }, []);
+  const changeOv = (n: Partial<OverlayInfo>) => { const m = { ...ov, ...n }; setOverlay(m.on, m.size, m.pos); setOv(m); };
   useEffect(() => { const t = setInterval(() => setLive(liveSamples()), 1000); return () => clearInterval(t); }, []);
   // Which apps are using data right now: Android keeps a running total per app, so two readings a few seconds apart give each app's speed (about, and a little late).
   useEffect(() => {
@@ -169,6 +173,35 @@ export function DataMeterPanel({ onClose }: { onClose: () => void }) {
                 </View>
               </View>
             )) : <Text style={[styles.hint, { marginTop: 8 }]}>Nothing counted yet.</Text>}
+          </View>
+
+          <View style={styles.card}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.label}>Speed on the status bar</Text>
+                <Text style={styles.hint}>Draws the speed number right on the status bar, big and always there. Other notifications cannot hide it.</Text>
+              </View>
+              <Switch accessibilityLabel="Show the speed on the status bar" value={ov.on && ov.can} onValueChange={(v) => { if (v && !ov.can) openOverlaySettings(); else changeOv({ on: v }); }} />
+            </View>
+            {!ov.can ? (
+              <Pressable android_disableSound accessibilityRole="button" onPress={openOverlaySettings} style={{ marginTop: 8 }}><Text style={styles.link}>Allow “Display over other apps” for Diablo AI</Text></Pressable>
+            ) : ov.on ? (
+              <>
+                <View style={{ flexDirection: "row", gap: 16, marginTop: 10, alignItems: "center" }}>
+                  <Text style={styles.hint}>Size</Text>
+                  {([["Small", 13], ["Medium", 16], ["Large", 20], ["Huge", 26]] as const).map(([n, v]) => (
+                    <Pressable android_disableSound key={n} accessibilityRole="button" onPress={() => changeOv({ size: v })}><Text style={[styles.chip, ov.size === v && styles.chipOn]}>{n}</Text></Pressable>
+                  ))}
+                </View>
+                <View style={{ flexDirection: "row", gap: 16, marginTop: 4, alignItems: "center" }}>
+                  <Text style={styles.hint}>Place</Text>
+                  {([["Left", 0], ["Middle", 1], ["Right", 2]] as const).map(([n, v]) => (
+                    <Pressable android_disableSound key={n} accessibilityRole="button" onPress={() => changeOv({ pos: v })}><Text style={[styles.chip, ov.pos === v && styles.chipOn]}>{n}</Text></Pressable>
+                  ))}
+                </View>
+                <Text style={[styles.hint, { marginTop: 8 }]}>To see only the speed up there: Settings, then Notifications, then Advanced settings, and hide the notification icons (or hide silent ones). The speed stays.</Text>
+              </>
+            ) : null}
           </View>
 
           <View style={[styles.card, { flexDirection: "row", alignItems: "center", gap: 12 }]}>

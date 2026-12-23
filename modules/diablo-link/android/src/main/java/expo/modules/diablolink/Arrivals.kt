@@ -80,8 +80,8 @@ object Arrivals {
     try {
       val app = ctx.applicationContext
       val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-      if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("diablo-prompts", "Questions from your other phone", NotificationManager.IMPORTANCE_DEFAULT))
-      val b = NotificationCompat.Builder(app, "diablo-prompts")
+      if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("diablo-prompts-s", "Questions from your other phone", NotificationManager.IMPORTANCE_LOW))
+      val b = NotificationCompat.Builder(app, "diablo-prompts-s")
         .setSmallIcon(app.applicationInfo.icon)
         .setContentTitle(title)
         .setContentText(text)
