@@ -5,6 +5,7 @@ import { answer, parseDataQuestion, parseDays, parsePlan, type Days, type Plan }
 import { callAsync } from "./files-api";
 
 type Meter = {
+  meterDetails(): boolean; meterSetDetails(on: boolean): boolean; meterTapped(): boolean;
   meterOn(): boolean; meterSet(on: boolean): boolean; meterEnsure(): boolean; meterStats(): string; meterLive(): string; meterBoot(): string;
   meterPlan(json: string): boolean; meterPlanUsed(): number; meterApps(days: number): string; meterHasUsage(): boolean;
 };
@@ -25,6 +26,10 @@ export async function loadMeter(): Promise<MeterData> {
     return { days: parseDays(o.days), on: o.on !== false, plan: parsePlan(o.plan) };
   } catch { return { days: {}, on: false, plan: null }; }
 }
+export const meterDetails = (): boolean => { try { return !!native()?.meterDetails(); } catch { return false; } };
+export const setMeterDetails = (on: boolean): boolean => { try { return !!native()?.meterSetDetails(on); } catch { return false; } };
+/** True once after the speed notification was tapped. */
+export const meterTapped = (): boolean => { try { return !!native()?.meterTapped(); } catch { return false; } };
 export const setMeterOn = (on: boolean): boolean => { try { return !!native()?.meterSet(on); } catch { return false; } };
 export function savePlan(plan: Plan | null): boolean {
   try { return !!native()?.meterPlan(JSON.stringify(plan ?? { limit: 0 })); } catch { return false; }

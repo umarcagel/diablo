@@ -6,7 +6,7 @@ import { Press as Pressable } from "@/components/press";
 import { RefreshButton } from "@/components/refresh-button";
 import { ScreenFade } from "@/components/screen-fade";
 import { SCREEN_PANEL } from "@/constants/screen";
-import { hasUsageAccess, liveSamples, loadApps, loadMeter, openUsageAccess, savePlan, setMeterOn, sinceBoot, type AppUse, type MeterData } from "@/lib/data-meter";
+import { meterDetails, setMeterDetails, hasUsageAccess, liveSamples, loadApps, loadMeter, openUsageAccess, savePlan, setMeterOn, sinceBoot, type AppUse, type MeterData } from "@/lib/data-meter";
 import { averagePerDay, bytes, parseSize, planState, ranges, speed, type Plan } from "@/shared/data-meter";
 
 const APP_DAYS = [1, 7, 30] as const;
@@ -14,6 +14,7 @@ const APP_DAYS = [1, 7, 30] as const;
 /** Data use: live speed, Wi-Fi and mobile totals, data plan, and which apps use the most. */
 export function DataMeterPanel({ onClose }: { onClose: () => void }) {
   const [data, setData] = useState<MeterData>({ days: {}, on: true, plan: null });
+  const [details, setDetails] = useState<boolean>(() => meterDetails());
   const [live, setLive] = useState<Array<[number, number]>>([]);
   const [apps, setApps] = useState<AppUse[] | null>(null);
   const [appDays, setAppDays] = useState<(typeof APP_DAYS)[number]>(1);
@@ -146,6 +147,13 @@ export function DataMeterPanel({ onClose }: { onClose: () => void }) {
               <Text style={styles.hint}>A small number at the top of the screen, always there. Add the Diablo data widget from your home screen to see today’s total.</Text>
             </View>
             <Switch accessibilityLabel="Show internet speed in the status bar" value={data.on} onValueChange={(v) => { setMeterOn(v); setData((d) => ({ ...d, on: v })); }} />
+          </View>
+          <View style={[styles.card, { flexDirection: "row", alignItems: "center", gap: 12 }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.label}>Today’s totals in the notification</Text>
+              <Text style={styles.hint}>Adds a second line when you pull the screen down. Off keeps it small.</Text>
+            </View>
+            <Switch accessibilityLabel="Show today's totals in the notification" value={details} onValueChange={(v) => { setMeterDetails(v); setDetails(v); }} />
           </View>
         </ScrollView>
       </View>

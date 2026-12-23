@@ -1018,3 +1018,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 - Kotlin Meter.kt/MeterService.kt/MeterWidget.kt in modules/diablo-link (SharedPreferences "diablo_meter", per-day wifi/mobile rx/tx, 400 days; foreground service, status-bar bitmap icon; plan alerts 80/100; per-app via NetworkStatsManager needs Usage access). CI-compiled only, never run on a device.
 - shared/data-meter.ts + lib/data-meter.ts + components/data-meter-panel.tsx; menu item "datause" (Settings group); voice answers via dataReply in the own-answer chain; tests/data-meter.test.ts.
 - PC 1.28.0: desktop/src/netmeter.js (netstat -e every 3 s, per-day totals in userData netmeter.json, tray tooltip speed, plan limit + notification, panel "Data use"); desktop/test/netmeter.check.js.
+
+## 3.57.1 — smaller speed notification
+- MeterService notification: bold one-line title, second line only if Meter.details (default off, switch in Data use); tap goes through MeterTapActivity (sets "tapped" pref, launches app); index.tsx reads meterTapped() on mount/active and opens Data use. Kotlin CI-compiled only.

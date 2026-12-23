@@ -65,7 +65,7 @@ import { attachmentNote, type Attachment } from "@/shared/attachments";
 import { attachFromPhone, pickDocuments, pickImage, PickError } from "@/lib/attachments-pick";
 import { ActivityPanel } from "@/components/activity-panel";
 import { DataMeterPanel } from "@/components/data-meter-panel";
-import { dataReply, ensureMeter } from "@/lib/data-meter";
+import { dataReply, ensureMeter, meterTapped } from "@/lib/data-meter";
 import { DocViewer } from "@/components/doc-viewer";
 import { FileViewer, type ViewItem } from "@/components/file-viewer";
 import { docKind } from "@/shared/docs";
@@ -303,7 +303,13 @@ export default function HomeScreen() {
   const [convTick, setConvTick] = useState(0);
   const [activityOpen, setActivityOpen] = useState(false);
   const [meterOpen, setMeterOpen] = useState(false);
-  useEffect(() => { ensureMeter(); }, []);
+  useEffect(() => {
+    ensureMeter();
+    const go = () => { if (meterTapped()) setMeterOpen(true); };
+    go();
+    const sub = AppState.addEventListener("change", (st) => { if (st === "active") setTimeout(go, 150); });
+    return () => sub.remove();
+  }, []);
   const [securityOpen, setSecurityOpen] = useState(false);
   const [chatsOpen, setChatsOpen] = useState(false);
   const [pickOpen, setPickOpen] = useState(false);

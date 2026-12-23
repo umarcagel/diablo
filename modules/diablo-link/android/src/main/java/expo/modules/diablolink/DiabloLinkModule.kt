@@ -43,6 +43,9 @@ class DiabloLinkModule : Module() {
       r.toString()
     }
     // ---- data meter (see Meter.kt) ----
+    Function("meterDetails") { -> return@Function Meter.details(ctx()) }
+    Function("meterSetDetails") { on: Boolean -> Meter.setDetails(ctx(), on); return@Function true }
+    Function("meterTapped") { -> return@Function Meter.takeTapped(ctx()) }
     Function("meterOn") { -> return@Function Meter.on(ctx()) }
     Function("meterSet") { on: Boolean -> val c = ctx(); Meter.setOn(c, on); if (on) MeterService.start(c) else MeterService.stop(c); return@Function true }
     Function("meterEnsure") { -> val c = ctx(); if (Meter.on(c)) MeterService.start(c); return@Function Meter.on(c) }

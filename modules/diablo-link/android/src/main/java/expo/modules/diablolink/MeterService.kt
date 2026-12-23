@@ -15,6 +15,9 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.net.TrafficStats
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.StyleSpan
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -139,17 +142,23 @@ class MeterService : Service() {
 
   private fun show(bps: Long, rx: Long, tx: Long) {
     val t = Meter.today(this)
-    val body = "Today: Wi-Fi ${Meter.bytes(t[0] + t[1])} · Mobile ${Meter.bytes(t[2] + t[3])}"
+    val body: String? = if (Meter.details(this)) "Today: Wi-Fi ${Meter.bytes(t[0] + t[1])} · Mobile ${Meter.bytes(t[2] + t[3])}" else null
     (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(ID, notification(Meter.icon(bps), "↓ ${Meter.speed(rx)}   ↑ ${Meter.speed(tx)}", body))
   }
 
-  private fun notification(iconText: String, title: String, text: String): Notification =
+  private fun notification(iconText: String, title: String, text: String?): Notification {
+    val bold = SpannableString(title); bold.setSpan(StyleSpan(Typeface.BOLD), 0, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    val tap = PendingIntent.getActivity(this, 2, Intent(this, MeterTapActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+    val b =
     NotificationCompat.Builder(this, CHANNEL)
       .setSmallIcon(IconCompat.createWithBitmap(textIcon(iconText)))
-      .setContentTitle(title).setContentText(text)
+      .setContentTitle(bold)
       .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
       .setPriority(NotificationCompat.PRIORITY_LOW).setCategory(NotificationCompat.CATEGORY_SERVICE)
-      .setContentIntent(open()).build()
+      .setContentIntent(tap)
+    if (text != null) b.setContentText(text)
+    return b.build()
+  }
 
   /** The speed as the status-bar icon: white text on a transparent square (Android tints it). */
   private fun textIcon(text: String): Bitmap {

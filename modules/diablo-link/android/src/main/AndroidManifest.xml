@@ -9,6 +9,7 @@
   <uses-permission android:name="android.permission.WAKE_LOCK" />
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <application>
+    <activity android:name="expo.modules.diablolink.MeterTapActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:taskAffinity="" />
     <service
       android:name="expo.modules.diablolink.LinkService"
       android:exported="false"

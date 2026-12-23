@@ -27,6 +27,11 @@ object Meter {
   private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
   fun on(c: Context): Boolean = prefs(c).getBoolean("on", true)
   fun setOn(c: Context, v: Boolean) { prefs(c).edit().putBoolean("on", v).apply() }
+  fun details(c: Context): Boolean = prefs(c).getBoolean("details", false)
+  fun setDetails(c: Context, v: Boolean) { prefs(c).edit().putBoolean("details", v).apply() }
+  /** Set when the notification is tapped; the app reads it once and opens Data use. */
+  fun setTapped(c: Context) { prefs(c).edit().putBoolean("tapped", true).apply() }
+  fun takeTapped(c: Context): Boolean { val t = prefs(c).getBoolean("tapped", false); if (t) prefs(c).edit().putBoolean("tapped", false).apply(); return t }
 
   fun dayKey(cal: Calendar = Calendar.getInstance()): String = String.format("%04d-%02d-%02d", cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH))
 
