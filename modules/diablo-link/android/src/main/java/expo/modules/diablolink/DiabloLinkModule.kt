@@ -43,6 +43,9 @@ class DiabloLinkModule : Module() {
       r.toString()
     }
     // ---- data meter (see Meter.kt) ----
+    Function("shareStart") { -> return@Function Share.start(ctx()) }
+    Function("shareStop") { -> Share.stop(); return@Function "{\"ok\":true}" }
+    AsyncFunction("lanScan") { -> LanScan.scan(ctx()) }
     Function("meterDetails") { -> return@Function Meter.details(ctx()) }
     Function("meterSetDetails") { on: Boolean -> Meter.setDetails(ctx(), on); return@Function true }
     Function("meterTapped") { -> return@Function Meter.takeTapped(ctx()) }

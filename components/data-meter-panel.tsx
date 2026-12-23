@@ -1,5 +1,5 @@
 import { MaterialIcons } from "@expo/vector-icons";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 
 import { Press as Pressable } from "@/components/press";
@@ -7,6 +7,7 @@ import { RefreshButton } from "@/components/refresh-button";
 import { ScreenFade } from "@/components/screen-fade";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { meterDetails, setMeterDetails, hasUsageAccess, liveSamples, loadApps, loadMeter, openUsageAccess, savePlan, setMeterOn, sinceBoot, type AppUse, type MeterData } from "@/lib/data-meter";
+import { appRates, type AppRate, type AppTotal } from "@/shared/lan";
 import { averagePerDay, bytes, parseSize, planState, ranges, speed, type Plan } from "@/shared/data-meter";
 
 const APP_DAYS = [1, 7, 30] as const;
@@ -15,6 +16,8 @@ const APP_DAYS = [1, 7, 30] as const;
 export function DataMeterPanel({ onClose }: { onClose: () => void }) {
   const [data, setData] = useState<MeterData>({ days: {}, on: true, plan: null });
   const [details, setDetails] = useState<boolean>(() => meterDetails());
+  const [top, setTop] = useState<AppRate[]>([]);
+  const prevApps = useRef<{ at: number; apps: AppTotal[] } | null>(null);
   const [live, setLive] = useState<Array<[number, number]>>([]);
   const [apps, setApps] = useState<AppUse[] | null>(null);
   const [appDays, setAppDays] = useState<(typeof APP_DAYS)[number]>(1);
@@ -35,6 +38,21 @@ export function DataMeterPanel({ onClose }: { onClose: () => void }) {
   }, [appDays]);
   useEffect(() => { void reload(); }, [reload]);
   useEffect(() => { const t = setInterval(() => setLive(liveSamples()), 1000); return () => clearInterval(t); }, []);
+  // Which apps are using data right now: Android keeps a running total per app, so two readings a few seconds apart give each app's speed (about, and a little late).
+  useEffect(() => {
+    const read = () => {
+      if (!hasUsageAccess()) return;
+      const r = loadApps(1);
+      if (!r.ok) return;
+      const at = Date.now();
+      const prev = prevApps.current;
+      if (prev) setTop(appRates(prev.apps, r.apps, (at - prev.at) / 1000));
+      prevApps.current = { at, apps: r.apps };
+    };
+    read();
+    const t = setInterval(read, 5000);
+    return () => clearInterval(t);
+  }, []);
 
   const now = new Date();
   const rs = ranges(data.days, now);
@@ -117,6 +135,18 @@ export function DataMeterPanel({ onClose }: { onClose: () => void }) {
             )}
             {note ? <Text style={[styles.hint, { marginTop: 8 }]}>{note}</Text> : null}
           </View>
+
+          {usage ? (
+            <View style={styles.card}>
+              <Text style={styles.label}>Using data right now</Text>
+              {top.length ? top.map((a) => (
+                <View key={a.p} style={styles.row}>
+                  <Text style={[styles.value, { flex: 1 }]} numberOfLines={1}>{a.n}</Text>
+                  <Text style={styles.value}>{speed(a.rate)}</Text>
+                </View>
+              )) : <Text style={[styles.hint, { marginTop: 6 }]}>No app is using data at the moment. This updates every few seconds and runs a little behind.</Text>}
+            </View>
+          ) : null}
 
           <View style={styles.card}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>

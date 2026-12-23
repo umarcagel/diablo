@@ -1,0 +1,18 @@
+import { appRates, deviceNote, deviceTitle, isShareUrl, parseScan } from "../shared/lan";
+let bad = 0;
+const ok = (c: boolean, m: string) => { if (!c) { bad++; console.log("✗", m); } };
+const s = parseScan(JSON.stringify({ ok: true, devices: [{ ip: "192.168.1.1", name: "", hint: "Has a web page", router: true }, { ip: "192.168.1.5", name: "ADA-PC", hint: "Windows PC or shared drive" }, { ip: "bad", name: "x" }, { ip: "192.168.1.9", me: true }] }));
+ok(s.ok && s.devices.length === 3, "keeps good devices only");
+ok(deviceTitle(s.devices[0]) === "Router", "router title");
+ok(deviceTitle(s.devices[1]) === "ADA-PC", "name wins");
+ok(deviceTitle(s.devices[2]) === "This phone", "me");
+ok(deviceNote(s.devices[1]).includes("Windows"), "note has hint when named");
+ok(deviceTitle({ ip: "1.1.1.1", name: "", hint: "" }) === "Unknown device", "unknown");
+ok(!parseScan("nope").ok && !parseScan(JSON.stringify({ ok: false, error: "Connect" })).ok, "bad scan");
+const a = [{ n: "Chrome", p: "c", w: 1000, m: 0 }, { n: "WA", p: "w", w: 0, m: 100 }];
+const b = [{ n: "Chrome", p: "c", w: 5000, m: 0 }, { n: "WA", p: "w", w: 0, m: 100 }, { n: "New", p: "n", w: 50, m: 0 }];
+const r = appRates(a, b, 2);
+ok(r.length === 1 && r[0].p === "c" && r[0].rate === 2000, "rates ignore idle and new apps");
+ok(appRates(a, b, 0).length === 0, "zero seconds");
+ok(isShareUrl("http://192.168.43.1:45123/0123456789abcdef") && !isShareUrl("https://evil.com/0123456789abcdef"), "share url shape");
+process.exit(bad ? 1 : 0);
