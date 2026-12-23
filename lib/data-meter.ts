@@ -1,0 +1,62 @@
+/** Data meter on the phone: reads what the native meter counted (Wi-Fi and mobile data per day), the plan, live speed and per-app use. */
+import { Platform } from "react-native";
+
+import { answer, parseDataQuestion, parseDays, parsePlan, type Days, type Plan } from "../shared/data-meter";
+import { callAsync } from "./files-api";
+
+type Meter = {
+  meterOn(): boolean; meterSet(on: boolean): boolean; meterEnsure(): boolean; meterStats(): string; meterLive(): string; meterBoot(): string;
+  meterPlan(json: string): boolean; meterPlanUsed(): number; meterApps(days: number): string; meterHasUsage(): boolean;
+};
+const native = (): Meter | null => {
+  try { return Platform.OS === "android" ? ((globalThis as unknown as { expo?: { modules?: { DiabloLink?: Meter } } }).expo?.modules?.DiabloLink ?? null) : null; } catch { return null; }
+};
+const json = (s: unknown): Record<string, unknown> => { try { return JSON.parse(String(s)) as Record<string, unknown>; } catch { return {}; } };
+
+export const meterSupported = (): boolean => { const n = native(); return !!n && typeof n.meterStats === "function"; };
+
+/** Starts the status-bar meter unless the person switched it off. On by default. Safe to call on every start. */
+export function ensureMeter(): void { try { native()?.meterEnsure?.(); } catch { /* older build */ } }
+
+export type MeterData = { days: Days; on: boolean; plan: Plan | null };
+export async function loadMeter(): Promise<MeterData> {
+  try {
+    const o = json(native()?.meterStats());
+    return { days: parseDays(o.days), on: o.on !== false, plan: parsePlan(o.plan) };
+  } catch { return { days: {}, on: false, plan: null }; }
+}
+export const setMeterOn = (on: boolean): boolean => { try { return !!native()?.meterSet(on); } catch { return false; } };
+export function savePlan(plan: Plan | null): boolean {
+  try { return !!native()?.meterPlan(JSON.stringify(plan ?? { limit: 0 })); } catch { return false; }
+}
+/** The last 60 seconds of traffic, [received, sent] per second. */
+export function liveSamples(): Array<[number, number]> {
+  try {
+    const v = JSON.parse(String(native()?.meterLive() ?? "[]")) as unknown;
+    return Array.isArray(v) ? v.filter((x): x is [number, number] => Array.isArray(x) && x.length === 2).slice(-60) : [];
+  } catch { return []; }
+}
+/** Since the phone last started: Wi-Fi received/sent, mobile received/sent. */
+export function sinceBoot(): [number, number, number, number] {
+  try { const v = JSON.parse(String(native()?.meterBoot() ?? "[]")) as number[]; return [v[0] ?? 0, v[1] ?? 0, v[2] ?? 0, v[3] ?? 0]; } catch { return [0, 0, 0, 0]; }
+}
+
+export type AppUse = { n: string; p: string; w: number; m: number };
+export type AppsResult = { ok: true; apps: AppUse[] } | { ok: false; error: string };
+export function hasUsageAccess(): boolean { try { return !!native()?.meterHasUsage(); } catch { return false; } }
+export const openUsageAccess = (): Promise<unknown> => callAsync("openUsageAccess");
+export function loadApps(days: number): AppsResult {
+  try {
+    const o = json(native()?.meterApps(days));
+    if (o.ok === true && Array.isArray(o.apps)) return { ok: true, apps: (o.apps as AppUse[]).filter((a) => a && typeof a.n === "string").slice(0, 40) };
+    return { ok: false, error: o.error === "needs_usage_access" ? "needs_usage_access" : String(o.error ?? "No numbers.") };
+  } catch { return { ok: false, error: "No numbers." }; }
+}
+
+/** "how much data did I use today", "how much data is left". Null for other sentences. */
+export async function dataReply(text: string): Promise<string | null> {
+  const q = parseDataQuestion(text);
+  if (!q || !meterSupported()) return null;
+  const d = await loadMeter();
+  return answer(q, d.days, d.plan, new Date());
+}

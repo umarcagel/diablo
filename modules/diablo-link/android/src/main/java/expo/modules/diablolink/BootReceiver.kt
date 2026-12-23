@@ -12,6 +12,7 @@ class BootReceiver : BroadcastReceiver() {
     if (a != Intent.ACTION_BOOT_COMPLETED && a != Intent.ACTION_MY_PACKAGE_REPLACED) return
     try {
       LinkConfig.init(context)
+      if (Meter.on(context)) MeterService.start(context)
       if (LinkConfig.on()) ContextCompat.startForegroundService(context, Intent(context, LinkService::class.java).setAction(LinkService.ACTION_START))
     } catch (e: Exception) {}
   }

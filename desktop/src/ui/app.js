@@ -578,3 +578,16 @@ $('nsBtn').onclick = async () => { $('nsHint').textContent = 'Working… this ca
 $('tidyOn').onchange = async (e) => { st = await api.setTidy(e.target.checked); };
 $('repOn').onchange = async (e) => { st = await api.setReport(e.target.checked); };
 $('nightBtn').onclick = async () => { $('nightBtn').disabled = true; st = await api.runNight(); $('nightBtn').disabled = false; render(); };
+
+async function meterRefresh() {
+  try {
+    const { s, speed } = await api.meterGet();
+    const B = (n) => { n = n || 0; return n < 1024 ? Math.round(n) + ' B' : n < 1048576 ? (n / 1024).toFixed(0) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(n < 1.05e7 ? 1 : 0) + ' MB' : (n / 1073741824).toFixed(2) + ' GB'; };
+    $('meterLive').textContent = '\u2193 ' + B(speed.down) + '/s   \u2191 ' + B(speed.up) + '/s';
+    const rows = [['Today', s.today], ['Yesterday', s.yesterday], ['Last 7 days', s.d7], ['Last 30 days', s.d30], ['Last 6 months', s.m6], ['Last year', s.y1]];
+    $('meterRows').innerHTML = rows.map(([n, v]) => `<div class="row"><span class="t"><span class="l">${n}</span><span class="small">\u2193 ${B(v.down)}  \u2191 ${B(v.up)}</span></span><b>${B(v.total)}</b></div>`).join('') + `<div class="row"><span class="t"><span class="l">Daily average (30 days)</span></span><b>${B(s.avg)}</b></div>`;
+    $('meterPlan').textContent = s.plan ? `Plan: ${B(s.plan.used)} of ${B(s.plan.limit)} (${s.plan.percent}%), ${s.plan.daysLeft} days left. ` + (s.plan.willPass ? 'At this pace you will pass it (about ' + B(s.plan.projected) + ').' : 'At this pace about ' + B(s.plan.projected) + '.') : 'No data limit set. Counting everything this PC sends and receives, from the day Diablo PC was installed.';
+  } catch (e) { /* ignore */ }
+}
+$('planSave').onclick = async () => { const gb = Number($('planGb').value) || 0; await api.meterPlan({ limit: gb * 1073741824, period: 'month', day: 1 }); meterRefresh(); };
+meterRefresh(); setInterval(() => { if (!document.hidden) meterRefresh(); }, 5000);

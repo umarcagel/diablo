@@ -18,6 +18,20 @@
         android:value="Keeps a private connection open so the user's own paired phone can send files and notes to this phone on the same Wi-Fi." />
     </service>
     <service
+      android:name="expo.modules.diablolink.MeterService"
+      android:exported="false"
+      android:foregroundServiceType="specialUse">
+      <property
+        android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+        android:value="Shows the user's current internet speed in the status bar and counts their daily Wi-Fi and mobile data use on this phone." />
+    </service>
+    <receiver android:name="expo.modules.diablolink.MeterWidget" android:exported="true">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/meter_widget_info" />
+    </receiver>
+    <service
       android:name="expo.modules.diablolink.PhoneTile"
       android:exported="true"
       android:icon="@drawable/diablo_tile"

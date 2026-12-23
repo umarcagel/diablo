@@ -1013,3 +1013,8 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.56.1 — chat crash fix
 - Cause: lib/usage.ts (AI request counter) and lib/screen-use.ts (screen-use events array) both used kv key diablo.usage.v1; recordRequest's `delete u[d]` punched holes in the events array → null entries → usuals() threw `Cannot read property 'k' of null` inside the AI turn (usualLines). Fix: counter key is now diablo.usage.requests.v1; shared/usage.ts cleanEvents repairs/ignores bad entries (also in lib/anticipate.ts); usualLines is try/catch. tests/key-collisions.test.ts scans for duplicate key constants (SAME_DATA allowlist for deliberate shares).
+
+## 3.57.0 — data meter
+- Kotlin Meter.kt/MeterService.kt/MeterWidget.kt in modules/diablo-link (SharedPreferences "diablo_meter", per-day wifi/mobile rx/tx, 400 days; foreground service, status-bar bitmap icon; plan alerts 80/100; per-app via NetworkStatsManager needs Usage access). CI-compiled only, never run on a device.
+- shared/data-meter.ts + lib/data-meter.ts + components/data-meter-panel.tsx; menu item "datause" (Settings group); voice answers via dataReply in the own-answer chain; tests/data-meter.test.ts.
+- PC 1.28.0: desktop/src/netmeter.js (netstat -e every 3 s, per-day totals in userData netmeter.json, tray tooltip speed, plan limit + notification, panel "Data use"); desktop/test/netmeter.check.js.

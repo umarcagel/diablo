@@ -215,9 +215,19 @@ function createWindow() {
   win.webContents.on('will-navigate', (e) => e.preventDefault());
 }
 
+let tipBase = 'Diablo'; let meterInst = null;
+const meter = () => meterInst || (meterInst = require('./netmeter').createMeter(path.join(app.getPath('userData'), 'netmeter.json'), { onTick: () => setTip() }));
+function setTip(base) {
+  if (base) tipBase = base;
+  if (!tray) return;
+  try {
+    const nm = require('./netmeter'); const sp = meter().speed();
+    tray.setToolTip((tipBase + '\n\u2193 ' + nm.fmtBytes(sp.down) + '/s  \u2191 ' + nm.fmtBytes(sp.up) + '/s').slice(0, 120));
+  } catch (e) { tray.setToolTip(tipBase); }
+}
 function buildTray() {
   tray = new Tray(icon().resize({ width: 32, height: 32 }));
-  tray.setToolTip('Diablo');
+  setTip('Diablo');
   tray.on('click', showWindow);
   tray.on('right-click', () => { tray.setContextMenu(trayMenu()); tray.popUpContextMenu(); });
   tray.setContextMenu(trayMenu());
@@ -601,13 +611,13 @@ function makeRemote(withBanner = true) {
             }, 90);
             if (ringTimer.unref) ringTimer.unref();
           }
-          if (tray) tray.setToolTip('Diablo: a phone is using this PC (Ctrl+Alt+Q stops it)');
+          setTip('Diablo: a phone is using this PC (Ctrl+Alt+Q stops it)');
         } else {
           clearTimeout(bannerTimer);
           if (alive(banner)) banner.destroy(); banner = null;
           if (alive(bannerNote)) bannerNote.destroy(); bannerNote = null;
           clearInterval(ringTimer); ringTimer = null; if (alive(ring)) ring.destroy(); ring = null;
-          if (tray) tray.setToolTip('Diablo');
+          setTip('Diablo');
         }
       } catch (e) { logError('remote banner', e); }
     },
@@ -658,6 +668,8 @@ function ipc() {
   ipcMain.handle('setTidy', (e, on) => { config.set('tidyOn', !!on); return state(); });
   ipcMain.handle('setReport', (e, on) => { config.set('reportOff', !on); return state(); });
   ipcMain.handle('runNight', async () => { await nightly(true); return state(); });
+  ipcMain.handle('meterGet', () => { const m = meter(); return { s: m.summary(), speed: m.speed() }; });
+  ipcMain.handle('meterPlan', (e, p) => { meter().setPlan(p); return meter().summary(); });
   ipcMain.handle('state', () => state());
   ipcMain.handle('chooseReceive', async () => {
     const r = await dialog.showOpenDialog(win, { title: 'Where should received files go?', properties: ['openDirectory', 'createDirectory'], defaultPath: config.receiveDir });
@@ -938,6 +950,8 @@ app.whenReady().then(async () => {
       notify('Activity log is getting big', 'Open Diablo to choose what to clear.'); if (win && !win.isDestroyed()) win.webContents.send('recent');
     } catch (e) { logError('activity check', e); }
   };
+  meter().start(3000);
+  setInterval(() => { try { const a = meter().alertDue(); if (a) notify(a.level >= 100 ? 'Data limit reached' : 'Data limit: 80% used', require('./netmeter').fmtBytes(a.used) + ' of ' + require('./netmeter').fmtBytes(a.limit) + ' used on this PC.'); } catch (e) { logError('meter', e); } }, 5 * 60 * 1000);
   setTimeout(checkActLog, 60000); setInterval(checkActLog, 3600 * 1000);
   queueSend(sendArgs(process.argv));
   setTimeout(() => { ensureFirewall().catch((e) => logError('firewall', e)); }, 2500);
@@ -950,7 +964,7 @@ app.whenReady().then(async () => {
       const changed = key !== netKey; netKey = key;
       const names = [];
       for (const pid of config.peerIds()) { const r = await phones.quick(pid); if (r) names.push(config.peerName(pid)); }
-      tray.setToolTip(!key ? 'Diablo: waiting for Wi-Fi' : names.length ? 'Diablo: connected to ' + names.join(', ') : 'Diablo: looking for your phone');
+      setTip(!key ? 'Diablo: waiting for Wi-Fi' : names.length ? 'Diablo: connected to ' + names.join(', ') : 'Diablo: looking for your phone');
       if (changed && key && outbox.count()) outbox.flush();
       if (tray) tray.setContextMenu(trayMenu());
     } catch (e) { logError('status', e); }
@@ -960,4 +974,4 @@ app.whenReady().then(async () => {
   setInterval(() => { if (outbox.count()) outbox.flush().then((n) => { if (n) notify('Sent', n + ' waiting file' + (n === 1 ? '' : 's') + ' delivered'); }); }, 60000);
 });
 
-app.on('before-quit', () => { quitting = true; try { globalShortcut.unregisterAll(); } catch (e) { /* ignore */ } try { server && server.stop(); responder && responder.close(); } catch (e) { /* ignore */ } });
+app.on('before-quit', () => { quitting = true; try { meterInst && meterInst.stop(); } catch (e) { /* ignore */ } try { globalShortcut.unregisterAll(); } catch (e) { /* ignore */ } try { server && server.stop(); responder && responder.close(); } catch (e) { /* ignore */ } });

@@ -64,6 +64,8 @@ import { buildHistory } from "@/shared/history";
 import { attachmentNote, type Attachment } from "@/shared/attachments";
 import { attachFromPhone, pickDocuments, pickImage, PickError } from "@/lib/attachments-pick";
 import { ActivityPanel } from "@/components/activity-panel";
+import { DataMeterPanel } from "@/components/data-meter-panel";
+import { dataReply, ensureMeter } from "@/lib/data-meter";
 import { DocViewer } from "@/components/doc-viewer";
 import { FileViewer, type ViewItem } from "@/components/file-viewer";
 import { docKind } from "@/shared/docs";
@@ -167,7 +169,7 @@ import { dress, greeting, parseStyleCommand, personaPromptLines, styleConfirmati
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type VoiceState = "idle" | "listening" | "processing" | "speaking" | "error";
-type MenuItem = "security" | "chats" | "search" | "scout" | "effort" | "textsize" | "inbox" | "notes" | "files" | "devnotes" | "videos" | "people" | "saved" | "display" | "whatsnew" | "guide" | "workspace" | "model" | "skills" | "browser" | "devices" | "google" | "voice" | "alarms" | "activity" | "data" | "about";
+type MenuItem = "datause" | "security" | "chats" | "search" | "scout" | "effort" | "textsize" | "inbox" | "notes" | "files" | "devnotes" | "videos" | "people" | "saved" | "display" | "whatsnew" | "guide" | "workspace" | "model" | "skills" | "browser" | "devices" | "google" | "voice" | "alarms" | "activity" | "data" | "about";
 
 const COMPOSER_MAX = 180;
 const MAX_RECORD_SECONDS = 60;
@@ -190,7 +192,7 @@ const stateCopy: Record<VoiceState, { label: string; detail: string }> = {
 const TILE_MENU: MenuItem[] = ["files", "search", "notes", "inbox"];
 const MENU_GROUPS: { title: string; ids: MenuItem[] }[] = [
   { title: "Phone", ids: ["chats", "workspace", "browser", "devices", "alarms", "saved", "people"] },
-  { title: "Settings", ids: ["model", "skills", "voice", "display", "security", "data"] },
+  { title: "Settings", ids: ["model", "skills", "voice", "display", "security", "data", "datause"] },
   { title: "Help", ids: ["activity", "whatsnew", "about"] },
 ];
 
@@ -216,6 +218,7 @@ const menuItems: {
   { id: "voice", label: "Voice", icon: "mic" },
   { id: "security", label: "Security", icon: "verified-user" },
   { id: "data", label: "Data", icon: "storage" },
+  { id: "datause", label: "Data use", icon: "network-check" },
   { id: "activity", label: "Activity", icon: "history" },
   { id: "whatsnew", label: "What's new", icon: "auto-awesome" },
   { id: "about", label: "About", icon: "info" },
@@ -299,6 +302,8 @@ export default function HomeScreen() {
   const missedTurns = useRef(0);
   const [convTick, setConvTick] = useState(0);
   const [activityOpen, setActivityOpen] = useState(false);
+  const [meterOpen, setMeterOpen] = useState(false);
+  useEffect(() => { ensureMeter(); }, []);
   const [securityOpen, setSecurityOpen] = useState(false);
   const [chatsOpen, setChatsOpen] = useState(false);
   const [pickOpen, setPickOpen] = useState(false);
@@ -933,6 +938,7 @@ export default function HomeScreen() {
         (isSelfTestCommand(text) ? await selfTestReply() : null) ??
         (await recipeReply(text, { kv, confirm: confirmWithUser, originMessageId: userMessage.id }, allowedToolsFor(settingsRef.current.enabledSkills))) ??
         (await p2pCommand(text)) ??
+        (await dataReply(text)) ??
         (await scorecardReply(text)) ??
         (await webReply(text)) ??
         (await activityReply(text)) ??
@@ -1323,6 +1329,7 @@ export default function HomeScreen() {
     pdfMakerOpen ? () => { setPdfMakerOpen(false); setPdfMakerInitial(undefined); } : null,
     inboxOpen ? () => finishChild(() => setInboxOpen(false)) : null,
     notesOpen ? () => finishChild(() => setNotesOpen(false)) : null,
+    meterOpen ? () => setMeterOpen(false) : null,
     activityOpen ? () => setActivityOpen(false) : null,
     securityOpen ? () => setSecurityOpen(false) : null,
     chatsOpen ? () => setChatsOpen(false) : null,
@@ -1929,6 +1936,8 @@ export default function HomeScreen() {
       setAlarmsOpen(true);
     } else if (item === "chats") {
       setChatsOpen(true);
+    } else if (item === "datause") {
+      setMeterOpen(true);
     } else if (item === "activity") {
       setActivityOpen(true);
     } else if (item === "security") {
@@ -2481,6 +2490,7 @@ export default function HomeScreen() {
           }}
         />
         {activityOpen ? <ActivityPanel onClose={() => setActivityOpen(false)} /> : null}
+        {meterOpen ? <DataMeterPanel onClose={() => setMeterOpen(false)} /> : null}
         {securityOpen ? <SecurityPanel onClose={() => setSecurityOpen(false)} /> : null}
         {modeSheetOpen ? <AskModeSheet value={askMode} onPick={(m) => { setAskMode(m); setModeSheetOpen(false); }} onClose={() => setModeSheetOpen(false)} /> : null}
         {actionMsg ? <MessageActionsSheet text={actionMsg.text} pinned={pinnedIds.has(actionMsg.id)} onPick={(a) => void runMessageAction(a)} onClose={() => setActionMsg(null)} /> : null}

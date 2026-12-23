@@ -42,6 +42,17 @@ class DiabloLinkModule : Module() {
       if (r.optBoolean("ok")) { LinkConfig.setOn(true); service(LinkService.ACTION_START); LinkQueue.start(c) }
       r.toString()
     }
+    // ---- data meter (see Meter.kt) ----
+    Function("meterOn") { -> return@Function Meter.on(ctx()) }
+    Function("meterSet") { on: Boolean -> val c = ctx(); Meter.setOn(c, on); if (on) MeterService.start(c) else MeterService.stop(c); return@Function true }
+    Function("meterEnsure") { -> val c = ctx(); if (Meter.on(c)) MeterService.start(c); return@Function Meter.on(c) }
+    Function("meterStats") { -> return@Function Meter.stats(ctx()) }
+    Function("meterLive") { -> return@Function Meter.live() }
+    Function("meterBoot") { -> return@Function Meter.sinceBoot() }
+    Function("meterPlan") { json: String -> return@Function Meter.setPlan(ctx(), json) }
+    Function("meterPlanUsed") { -> val c = ctx(); val p = Meter.plan(c); return@Function if (p.optLong("limit", 0) > 0) Meter.planUsed(c, p) else -1L }
+    Function("meterApps") { days: Int -> return@Function Meter.apps(ctx(), days) }
+    Function("meterHasUsage") { -> return@Function Meter.hasUsageAccess(ctx()) }
     Function("queueItem") { pid: String, kind: String, title: String, text: String ->
       val c = ctx()
       if (LinkConfig.secretFor(pid) == null) return@Function fail("This phone is no longer paired.")
