@@ -1010,3 +1010,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.56.0 — signed skill sharing (peer to peer)
 - Kotlin Identity.kt (Android Keystore EC P-256; identityInfo/identitySign/identityVerify in DiabloAlarmModule.kt; CI-compiled only, never run on a device). shared/p2p.ts (bundle = {diablo:'skills',v:1,key,name,payload,sig}; judgeBundle: badsig/unknown/trusted; shortId; chat commands), lib/p2p.ts (shareSkills via saveTextFile .dskills, importSkills via readBackupFile, trust list diablo.p2p.trusted.v1, pending diablo.p2p.pending.v1), hooked in index.tsx own chain; components/my-skills.tsx has Share/Import links. tests/p2p.test.ts. No server, no auto-pull: by design (trust is local; bad skills cannot be recalled).
+
+## 3.56.1 — chat crash fix
+- Cause: lib/usage.ts (AI request counter) and lib/screen-use.ts (screen-use events array) both used kv key diablo.usage.v1; recordRequest's `delete u[d]` punched holes in the events array → null entries → usuals() threw `Cannot read property 'k' of null` inside the AI turn (usualLines). Fix: counter key is now diablo.usage.requests.v1; shared/usage.ts cleanEvents repairs/ignores bad entries (also in lib/anticipate.ts); usualLines is try/catch. tests/key-collisions.test.ts scans for duplicate key constants (SAME_DATA allowlist for deliberate shares).

@@ -2,7 +2,8 @@
 import type { ProviderId } from "../shared/providers";
 import { kv } from "./storage";
 
-const KEY = "diablo.usage.v1";
+// Not "diablo.usage.v1": that key holds the screen-use list (lib/screen-use.ts). Sharing it corrupted both.
+const KEY = "diablo.usage.requests.v1";
 type Usage = Record<string, Record<string, number>>;
 
 const today = () => new Date().toISOString().slice(0, 10);

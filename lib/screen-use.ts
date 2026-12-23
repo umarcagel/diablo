@@ -1,12 +1,12 @@
 /** Remembers which screens are opened and when (names only). Local; part of the locked backup. */
-import { recordUse, usuals, usualLine, type UseEvent } from "../shared/usage";
+import { cleanEvents, recordUse, usuals, usualLine, type UseEvent } from "../shared/usage";
 import { brainOn } from "./brain";
 import { kv } from "./storage";
 
 export const USAGE_KEY = "diablo.usage.v1";
 
 const load = async (): Promise<UseEvent[]> => {
-  try { const raw = await kv.getItem(USAGE_KEY); const v = raw ? JSON.parse(raw) : []; return Array.isArray(v) ? v : []; } catch { return []; }
+  try { const raw = await kv.getItem(USAGE_KEY); const v = raw ? JSON.parse(raw) : []; return cleanEvents(v); } catch { return []; }
 };
 
 export async function noteUsed(key: string): Promise<void> {
@@ -19,5 +19,5 @@ export async function noteUsed(key: string): Promise<void> {
 }
 
 export async function usualLines(): Promise<string[]> {
-  return usuals(await load()).slice(0, 4).map(usualLine);
+  try { return usuals(await load()).slice(0, 4).map(usualLine); } catch { return []; }
 }

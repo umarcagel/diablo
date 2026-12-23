@@ -1,6 +1,6 @@
 /** Asking before you ask (see shared/anticipate.ts). Stored locally; part of the locked backup. */
 import { record, resolve, score, scoreLine, suggest, type Prediction } from "../shared/anticipate";
-import type { UseEvent } from "../shared/usage";
+import { cleanEvents, type UseEvent } from "../shared/usage";
 import { brainOn } from "./brain";
 import { USAGE_KEY } from "./screen-use";
 import { loadRoutines } from "./brain-routines";
@@ -14,7 +14,7 @@ const arr = async <T,>(key: string): Promise<T[]> => {
 };
 
 async function context() {
-  const events = await arr<UseEvent>(USAGE_KEY);
+  const events = cleanEvents(await arr<UseEvent>(USAGE_KEY));
   const tasks = (await loadTasks(kv).catch(() => [])).map((t) => ({ id: t.id, title: t.title, done: t.done, dropped: t.dropped, dueDate: t.dueDate }));
   const notes = (await loadNotes(kv).catch(() => [])).filter((n) => !n.private).map((n) => ({
     id: n.id, title: (n.title?.trim() || n.text.split("\n")[0] || "Untitled").slice(0, 60),
