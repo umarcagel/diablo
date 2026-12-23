@@ -431,14 +431,14 @@ class WifiShareService : Service() {
     WifiServer.appCtx = applicationContext
     val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     if (Build.VERSION.SDK_INT >= 26) {
-      val ch = NotificationChannel("diablo_wifi_share", "Wi-Fi file sharing", NotificationManager.IMPORTANCE_LOW)
+      val ch = NotificationChannel("diablo_wifi_share_q", "Wi-Fi file sharing", NotificationManager.IMPORTANCE_MIN)
       ch.setShowBadge(false)
       nm.createNotificationChannel(ch)
     }
     val open = PendingIntent.getActivity(this, 6, packageManager.getLaunchIntentForPackage(packageName) ?: Intent(), PendingIntent.FLAG_IMMUTABLE)
     val stop = PendingIntent.getService(this, 7, Intent(this, WifiShareService::class.java).setAction(WifiShare.ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
     val where = if (s == null || !s.running) "Sharing has stopped" else WifiShare.addresses().firstOrNull()?.let { "http://$it:${s.port}" } ?: "Connect to Wi-Fi or turn on your hotspot"
-    val n: Notification = NotificationCompat.Builder(this, "diablo_wifi_share")
+    val n: Notification = NotificationCompat.Builder(this, "diablo_wifi_share_q")
       .setSmallIcon(android.R.drawable.ic_menu_share)
       .setContentTitle("Sharing files over Wi-Fi")
       .setContentText(where)

@@ -30,7 +30,7 @@ import androidx.core.graphics.drawable.IconCompat
 /** Shows the internet speed (upload plus download) as a small number in the status bar and keeps the daily data record. */
 class MeterService : Service() {
   companion object {
-    const val CHANNEL = "diablo-meter"
+    const val CHANNEL = "diablo-meter-top"
     const val ALERT_CHANNEL = "diablo-meter-alert"
     const val ID = 7301
     const val ALERT_ID = 7302
@@ -66,7 +66,7 @@ class MeterService : Service() {
     super.onCreate()
     if (Build.VERSION.SDK_INT >= 26) {
       val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-      nm.createNotificationChannel(NotificationChannel(CHANNEL, "Internet speed", NotificationManager.IMPORTANCE_LOW).also { it.setShowBadge(false) })
+      nm.createNotificationChannel(NotificationChannel(CHANNEL, "Internet speed", NotificationManager.IMPORTANCE_DEFAULT).also { it.setShowBadge(false); it.setSound(null, null); it.enableVibration(false); it.enableLights(false) })
       nm.createNotificationChannel(NotificationChannel(ALERT_CHANNEL, "Data plan alerts", NotificationManager.IMPORTANCE_DEFAULT))
     }
   }
@@ -153,23 +153,35 @@ class MeterService : Service() {
     NotificationCompat.Builder(this, CHANNEL)
       .setSmallIcon(IconCompat.createWithBitmap(textIcon(iconText)))
       .setContentTitle(bold)
-      .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
-      .setPriority(NotificationCompat.PRIORITY_LOW).setCategory(NotificationCompat.CATEGORY_SERVICE)
+      .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setSilent(true)
+      .setWhen(System.currentTimeMillis() + 3_650L * 24 * 3600 * 1000).setSortKey("0")
+      .setGroup("diablo-speed")
+      .setPriority(NotificationCompat.PRIORITY_DEFAULT).setCategory(NotificationCompat.CATEGORY_SERVICE)
       .setContentIntent(tap)
     if (text != null) b.setContentText(text)
     return b.build()
   }
 
-  /** The speed as the status-bar icon: white text on a transparent square (Android tints it). */
+  /** The speed as the status-bar icon: big white number with a small unit letter under it (Android tints it). */
   private fun textIcon(text: String): Bitmap {
     val size = 96
     val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
-    val p = Paint(Paint.ANTI_ALIAS_FLAG).also { it.color = Color.WHITE; it.typeface = Typeface.DEFAULT_BOLD; it.textAlign = Paint.Align.CENTER }
-    var s = 78f
-    p.textSize = s
-    while (p.measureText(text) > size - 4 && s > 20f) { s -= 2f; p.textSize = s }
-    c.drawText(text, size / 2f, size / 2f - (p.ascent() + p.descent()) / 2f, p)
+    val face = try { Typeface.create("sans-serif-condensed", Typeface.BOLD) } catch (e: Throwable) { Typeface.DEFAULT_BOLD }
+    val p = Paint(Paint.ANTI_ALIAS_FLAG).also { it.color = Color.WHITE; it.typeface = face; it.textAlign = Paint.Align.CENTER }
+    val unit = text.takeLastWhile { it.isLetter() }
+    val num = text.dropLast(unit.length).ifEmpty { text }
+    if (unit.isEmpty() || num == text) {
+      var s = 92f; p.textSize = s
+      while (p.measureText(text) > size - 2 && s > 20f) { s -= 2f; p.textSize = s }
+      c.drawText(text, size / 2f, size / 2f - (p.ascent() + p.descent()) / 2f, p)
+      return bmp
+    }
+    var s = 70f; p.textSize = s
+    while (p.measureText(num) > size - 2 && s > 20f) { s -= 2f; p.textSize = s }
+    c.drawText(num, size / 2f, 66f - p.descent(), p)
+    p.textSize = 34f
+    c.drawText(unit, size / 2f, 94f - p.descent(), p)
     return bmp
   }
 }

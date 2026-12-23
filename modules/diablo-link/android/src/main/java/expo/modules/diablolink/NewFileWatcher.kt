@@ -15,7 +15,7 @@ import java.io.File
 
 /** Notices a new screenshot, install file or PDF and offers, in a quiet notification, to send it to the other phone. Off when the user switched offers off or no phone is paired. */
 object NewFileWatcher {
-  private const val CHANNEL = "diablo-offers"
+  private const val CHANNEL = "diablo-offers-q"
   private var obs: ContentObserver? = null
   private val handler = Handler(Looper.getMainLooper())
   private var app: Context? = null
@@ -106,7 +106,7 @@ object NewFileWatcher {
 
   private fun notify(c: Context, pid: String, f: File, kind: String) {
     val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CHANNEL, "Offers to send new files", NotificationManager.IMPORTANCE_LOW))
+    if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CHANNEL, "Offers to send new files", NotificationManager.IMPORTANCE_MIN))
     val id = (f.absolutePath.hashCode() and 0x3fffffff) + 5000
     val send = Intent(c, LinkService::class.java).setAction(LinkService.ACTION_SEND_OFFER).putExtra("pid", pid).putExtra("path", f.absolutePath).putExtra("nid", id)
     val sendPi = PendingIntent.getService(c, id, send, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

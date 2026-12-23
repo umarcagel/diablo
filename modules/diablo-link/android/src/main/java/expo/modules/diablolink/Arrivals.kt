@@ -13,7 +13,7 @@ import java.io.File
 
 /** What happens when something arrives: tell the Gallery and music apps about the file, and show a short notification that opens its folder. */
 object Arrivals {
-  private const val CHANNEL = "diablo-arrivals"
+  private const val CHANNEL = "diablo-arrivals-q"
   private const val ID = 7202
   private var lastAt = 0L
   private var count = 0
@@ -43,7 +43,7 @@ object Arrivals {
     try {
       val app = ctx.applicationContext
       val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-      if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CHANNEL, "Things sent to this phone", NotificationManager.IMPORTANCE_LOW))
+      if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CHANNEL, "Things sent to this phone", NotificationManager.IMPORTANCE_MIN))
       val b = NotificationCompat.Builder(app, CHANNEL)
         .setSmallIcon(app.applicationInfo.icon)
         .setContentTitle("Sent to ${to.ifBlank { "your other phone" }}")
@@ -59,7 +59,7 @@ object Arrivals {
     try {
       val app = ctx.applicationContext
       val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-      if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CHANNEL, "Things sent to this phone", NotificationManager.IMPORTANCE_LOW))
+      if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CHANNEL, "Things sent to this phone", NotificationManager.IMPORTANCE_MIN))
       val now = System.currentTimeMillis()
       count = if (now - lastAt < 60000) count + 1 else 1
       lastAt = now

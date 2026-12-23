@@ -37,7 +37,7 @@ object FileJobs {
   private class Cancelled : Exception()
 
   private val jobs = ConcurrentHashMap<String, Job>()
-  private const val CHANNEL = "diablo_files"
+  private const val CHANNEL = "diablo_files_q"
 
   private fun err(msg: String) = JSONObject().put("error", msg).toString()
 
@@ -137,7 +137,7 @@ object FileJobs {
     try {
       if (System.currentTimeMillis() - j.startedAt < 3000) return
       val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-      if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CHANNEL, "File jobs", NotificationManager.IMPORTANCE_LOW))
+      if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CHANNEL, "File jobs", NotificationManager.IMPORTANCE_MIN))
       val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, CHANNEL) else Notification.Builder(c)
       val pct = if (j.total > 0) ((j.done * 100) / j.total).toInt().coerceIn(0, 100) else 0
       b.setSmallIcon(android.R.drawable.stat_sys_download)
