@@ -48,7 +48,8 @@ import { confirmHabit, habitOffer, noteSaid } from "@/lib/brain-habits";
 import { learnPersonal, personalAnswer, personalLines } from "@/lib/brain-personal";
 import { routineCommand, routineOffer } from "@/lib/brain-routines";
 import { lastProvider } from "@/lib/direct";
-import { cacheAnswer, cachedAnswer, enqueueQuestion, isOnline, pendingCount, restorePending, takePending } from "@/lib/pending";
+import { appendTranscript, earlierUserMessage, historyFor } from "@/shared/retry";
+import { cacheAnswer, cachedAnswer, dropPendingQuestion, enqueueQuestion, isOnline, pendingCount, restorePending, takePending } from "@/lib/pending";
 import { refreshRates } from "@/lib/currency";
 import { ScoutPanel } from "@/components/scout-panel";
 import { UniversalSearch } from "@/components/universal-search";
@@ -891,7 +892,9 @@ export default function HomeScreen() {
     const atts = attachmentsRef.current;
     setAttachments([]);
     const shown = text || (atts.length ? "Please look at the attached file and tell me what matters." : text);
-    const userMessage = addMessage("user", atts.length ? `${shown}\n${attachmentNote(atts)}` : shown, kind);
+    // A saved question that is being tried again is answered under the message already in the chat, not under a second copy of it.
+    const priorMessage = retryMeta.current && atts.length === 0 ? earlierUserMessage(messagesRef.current, shown) : undefined;
+    const userMessage = priorMessage ?? addMessage("user", atts.length ? `${shown}\n${attachmentNote(atts)}` : shown, kind);
     setDraft("");
     if (atts.length === 0) {
       // Corrections: "no, make it 3:41", "cancel that", "undo" change the alarm or reminder just made.
@@ -1093,7 +1096,7 @@ export default function HomeScreen() {
     try {
       const priv = mode === "private";
       const memoryLines = priv ? [] : [...(await selectMemoryLines(kv, text).catch(() => [] as string[])), ...(await personalLines()), ...lessonLines(await loadLessons(kv)), ...(await usualLines()).slice(0, 2), ...(await materialLines(text))].slice(0, 16);
-      const history = toWireHistory(priv ? [userMessage] : [...messagesRef.current, userMessage]);
+      const history = toWireHistory(priv ? [userMessage] : historyFor(messagesRef.current, userMessage));
       const doc = !priv ? docChatRef.current : null;
       let sendAtts = atts;
       if (doc) {
@@ -1151,6 +1154,8 @@ export default function HomeScreen() {
         personaLines: priv ? [] : [primeDirectiveLine(), ...instructionLine(settingsRef.current.customInstructions), ...personaPromptLines(settingsRef.current.personaStyle, settingsRef.current.personaAddress, lastAssistantReply())],
         onProgress: (p) => (touchTurn.current?.(), narrateStep(p), setProgress(p.phase === "tool" ? `${p.label}…` : waitingLine(settingsRef.current.personaStyle, settingsRef.current.personaAddress))),
       }).finally(stopNarration);
+      // This turn was given up on (Stop, or too slow): a late answer must not appear now, or the question would be answered twice.
+      if (turnId.current !== myTurn) return;
       const traceMessages = result.trace
         .filter((t) => t.summary)
         .map((t) => makeMessage("assistant", t.summary, "tool"));
@@ -1165,6 +1170,7 @@ export default function HomeScreen() {
       setMessages((cur) => [...cur, ...traceMessages, reply]);
       speak(result.text);
     } catch (error) {
+      if (turnId.current !== myTurn) return;
       // The user pressed Stop in the browser: end quietly, no error and no offline fallback.
       if (browser.isStopped() || (error instanceof Error && error.message === "Cancelled")) {
         addMessage("assistant", "Stopped. Tell me when you want me to carry on.", "text");
@@ -1238,6 +1244,7 @@ export default function HomeScreen() {
   /** Runs a turn so that Stop, or three minutes without an answer, always gives the app back to the person. */
   const runTurn = async (text: string, kind: "text" | "voice") => {
     const myTurn = ++turnId.current;
+    if (!retryMeta.current) void dropPendingQuestion(text); // asked again by hand: the saved copy would only answer it twice
     const { result, stop, touch } = guardTurn(runTurnInner(text, kind));
     stopNow.current = stop;
     touchTurn.current = touch;
@@ -1492,9 +1499,8 @@ export default function HomeScreen() {
       const text = rawText.trim();
       if (!text) throw new Error("No words were detected in that recording.");
       logVoice({ stage: "transcribe", ok: true, ms: Date.now() - t0 });
-      // Nothing is sent yet: the transcript is shown first so it can be corrected.
-      setPending({ text });
-      setCountdown(settingsRef.current.autoSendVoice ? AUTO_SEND_SECONDS : null);
+      // Nothing is sent yet: the words go into the message box, where they can be edited or added to.
+      setDraft((d) => appendTranscript(d, text));
       setVoiceState("idle");
     } catch (error) {
       const message = friendlyError(errorMessage(error, "Transcription failed."));
@@ -1551,7 +1557,7 @@ export default function HomeScreen() {
   const startRecording = async () => {
     if (isBusy) return;
     stopSpeaking(); // speaking can always be interrupted by talking
-    const carry = pending?.text?.trim() ?? ""; // tapping the mic again adds to the waiting transcript
+    const carry = ""; // words from earlier voice notes stay in the message box, so a new note is simply added after them
     setVoiceError(null);
     setPending(null);
     setCountdown(null);
@@ -1575,8 +1581,7 @@ export default function HomeScreen() {
                 void sendVoiceText(carry ? `${carry} ${t}` : t);
                 return;
               }
-              setPending({ text: carry ? `${carry} ${t}` : t });
-              setCountdown(settingsRef.current.autoSendVoice ? AUTO_SEND_SECONDS : null);
+              setDraft((d) => appendTranscript(d, t));
               setVoiceState("idle");
             },
             onError: (message, code) => {

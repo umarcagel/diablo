@@ -84,14 +84,6 @@ export function VoicePanel({ directMode, directLabel, settings, onChange, onClos
           </Pressable>
         </View>
 
-        <View style={styles.switchRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.value}>Send automatically</Text>
-            <Text style={styles.hint}>After you speak, the transcript appears for 15 seconds so you can edit or cancel it.</Text>
-          </View>
-          <Switch value={settings.autoSendVoice} onValueChange={(v) => onChange({ ...settings, autoSendVoice: v })} />
-        </View>
-
         <Text style={[styles.value, { marginTop: 14 }]}>Wait for a pause of</Text>
         <Text style={styles.hint}>How long you can stay silent while dictating before Diablo treats your message as finished. You can always tap stop to finish sooner.</Text>
         <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>

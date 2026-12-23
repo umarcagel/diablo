@@ -1029,3 +1029,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 - Live per-app: data-meter-panel diffs loadApps(1) every 5 s via shared/lan.ts appRates (no new native code).
 - Kotlin Share.kt (HTTP server on random port, 16-hex token, serves installed base.apk, refuses split APKs, 10 min limit, stops on panel close) and LanScan.kt (/24 probe: TCP connect/refused = alive, NetBIOS name, reverse DNS, hints from open ports; gateway via dhcpInfo). shareStart/shareStop/lanScan functions in DiabloLinkModule. CI-compiled only, never run on a device.
 - components/devices-panel.tsx, lib/lan.ts, menu "wifidevices" in Settings; tests/lan.test.ts.
+
+## 3.58.1 — voice into composer, duplicate fix
+- Voice: both transcription paths now setDraft(appendTranscript(...)) in index.tsx; no pending card/countdown (pending state is never set; TranscriptReview unused); auto-send switch removed from components/voice-panel.tsx (setting still exists, unused). Conversation mode unchanged.
+- Duplicates: runTurnInner reuses earlierUserMessage when retryMeta is set (shared/retry.ts), history via historyFor; runTurn drops a saved copy via dropPendingQuestion (lib/pending.ts); runTurnInner returns early when turnId changed (late answer after Stop/timeout). tests/retry.test.ts.

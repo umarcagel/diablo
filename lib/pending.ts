@@ -100,3 +100,12 @@ export async function isOnline(): Promise<boolean> {
     return false;
   }
 }
+
+/** The person asked the same question again themselves, so the saved copy is dropped (it would answer it a second time). */
+export async function dropPendingQuestion(text: string): Promise<void> {
+  const q = normalizeQuestion(text);
+  if (!q) return;
+  const list = await read<Pending>(PENDING_KEY);
+  const rest = list.filter((p) => normalizeQuestion(p.text) !== q);
+  if (rest.length !== list.length) await write(PENDING_KEY, rest);
+}
