@@ -15,9 +15,17 @@ export const nativeFiles = (): Native | null => {
     return null;
   }
 };
-/** The module that has the function: DiabloAlarm first, then DiabloFiles. */
+/** DiabloLink: the speed meter, Wi-Fi scan and Share Diablo live here. */
+export const nativeLink = (): Native | null => {
+  try {
+    return ((globalThis as unknown as { expo?: { modules?: { DiabloLink?: Native } } }).expo?.modules?.DiabloLink ?? null) as Native | null;
+  } catch {
+    return null;
+  }
+};
+/** The module that has the function: DiabloAlarm first, then DiabloFiles, then DiabloLink. */
 export function nativeFor(name: string): { mod: Native; fn: (...a: unknown[]) => unknown } | null {
-  for (const m of [native(), nativeFiles()]) {
+  for (const m of [native(), nativeFiles(), nativeLink()]) {
     const fn = m?.[name] as ((...a: unknown[]) => unknown) | undefined;
     if (m && fn) return { mod: m, fn };
   }

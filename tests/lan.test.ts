@@ -15,4 +15,5 @@ const r = appRates(a, b, 2);
 ok(r.length === 1 && r[0].p === "c" && r[0].rate === 2000, "rates ignore idle and new apps");
 ok(appRates(a, b, 0).length === 0, "zero seconds");
 ok(isShareUrl("http://192.168.43.1:45123/0123456789abcdef") && !isShareUrl("https://evil.com/0123456789abcdef"), "share url shape");
+ok(deviceTitle({ ip: "1.1.1.2", name: "", hint: "Diablo is on this device", diablo: true }) === "Diablo", "diablo device title");
 process.exit(bad ? 1 : 0);

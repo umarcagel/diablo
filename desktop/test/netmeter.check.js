@@ -20,3 +20,13 @@ test('counts, survives counter reset, plan alerts once', async () => {
   const a = m.alertDue(); assert.strictEqual(a.level, 100); assert.strictEqual(m.alertDue(), null);
   m.flush(); assert.ok(JSON.parse(fs.readFileSync(f, 'utf8')).days['2026-12-23']);
 });
+test('tray speed icon', () => {
+  const { short, bitmap } = require('../src/neticon');
+  assert.deepStrictEqual(short(0), { v: '0', u: 'B' });
+  assert.deepStrictEqual(short(850), { v: '850', u: 'B' });
+  assert.deepStrictEqual(short(1536), { v: '1.5', u: 'K' });
+  assert.strictEqual(short(2.6 * 1048576).u, 'M');
+  const b = bitmap(1234567);
+  assert.strictEqual(b.buffer.length, 32 * 32 * 4);
+  assert.ok(b.buffer.some((x, i) => i % 4 === 0 && x === 255), 'has white pixels');
+});

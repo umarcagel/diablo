@@ -215,8 +215,17 @@ function createWindow() {
   win.webContents.on('will-navigate', (e) => e.preventDefault());
 }
 
-let tipBase = 'Diablo'; let meterInst = null;
-const meter = () => meterInst || (meterInst = require('./netmeter').createMeter(path.join(app.getPath('userData'), 'netmeter.json'), { onTick: () => setTip() }));
+let tipBase = 'Diablo'; let meterInst = null; let iconDrawn = false;
+function drawSpeedIcon() {
+  if (!tray) return;
+  try {
+    if (meter().iconOn()) {
+      const sp = meter().speed(); const b = require('./neticon').bitmap(sp.down + sp.up);
+      tray.setImage(nativeImage.createFromBitmap(b.buffer, { width: b.width, height: b.height })); iconDrawn = true;
+    } else if (iconDrawn) { tray.setImage(icon().resize({ width: 32, height: 32 })); iconDrawn = false; }
+  } catch (e) { /* ignore */ }
+}
+const meter = () => meterInst || (meterInst = require('./netmeter').createMeter(path.join(app.getPath('userData'), 'netmeter.json'), { onTick: () => { setTip(); drawSpeedIcon(); } }));
 function setTip(base) {
   if (base) tipBase = base;
   if (!tray) return;
@@ -668,7 +677,8 @@ function ipc() {
   ipcMain.handle('setTidy', (e, on) => { config.set('tidyOn', !!on); return state(); });
   ipcMain.handle('setReport', (e, on) => { config.set('reportOff', !on); return state(); });
   ipcMain.handle('runNight', async () => { await nightly(true); return state(); });
-  ipcMain.handle('meterGet', () => { const m = meter(); return { s: m.summary(), speed: m.speed() }; });
+  ipcMain.handle('meterGet', () => { const m = meter(); return { s: m.summary(), speed: m.speed(), icon: m.iconOn() }; });
+  ipcMain.handle('meterIcon', (e, on) => { meter().setIcon(!!on); drawSpeedIcon(); return !!on; });
   ipcMain.handle('meterPlan', (e, p) => { meter().setPlan(p); return meter().summary(); });
   ipcMain.handle('state', () => state());
   ipcMain.handle('chooseReceive', async () => {

@@ -1,5 +1,5 @@
 /** Wi-Fi device list and live per-app speed: pure helpers, unit tested. */
-export type Device = { ip: string; name: string; hint: string; me?: boolean; router?: boolean };
+export type Device = { ip: string; name: string; hint: string; me?: boolean; router?: boolean; diablo?: boolean };
 export type AppTotal = { n: string; p: string; w: number; m: number };
 export type AppRate = { n: string; p: string; rate: number };
 
@@ -10,7 +10,7 @@ export function parseScan(raw: unknown): { ok: boolean; error?: string; devices:
     if (!o || o.ok !== true || !Array.isArray(o.devices)) return { ok: false, error: String(o?.error ?? "The scan did not work."), devices: [] };
     const devices = (o.devices as Device[])
       .filter((d) => d && typeof d.ip === "string" && /^\d{1,3}(\.\d{1,3}){3}$/.test(d.ip))
-      .map((d) => ({ ip: d.ip, name: String(d.name ?? "").slice(0, 40), hint: String(d.hint ?? "").slice(0, 60), me: d.me === true, router: d.router === true }));
+      .map((d) => ({ ip: d.ip, name: String(d.name ?? "").slice(0, 40), hint: String(d.hint ?? "").slice(0, 60), me: d.me === true, router: d.router === true, diablo: d.diablo === true }));
     return { ok: true, devices };
   } catch { return { ok: false, error: "The scan did not work.", devices: [] }; }
 }
@@ -18,6 +18,7 @@ export function parseScan(raw: unknown): { ok: boolean; error?: string; devices:
 /** The line shown for one device: its name if it shared one, else what it looks like, else just that it answered. */
 export function deviceTitle(d: Device): string {
   if (d.me) return "This phone";
+  if (d.diablo) return d.name ? `${d.name} (Diablo)` : "Diablo";
   if (d.router) return d.name ? `Router (${d.name})` : "Router";
   return d.name || d.hint || "Unknown device";
 }

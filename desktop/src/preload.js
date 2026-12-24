@@ -13,6 +13,6 @@ contextBridge.exposeInMainWorld('diablo', {
   onSendTo: (cb) => ipcRenderer.on('sendto', (e, f) => cb(f)),
   onPresence: (cb) => ipcRenderer.on('presence', (e, x) => cb(x)),
   onFolderProgress: (cb) => ipcRenderer.on('folderProgress', (e, x) => cb(x)),
-  activityClear: call('activityClear'), meterGet: call('meterGet'), meterPlan: call('meterPlan'),
+  activityClear: call('activityClear'), meterGet: call('meterGet'), meterPlan: call('meterPlan'), meterIcon: call('meterIcon'),
   onRecent: (cb) => ipcRenderer.on('recent', () => cb()),
 });

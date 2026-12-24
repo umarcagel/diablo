@@ -2508,7 +2508,7 @@ export default function HomeScreen() {
         />
         {activityOpen ? <ActivityPanel onClose={() => setActivityOpen(false)} /> : null}
         {meterOpen ? <DataMeterPanel onClose={() => setMeterOpen(false)} /> : null}
-        {devicesOpen ? <DevicesPanel onClose={() => setDevicesOpen(false)} /> : null}
+        {devicesOpen ? <DevicesPanel onClose={() => setDevicesOpen(false)} onConnect={() => { setDevicesOpen(false); openPhone("phone"); }} /> : null}
         {securityOpen ? <SecurityPanel onClose={() => setSecurityOpen(false)} /> : null}
         {modeSheetOpen ? <AskModeSheet value={askMode} onPick={(m) => { setAskMode(m); setModeSheetOpen(false); }} onClose={() => setModeSheetOpen(false)} /> : null}
         {actionMsg ? <MessageActionsSheet text={actionMsg.text} pinned={pinnedIds.has(actionMsg.id)} onPick={(a) => void runMessageAction(a)} onClose={() => setActionMsg(null)} /> : null}

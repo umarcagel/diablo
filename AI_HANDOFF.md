@@ -1036,3 +1036,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.58.2 — status-bar speed overlay
 - Kotlin SpeedOverlay.kt (TYPE_APPLICATION_OVERLAY TextView over the status bar, not touchable, size/pos prefs in Meter: overlay/osize/opos), hidden when screen off; MeterService notification uses channel diablo-meter-bar (MIN, transparent icon) when overlay active, else the number icon; removed setWhen(+10y) (One UI printed 12/20/36) and setGroup. Passive/DEFAULT channels moved to LOW under new ids (scout_s, briefing_s, guardian_s, prompts-s, meter-alert-s). SYSTEM_ALERT_WINDOW in diablo-link manifest. JS: overlayInfo/setOverlay/openOverlaySettings; card in data-meter-panel. Kotlin CI-compiled only, never run on a device.
+
+## 3.58.3 / Win 1.28.1 — fixes
+- Bug: lib/phone-control.ts nativeFor only searched DiabloAlarm and DiabloFiles, so callAsync("shareStart"/"shareStop"/"lanScan") (DiabloLink) always failed. nativeFor now also searches DiabloLink; tests/native-names.test.ts checks every callAsync name exists in some Kotlin module.
+- LanScan probes port 8765 and flags Diablo devices (Connect opens Devices). PC: src/neticon.js draws an optional tray speed icon (setting in meter section, default off).

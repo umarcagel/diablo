@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit
 
 /** Lists devices on the Wi-Fi this phone is using: who answers, plus a name when the device shares one. Runs only when asked, saves nothing. */
 object LanScan {
-  private val PORTS = intArrayOf(80, 443, 445, 139, 62078, 8080, 53, 22, 5555)
+  private val PORTS = intArrayOf(8765, 80, 443, 445, 139, 62078, 8080, 53, 22, 5555)
 
   private fun myNet(): Pair<String, Int>? {
     try {
@@ -61,7 +61,7 @@ object LanScan {
       } catch (e: ConnectException) {
         alive = true            // the device answered "closed": it is there
       } catch (e: Throwable) {}
-      if (alive && open.isNotEmpty() && open.size >= 2) break
+      if (alive && open.size >= 2) break
     }
     if (!alive) { try { alive = InetAddress.getByName(ip).isReachable(300) } catch (e: Throwable) {} }
     if (!alive) return null
@@ -75,14 +75,16 @@ object LanScan {
         if (h.isNotEmpty() && h != ip) name = h.substringBefore('.')
       } catch (e: Throwable) {}
     }
+    val diablo = 8765 in open
     val hint = when {
+      diablo -> "Diablo is on this device"
       62078 in open -> "Apple phone or tablet"
       445 in open || 139 in open -> "Windows PC or shared drive"
       5555 in open -> "Android device (debug on)"
       80 in open || 443 in open || 8080 in open -> "Has a web page (router, TV, printer, camera)"
       else -> ""
     }
-    return JSONObject().put("ip", ip).put("name", name).put("hint", hint)
+    return JSONObject().put("ip", ip).put("name", name).put("hint", hint).put("diablo", diablo)
   }
 
   fun scan(c: Context): String {

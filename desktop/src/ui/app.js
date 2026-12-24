@@ -581,7 +581,8 @@ $('nightBtn').onclick = async () => { $('nightBtn').disabled = true; st = await 
 
 async function meterRefresh() {
   try {
-    const { s, speed } = await api.meterGet();
+    const { s, speed, icon } = await api.meterGet();
+    if (document.activeElement !== $('meterIcon')) $('meterIcon').checked = !!icon;
     const B = (n) => { n = n || 0; return n < 1024 ? Math.round(n) + ' B' : n < 1048576 ? (n / 1024).toFixed(0) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(n < 1.05e7 ? 1 : 0) + ' MB' : (n / 1073741824).toFixed(2) + ' GB'; };
     $('meterLive').textContent = '\u2193 ' + B(speed.down) + '/s   \u2191 ' + B(speed.up) + '/s';
     const rows = [['Today', s.today], ['Yesterday', s.yesterday], ['Last 7 days', s.d7], ['Last 30 days', s.d30], ['Last 6 months', s.m6], ['Last year', s.y1]];
@@ -589,5 +590,6 @@ async function meterRefresh() {
     $('meterPlan').textContent = s.plan ? `Plan: ${B(s.plan.used)} of ${B(s.plan.limit)} (${s.plan.percent}%), ${s.plan.daysLeft} days left. ` + (s.plan.willPass ? 'At this pace you will pass it (about ' + B(s.plan.projected) + ').' : 'At this pace about ' + B(s.plan.projected) + '.') : 'No data limit set. Counting everything this PC sends and receives, from the day Diablo PC was installed.';
   } catch (e) { /* ignore */ }
 }
+$('meterIcon').onchange = (e) => api.meterIcon(e.target.checked);
 $('planSave').onclick = async () => { const gb = Number($('planGb').value) || 0; await api.meterPlan({ limit: gb * 1073741824, period: 'month', day: 1 }); meterRefresh(); };
 meterRefresh(); setInterval(() => { if (!document.hidden) meterRefresh(); }, 5000);

@@ -11,7 +11,7 @@ import { bytes } from "@/shared/data-meter";
 import { deviceNote, deviceTitle, type Device } from "@/shared/lan";
 
 /** Wi-Fi devices: who is on this Wi-Fi, and "Share Diablo" to give this installed app to another phone on it. */
-export function DevicesPanel({ onClose }: { onClose: () => void }) {
+export function DevicesPanel({ onClose, onConnect }: { onClose: () => void; onConnect?: () => void }) {
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -71,6 +71,7 @@ export function DevicesPanel({ onClose }: { onClose: () => void }) {
                   <Text style={styles.value} numberOfLines={1}>{deviceTitle(d)}</Text>
                   <Text style={styles.hint} numberOfLines={1}>{deviceNote(d)}</Text>
                 </View>
+                {d.diablo && onConnect ? <Pressable android_disableSound accessibilityRole="button" onPress={onConnect}><Text style={styles.link}>Connect</Text></Pressable> : null}
               </View>
             ))}
             {devices && devices.length ? <Text style={[styles.hint, { marginTop: 8 }]}>{devices.length} found. Brands and exact models are not available: Android hides other devices' hardware addresses.</Text> : null}
