@@ -3,7 +3,7 @@ import type { StoredMessage } from "./backup";
 
 export type Pin = { id: string; text: string; role: "user" | "assistant"; at: string };
 
-export const MAX_PINS = 200;
+export const MAX_PINS = 1_000_000;
 
 export function togglePin(pins: Pin[], m: Pick<StoredMessage, "id" | "text" | "role">, now = new Date()): Pin[] {
   if (pins.some((p) => p.id === m.id)) return pins.filter((p) => p.id !== m.id);

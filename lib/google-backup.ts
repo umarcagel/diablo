@@ -1,4 +1,5 @@
 /** Backs up chats, memories and the hand-off pack to the user's Google Drive (folder "Diablo backups"). */
+import { logActivity } from "./activity";
 import { buildHandoff } from "../shared/handoff";
 import { toBase64 } from "../shared/google-api";
 import { kv } from "./storage";
@@ -36,6 +37,11 @@ export async function setAutoBackup(on: boolean): Promise<void> {
 export type DriveBackupResult = { ok: true; files: number; messages: number } | { ok: false; reason: string };
 
 export async function backupToDrive(): Promise<DriveBackupResult> {
+  const r = await backupToDriveInner();
+  void logActivity({ tool: "backup", cat: "backup", ok: r.ok, summary: r.ok ? `Backed up to Google Drive (${r.files} files, ${r.messages} messages)` : `The Google Drive backup did not work: ${r.reason}` });
+  return r;
+}
+async function backupToDriveInner(): Promise<DriveBackupResult> {
   if (!(await getGoogleConfig())) return { ok: false, reason: "Google is not connected yet." };
   try {
     const b = await buildBackup(kv);

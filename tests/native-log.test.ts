@@ -6,4 +6,8 @@ t("two kept", r.length === 2);
 t("fields", r[0].ok === false && r[0].cat === "file" && r[0].size === 5 && r[0].who === "PC" && r[0].where === "device");
 t("bad cat dropped", r[1].cat === undefined && r[1].ok === true);
 t("garbage", parseNativeLog("nope").length === 0 && parseNativeLog("{}").length === 0);
+import { healthLine } from "../shared/native-log";
+const hl = healthLine({ boot: Date.now() - 3 * 3600_000, days: 1, merged: 2 });
+t("health", hl.includes("3 hours ago") && hl.includes("1 day of data use kept") && hl.includes("2 background entries"));
+t("health empty", healthLine({}) === "");
 if (!bad) console.log("✓ native-log");

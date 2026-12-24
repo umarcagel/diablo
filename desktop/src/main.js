@@ -482,11 +482,12 @@ async function nightShiftTick(force) {
   const h = new Date().getHours(); const today = new Date().toDateString();
   if (!force && (h < 1 || h >= 6 || config.data.nsDay === today)) return null;
   let r;
-  try { r = await nightShift().run({ force: !!force }); } catch (e) { logError('night shift', e); return null; }
+  try { r = await nightShift().run({ force: !!force }); } catch (e) { logError('night shift', e); logEvent('Night shift failed: ' + String(e && e.message || e).slice(0, 150), false); return null; }
   if (!r || r.busy) return r;
   const waiting = r.phones.some((p) => !['done', 'nothing new'].includes(p.state));
   if (!waiting || force || h >= 5) config.set('nsDay', today);
   const lines = nightShift().summary(r);
+  try { logEvent(lines[0] || 'Night shift ran', !(r.failed > 0), {}); for (const l of lines.slice(1, 6)) logEvent(l, !/could not/.test(l)); } catch (e) { /* logging never breaks it */ }
   if (r.copied || force) {
     const rep = config.data.report || { at: Date.now(), lines: [] };
     config.set('report', { at: Date.now(), lines: [...lines, ...rep.lines.filter((l) => !/^Night shift/.test(l))] });
@@ -501,7 +502,7 @@ async function nightly(force) {
   let moved = 0;
   if (config.data.tidyOn) { try { moved = jobs.tidy(app.getPath('downloads'), 14).length; } catch (e) { logError('tidy', e); } }
   try { await sidx.build(); } catch (e) { logError('index', e); }
-  try { const pr = await require('./backup-prune').prune({ root: config.receiveDir, trash: (p) => shell.trashItem(p) }); if (pr && pr.removed) logEvent('Moved ' + pr.removed + ' old backup cop' + (pr.removed === 1 ? 'y' : 'ies') + ' to the Recycle Bin'); } catch (e) { logError('backup prune', e); }
+  // Old backup copies are never removed automatically; only you delete data.
   const away = config.peerIds().filter((pid) => Date.now() - (contact[pid] || 0) > 3 * 86400000 && contact[pid]).map((pid) => config.peerName(pid));
   const u = upd ? upd.get() : {};
   const lines = jobs.report({ received: receivedSince, indexFiles: sidx.info().files, indexDocs: sidx.info().docs, moved, freeGb: diskFreeGb(), update: u.state === 'ready' ? u.version : '', phonesAway: away });

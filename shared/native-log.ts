@@ -21,3 +21,13 @@ export function parseNativeLog(raw: unknown): Array<Partial<Act>> {
   }
   return out;
 }
+
+const AGO = (ms: number): string => { const m = Math.round(ms / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} hours ago` : `${Math.round(m / 1440)} days ago`; };
+/** One plain line about the log's own health: when the phone last restarted, how many days of data use are kept, how many background entries were merged. */
+export function healthLine(h: { boot?: number; days?: number; merged?: number }, now = Date.now()): string {
+  const parts: string[] = [];
+  if (typeof h.boot === "number" && h.boot > 0) parts.push(`phone last restarted ${AGO(now - h.boot)}`);
+  if (typeof h.days === "number" && h.days >= 0) parts.push(`${h.days} day${h.days === 1 ? "" : "s"} of data use kept`);
+  if (typeof h.merged === "number") parts.push(`${h.merged} background ${h.merged === 1 ? "entry" : "entries"} added since the app opened`);
+  return parts.length ? parts.join(" · ") : "";
+}

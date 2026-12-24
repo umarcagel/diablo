@@ -175,7 +175,7 @@ export const CLOCK_KINDS: ReadonlyArray<string> = ["time", "date", "list_alarms"
 export const isClockKind = (k: string): boolean => CLOCK_KINDS.includes(k);
 
 // ---------------------------------------------------------------- learning more phrasings
-export const MAX_EXTRA = 300;
+export const MAX_EXTRA = 1_000_000;
 export const MAX_PER_ID = 10;
 
 /** A learned phrasing is safe to keep when it is short, plain words, no numbers, and nothing private. */

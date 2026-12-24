@@ -54,6 +54,7 @@ class DiabloLinkModule : Module() {
       return@Function true
     }
     Function("meterRestore") { json: String -> return@Function Meter.restore(ctx(), json) }
+    Function("logHealth") { -> return@Function "{\"boot\":" + (System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime()) + ",\"days\":" + Meter.dayCount(ctx()) + "}" }
     Function("activityTake") { -> return@Function NativeLog.take(ctx()) }
     Function("activityConfirm") { -> return@Function NativeLog.confirm(ctx()) }
     Function("meterDetails") { -> return@Function Meter.details(ctx()) }

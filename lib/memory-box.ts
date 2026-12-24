@@ -72,7 +72,7 @@ export async function runAutoBackup(force = false): Promise<boolean> {
     const cfg = getConfig();
     if (!cfg.peers.length && !cfg.pcs.length) return false;
     const locked = await lockMemory(pw, true);
-    if (!locked.ok) return false;
+    if (!locked.ok) { void logActivity({ tool: "backup", cat: "backup", ok: false, summary: `The daily locked backup could not be made: ${locked.error}` }); return false; }
     const name = todayName();
     const uri = `${FileSystem.cacheDirectory}${name}`;
     await FileSystem.writeAsStringAsync(uri, locked.blob, { encoding: FileSystem.EncodingType.UTF8 });
@@ -82,7 +82,8 @@ export async function runAutoBackup(force = false): Promise<boolean> {
     await kv.setItem(LAST, String(Date.now()));
     void logActivity({ tool: "backup", cat: "backup", summary: `Made the daily locked backup and sent it to ${cfg.peers.length + cfg.pcs.length} device${cfg.peers.length + cfg.pcs.length === 1 ? "" : "s"}`, size });
     return true;
-  } catch {
+  } catch (e) {
+    void logActivity({ tool: "backup", cat: "backup", ok: false, summary: `The daily locked backup failed: ${e instanceof Error ? e.message.slice(0, 120) : "unknown problem"}` });
     return false;
   }
 }

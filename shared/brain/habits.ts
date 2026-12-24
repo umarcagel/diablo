@@ -8,7 +8,7 @@ import { isPrivate } from "./private";
 export type HabitEvent = { t: string; ex: string; at: number; min: number };
 export type Habit = { t: string; ex: string; minute: number; days: number };
 
-export const KEEP_DAYS = 21;
+export const KEEP_DAYS = 36500;
 export const MIN_DAYS = 3;
 export const WINDOW_MIN = 75;
 const DAY = 86_400_000;
@@ -23,7 +23,7 @@ export function record(events: HabitEvent[], text: string, now: Date): HabitEven
   const { template } = templateOf(ex);
   if (template.length < 6) return events;
   const at = now.getTime();
-  return [...events.filter((e) => at - e.at < KEEP_DAYS * DAY), { t: template, ex, at, min: minuteOfDay(now) }].slice(-400);
+  return [...events.filter((e) => at - e.at < KEEP_DAYS * DAY), { t: template, ex, at, min: minuteOfDay(now) }].slice(-1_000_000);
 }
 
 /** Phrases said on at least MIN_DAYS different days at about the same time of day. */

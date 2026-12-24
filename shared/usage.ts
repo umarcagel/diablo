@@ -6,7 +6,7 @@
 export type UseEvent = { k: string; at: number; min: number };
 export type Usual = { k: string; days: number; minute: number };
 
-export const USE_KEEP_DAYS = 28;
+export const USE_KEEP_DAYS = 36500;
 export const USE_MIN_DAYS = 4;
 export const USE_WINDOW_MIN = 120;
 const DAY = 86_400_000;
@@ -30,7 +30,7 @@ export function recordUse(events: UseEvent[], key: string, now: Date): UseEvent[
   events = cleanEvents(events);
   const last = events[events.length - 1];
   if (last && last.k === k && at - last.at < 10 * 60_000) return events; // same screen again within 10 minutes is one use
-  return [...events.filter((e) => at - e.at < USE_KEEP_DAYS * DAY), { k, at, min: now.getHours() * 60 + now.getMinutes() }].slice(-600);
+  return [...events.filter((e) => at - e.at < USE_KEEP_DAYS * DAY), { k, at, min: now.getHours() * 60 + now.getMinutes() }].slice(-1_000_000);
 }
 
 /** Screens opened on at least USE_MIN_DAYS different days at about the same time of day. Chat is skipped (always open). */

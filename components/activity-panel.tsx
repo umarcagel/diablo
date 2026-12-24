@@ -1,4 +1,4 @@
-import { drainNativeLog } from "@/lib/native-log";
+import { drainNativeLog, logHealthLine } from "@/lib/native-log";
 import { ScreenFade } from "@/components/screen-fade";
 import { MaterialIcons } from "@expo/vector-icons";
 import { SCREEN_PANEL } from "@/constants/screen";
@@ -26,6 +26,7 @@ export function ActivityPanel({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("All");
   const [total, setTotal] = useState({ entries: 0, bytes: 0 });
+  const [health, setHealth] = useState("");
   const busy = useRef(false);
   const searching = query.trim().length > 0 || filter !== "All";
 
@@ -40,6 +41,7 @@ export function ActivityPanel({ onClose }: { onClose: () => void }) {
   }, []);
   const reload = useCallback(async () => {
     await drainNativeLog();
+    setHealth(logHealthLine(0));
     const list = await activityDays(kv);
     const s = await activitySize(kv);
     setDays(list);
@@ -75,6 +77,7 @@ export function ActivityPanel({ onClose }: { onClose: () => void }) {
           <RefreshButton onPress={reload} />
         </View>
         <Text style={styles.hint}>Everything Diablo did, kept on this phone until you clear it. {total.entries ? `${total.entries.toLocaleString("en-US")} entries, ${sizeText(total.bytes)}.` : ""}</Text>
+        {health ? <Text style={styles.hint}>{health}</Text> : null}
         <TextInput value={query} onChangeText={setQuery} placeholder="Search activity" placeholderTextColor="#77736D" style={styles.search} />
         <View style={styles.chips}>
           {FILTERS.map((f) => (

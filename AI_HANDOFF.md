@@ -1050,3 +1050,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.60.0 — background activity log (release 2 of 2, build fix)
 - Native NativeLog.kt (diablo-link and diablo-alarm, same file native-activity.jsonl) appends lines from Xfer.finish, LinkServer range (aggregated), BootReceiver, MeterService alerts, Share, LanScan, LinkService stop, AlarmService, BriefService, Study/Scout/Guardian/Index job services, FileJobs. JS drain: lib/native-log.ts (activityTake -> addEntries -> activityConfirm) on start, AppState active, every 60 s and when the activity panel loads; parser shared/native-log.ts, tests/native-log.test.ts.
+
+## 3.61.0 + Win 1.28.2
+- Activity health line (native logHealth, shared/native-log healthLine, activity-panel). Drive + daily backups log ok/fail. Desktop: backup-prune no longer called (no auto-delete), Night shift logs to PC activity log. Caps removed: MAX_PINS, MAX_SHORTCUTS, MAX_EXTRA, usage/habit events.
