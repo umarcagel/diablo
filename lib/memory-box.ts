@@ -4,7 +4,7 @@ import * as SecureStore from "expo-secure-store";
 
 import { exportActivity, importActivity, logActivity } from "./activity";
 import { METER_KEY, mirrorMeter, restoreMeter } from "./data-meter";
-import { buildMemory, mergeKey, parseMemory, todayName, MEMORY_KEYS } from "../shared/memory-box";
+import { backupGapMs, buildMemory, mergeKey, parseMemory, stampName, MEMORY_KEYS } from "../shared/memory-box";
 import { callAsync } from "./files-api";
 import { getConfig, sendFile, sendToPc } from "./link";
 import { kv } from "./storage";
@@ -13,7 +13,6 @@ const ACT = "diablo.act2.all";
 const PW = "diablo.mem.pw";
 const AUTO = "diablo.mem.auto.v1";
 const LAST = "diablo.mem.last.v1";
-const DAY = 22 * 3600_000;
 
 export type Locked = { ok: true; blob: string } | { ok: false; error: string };
 
@@ -63,27 +62,52 @@ export async function setAutoBackup(on: boolean): Promise<void> { await kv.setIt
 export async function forgetPassword(): Promise<void> { await SecureStore.deleteItemAsync(PW).catch(() => undefined); }
 export const lastBackup = async (): Promise<number> => Number(await kv.getItem(LAST).catch(() => null)) || 0;
 
-/** About once a day: a fresh locked copy goes to the paired PC and phones, so a lost phone never means starting again. */
+const BACKUPS = "backups/";
+const BIG_BACKUPS = 200 * 1048576;
+
+/** The locked copies kept on this phone are never removed by Diablo. When they grow large it says so once a day and waits for you. */
+async function noteBackupSize(): Promise<void> {
+  try {
+    const dir = `${FileSystem.documentDirectory}${BACKUPS}`;
+    let total = 0;
+    for (const n of await FileSystem.readDirectoryAsync(dir)) { const i = await FileSystem.getInfoAsync(`${dir}${n}`); if (i.exists && !i.isDirectory) total += i.size ?? 0; }
+    const day = new Date().toISOString().slice(0, 10);
+    if (total > BIG_BACKUPS && (await kv.getItem("diablo.mem.bigwarn")) !== day) {
+      await kv.setItem("diablo.mem.bigwarn", day);
+      void logActivity({ tool: "backup", cat: "backup", summary: `The locked backup copies kept on this phone now take ${Math.round(total / 1048576)} MB. Diablo never deletes them by itself; tell it if you want the old ones cleared.`, size: total });
+    }
+  } catch { /* nothing to measure yet */ }
+}
+
+/**
+ * A fresh locked copy, about twice a day when other devices are paired and once a day when not. It runs from the app and
+ * also with the app closed (see background-task). The copy is always kept on this phone; paired devices get it through the
+ * send queue, which keeps trying until it arrives. Everything, including every failure, goes to the activity log.
+ */
 export async function runAutoBackup(force = false): Promise<boolean> {
   try {
-    const pw = await SecureStore.getItemAsync(PW);
-    if (!pw || (await kv.getItem(AUTO)) === "off") return false;
-    if (!force && Date.now() - (await lastBackup()) < DAY) return false;
+    const pw = await SecureStore.getItemAsync(PW).catch(() => null);
+    if (!pw) return false; // no password set up yet: the person has not asked for automatic backups
+    if ((await kv.getItem(AUTO)) === "off") return false;
     const cfg = getConfig();
-    if (!cfg.peers.length && !cfg.pcs.length) return false;
+    const targets = cfg.peers.length + cfg.pcs.length;
+    if (!force && Date.now() - (await lastBackup()) < backupGapMs(targets)) return false;
     const locked = await lockMemory(pw, true);
-    if (!locked.ok) { void logActivity({ tool: "backup", cat: "backup", ok: false, summary: `The daily locked backup could not be made: ${locked.error}` }); return false; }
-    const name = todayName();
-    const uri = `${FileSystem.cacheDirectory}${name}`;
+    if (!locked.ok) { void logActivity({ tool: "backup", cat: "backup", ok: false, summary: `The locked backup could not be made: ${locked.error}` }); return false; }
+    const name = stampName();
+    const dir = `${FileSystem.documentDirectory}${BACKUPS}`;
+    await FileSystem.makeDirectoryAsync(dir, { intermediates: true }).catch(() => undefined);
+    const uri = `${dir}${name}`;
     await FileSystem.writeAsStringAsync(uri, locked.blob, { encoding: FileSystem.EncodingType.UTF8 });
     const size = (await FileSystem.getInfoAsync(uri)).exists ? locked.blob.length : 0;
-    for (const p of cfg.peers) await sendFile(p, { uri, name, size }).catch(() => undefined);
+    for (const p of cfg.peers) await sendFile(p, { uri, name, size }).catch((e) => logActivity({ tool: "backup", cat: "backup", ok: false, summary: `Could not hand the backup to a paired phone: ${e instanceof Error ? e.message.slice(0, 100) : "unknown problem"}` }));
     if (cfg.pcs.length) sendToPc("file", name, "", uri, size);
     await kv.setItem(LAST, String(Date.now()));
-    void logActivity({ tool: "backup", cat: "backup", summary: `Made the daily locked backup and sent it to ${cfg.peers.length + cfg.pcs.length} device${cfg.peers.length + cfg.pcs.length === 1 ? "" : "s"}`, size });
+    void logActivity({ tool: "backup", cat: "backup", summary: targets ? `Made a locked backup, kept it on this phone and queued it for ${targets} paired device${targets === 1 ? "" : "s"} (it goes as soon as they can be reached)` : "Made a locked backup and kept it on this phone (no other device is paired yet)", size });
+    void noteBackupSize();
     return true;
   } catch (e) {
-    void logActivity({ tool: "backup", cat: "backup", ok: false, summary: `The daily locked backup failed: ${e instanceof Error ? e.message.slice(0, 120) : "unknown problem"}` });
+    void logActivity({ tool: "backup", cat: "backup", ok: false, summary: `The locked backup failed: ${e instanceof Error ? e.message.slice(0, 120) : "unknown problem"}` });
     return false;
   }
 }

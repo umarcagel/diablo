@@ -1,4 +1,4 @@
-import { buildMemory, isBackupName, mergeKey, parseMemory, todayName, MEMORY_KEYS } from "../shared/memory-box";
+import { backupGapMs, stampName, buildMemory, isBackupName, mergeKey, parseMemory, todayName, MEMORY_KEYS } from "../shared/memory-box";
 let bad = 0;
 const ok = (c: boolean, m: string) => { console.log(c ? "✓" : "✗", m); if (!c) bad++; };
 const m = buildMemory({ "diablo.notes.v1": '[{"id":"a"}]', "diablo.google.token": "SECRET", "diablo.applock.v1": "x", "diablo.brain.facts.v1": "[]" }, "A06", new Date("2026-12-20T10:00:00"));
@@ -9,3 +9,5 @@ ok(mergeKey('[{"id":"a","t":1}]', '[{"id":"a","t":2},{"id":"b"}]') === '[{"id":"
 ok(mergeKey("on", "off") === "on", "single values already here are kept");
 ok(todayName(new Date("2026-12-20T10:00:00")) === "Diablo memory backup 2026-12-20.dmem" && isBackupName(todayName()) && !isBackupName("photo.jpg") && MEMORY_KEYS.includes("diablo.lessons.v1"), "names");
 if (bad) process.exit(1);
+ok(stampName(new Date("2026-12-20T09:05:00")) === "Diablo memory backup 2026-12-20 0905.dmem" && isBackupName(stampName()), "stamp name");
+ok(backupGapMs(2) === 10 * 3600_000 && backupGapMs(0) === 20 * 3600_000, "backup gap");

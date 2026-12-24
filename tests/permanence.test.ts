@@ -17,4 +17,10 @@ ok(/MAX_RECEIVED = 1_000_000/.test(read("shared/link.ts")), "received list is ne
 ok(read("shared/memory-box.ts").includes("diablo.meter.history.v1"), "data history is in the locked backup");
 const q = read("modules/diablo-link/android/src/main/java/expo/modules/diablolink/LinkQueue.kt");
 ok(/KEEP_MS = Long\.MAX_VALUE/.test(q), "waiting items are not dropped by age");
+const mb = read("lib/memory-box.ts");
+ok(!/deleteAsync|unlink/.test(mb), "locked backup copies on the phone are never deleted by Diablo");
+ok(/never deletes them by itself/.test(mb), "large backup folder asks instead of deleting");
+ok(!/backup-prune/.test(read("desktop/src/main.js")), "the PC does not move old backups to the Recycle Bin by itself");
+ok(/registerHeadlessTask\("DiabloBackup"/.test(read("lib/background-task.ts")) && /background-task/.test(read("index.js")) && /"main": "index\.js"/.test(read("package.json")), "the background backup task is registered at app start");
+ok(/DiabloBackup/.test(read("modules/diablo-alarm/android/src/main/java/expo/modules/diabloalarm/BackupJob.kt")) && /BackupHeadlessService/.test(read("modules/diablo-alarm/android/src/main/AndroidManifest.xml")), "native side of the background backup is declared");
 process.exit(bad ? 1 : 0);

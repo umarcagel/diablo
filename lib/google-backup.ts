@@ -70,7 +70,7 @@ export async function maybeAutoBackup(): Promise<void> {
   try {
     if (!(await autoBackupOn())) return;
     const last = await lastBackupAt();
-    if (last && Date.now() - Date.parse(last) < 20 * 3600 * 1000) return;
+    if (last && Date.now() - Date.parse(last) < 10 * 3600 * 1000) return;
     await backupToDrive();
   } catch {
     /* best effort */

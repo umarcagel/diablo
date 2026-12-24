@@ -37,6 +37,9 @@ class DiabloAlarmModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("DiabloAlarm")
 
+    Function("backupEnsure") { -> return@Function Backup.ensure(ctx()) }
+    Function("backupScheduled") { -> return@Function Backup.scheduled(ctx()) }
+
     Function("canScheduleExact") {
       val am = ctx().getSystemService(Context.ALARM_SERVICE) as AlarmManager
       return@Function Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()

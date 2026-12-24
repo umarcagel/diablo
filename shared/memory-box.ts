@@ -47,4 +47,8 @@ export function mergeKey(local: string | null, incoming: string): string {
 }
 
 export const todayName = (now: Date = new Date()): string => `Diablo memory backup ${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}.dmem`;
-export const isBackupName = (n: string): boolean => /^Diablo memory backup \d{4}-\d{2}-\d{2}\.dmem$/.test(n);
+/** Name of one backup copy: the date and the time, so two backups on one day never replace each other. */
+export const stampName = (now: Date = new Date()): string => `Diablo memory backup ${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")} ${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}.dmem`;
+export const isBackupName = (n: string): boolean => /^Diablo memory backup \d{4}-\d{2}-\d{2}( \d{4})?\.dmem$/.test(n);
+/** How long to wait between automatic backups: about twice a day when other devices are paired, once a day otherwise. */
+export const backupGapMs = (targets: number): number => (targets > 0 ? 10 : 20) * 3600_000;

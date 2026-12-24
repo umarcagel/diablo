@@ -69,6 +69,7 @@ import { DataMeterPanel } from "@/components/data-meter-panel";
 import { DevicesPanel } from "@/components/devices-panel";
 import { dataReply, ensureMeter, meterTapped } from "@/lib/data-meter";
 import { drainNativeLog } from "@/lib/native-log";
+import { ensureBackgroundBackup } from "@/lib/background-backup";
 import { DocViewer } from "@/components/doc-viewer";
 import { FileViewer, type ViewItem } from "@/components/file-viewer";
 import { docKind } from "@/shared/docs";
@@ -310,6 +311,7 @@ export default function HomeScreen() {
   const [devicesOpen, setDevicesOpen] = useState(false);
   useEffect(() => {
     ensureMeter();
+    void ensureBackgroundBackup();
     void drainNativeLog();
     const go = () => { if (meterTapped()) setMeterOpen(true); };
     go();

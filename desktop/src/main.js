@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, Tray, Menu, Notification, dialog, ipcMain, shell, nativeImage, safeStorage, clipboard, globalShortcut, screen } = require('electron');
+const { app, BrowserWindow, Tray, Menu, Notification, dialog, ipcMain, shell, nativeImage, safeStorage, clipboard, globalShortcut, screen, powerSaveBlocker } = require('electron');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
 const path = require('path');
@@ -395,13 +395,7 @@ function nightShift() {
     peers: () => config.peerIds().map((pid) => ({ pid, name: config.peerName(pid), kind: config.peerKind(pid) })),
     status: (pid) => (presence ? presence.status(pid) : {}),
     destRoot: () => config.receiveDir,
-    shrink: async (f) => {
-      const before = fs.statSync(f).size; const img = nativeImage.createFromPath(f); if (img.isEmpty()) return null;
-      const sz = img.getSize(); const k = Math.min(1, 3000 / Math.max(sz.width, sz.height));
-      const out = (k < 1 ? img.resize({ width: Math.round(sz.width * k), height: Math.round(sz.height * k), quality: 'best' }) : img).toJPEG(85);
-      if (!/\.jpe?g$/i.test(f) || out.length > before * 0.7) return null;
-      fs.writeFileSync(f, out); return { saved: before - out.length };
-    },
+    freeBytes: () => { try { const st = fs.statfsSync(config.receiveDir); return st.bavail * st.bsize; } catch (e) { return -1; } },
     minBat: 30,
   });
   return nightShiftObj;
@@ -477,21 +471,41 @@ async function protectionCheck() {
   return pcsec.summarize(j);
 }
 function diskFreeGb() { try { const s = fs.statfsSync(app.getPath('home')); return Math.round((s.bavail * s.bsize) / 1073741824 * 10) / 10; } catch (e) { return undefined; } }
+// Night shift runs from midnight to 5 AM, at least three passes: one in each of the slots 0-2 AM, 2-4 AM and 4-5 AM.
+// A pass that could not finish (phone away, PC disk full) is tried again at the next 15-minute check in the same slot.
+let nsBlocker = null;
+function nsAwake(on) {
+  try {
+    if (on && nsBlocker === null) nsBlocker = powerSaveBlocker.start('prevent-app-suspension');
+    else if (!on && nsBlocker !== null) { powerSaveBlocker.stop(nsBlocker); nsBlocker = null; }
+  } catch (e) { /* ignore */ }
+}
 async function nightShiftTick(force) {
-  if (config.data.nightShiftOff && !force) return null;
-  const h = new Date().getHours(); const today = new Date().toDateString();
-  if (!force && (h < 1 || h >= 6 || config.data.nsDay === today)) return null;
+  if (config.data.nightShiftOff && !force) { nsAwake(false); return null; }
+  const now = new Date(); const h = now.getHours(); const today = now.toDateString();
+  const inWindow = h >= 0 && h < 5;
+  // Keep the PC awake from 11 PM so it does not go to sleep before the work starts.
+  nsAwake(h >= 23 || inWindow);
+  if (!force && !inWindow) return null;
+  const slot = h < 2 ? 0 : h < 4 ? 1 : 2;
+  const done = (config.data.nsDone && config.data.nsDone.day === today) ? config.data.nsDone.slots : [];
+  if (!force && done.includes(slot)) return null;
   let r;
   try { r = await nightShift().run({ force: !!force }); } catch (e) { logError('night shift', e); logEvent('Night shift failed: ' + String(e && e.message || e).slice(0, 150), false); return null; }
   if (!r || r.busy) return r;
   const waiting = r.phones.some((p) => !['done', 'nothing new'].includes(p.state));
-  if (!waiting || force || h >= 5) config.set('nsDay', today);
+  if (!force && (!waiting || h === 4)) config.set('nsDone', { day: today, slots: [...done, slot] });
   const lines = nightShift().summary(r);
-  try { logEvent(lines[0] || 'Night shift ran', !(r.failed > 0), {}); for (const l of lines.slice(1, 6)) logEvent(l, !/could not/.test(l)); } catch (e) { /* logging never breaks it */ }
-  if (r.copied || force) {
+  const key = today + ':' + slot;
+  const firstOfSlot = config.data.nsLogged !== key;
+  if (r.copied || r.failed || force || firstOfSlot) {
+    config.set('nsLogged', key);
+    try { logEvent(lines[0] || 'Night shift ran', !(r.failed > 0), {}); for (const l of lines.slice(1, 8)) logEvent(l, !/could not|paused|nothing is shared|nearly full/.test(l)); } catch (e) { /* logging never breaks it */ }
+  }
+  if (r.copied || force || r.diskFull) {
     const rep = config.data.report || { at: Date.now(), lines: [] };
-    config.set('report', { at: Date.now(), lines: [...lines, ...rep.lines.filter((l) => !/^Night shift/.test(l))] });
-    notify('Night shift', lines[0]);
+    config.set('report', { at: Date.now(), lines: [...lines, ...rep.lines.filter((l) => !/^Night shift|videos? on the phone|safely on the PC/.test(l))] });
+    notify('Night shift', r.diskFull ? 'The PC disk is nearly full, so Night shift paused. Free some space and it will carry on.' : lines[0]);
     if (win && !win.isDestroyed()) win.webContents.send('recent');
   }
   return r;
