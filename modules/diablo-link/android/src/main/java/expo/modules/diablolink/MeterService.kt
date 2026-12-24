@@ -48,6 +48,7 @@ class MeterService : Service() {
   private var lastFlush = 0L
   private val pending = LongArray(4)
   private var shownSpeed = -1L
+  private val recent = java.util.ArrayDeque<Long>()   // the last few seconds, so a short burst of traffic stays readable
   private var running = false
 
   private val tick = object : Runnable {
@@ -112,7 +113,8 @@ class MeterService : Service() {
         Meter.pushLive((dr / secs).toLong(), (dt / secs).toLong())
         shownSpeed = bps
         show(bps, (dr / secs).toLong(), (dt / secs).toLong())
-        SpeedOverlay.show(this, Meter.icon(bps))
+        recent.addLast(bps); while (recent.size > 3) recent.removeFirst()
+        SpeedOverlay.show(this, Meter.bar(recent.maxOrNull() ?: bps))
       }
     }
     lastRx = rx; lastTx = tx; lastMr = mr; lastMt = mt; lastAt = now
@@ -147,7 +149,7 @@ class MeterService : Service() {
   private fun show(bps: Long, rx: Long, tx: Long) {
     val t = Meter.today(this)
     val body: String? = if (Meter.details(this)) "Today: Wi-Fi ${Meter.bytes(t[0] + t[1])} · Mobile ${Meter.bytes(t[2] + t[3])}" else null
-    (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(ID, notification(Meter.icon(bps), "↓ ${Meter.speed(rx)}   ↑ ${Meter.speed(tx)}", body))
+    (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(ID, notification(Meter.bar(recent.maxOrNull() ?: bps), "↓ ${Meter.speed(rx)}   ↑ ${Meter.speed(tx)}", body))
   }
 
   private fun notification(iconText: String, title: String, text: String?): Notification {

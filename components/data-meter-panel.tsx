@@ -179,7 +179,7 @@ export function DataMeterPanel({ onClose }: { onClose: () => void }) {
             <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.label}>Speed on the status bar</Text>
-                <Text style={styles.hint}>Draws the speed number right on the status bar, big and always there. Other notifications cannot hide it.</Text>
+                <Text style={styles.hint}>Draws the speed right on the status bar, in simple units (0, 5 KB, 0.1 MB, 1.2 MB). It is how much is moving each second. Other notifications cannot hide it.</Text>
               </View>
               <Switch accessibilityLabel="Show the speed on the status bar" value={ov.on && ov.can} onValueChange={(v) => { if (v && !ov.can) openOverlaySettings(); else changeOv({ on: v }); }} />
             </View>

@@ -95,6 +95,18 @@ object Meter {
   }
   fun speed(bps: Long): String = bytes(bps) + "/s"
 
+  /** The status bar text: 0, <1 KB, 5 KB, 0.1 MB, 1.2 MB, 15 MB. Simple units spelled out; small traffic still shows. */
+  fun bar(bps: Long): String {
+    if (bps <= 0) return "0"
+    if (bps < 1024) return "<1 KB"
+    val kb = Math.round(bps / 1024.0)
+    if (kb < 100) return "$kb KB"
+    val mb = bps / 1048576.0
+    if (mb < 10) return String.format(java.util.Locale.US, "%.1f", mb).removeSuffix(".0") + " MB"
+    if (mb < 1000) return "${Math.round(mb)} MB"
+    return String.format(java.util.Locale.US, "%.1f", mb / 1024.0).removeSuffix(".0") + " GB"
+  }
+
   /** Four characters at most, for the status bar: 0, 512B, 87K, 1.2M. */
   fun icon(bps: Long): String {
     val d = bps.toDouble()

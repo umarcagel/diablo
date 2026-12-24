@@ -1,6 +1,6 @@
 {
   "name": "diablo",
-  "version": "3.58.3",
+  "version": "3.58.4",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {

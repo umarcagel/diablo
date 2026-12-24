@@ -1040,3 +1040,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.58.3 / Win 1.28.1 — fixes
 - Bug: lib/phone-control.ts nativeFor only searched DiabloAlarm and DiabloFiles, so callAsync("shareStart"/"shareStop"/"lanScan") (DiabloLink) always failed. nativeFor now also searches DiabloLink; tests/native-names.test.ts checks every callAsync name exists in some Kotlin module.
 - LanScan probes port 8765 and flags Diablo devices (Connect opens Devices). PC: src/neticon.js draws an optional tray speed icon (setting in meter section, default off).
+
+## 3.58.4 — simpler status-bar numbers
+- Meter.bar(bps): 0 / <1 KB / n KB (<100 KB) / x.x MB (<10) / n MB / GB; MeterService keeps the max of the last 3 seconds (recent deque) for overlay and fallback icon; pull-down card text unchanged. Kotlin CI-compiled only.
