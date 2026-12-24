@@ -11,6 +11,9 @@ class BootReceiver : BroadcastReceiver() {
     val a = intent?.action ?: return
     if (a != Intent.ACTION_BOOT_COMPLETED && a != Intent.ACTION_MY_PACKAGE_REPLACED) return
     try {
+      NativeLog.add(context, "boot", "phone", true, if (a == Intent.ACTION_BOOT_COMPLETED) "The phone restarted. Data meter has ${Meter.dayCount(context)} days saved." else "Diablo was updated. Data meter has ${Meter.dayCount(context)} days saved.")
+    } catch (e: Exception) {}
+    try {
       LinkConfig.init(context)
       if (Meter.on(context)) MeterService.start(context)
       if (LinkConfig.on()) ContextCompat.startForegroundService(context, Intent(context, LinkService::class.java).setAction(LinkService.ACTION_START))

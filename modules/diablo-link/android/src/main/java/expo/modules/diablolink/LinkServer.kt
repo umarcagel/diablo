@@ -427,7 +427,9 @@ object LinkServer {
             var skip = from
             while (skip > 0) { val s = fi.skip(skip); if (s <= 0) break; skip -= s }
             val buf = ByteArray(LinkCrypto.FRAME)
-            while (left > 0) { val n = fi.read(buf, 0, minOf(buf.size.toLong(), left).toInt()); if (n <= 0) break; w.write(buf, 0, n); left -= n }
+            var sent = 0L
+            while (left > 0) { val n = fi.read(buf, 0, minOf(buf.size.toLong(), left).toInt()); if (n <= 0) break; w.write(buf, 0, n); left -= n; sent += n }
+            NativeLog.range(ctx, f.name, from, sent)
           }
           w.end()
         }

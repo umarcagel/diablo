@@ -9,6 +9,9 @@ class GuardianJobService : JobService() {
     Thread {
       try {
         Guardian.runPeriodic(applicationContext)
+        NativeLog.add(applicationContext, "Guardian", "other", true, "Diablo checked on things in the background.")
+      } catch (e: Throwable) {
+        NativeLog.add(applicationContext, "Guardian", "other", false, "The background check failed: " + (e.message ?: "unknown problem"))
       } finally {
         jobFinished(params, false)
       }

@@ -54,6 +54,8 @@ class DiabloLinkModule : Module() {
       return@Function true
     }
     Function("meterRestore") { json: String -> return@Function Meter.restore(ctx(), json) }
+    Function("activityTake") { -> return@Function NativeLog.take(ctx()) }
+    Function("activityConfirm") { -> return@Function NativeLog.confirm(ctx()) }
     Function("meterDetails") { -> return@Function Meter.details(ctx()) }
     Function("meterSetDetails") { on: Boolean -> Meter.setDetails(ctx(), on); return@Function true }
     Function("meterTapped") { -> return@Function Meter.takeTapped(ctx()) }

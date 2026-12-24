@@ -46,8 +46,9 @@ class IndexJobService : JobService() {
     Thread {
       var more = false
       try {
-        if (PhoneControl.hasAllFiles()) more = FileIndex.refreshBlocking(applicationContext, true) > 0
+        if (PhoneControl.hasAllFiles()) { more = FileIndex.refreshBlocking(applicationContext, true) > 0; NativeLog.add(applicationContext, "Files", "file", true, "The file list was refreshed in the background.") }
       } catch (e: Throwable) {
+        NativeLog.add(applicationContext, "Files", "file", false, "Refreshing the file list failed: " + (e.message ?: "unknown problem"))
         // the next run tries again
       } finally {
         jobFinished(params, more)

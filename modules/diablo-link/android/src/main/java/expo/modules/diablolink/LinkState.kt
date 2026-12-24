@@ -16,7 +16,19 @@ object Xfer {
   val done = AtomicLong(0)
   fun begin(n: String, t: Long, d: String = "send", w: String = "") { name = n; total = t; dir = d; who = w; done.set(0); active = true }
   fun add(n: Int) { done.addAndGet(n.toLong()) }
-  fun finish() { active = false }
+  fun finish() {
+    val was = active
+    active = false
+    if (!was) return
+    try {
+      val n = name; val t = total; val d = done.get(); val w = who; val send = dir != "receive"
+      val peer = if (w.isBlank()) "the PC" else w
+      val whole = t <= 0 || d >= t
+      val text = if (whole) (if (send) "Sent $n (${Fmt.size(d)}) to $peer" else "Received $n (${Fmt.size(d)}) from $peer")
+        else (if (send) "Sending $n to $peer stopped after ${Fmt.size(d)} of ${Fmt.size(t)}" else "Receiving $n from $peer stopped after ${Fmt.size(d)} of ${Fmt.size(t)}")
+      NativeLog.add(LinkConfig.ctxApp, if (send) "send" else "receive", "file", whole, text, d, w)
+    } catch (e: Exception) {}
+  }
   fun json(): String = JSONObject().put("name", name).put("total", total).put("done", done.get()).put("active", active).put("dir", dir).put("who", who).toString()
 }
 

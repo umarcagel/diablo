@@ -8,7 +8,9 @@ class StudyJobService : JobService() {
     Thread {
       try {
         Study.runOnce(applicationContext, false)
+        NativeLog.add(applicationContext, "Study", "ai", true, "Diablo's background learning ran.")
       } catch (e: Throwable) {
+        NativeLog.add(applicationContext, "Study", "ai", false, "Background learning failed: " + (e.message ?: "unknown problem"))
         // the next run tries again
       } finally {
         jobFinished(params, false)

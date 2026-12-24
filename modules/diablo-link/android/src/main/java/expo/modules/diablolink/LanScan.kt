@@ -114,6 +114,7 @@ object LanScan {
       if (ip == gateway) o.put("router", true)
     }
     list.sortBy { it.getString("ip").substringAfterLast('.').toInt() }
+    NativeLog.add(c, "wifi-scan", "device", true, "Scanned the Wi-Fi: ${list.size} devices answered")
     return JSONObject().put("ok", true).put("me", me.first).put("devices", JSONArray(list)).toString()
   }
 }

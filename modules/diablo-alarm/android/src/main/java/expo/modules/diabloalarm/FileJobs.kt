@@ -100,7 +100,9 @@ object FileJobs {
         val out = if (kind == "zip") runZip(app, job, srcs, name) else runTransfer(app, job, srcs, dest!!, kind == "copy", policy)
         job.result = out
         job.state = if (job.cancel) "cancelled" else "done"
+        NativeLog.add(app, "Files", "file", !job.cancel, (if (job.cancel) "A file " else "A file ") + kind + (if (job.cancel) " was cancelled." else " finished."))
       } catch (e: Exception) {
+        NativeLog.add(app, "Files", "file", false, "A file " + kind + " did not finish: " + (e.message ?: "unknown problem"))
         job.result = JSONObject().put("error", "It did not finish: " + (e.message ?: "unknown problem")).toString()
         job.state = "failed"
       } finally {

@@ -139,6 +139,7 @@ class MeterService : Service() {
     val text = if (level >= 100) "You have used your data plan: ${Meter.bytes(used)} of ${Meter.bytes(p.optLong("limit"))}." else "You have used 80% of your data plan: ${Meter.bytes(used)} of ${Meter.bytes(p.optLong("limit"))}."
     val b = NotificationCompat.Builder(this, ALERT_CHANNEL).setSmallIcon(applicationInfo.icon).setContentTitle(if (level >= 100) "Data plan used up" else "Data plan almost used").setContentText(text).setAutoCancel(true).setContentIntent(open())
     (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(ALERT_ID, b.build())
+    NativeLog.add(this, "data-plan", "phone", true, text)
   }
 
   private fun open(): PendingIntent? {

@@ -68,6 +68,7 @@ import { ActivityPanel } from "@/components/activity-panel";
 import { DataMeterPanel } from "@/components/data-meter-panel";
 import { DevicesPanel } from "@/components/devices-panel";
 import { dataReply, ensureMeter, meterTapped } from "@/lib/data-meter";
+import { drainNativeLog } from "@/lib/native-log";
 import { DocViewer } from "@/components/doc-viewer";
 import { FileViewer, type ViewItem } from "@/components/file-viewer";
 import { docKind } from "@/shared/docs";
@@ -309,10 +310,12 @@ export default function HomeScreen() {
   const [devicesOpen, setDevicesOpen] = useState(false);
   useEffect(() => {
     ensureMeter();
+    void drainNativeLog();
     const go = () => { if (meterTapped()) setMeterOpen(true); };
     go();
-    const sub = AppState.addEventListener("change", (st) => { if (st === "active") setTimeout(go, 150); });
-    return () => sub.remove();
+    const sub = AppState.addEventListener("change", (st) => { if (st === "active") { setTimeout(go, 150); void drainNativeLog(); } });
+    const timer = setInterval(() => { if (AppState.currentState === "active") void drainNativeLog(); }, 60_000);
+    return () => { sub.remove(); clearInterval(timer); };
   }, []);
   const [securityOpen, setSecurityOpen] = useState(false);
   const [chatsOpen, setChatsOpen] = useState(false);

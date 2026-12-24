@@ -55,6 +55,7 @@ class BriefService : Service() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     val kind = intent?.getStringExtra(EXTRA_KIND) ?: "brief"
     val text = intent?.getStringExtra(EXTRA_TEXT) ?: ""
+    NativeLog.add(applicationContext, "Briefing", "alarm", true, if (kind == "evening") "The evening look-ahead was read out." else "The morning briefing was read out.")
     val n = note(if (kind == "evening") "Diablo evening look-ahead" else "Diablo briefing")
     try {
       if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) else startForeground(NOTIFICATION_ID, n)

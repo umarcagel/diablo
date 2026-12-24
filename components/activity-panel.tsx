@@ -1,3 +1,4 @@
+import { drainNativeLog } from "@/lib/native-log";
 import { ScreenFade } from "@/components/screen-fade";
 import { MaterialIcons } from "@expo/vector-icons";
 import { SCREEN_PANEL } from "@/constants/screen";
@@ -38,6 +39,7 @@ export function ActivityPanel({ onClose }: { onClose: () => void }) {
     } finally { busy.current = false; }
   }, []);
   const reload = useCallback(async () => {
+    await drainNativeLog();
     const list = await activityDays(kv);
     const s = await activitySize(kv);
     setDays(list);

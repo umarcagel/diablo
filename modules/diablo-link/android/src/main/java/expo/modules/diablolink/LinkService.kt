@@ -147,6 +147,7 @@ class LinkService : Service() {
     tickHandler.post(object : Runnable {
       override fun run() {
         if (!ticking) return
+        NativeLog.flushRanges(applicationContext, false)
         val active = Xfer.active
         if (active || wasActive) refresh(applicationContext)
         wasActive = active
@@ -169,6 +170,8 @@ class LinkService : Service() {
   }
 
   override fun onDestroy() {
+    NativeLog.flushRanges(this, true)
+    NativeLog.add(this, "connection", "device", true, "The connection service stopped")
     ticking = false
     NewFileWatcher.stop(this)
     try { netCb?.let { (getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).unregisterNetworkCallback(it) } } catch (e: Exception) {}

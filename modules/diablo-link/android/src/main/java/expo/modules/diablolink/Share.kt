@@ -16,6 +16,7 @@ object Share {
   private var token = ""
   private var until = 0L
   private var apk: File? = null
+  private var appCtx: Context? = null
 
   /** The phone's own address on the Wi-Fi or hotspot it is using, or "". */
   fun localIp(): String {
@@ -49,6 +50,7 @@ object Share {
     if (!f.exists()) return JSONObject().put("ok", false).put("error", "Diablo's app file could not be found.").toString()
     if (!info.splitSourceDirs.isNullOrEmpty()) return JSONObject().put("ok", false).put("error", "This copy of Diablo is made of several parts and cannot be shared this way. Install it from the download link once, then it can.").toString()
     apk = f
+    appCtx = c.applicationContext
     val ss = ServerSocket(0, 8)
     server = ss
     val bytes = ByteArray(8); SecureRandom().nextBytes(bytes)
@@ -68,6 +70,7 @@ object Share {
       try { Thread.sleep(10 * 60_000L + 2000) } catch (e: Throwable) {}
       synchronized(Share) { if (server === ss) stop() }
     }.also { it.isDaemon = true }.start()
+    NativeLog.add(c, "share", "device", true, "Started sharing Diablo to a nearby phone (closes in 10 minutes)")
     return JSONObject().put("ok", true).put("url", "http://$ip:${ss.localPort}/$t").put("size", f.length()).put("minutes", 10).toString()
   }
 
@@ -95,8 +98,8 @@ object Share {
         if (f == null || !f.exists()) { reply(out, 404, "text/plain", "Not found".toByteArray()); return }
         val head = "HTTP/1.1 200 OK\r\nContent-Type: application/vnd.android.package-archive\r\nContent-Length: ${f.length()}\r\nContent-Disposition: attachment; filename=\"Diablo-AI.apk\"\r\nConnection: close\r\n\r\n"
         out.write(head.toByteArray())
-        f.inputStream().use { it.copyTo(out, 64 * 1024) }
-        out.flush()
+        var sent = 0L
+        try { f.inputStream().use { sent = it.copyTo(out, 64 * 1024) }; out.flush() } finally { NativeLog.add(appCtx, "share", "file", sent >= f.length(), if (sent >= f.length()) "A nearby phone downloaded Diablo (${Fmt.size(sent)})" else "A nearby phone started downloading Diablo but it stopped at ${Fmt.size(sent)}", sent) }
       }
       else -> reply(out, 404, "text/plain", "Not found".toByteArray())
     }

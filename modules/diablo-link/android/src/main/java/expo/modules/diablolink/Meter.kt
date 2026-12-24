@@ -117,6 +117,8 @@ object Meter {
     return n
   }
 
+  fun dayCount(c: Context): Int = synchronized(lock) { recover(c); daysFromPrefs(c).size }
+
   fun today(c: Context): LongArray = synchronized(lock) { recover(c); read(c, dayKey()) }
 
   /** {"ok":true,"days":{"2026-12-23":[wr,wt,mr,mt],...}} */

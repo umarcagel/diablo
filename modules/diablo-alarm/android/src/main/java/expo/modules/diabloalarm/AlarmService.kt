@@ -98,14 +98,16 @@ class AlarmService : Service() {
         return START_NOT_STICKY
       }
       ACTION_STOP -> {
+        NativeLog.add(applicationContext, "Alarm", "alarm", true, "The alarm was stopped.")
         dismissWithBriefing()
         return START_NOT_STICKY
       }
       ACTION_SNOOZE -> {
+        NativeLog.add(applicationContext, "Alarm", "alarm", true, "The alarm was snoozed.")
         if (SnoozeRules.left(this, currentId)) finishRinging(true)
         return START_NOT_STICKY
       }
-      else -> beginRinging(intent?.getStringExtra("id") ?: "")
+      else -> { NativeLog.add(applicationContext, "Alarm", "alarm", true, "An alarm started ringing."); beginRinging(intent?.getStringExtra("id") ?: "") }
     }
     return START_NOT_STICKY
   }
