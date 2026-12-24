@@ -18,7 +18,6 @@ import java.util.Calendar
  */
 object Meter {
   private const val PREFS = "diablo_meter"
-  private const val KEEP_DAYS = 400
   private val lock = Any()
 
   /** Last 60 seconds of traffic, newest last: [received, sent] per second. */
@@ -45,28 +44,86 @@ object Meter {
     return LongArray(4) { p.getOrNull(it)?.toLongOrNull() ?: 0L }
   }
 
-  /** Adds traffic to today: [wifi received, wifi sent, mobile received, mobile sent]. */
+  // ---- permanence: every day is kept for good. Two copies: SharedPreferences and a file; either one repairs the other.
+  private var recovered = false
+  private fun file(c: Context) = java.io.File(c.applicationContext.filesDir, "meter-days.json")
+  private fun daysFromPrefs(c: Context): Map<String, LongArray> {
+    val m = HashMap<String, LongArray>()
+    for ((k, v) in prefs(c).all) if (k.startsWith("d.") && v is String) { val p = v.split(","); m[k.substring(2)] = LongArray(4) { p.getOrNull(it)?.toLongOrNull() ?: 0L } }
+    return m
+  }
+  private fun daysFromFile(c: Context): Map<String, LongArray> {
+    val m = HashMap<String, LongArray>()
+    for (f in listOf(file(c), java.io.File(file(c).path + ".bak"))) {
+      try {
+        if (!f.exists()) continue
+        val o = JSONObject(f.readText())
+        for (k in o.keys()) { val a = o.getJSONArray(k); val cur = m[k] ?: LongArray(4); for (i in 0..3) cur[i] = maxOf(cur[i], a.optLong(i, 0L)); m[k] = cur }
+      } catch (e: Throwable) {}
+    }
+    return m
+  }
+  /** Puts back any day that one copy has and the other lost (the larger number wins, so nothing shrinks). */
+  private fun recover(c: Context) {
+    if (recovered) return
+    recovered = true
+    val p = daysFromPrefs(c); val f = daysFromFile(c)
+    val e = prefs(c).edit(); var changed = false
+    for ((k, v) in f) { val cur = p[k]; if (cur == null || (0..3).any { v[it] > cur[it] }) { val m = LongArray(4) { maxOf(v[it], cur?.get(it) ?: 0L) }; e.putString("d.$k", m.joinToString(",")); changed = true } }
+    if (changed) e.apply()
+  }
+  private fun writeFile(c: Context) {
+    try {
+      val o = JSONObject(); for ((k, v) in daysFromPrefs(c)) o.put(k, JSONArray(v.toList()))
+      val f = file(c); val tmp = java.io.File(f.path + ".tmp")
+      tmp.writeText(o.toString())
+      val bak = java.io.File(f.path + ".bak")
+      if (f.exists() && (!bak.exists() || System.currentTimeMillis() - bak.lastModified() > 24 * 3600_000L)) f.copyTo(bak, true)
+      tmp.renameTo(f)
+    } catch (e: Throwable) {}
+  }
+
+  /** Adds traffic to today: [wifi received, wifi sent, mobile received, mobile sent]. Nothing is ever deleted. */
   fun add(c: Context, v: LongArray) {
     if (v.all { it == 0L }) return
     synchronized(lock) {
+      recover(c)
       val k = dayKey()
       val cur = read(c, k)
       for (i in 0..3) cur[i] += v[i]
-      val e = prefs(c).edit().putString("d.$k", cur.joinToString(","))
-      // Forget days older than KEEP_DAYS.
-      val old = Calendar.getInstance().also { it.add(Calendar.DAY_OF_YEAR, -KEEP_DAYS) }
-      val cut = dayKey(old)
-      for (key in prefs(c).all.keys) if (key.startsWith("d.") && key.substring(2) < cut) e.remove(key)
-      e.apply()
+      prefs(c).edit().putString("d.$k", cur.joinToString(",")).commit()
+      writeFile(c)
     }
   }
 
-  fun today(c: Context): LongArray = synchronized(lock) { read(c, dayKey()) }
+  /** Merges days from a backup: the larger number for each day wins. Returns how many days changed. */
+  fun restore(c: Context, json: String): Int {
+    var n = 0
+    synchronized(lock) {
+      recover(c)
+      try {
+        val o = JSONObject(json); val days = if (o.has("days")) o.getJSONObject("days") else o
+        val e = prefs(c).edit()
+        for (k in days.keys()) {
+          if (!Regex("\\d{4}-\\d{2}-\\d{2}").matches(k)) continue
+          val a = days.getJSONArray(k); val cur = read(c, k); var ch = false
+          for (i in 0..3) { val x = a.optLong(i, 0L); if (x > cur[i]) { cur[i] = x; ch = true } }
+          if (ch) { e.putString("d.$k", cur.joinToString(",")); n++ }
+        }
+        e.commit()
+      } catch (x: Throwable) {}
+      writeFile(c)
+    }
+    return n
+  }
+
+  fun today(c: Context): LongArray = synchronized(lock) { recover(c); read(c, dayKey()) }
 
   /** {"ok":true,"days":{"2026-12-23":[wr,wt,mr,mt],...}} */
   fun stats(c: Context): String {
     val days = JSONObject()
     synchronized(lock) {
+      recover(c)
       for ((k, v) in prefs(c).all) if (k.startsWith("d.") && v is String) days.put(k.substring(2), JSONArray(v.split(",").map { it.toLongOrNull() ?: 0L }))
     }
     return JSONObject().put("ok", true).put("days", days).put("on", on(c)).put("plan", plan(c)).toString()

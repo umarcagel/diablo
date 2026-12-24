@@ -12,7 +12,7 @@ import java.io.FileOutputStream
  * other phone can be reached, carrying a half-sent file on from where it stopped.
  */
 object LinkQueue {
-  private const val KEEP_MS = 30L * 24 * 3600 * 1000
+  private const val KEEP_MS = Long.MAX_VALUE / 4   // waiting items are never dropped by age
   private val wake = Object()
   @Volatile private var nudged = false
   @Volatile private var running = false

@@ -86,14 +86,8 @@ export function nativeVoid(name: string, ...args: unknown[]): void {
   call(name, ...args);
 }
 
-/** Quietly empties recycle items older than 30 days (only if file access was granted). */
-export function purgeOldRecycle(): void {
-  try {
-    if (native() && nativeBool("hasAllFiles")) call("purgeRecycle", 30);
-  } catch {
-    /* best effort */
-  }
-}
+/** Kept for old callers. Nothing in the recycle folder is ever emptied by itself any more: only you empty it. */
+export function purgeOldRecycle(): void { /* intentionally does nothing */ }
 
 const INDEX_OFF_KEY = "diablo.index.off";
 

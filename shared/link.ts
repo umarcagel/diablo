@@ -75,7 +75,7 @@ export function toggleShared(roots: string[], id: string, on: boolean): string[]
 export type ReceivedKind = "note" | "task" | "link" | "text" | "clip" | "file" | "ring";
 export type Received = { id: string; ts: number; kind: ReceivedKind; title: string; text: string; path: string; size: number; from: string; done?: boolean };
 export const RECEIVED_KEY = "diablo.link.received.v1";
-export const MAX_RECEIVED = 200;
+export const MAX_RECEIVED = 1_000_000; // never cut: everything received stays listed
 const KINDS: ReceivedKind[] = ["note", "task", "link", "text", "clip", "file", "ring"];
 
 export function parseReceived(raw: string | null): Received[] {
@@ -229,13 +229,11 @@ export function parseSelfCheck(raw: string): SelfStep[] {
   }
 }
 
-const QUEUE_KEEP_DAYS = 30;
 /** One line under a waiting item: what is happening and how long it will keep trying. */
 export function queueLine(e: QueueEntry, phone: string, now = Date.now()): string {
   if (e.state === "sending") return `Sending to ${phone}…`;
   if (e.state === "failed") return e.error || "Could not be sent";
-  const left = Math.max(0, QUEUE_KEEP_DAYS - Math.floor((now - e.created) / 86400000));
-  return `Waiting for ${phone} · keeps trying for ${left} more day${left === 1 ? "" : "s"}${e.error ? `. ${e.error}` : ""}`;
+  return `Waiting for ${phone} · keeps trying until it is sent${e.error ? `. ${e.error}` : ""}`;
 }
 
 /** A received file that is a newer Diablo sent by a paired phone: its file name is Diablo-<version>.apk. Returns the version, or "". */

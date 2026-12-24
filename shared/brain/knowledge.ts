@@ -176,17 +176,9 @@ export function used(facts: Fact[], id: string, now = Date.now()): Fact[] {
   return facts.map((f) => (f.id === id ? { ...f, uses: f.uses + 1, lastUsed: now } : f));
 }
 
-export function prune(facts: Fact[], now = Date.now(), cap = MAX_FACTS): Fact[] {
-  let out = facts.filter((f) => {
-    if (f.status === "disputed" && now - f.updated > 14 * DAY) return false;
-    if (f.status === "tentative" && f.uses === 0 && now - f.updated > 60 * DAY) return false;
-    return true;
-  });
-  if (out.length > cap) {
-    const value = (f: Fact) => (f.status === "confirmed" ? 100 : f.status === "tentative" ? 10 : 0) + f.uses * 2 + f.good - f.bad * 3 + (now - f.updated < 7 * DAY ? 5 : 0);
-    out = out.slice().sort((a, b) => value(b) - value(a)).slice(0, cap);
-  }
-  return out;
+/** Nothing Diablo has learned is thrown away by itself any more: the list is returned as it is. */
+export function prune(facts: Fact[], _now = Date.now(), _cap = MAX_FACTS): Fact[] {
+  return facts;
 }
 
 /** Combine knowledge from another device. Safe to repeat; counts only ever grow. */

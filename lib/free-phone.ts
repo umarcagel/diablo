@@ -47,16 +47,8 @@ export async function remove(pc: Peer, chosen: Offer[]): Promise<{ done: number;
   return { done, failed };
 }
 
-/** Clears what has waited 7 days in the recycle folder. The preview stays. */
-export async function purgeExpired(): Promise<void> {
-  try {
-    const gone = await loadGone();
-    const due = dueForPurge(gone, Date.now());
-    if (!due.length) return;
-    for (const g of due) { deleteRecycled(g.recycled); g.purged = true; }
-    await saveGone(gone);
-  } catch { /* best effort */ }
-}
+/** Nothing waits to be cleared by itself any more. Items stay in the recycle folder until you remove them. */
+export async function purgeExpired(): Promise<void> { /* intentionally does nothing */ }
 
 /** Gets a removed video back: from the recycle folder if it is still there, otherwise from the PC. */
 export async function bringBack(g: Gone, pc: Peer | null): Promise<{ ok: boolean; error?: string }> {

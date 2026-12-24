@@ -152,9 +152,5 @@ export async function finishAlarm(kv: KV, sched: Scheduler, id: string): Promise
   void logActivity({ tool: "alarm", cat: "alarm", summary: `The alarm for ${describeAlarm(a)}${a.label ? ` (${a.label})` : ""} rang and was dismissed` });
 }
 
-/** Remove alarms whose single ring time is long gone (e.g. missed while the phone was off). */
-export async function pruneOldAlarms(kv: KV, now = new Date()): Promise<void> {
-  const alarms = await loadAlarms(kv);
-  const keep = alarms.filter((a) => a.repeat !== "none" || !a.at || Date.parse(a.at) > now.getTime() - 6 * 3600_000);
-  if (keep.length !== alarms.length) await saveAlarms(kv, keep);
-}
+/** Old single alarms stay in the list until you delete them. */
+export async function pruneOldAlarms(_kv: KV, _now = new Date()): Promise<void> { /* intentionally does nothing */ }

@@ -29,7 +29,7 @@ let g = learn([], "why is the sky blue", "The sky looks blue because air scatter
 for (let i = 0; i < 3; i++) g = feedback(g, g[0].id, true);
 ok(g[0].status === "confirmed", "an answer that keeps working for the user becomes confirmed");
 ok(used(g, g[0].id, T0 + 5)[0].uses === 1, "uses are counted");
-ok(prune([{ ...g[0], status: "tentative", good: 0, uses: 0, updated: T0 - 70 * DAY }], T0).length === 0, "old unused tentative answers fade away");
+ok(prune([{ ...g[0], status: "tentative", good: 0, uses: 0, updated: T0 - 70 * DAY }], T0).length === 1, "old unused answers are kept (nothing is forgotten by itself)");
 
 // Devices share and merge without private things and without duplicates.
 const phoneA = f.length ? learn([], "how does a rainbow form", A, "gemini", T0) : [];

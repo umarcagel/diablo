@@ -359,12 +359,8 @@ export async function emptyNoteBin(kv: KV, keepForSync = false): Promise<number>
   return inBin;
 }
 
-/** Erases notes that have been in the bin for more than 30 days. */
-export async function purgeOldBin(kv: KV): Promise<number> {
-  const { notes, purged } = purgeBin(await loadNotes(kv));
-  if (purged) await saveList(kv, "notes", notes);
-  return purged;
-}
+/** Deleted notes stay in the bin until you empty it. Nothing is removed by itself. */
+export async function purgeOldBin(_kv: KV): Promise<number> { return 0; }
 
 export async function listNotes(kv: KV, limit = 10): Promise<NoteItem[]> {
   return openNotes(visibleNotes(await loadNotes(kv))).slice(0, limit);

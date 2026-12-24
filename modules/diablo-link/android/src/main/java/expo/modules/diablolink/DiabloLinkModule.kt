@@ -53,6 +53,7 @@ class DiabloLinkModule : Module() {
       try { c.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + c.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Throwable) {}
       return@Function true
     }
+    Function("meterRestore") { json: String -> return@Function Meter.restore(ctx(), json) }
     Function("meterDetails") { -> return@Function Meter.details(ctx()) }
     Function("meterSetDetails") { on: Boolean -> Meter.setDetails(ctx(), on); return@Function true }
     Function("meterTapped") { -> return@Function Meter.takeTapped(ctx()) }

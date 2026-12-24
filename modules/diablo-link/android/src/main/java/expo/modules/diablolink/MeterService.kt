@@ -59,7 +59,7 @@ class MeterService : Service() {
     }
   }
   private val screen = object : BroadcastReceiver() {
-    override fun onReceive(c: Context?, i: Intent?) { if (i?.action == Intent.ACTION_SCREEN_OFF) SpeedOverlay.hide(this@MeterService); h.removeCallbacks(tick); h.post(tick) }
+    override fun onReceive(c: Context?, i: Intent?) { if (i?.action == Intent.ACTION_SHUTDOWN) { flush(); return }; if (i?.action == Intent.ACTION_SCREEN_OFF) SpeedOverlay.hide(this@MeterService); h.removeCallbacks(tick); h.post(tick) }
   }
 
   override fun onBind(intent: Intent?): IBinder? = null
@@ -79,7 +79,7 @@ class MeterService : Service() {
     try { if (Build.VERSION.SDK_INT >= 34) startForeground(ID, n, 1 shl 30) else startForeground(ID, n) } catch (e: Throwable) {}
     if (!running) {
       running = true
-      try { registerReceiver(screen, IntentFilter().also { it.addAction(Intent.ACTION_SCREEN_ON); it.addAction(Intent.ACTION_SCREEN_OFF) }) } catch (e: Throwable) {}
+      try { registerReceiver(screen, IntentFilter().also { it.addAction(Intent.ACTION_SCREEN_ON); it.addAction(Intent.ACTION_SCREEN_OFF); it.addAction(Intent.ACTION_SHUTDOWN) }) } catch (e: Throwable) {}
       h.post(tick)
     }
     return START_STICKY

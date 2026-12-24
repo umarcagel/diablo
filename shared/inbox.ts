@@ -102,6 +102,6 @@ export function scanNote(note: { id: string; title?: string; text: string }, now
 /** Merge fresh scan results into the stored list: nothing already seen is shown again. Drops stale pending ones. */
 export function mergeSuggestions(stored: Suggestion[], fresh: Suggestion[], now: Date): Suggestion[] {
   const seen = new Set(stored.map((s) => s.id));
-  const keep = stored.filter((s) => s.status !== "pending" || s.dueDate >= key(now.getFullYear(), now.getMonth(), now.getDate()));
-  return [...keep, ...fresh.filter((f) => !seen.has(f.id))].slice(-200);
+  const keep = stored; // nothing is dropped by itself, even when its date has passed
+  return [...keep, ...fresh.filter((f) => !seen.has(f.id))];
 }

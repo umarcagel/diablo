@@ -31,11 +31,11 @@ describe("config", () => {
 });
 
 describe("received items", () => {
-  it("adds newest first, skips pairing notices and caps the list", () => {
+  it("adds newest first, skips pairing notices and never cuts the list", () => {
     const list = mergeReceived([], [{ kind: "note", title: "Hi", text: "body", ts: 1, from: "A13" }, { kind: "paired", title: "x" }, { kind: "file", title: "a.pdf", path: "/d/a.pdf", size: 5, ts: 2 }]);
     expect(list.map((x) => x.kind)).toEqual(["file", "note"]);
     const big = mergeReceived(list, Array.from({ length: 250 }, (_, i) => ({ kind: "text", ts: i })));
-    expect(big.length).toBe(200);
+    expect(big.length).toBe(252);
     expect(parseReceived("junk")).toEqual([]);
     expect(parseReceived(JSON.stringify(list)).length).toBe(2);
   });
@@ -138,7 +138,7 @@ describe("send list", () => {
   it("reads the native list and describes each line", () => {
     const q = parseQueue(JSON.stringify([{ id: "a", pid: "p", kind: "file", title: "x.zip", size: 5, state: "waiting", error: "", tries: 2, created: 1000 }, { id: "b", kind: "item", title: "n", state: "failed", error: "Gone" }]));
     expect(q.length).toBe(2);
-    expect(queueLine(q[0], "Tecno", 1000 + 2 * 86400000)).toBe("Waiting for Tecno · keeps trying for 28 more days");
+    expect(queueLine(q[0], "Tecno", 1000 + 2 * 86400000)).toBe("Waiting for Tecno · keeps trying until it is sent");
     expect(queueLine({ ...q[0], state: "sending" }, "Tecno")).toBe("Sending to Tecno…");
     expect(queueLine(q[1], "Tecno")).toBe("Gone");
     expect(parseQueue("bad")).toEqual([]);

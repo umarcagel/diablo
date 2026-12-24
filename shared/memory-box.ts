@@ -12,6 +12,7 @@ export const MEMORY_KEYS: readonly string[] = [
   "diablo.ideas.v1", "diablo.selfreview.findings.v1", "diablo.memories.v1", "diablo.notes.v1", "diablo.notebooks.v1", "diablo.notehist.v1", "diablo.notes.prefs.v1",
   "diablo.tasks.v1", "diablo.conversation.v1", "diablo.chats.index.v1", "diablo.favorites.v1", "diablo.settings.v1", "diablo.deviceNames",
   "diablo.alarm.style.v1", "diablo.alarm.flavors.v1", "diablo.alarm.briefing.v1", "diablo.suggest.on.v1", "diablo.devnotes.on", "diablo.shots.on",
+  "diablo.meter.history.v1",
 ];
 
 export type MemoryFile = { format: typeof MEMORY_FORMAT; v: 1; at: string; from: string; keys: Record<string, string> };

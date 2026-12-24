@@ -1043,3 +1043,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.58.4 — simpler status-bar numbers
 - Meter.bar(bps): 0 / <1 KB / n KB (<100 KB) / x.x MB (<10) / n MB / GB; MeterService keeps the max of the last 3 seconds (recent deque) for overlay and fallback icon; pull-down card text unchanged. Kotlin CI-compiled only.
+
+## 3.59.0 — permanent data (release 1 of 2)
+- Meter.kt: no KEEP_DAYS pruning; add() commits prefs + writes filesDir/meter-days.json (+ daily .bak); recover() merges the larger value per day at first use; restore(); MeterService flushes on ACTION_SHUTDOWN; JS mirrorMeter() copies days to kv diablo.meter.history.v1 (in MEMORY_KEYS; restoreMemory calls restoreMeter).
+- Auto-deletes removed: purgeOldRecycle, free-phone purgeExpired, notes purgeOldBin, pruneOldAlarms, MAX_RECEIVED cap, inbox cap/stale-suggestion drop, LinkQueue 30-day expiry, brain prune. tests/permanence.test.ts guards them. STILL capped (not user content, internal): usage/habit event lists, intent extras, answer cache 50, pending questions (5, 24h, 4 tries), undo history 100, pins/positions 200, shortcuts 100. Release 2 (3.60) = native activity log (background actions) + boot/failure entries.

@@ -3,6 +3,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as SecureStore from "expo-secure-store";
 
 import { exportActivity, importActivity, logActivity } from "./activity";
+import { METER_KEY, mirrorMeter, restoreMeter } from "./data-meter";
 import { buildMemory, mergeKey, parseMemory, todayName, MEMORY_KEYS } from "../shared/memory-box";
 import { callAsync } from "./files-api";
 import { getConfig, sendFile, sendToPc } from "./link";
@@ -19,6 +20,7 @@ export type Locked = { ok: true; blob: string } | { ok: false; error: string };
 export async function lockMemory(password: string, quiet = false): Promise<Locked> {
   if (password.length < 8) return { ok: false, error: "Use a password of at least 8 characters." };
   const values: Record<string, string | null> = {};
+  await mirrorMeter();
   for (const k of MEMORY_KEYS) values[k] = k === ACT ? await exportActivity(kv).catch(() => null) : await kv.getItem(k).catch(() => null);
   const text = JSON.stringify(buildMemory(values, getConfig().name));
   const r = await callAsync("memorySeal", password, text);
@@ -37,6 +39,7 @@ export async function restoreMemory(password: string, blob: string): Promise<{ o
   let count = 0;
   for (const [k, v] of Object.entries(mem.keys)) {
     if (k === ACT) { count += await importActivity(kv, v); continue; }
+    if (k === METER_KEY) { count += restoreMeter(v); continue; }
     const local = await kv.getItem(k).catch(() => null);
     const next = mergeKey(local, v);
     if (next !== local) { await kv.setItem(k, next); count++; }
