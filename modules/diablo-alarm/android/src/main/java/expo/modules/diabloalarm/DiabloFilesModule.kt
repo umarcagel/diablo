@@ -26,6 +26,8 @@ class DiabloFilesModule : Module() {
     }
     Function("archiveProgress") { return@Function ArchiveTools.progress() }
     Function("archiveCancel") { return@Function ArchiveTools.cancelUnpack() }
+    Function("backupEnsure") { -> return@Function Backup.ensure(ctx()) }
+    Function("backupScheduled") { -> return@Function Backup.scheduled(ctx()) }
     Function("jobStatus") { id: String -> return@Function FileJobs.status(id) }
     Function("jobCancel") { id: String -> return@Function FileJobs.cancel(id) }
     Function("jobClear") { id: String -> return@Function FileJobs.clear(id) }
