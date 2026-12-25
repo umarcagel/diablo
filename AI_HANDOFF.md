@@ -1066,3 +1066,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.65.0 / Win 1.29.2 — features really get used
 - shared/routes.ts routeOf() lists the pure matchers (keep in sync with the own-answer chain in index.tsx); features.json entries may have "try": [...] example sentences, checked by tests/routes.test.ts and the daily self-test check "routing". shared/refusal.ts + lib/refusal-guard.ts: refusal catch in runTurnInner (replaces an AI "I can't" with the matching feature; logs feature name only). shared/feature-use.ts + lib/feature-use.ts: monthly "not opened for a month" note (called from brain-study). When adding a feature with a pure matcher, add its "try" sentence AND the matcher to routeOf.
+
+## 3.66.0 — live status line
+- index.tsx: announceSwitch now only sets the live `progress` line and logs to the Activity log (no kind:"tool" chat message); trace step lines are no longer added to the chat (recordActivity still logs them); header "Thinking…" and composer "Working…" removed; components/chat-list.tsx hides existing kind:"tool" messages (never deleted, still in exports/backups). The "couldn't speak aloud" notice is now kind "text" so it stays visible.

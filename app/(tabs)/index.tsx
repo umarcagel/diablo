@@ -121,7 +121,7 @@ import { RELEASES, TESTER_GUIDE, releaseSections, releasesSince, type Release } 
 import { startResearchPersistence } from "@/lib/research/persist";
 import { startReportPersistence } from "@/lib/report/store";
 import { AlarmsPanel } from "@/components/alarms-panel";
-import { recordActivity } from "@/lib/activity";
+import { logActivity, recordActivity } from "@/lib/activity";
 import { DataPanel } from "@/components/data-panel";
 import { createAlarm, finishAlarm, loadAlarms, pruneOldAlarms } from "@/lib/alarm-store";
 import { ensureAlarmChannel, alarmScheduler, silenceAlarm } from "@/lib/alarm-scheduler";
@@ -705,7 +705,7 @@ export default function HomeScreen() {
         onSpeaking: () => setVoiceState("speaking"),
         onFinished: (failed) => {
           setVoiceState((st) => (st === "speaking" ? "idle" : st));
-          if (failed) addMessage("assistant", "I couldn't speak that aloud just now, but the text is above.", "tool");
+          if (failed) addMessage("assistant", "I couldn't speak that aloud just now, but the text is above.", "text");
           resumeReaderAfterReply();
         },
         log: (e) => logVoice({ stage: "speak", ok: e.ok, reason: e.reason, ms: e.ms }),
@@ -848,9 +848,11 @@ export default function HomeScreen() {
 
   const announceSwitch = useCallback(
     (info: { from: ProviderId; to: ProviderId; reason: string }) => {
-      addMessage("assistant", `${info.reason}, so I switched to ${PROVIDERS[info.to].name}.`, "tool");
+      // Shown only as the live status line (it is replaced by the next step); the Activity log keeps the record.
+      setProgress(`${info.reason}, trying ${PROVIDERS[info.to].name}…`);
+      void logActivity({ tool: "switch", summary: `${info.reason}, so I switched to ${PROVIDERS[info.to].name}.`, cat: "ai", ok: true });
     },
-    [addMessage],
+    [],
   );
 
   const sttLabel = (() => {
@@ -1162,9 +1164,6 @@ export default function HomeScreen() {
       }).finally(stopNarration);
       // This turn was given up on (Stop, or too slow): a late answer must not appear now, or the question would be answered twice.
       if (turnId.current !== myTurn) return;
-      const traceMessages = result.trace
-        .filter((t) => t.summary)
-        .map((t) => makeMessage("assistant", t.summary, "tool"));
       void recordActivity(kv, result.trace);
       if (atts.length === 0) {
         void recordLearning(text, result.executed);
@@ -1176,7 +1175,7 @@ export default function HomeScreen() {
       const fixed = atts.length === 0 && !priv && result.executed.length === 0 ? fixRefusal(text, result.text) : null;
       const finalText = fixed ?? result.text;
       const reply = makeMessage("assistant", finalText, "text");
-      setMessages((cur) => [...cur, ...traceMessages, reply]);
+      setMessages((cur) => [...cur, reply]);
       speak(finalText);
     } catch (error) {
       if (turnId.current !== myTurn) return;
@@ -2108,9 +2107,9 @@ export default function HomeScreen() {
             </Pressable>
             <View style={{ alignItems: "center", flex: 1 }}>
               <Text style={styles.headerTitle}>Diablo AI</Text>
-              {isListening || isBusy || voiceState === "speaking" ? (
+              {isListening || (!isBusy && voiceState === "speaking") ? (
                 <Text style={styles.headerStatus}>
-                  {isListening ? `Listening ${recordingSeconds}s` : isBusy ? "Thinking…" : "Speaking…"}
+                  {isListening ? `Listening ${recordingSeconds}s` : "Speaking…"}
                 </Text>
               ) : null}
             </View>
@@ -2358,9 +2357,7 @@ export default function HomeScreen() {
               placeholder={
                 isListening
                   ? `Listening… ${recordingSeconds}s`
-                  : isBusy
-                    ? (progress ?? "Working…")
-                    : "Message Diablo"
+                  : "Message Diablo"
               }
               placeholderTextColor={LOOK.muted}
               returnKeyType="send"

@@ -131,7 +131,7 @@ export function ChatList({ messages, emptyState, children, onActions, onOpenPath
         }}
       >
         {messages.length === 0 ? emptyState : null}
-        {messages.map((message) => (
+        {messages.filter((m) => m.kind !== "tool").map((message) => (
           <Bubble key={message.id} message={message} onActions={onActions} onOpenPath={onOpenPath} onSendPath={onSendPath} onDeletePath={onDeletePath} onNoteCard={onNoteCard} pinned={pinnedIds?.has(message.id) ?? false} />
         ))}
         {children}
