@@ -139,6 +139,7 @@ import { PROVIDERS, type ProviderId } from "@/shared/providers";
 import { ProvidersPanel } from "@/components/providers-panel";
 import { SkillsPanel } from "@/components/skills-panel";
 import { GooglePanel } from "@/components/google-panel";
+import { BuilderPanel } from "@/components/builder-panel";
 import { BrowserPanel } from "@/components/browser-panel";
 import { browser } from "@/lib/browser/controller";
 import { HOME_URL } from "@/shared/browser";
@@ -174,7 +175,7 @@ import { dress, greeting, parseStyleCommand, personaPromptLines, styleConfirmati
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type VoiceState = "idle" | "listening" | "processing" | "speaking" | "error";
-type MenuItem = "datause" | "wifidevices" | "security" | "chats" | "search" | "scout" | "effort" | "textsize" | "inbox" | "notes" | "files" | "devnotes" | "videos" | "people" | "saved" | "display" | "whatsnew" | "guide" | "workspace" | "model" | "skills" | "browser" | "devices" | "google" | "voice" | "alarms" | "activity" | "data" | "about";
+type MenuItem = "builder" | "datause" | "wifidevices" | "security" | "chats" | "search" | "scout" | "effort" | "textsize" | "inbox" | "notes" | "files" | "devnotes" | "videos" | "people" | "saved" | "display" | "whatsnew" | "guide" | "workspace" | "model" | "skills" | "browser" | "devices" | "google" | "voice" | "alarms" | "activity" | "data" | "about";
 
 const COMPOSER_MAX = 180;
 const MAX_RECORD_SECONDS = 60;
@@ -197,7 +198,7 @@ const stateCopy: Record<VoiceState, { label: string; detail: string }> = {
 const TILE_MENU: MenuItem[] = ["files", "search", "notes", "inbox"];
 const MENU_GROUPS: { title: string; ids: MenuItem[] }[] = [
   { title: "Phone", ids: ["chats", "workspace", "browser", "devices", "alarms", "saved", "people"] },
-  { title: "Settings", ids: ["model", "skills", "voice", "display", "security", "data", "datause", "wifidevices"] },
+  { title: "Settings", ids: ["model", "skills", "voice", "display", "security", "data", "datause", "wifidevices", "builder"] },
   { title: "Help", ids: ["activity", "whatsnew", "about"] },
 ];
 
@@ -225,6 +226,7 @@ const menuItems: {
   { id: "data", label: "Data", icon: "storage" },
   { id: "datause", label: "Data use", icon: "network-check" },
   { id: "wifidevices", label: "Wi-Fi devices", icon: "wifi" },
+  { id: "builder", label: "Builder", icon: "construction" },
   { id: "activity", label: "Activity", icon: "history" },
   { id: "whatsnew", label: "What's new", icon: "auto-awesome" },
   { id: "about", label: "About", icon: "info" },
@@ -298,6 +300,7 @@ export default function HomeScreen() {
   const [providersOpen, setProvidersOpen] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
   const [googleOpen, setGoogleOpen] = useState(false);
+  const [builderOpen, setBuilderOpen] = useState(false);
   const [alarmsOpen, setAlarmsOpen] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const attachmentsRef = useRef<Attachment[]>([]);
@@ -1364,6 +1367,7 @@ export default function HomeScreen() {
     actionMsg ? () => setActionMsg(null) : null,
     alarmsOpen ? () => setAlarmsOpen(false) : null,
     googleOpen ? () => finishChild(() => setGoogleOpen(false)) : null,
+    builderOpen ? () => setBuilderOpen(false) : null,
     skillsOpen ? () => setSkillsOpen(false) : null,
     providersOpen ? () => setProvidersOpen(false) : null,
     effortOpen ? () => finishChild(() => setEffortOpen(false)) : null,
@@ -1763,7 +1767,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!conversation) return;
-    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || googleOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || securityOpen || chatsOpen || pickOpen || cardView || scoutOpen || searchOpen || notesOpen || filesOpen || devNotesOpen || videosOpen || peopleOpen || linkOpen || displayOpen || inboxOpen || pdfMakerOpen || infoPage) return;
+    if (voiceState !== "idle" || pending || voiceError || agentBusy || ringing || menuOpen || providersOpen || skillsOpen || googleOpen || builderOpen || alarmsOpen || voicePanelOpen || dataPanelOpen || activityOpen || securityOpen || chatsOpen || pickOpen || cardView || scoutOpen || searchOpen || notesOpen || filesOpen || devNotesOpen || videosOpen || peopleOpen || linkOpen || displayOpen || inboxOpen || pdfMakerOpen || infoPage) return;
     // Give the speaker a moment to release the audio so the recogniser can start cleanly.
     const t = setTimeout(() => {
       if (conversationRef.current) {
@@ -1773,7 +1777,7 @@ export default function HomeScreen() {
     }, missedTurns.current > 0 ? 1500 : 900);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, googleOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, securityOpen, chatsOpen, pickOpen, cardView, scoutOpen, searchOpen, notesOpen, filesOpen, devNotesOpen, videosOpen, peopleOpen, linkOpen, displayOpen, inboxOpen, pdfMakerOpen, infoPage]);
+  }, [conversation, convTick, voiceState, pending, voiceError, agentBusy, ringing, menuOpen, providersOpen, skillsOpen, googleOpen, builderOpen, alarmsOpen, voicePanelOpen, dataPanelOpen, activityOpen, securityOpen, chatsOpen, pickOpen, cardView, scoutOpen, searchOpen, notesOpen, filesOpen, devNotesOpen, videosOpen, peopleOpen, linkOpen, displayOpen, inboxOpen, pdfMakerOpen, infoPage]);
 
   useEffect(() => {
     if (!pending || countdown === null) return;
@@ -1961,6 +1965,8 @@ export default function HomeScreen() {
       setChatsOpen(true);
     } else if (item === "datause") {
       setMeterOpen(true);
+    } else if (item === "builder") {
+      setBuilderOpen(true);
     } else if (item === "wifidevices") {
       setDevicesOpen(true);
     } else if (item === "activity") {
@@ -2484,6 +2490,7 @@ export default function HomeScreen() {
         ) : null}
 
         {googleOpen ? <GooglePanel onClose={() => finishChild(() => setGoogleOpen(false))} /> : null}
+        {builderOpen ? <BuilderPanel onClose={() => setBuilderOpen(false)} /> : null}
         <BrowserPanel
           onAsk={(text) => void runTurn(text, "text")}
           stepCap={settings.browserStepCap}

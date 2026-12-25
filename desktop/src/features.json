@@ -412,6 +412,13 @@
     "covers": ["menu:wifidevices"]
   },
   {
+    "id": "p-builder",
+    "on": "phone",
+    "title": "Builder",
+    "says": "Menu > Builder: Diablo writes small web apps (each in its own private GitHub repository) or changes to itself using an AI model, has GitHub check them and fixes failures; changes to Diablo only go in after your yes.",
+    "covers": ["menu:builder"]
+  },
+  {
     "id": "p-activity",
     "on": "phone",
     "title": "Activity log",

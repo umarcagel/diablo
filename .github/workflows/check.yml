@@ -1,0 +1,57 @@
+name: Diablo change check
+
+# Written by Diablo's builder rules. Quick check (a few minutes) for changes Diablo made on a diablo/* branch.
+# It runs Diablo's tests and a syntax check of the changed files. It does not build the app.
+on:
+  push:
+    branches: ["diablo/**"]
+permissions:
+  contents: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile || pnpm install --no-frozen-lockfile
+      - name: Check the change
+        run: |
+          set +e
+          (
+            git fetch origin main --depth=1000 > /dev/null 2>&1
+            changed=$(git diff --name-only origin/main...HEAD | grep -E '\.(ts|tsx|js)$' | grep -E '^(app|components|lib|shared|tests|constants|hooks|desktop/src)/')
+            echo "Changed files: $changed"
+            base=HEAD
+            if [ "$(git log -1 --format=%s)" = "Diablo version bump" ]; then
+              extra=$(git diff --name-only HEAD~1 HEAD | grep -vE '^(app.config.ts|package.json|shared/whats-new.ts)$')
+              if [ -n "$extra" ]; then echo "The version bump touched other files: $extra"; exit 1; fi
+              base=HEAD~1
+            fi
+            bad=$(git diff --name-only origin/main...$base | grep -E '^(\.github/|modules/|package.json|pnpm-lock.yaml|app.config.ts|lib/builder|shared/builder|shared/github|components/builder)')
+            if [ -n "$bad" ]; then echo "This change touches files that only Claude may change: $bad"; exit 1; fi
+            for f in $changed; do [ -f "$f" ] && { pnpm exec esbuild "$f" --log-level=error --outfile=/tmp/out.js || { echo "Syntax error in $f"; exit 1; }; }; done
+            fail=0
+            for t in tests/*.test.ts; do
+              out=$(timeout 120 pnpm exec tsx "$t" 2>&1); c=$?
+              if [ $c -ne 0 ] || echo "$out" | grep -q "✗"; then echo "TEST FAILED: $t"; echo "$out" | grep "✗" -A4 | head -30; echo "$out" | tail -8; fail=1; fi
+            done
+            [ $fail -eq 0 ] || exit 1
+            echo "All good"
+          ) > check.log 2>&1
+          code=$?
+          cat check.log
+          if [ $code -ne 0 ]; then
+            printf 'CHECK FAILED\n%s' "$(tail -n 60 check.log | head -c 3000)" > body.txt
+            gh api repos/${{ github.repository }}/commits/${{ github.sha }}/comments -F body=@body.txt > /dev/null || true
+          fi
+          exit $code
+        env:
+          GH_TOKEN: ${{ github.token }}
