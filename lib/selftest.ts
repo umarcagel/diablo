@@ -2,7 +2,7 @@
  * Diablo tests its own skills. Everything here is safe: it works on a scratch copy in memory, never touches your real notes,
  * tasks or alarms, sends nothing and costs nothing. It only reports; it fixes nothing by itself.
  */
-import { WEEK, guarded, report, selfTestDue, type Check } from "../shared/selftest";
+import { DAY, WEEK, guarded, report, selfTestDue, type Check } from "../shared/selftest";
 import { understand } from "../shared/intent";
 import { matchRecipe } from "../shared/recipes";
 import { addEntries, loadActivity, quietly } from "./activity";
@@ -87,18 +87,19 @@ export async function runSelfTest(): Promise<Check[]> {
 export async function selfTestReply(): Promise<string> {
   const checks = await runSelfTest();
   await kv.setItem(LAST, String(Date.now())).catch(() => undefined);
-  return report(checks);
+  return `${report(checks)}\nThis also runs by itself every day, even with the app closed; it only speaks up if something fails.`;
 }
 
-/** Weekly, in the background: says something only if a check failed. */
+/** Daily, in the background: says something only if a check failed, and writes every run to the activity log. */
 export async function weeklySelfTest(announce: (text: string) => void, now = Date.now()): Promise<boolean> {
   const last = Number(await kv.getItem(LAST).catch(() => 0)) || 0;
   if (!selfTestDue(last, now)) return false;
   const checks = await runSelfTest();
   await kv.setItem(LAST, String(now)).catch(() => undefined);
   const bad = checks.filter((c) => !c.ok && !c.id.startsWith("device-"));
+  void addEntries(kv, [{ tool: "selftest", cat: "other", ok: !bad.length, summary: bad.length ? `Daily self-test: ${checks.length - bad.length} of ${checks.length} checks passed. Needs attention: ${bad.map((c) => c.name).join(", ")}` : `Daily self-test: all ${checks.length} checks passed.` }]);
   if (!bad.length) return false;
   announce(report(checks));
   return true;
 }
-export { WEEK };
+export { DAY, WEEK };

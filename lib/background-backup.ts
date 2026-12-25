@@ -5,6 +5,7 @@ import { logActivity } from "./activity";
 import { callAsync } from "./files-api";
 import { maybeAutoBackup } from "./google-backup";
 import { runAutoBackup } from "./memory-box";
+import { weeklySelfTest } from "./selftest";
 import { drainNativeLog } from "./native-log";
 
 /** Asks Android to keep the twice-a-day backup job waiting. Safe on every start. */
@@ -22,5 +23,7 @@ export async function runBackgroundBackup(): Promise<void> {
   } catch (e) {
     void logActivity({ tool: "backup", cat: "backup", ok: false, summary: `The background backup failed: ${e instanceof Error ? e.message.slice(0, 120) : "unknown problem"}` });
   }
+  // The daily self-test also runs here, with the app closed. Checks that need the screen simply report what they could not do. It speaks up (a notification-free log line) only on failure.
+  try { await weeklySelfTest(() => undefined); } catch { /* the self-test logs its own failures */ }
   await drainNativeLog();
 }

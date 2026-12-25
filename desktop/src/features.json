@@ -345,6 +345,15 @@
   "covers": []
  },
  {
+    "id": "p-selftest",
+    "on": "phone",
+    "title": "Self-test",
+    "says": "Say \"self-test\" and Diablo really tests its own skills and tells you what works and what needs attention; it also runs by itself every day, writes the result to the activity log and speaks up only if something fails.",
+    "covers": [
+      "selftest"
+    ]
+  },
+  {
   "id": "b-brain",
   "on": "phone",
   "title": "Diablo's own knowledge",

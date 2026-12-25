@@ -1,13 +1,18 @@
 /** The self-test's report: what passed, what did not, and when to run it again. Pure. */
 export type Check = { id: string; name: string; ok: boolean; detail: string; fix?: string };
 export const WEEK = 7 * 86_400_000;
+export const DAY = 86_400_000;
 
 export const isSelfTestCommand = (text: string): boolean => {
   const t = String(text ?? "").toLowerCase().replace(/[^a-z ]+/g, " ").replace(/\s+/g, " ").trim();
+  // Any short sentence about the self-test (daily, automatic, run it, set it up...) goes to the real test, never to the AI; plain questions about it do not.
+  if (t.length <= 80 && /\bself ?(?:test|tests|check|checks)\b/.test(t) && !/^(?:what|how|why|when|who|explain|tell me about|describe)\b/.test(t)) return true;
+  if (t.length <= 60 && /^(?:please )?(?:run|do|start|make)(?: your| the| a| an)?(?: daily| regular| automatic| full| quick)? (?:checks|diagnostics?|health ?check)(?: now| please)?$/.test(t)) return true;
   return /^(?:please )?(?:run (?:a |the )?self ?test|self ?test|test yourself|check yourself|test your skills|run a self check|do a self ?test|are you working(?: properly| fine)?|is everything working|is everything ok(?:ay)?|check that everything works|test everything)$/.test(t);
 };
 
-export const selfTestDue = (last: number, now: number): boolean => !last || now - last >= WEEK;
+/** The automatic self-test runs once a day. */
+export const selfTestDue = (last: number, now: number): boolean => !last || now - last >= DAY;
 
 /** One message: all good in one line, otherwise only what needs attention (with what to do about it). */
 export function report(checks: Check[]): string {

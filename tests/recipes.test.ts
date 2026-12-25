@@ -1,6 +1,6 @@
 import { CATALOGUE } from "../shared/intent";
 import { RECIPES, asksForRecipes, buildBrief, matchRecipe, recipeList } from "../shared/recipes";
-import { guarded, isSelfTestCommand, report, selfTestDue, WEEK } from "../shared/selftest";
+import { DAY, guarded, isSelfTestCommand, report, selfTestDue } from "../shared/selftest";
 
 let bad = 0;
 const ok = (c: boolean, m: string) => { console.log(c ? "✓" : "✗", m); if (!c) bad++; };
@@ -31,6 +31,8 @@ const ok = (c: boolean, m: string) => { console.log(c ? "✓" : "✗", m); if (!
   const crash = await guarded("x", "Crashy", async () => { throw new Error("boom"); });
   const hang = await guarded("y", "Hangy", () => new Promise(() => undefined), 50);
   ok(!crash.ok && /boom/.test(crash.detail) && !hang.ok && /too long/.test(hang.detail), "a crash or a hang is a failure, not a freeze");
-  ok(selfTestDue(0, 1) && !selfTestDue(1000, 1000 + WEEK - 1) && selfTestDue(1000, 1000 + WEEK), "runs weekly");
+  ok(selfTestDue(0, 1) && !selfTestDue(1000, 1000 + DAY - 1) && selfTestDue(1000, 1000 + DAY), "runs daily");
+  ok(["run a daily self test", "please do the self-test every day", "set up an automatic self test", "run your checks", "i want a daily selftest"].every(isSelfTestCommand), "daily/automatic self-test phrases reach the real test");
+  ok(!["what is a self test", "how does the self-test work", "check", "check my notes"].some(isSelfTestCommand), "questions and plain words are not hijacked");
   if (bad) process.exit(1);
 })();

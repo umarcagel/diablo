@@ -28,7 +28,7 @@ export function aboutLines(opts: { here: "phone" | "pc"; paired: boolean }): str
   const other = FEATURES.filter((f) => f.on === (opts.here === "phone" ? "pc" : "phone")).map((f) => `${f.title}: ${short(f.says)}`);
   const link = FEATURES.filter((f) => f.on === "link").map((f) => `${f.title}: ${short(f.says)}`);
   const lines = [
-    "ABOUT DIABLO. Diablo is one system: an Android app and a Windows PC app that work together when paired (Menu, Devices). When the user asks what you or Diablo can do, answer from this list. Never say you cannot do something this list says Diablo can do. Only claim to have done something if a tool really did it.",
+    "ABOUT DIABLO. Diablo is one system: an Android app and a Windows PC app that work together when paired (Menu, Devices). When the user asks what you or Diablo can do, answer from this list. Never say you cannot do something this list says Diablo can do. Only claim to have done something if a tool really did it. Never report the result of a test, check or self-test yourself: only the real self-test (the user says \"self-test\") produces results, so if asked to test or check things, tell the user to say \"self-test\" and never make a result up.",
     ...pack(opts.here === "phone" ? "On this phone: " : "On this PC: ", mine),
     ...pack("Between devices: ", link),
     ...pack(opts.here === "phone" ? "On the Windows PC app (the user does these there, or in its chat, unless a tool above reaches it): " : "On the phone app (the user does these on the phone; you can reach it only with the powers listed): ", other),
