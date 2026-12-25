@@ -15,7 +15,8 @@
   "says": "Diablo's own browser: open sites, read pages, click, type, fill forms, compare prices (you can watch and take over).",
   "covers": [
    "skill:browser"
-  ]
+  ,
+      "menu:browser"]
  },
  {
   "id": "p-notes",
@@ -24,7 +25,8 @@
   "says": "Save, read, change and search notes by voice; copied to Google Drive when connected.",
   "covers": [
    "skill:notes"
-  ]
+  ,
+      "menu:notes"]
  },
  {
   "id": "p-tasks",
@@ -37,7 +39,8 @@
    "skill:planning",
    "skill:travel",
    "skill:followup"
-  ]
+  ,
+      "menu:inbox"]
  },
  {
   "id": "p-reader",
@@ -65,7 +68,8 @@
   "covers": [
    "skill:phone",
    "skill:people"
-  ]
+  ,
+      "menu:people"]
  },
  {
   "id": "p-settings",
@@ -83,7 +87,8 @@
   "says": "Browse, find, share, rename, copy, move, zip and unzip files, free up space, tidy Downloads, search inside documents. Only deleting asks first.",
   "covers": [
    "skill:files"
-  ]
+  ,
+      "menu:files"]
  },
  {
   "id": "p-pdf",
@@ -101,7 +106,8 @@
   "says": "Find, read, create and change Drive, Docs and Sheets files; back up chats.",
   "covers": [
    "skill:google"
-  ]
+  ,
+      "menu:google"]
  },
  {
   "id": "p-guardian",
@@ -110,7 +116,8 @@
   "says": "Check apps for risk, watch for new risky apps, report memory, battery, heat, storage, screen time.",
   "covers": [
    "skill:guardian"
-  ]
+  ,
+      "menu:security"]
  },
  {
   "id": "p-video",
@@ -119,7 +126,9 @@
   "says": "Watch a video or YouTube link you share and answer questions about it.",
   "covers": [
    "skill:video"
-  ]
+  ,
+      "menu:videos",
+      "menu:saved"]
  },
  {
   "id": "p-reports",
@@ -144,7 +153,9 @@
   "on": "phone",
   "title": "Alarms and timers",
   "says": "Set talking alarms and timers, with snooze limits.",
-  "covers": []
+  "covers": [
+      "menu:alarms"
+    ]
  },
  {
   "id": "p-lock",
@@ -170,7 +181,8 @@
    "tool:share_to_phone",
    "tool:share_text_to_phone",
    "tool:ring_other_phone"
-  ]
+  ,
+      "menu:devices"]
  },
  {
   "id": "l-pc-do",
@@ -317,7 +329,9 @@
   "on": "link",
   "title": "Search from any device",
   "says": "The phone can search the PC's shared files and the notes and tasks of all paired phones, and the PC searches its files plus the phones' notes.",
-  "covers": []
+  "covers": [
+      "menu:search"
+    ]
  },
  {
   "id": "l-quiet",
@@ -352,6 +366,112 @@
     "covers": [
       "selftest"
     ]
+  },
+  {
+    "id": "p-skills-taught",
+    "on": "phone",
+    "title": "Taught skills",
+    "says": "Runs skill scripts (phrases plus steps like say, do, if, repeat, weather or wiki lookups; not real code, so no Python or JavaScript) that you or Diablo make with \"teach yourself ...\" or in Skills; anything that sends, deletes or calls asks first.",
+    "covers": ["menu:skills"],
+    "long": true
+  },
+  {
+    "id": "p-skills-share",
+    "on": "phone",
+    "title": "Skill sharing",
+    "says": "Skills and lessons can be shared as signed files between your phones and with trusted Diablos.",
+    "covers": []
+  },
+  {
+    "id": "p-web-skills",
+    "on": "phone",
+    "title": "Weather, Wikipedia, definitions",
+    "says": "Looks up weather, a Wikipedia summary or a word definition from approved sites.",
+    "covers": []
+  },
+  {
+    "id": "p-datause",
+    "on": "phone",
+    "title": "Data use",
+    "says": "Shows Wi-Fi and mobile data use by day, month, year and app, live speed on the status bar, widget and plan alerts; kept forever.",
+    "covers": ["menu:datause"]
+  },
+  {
+    "id": "p-wifi",
+    "on": "phone",
+    "title": "Wi-Fi devices and Share Diablo",
+    "says": "Lists the devices on your Wi-Fi and shares the installed Diablo app to another phone by QR, with no internet.",
+    "covers": ["menu:wifidevices"]
+  },
+  {
+    "id": "p-activity",
+    "on": "phone",
+    "title": "Activity log",
+    "says": "Records everything Diablo does, also with the app closed, until you clear it; search it in Menu, Activity.",
+    "covers": ["menu:activity"]
+  },
+  {
+    "id": "p-private",
+    "on": "phone",
+    "title": "Private notes",
+    "says": "Locked private notes are never sent to any AI or shared.",
+    "covers": []
+  },
+  {
+    "id": "p-claude",
+    "on": "phone",
+    "title": "Claude watch and scorecard",
+    "says": "Reads Claude public pages daily, keeps a scorecard against Diablo and builds skills to fill gaps.",
+    "covers": []
+  },
+  {
+    "id": "p-voice",
+    "on": "phone",
+    "title": "Voice",
+    "says": "Speech goes into the message box to edit before Send; conversation mode and spoken replies.",
+    "covers": ["menu:voice"]
+  },
+  {
+    "id": "p-offline",
+    "on": "phone",
+    "title": "Offline understanding",
+    "says": "Understands common requests (time, battery, flashlight, volume, brightness, do not disturb) with no AI key.",
+    "covers": []
+  },
+  {
+    "id": "p-recipes",
+    "on": "phone",
+    "title": "Recipes",
+    "says": "Say morning brief, end of day, tidy and back up, phone checkup or free up space to run a set of steps.",
+    "covers": []
+  },
+  {
+    "id": "p-autobackup",
+    "on": "phone",
+    "title": "Background backup",
+    "says": "Makes a locked backup about twice a day even with the app closed, keeps the copies and sends them to paired devices and Drive.",
+    "covers": []
+  },
+  {
+    "id": "p-ai-setup",
+    "on": "phone",
+    "title": "AI providers and display",
+    "says": "Pick AI providers, effort and text size in Menu, Model and Display.",
+    "covers": ["menu:model", "menu:effort", "menu:display", "menu:textsize"]
+  },
+  {
+    "id": "p-chats",
+    "on": "phone",
+    "title": "Chats and workspace",
+    "says": "Keeps your chats and a workspace for longer work.",
+    "covers": ["menu:chats", "menu:workspace"]
+  },
+  {
+    "id": "p-about",
+    "on": "phone",
+    "title": "About and help",
+    "says": "Shows what is new, the tester guide and the about page.",
+    "covers": ["menu:whatsnew", "menu:guide", "menu:about"]
   },
   {
   "id": "b-brain",
@@ -400,14 +520,19 @@
   "on": "phone",
   "title": "Reports, ideas and gentle suggestions",
   "says": "Writes its own reports as notes and suggests things before you ask. Screenshot problems and a weekly ideas note go into the Diablo reports notebook, with the title announced in chat. It also shows one gentle suggestion (at most 3 a day, never changing anything by itself) when a task is due, a note is unfinished, or around the time you usually open a screen, then checks whether the guess came true and stops guessing what keeps missing. Diablo suggests; new features are built by whoever maintains the app. Diablo can also answer from its own material on the phone itself: 'what did I do today', 'when did I last send a file', 'search my notes for solar', and it hands the AI a few relevant lines from your notes, tasks and activity when you ask about your own things (never private notes, and nothing that looks private). The Activity page (phone) and the PC's recent activity record every file transfer and action and keep them until you clear them, with search on the phone; Diablo tells you when the log grows too big or slow, and you clear it by saying 'clear activity except the last 7 days', 'except the last 30 days' or 'clear all activity' (asking the PC 'show activity' lists it).",
-  "covers": []
+  "covers": [
+      "menu:scout",
+      "menu:devnotes"
+    ]
  },
  {
   "id": "b-backup",
   "on": "phone",
   "title": "Back up everything Diablo knows",
   "says": "Backs up everything Diablo knows. Locks its knowledge, habits, lessons, notes, chats and settings into one password-protected file (Data > Everything Diablo knows; 8+ character password) and about once a day sends a fresh locked copy to the paired PC and other phone (switchable); the PC keeps the newest 7 copies per phone and moves older ones to the Recycle Bin. On a new phone, Restore from a file with the password brings it all back without throwing anything away. A lost password cannot be recovered. Google sign-in and app lock are not included.",
-  "covers": []
+  "covers": [
+      "menu:data"
+    ]
  },
  {
   "id": "b-creator",

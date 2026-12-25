@@ -1060,3 +1060,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.63.0 — self-test fix
 - shared/selftest.ts: isSelfTestCommand widened, selfTestDue daily; lib/selftest.ts logs each daily run; lib/background-backup.ts runs weeklySelfTest in the headless job; features.json p-selftest; shared/features.ts aboutLines rule never to invent test results.
+
+## 3.64.0 / Win 1.29.1 — features list complete
+- desktop/src/features.json: 15 new phone features (+ "long": true flag for a longer line, + covers "menu:<id>" for every MenuItem). shared/features.ts: short() caps 100/230 chars, paired state merged into the header so the 10-line AI text keeps it. tests/features.test.ts now FAILS if a MenuItem id is not covered by a feature, and checks 10 lines for phone/pc x paired/alone. RULE: new menu screen or feature => add it to features.json in the same release.
