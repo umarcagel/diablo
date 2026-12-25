@@ -37,6 +37,8 @@ import { p2pCommand } from "@/lib/p2p";
 import { scorecardReply } from "@/lib/claude-watch";
 import { webReply } from "@/lib/web-skills";
 import { selfTestReply } from "@/lib/selftest";
+import { dailyMode, dueSummary, setDailyMode, summaryFor } from "@/lib/daily-report";
+import { ASK_LINE, ASK_SECONDS, modeConfirmation, parseDailyCommand, parseReadAnswer } from "@/shared/daily-report";
 import { fixRefusal } from "@/lib/refusal-guard";
 import { isSelfTestCommand } from "@/shared/selftest";
 import { clearWords, parseClearCommand } from "@/shared/activity-log";
@@ -618,6 +620,45 @@ export default function HomeScreen() {
     void configuredProviders().then(setConfigured);
   }, []);
 
+  // The daily summary: ready from 12 noon, shown in the chat the first time the app is open after that.
+  const [readAsk, setReadAsk] = useState(false);
+  const askRef = useRef<{ text: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const endAsk = () => { if (askRef.current) { clearTimeout(askRef.current.timer); askRef.current = null; } setReadAsk(false); };
+  const readOut = (text: string) => {
+    const chunks = chunkForSpeechFast(text);
+    if (!chunks.length) return;
+    voiceNow.current = voiceSettings(settingsRef.current.personaStyle, settingsRef.current.deeperVoice);
+    pauseReaderForReply();
+    getSpeechQueue().play(chunks);
+  };
+  const beginAsk = (text: string) => {
+    endAsk();
+    const timer = setTimeout(endAsk, ASK_SECONDS * 1000);
+    askRef.current = { text, timer };
+    setReadAsk(true);
+    if (conversationRef.current) readOut(ASK_LINE);
+  };
+  useEffect(() => {
+    if (!hydrated || !started) return;
+    let busy = false;
+    const check = async () => {
+      if (busy || AppState.currentState !== "active") return;
+      busy = true;
+      try {
+        const text = await dueSummary();
+        if (!text) return;
+        setMessages((cur) => [...cur, makeMessage("assistant", text, "text")]);
+        const mode = await dailyMode();
+        if (mode === "always") readOut(text);
+        else if (mode === "ask") beginAsk(text);
+      } catch { /* try again later */ } finally { busy = false; }
+    };
+    const first = setTimeout(() => void check(), 3000);
+    const sub = AppState.addEventListener("change", (st) => { if (st === "active") void check(); });
+    const timer = setInterval(() => void check(), 5 * 60_000);
+    return () => { clearTimeout(first); sub.remove(); clearInterval(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, started]);
   // --- Persist the conversation (debounced, and immediately when backgrounded)
   const persist = useCallback(async () => {
     const snapshot = messagesRef.current;
@@ -934,6 +975,34 @@ export default function HomeScreen() {
         }
         setMessages((cur) => [...cur, makeMessage("assistant", reply, "text")]);
         if (rc !== "report") speak(reply);
+        setVoiceState("idle");
+        return;
+      }
+      // The answer to "Do you want me to read it aloud?" (any other message just ends the question).
+      if (askRef.current) {
+        const pendingText = askRef.current.text;
+        const ans = parseReadAnswer(text);
+        endAsk();
+        if (ans) {
+          if (ans === "always" || ans === "never") await setDailyMode(ans);
+          if (ans === "yes" || ans === "always") readOut(pendingText);
+          const said = ans === "always" || ans === "never" ? modeConfirmation(ans) : ans === "no" ? "Okay." : null;
+          if (said) setMessages((cur) => [...cur, makeMessage("assistant", said, "text")]);
+          setVoiceState("idle");
+          return;
+        }
+      }
+      // "Daily summary", "summary of yesterday", "read yesterday's summary", "always read my daily summary".
+      const daily = parseDailyCommand(text);
+      if (daily) {
+        if (daily.kind === "mode") {
+          await setDailyMode(daily.mode);
+          setMessages((cur) => [...cur, makeMessage("assistant", modeConfirmation(daily.mode), "text")]);
+        } else {
+          const said = await summaryFor(daily.daysAgo);
+          setMessages((cur) => [...cur, makeMessage("assistant", said, "text")]);
+          if (daily.read) readOut(said);
+        }
         setVoiceState("idle");
         return;
       }
@@ -2239,6 +2308,14 @@ export default function HomeScreen() {
             {progress ? (
               <View className="self-start px-2">
                 <Text style={{ color: LOOK.muted, fontSize: 14 }}>{progress}</Text>
+              </View>
+            ) : null}
+            {readAsk ? (
+              <View className="flex-row items-center self-start px-2" style={{ gap: 8 }}>
+                <Text style={{ color: LOOK.muted, fontSize: 14 }}>{ASK_LINE}</Text>
+                <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Read it aloud" onPress={() => { const t = askRef.current?.text; endAsk(); if (t) readOut(t); }} style={{ alignItems: "center", height: 32, justifyContent: "center", width: 32 }}>
+                  <MaterialIcons name="volume-up" size={20} color={LOOK.ink} />
+                </Pressable>
               </View>
             ) : null}
           </ChatList>

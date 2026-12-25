@@ -5,6 +5,7 @@
  */
 import { parseClearCommand } from "./activity-log";
 import { phoneCommand } from "./chat-offers";
+import { parseDailyCommand } from "./daily-report";
 import { parseDataQuestion } from "./data-meter";
 import { wantsFilesScreen } from "./files";
 import { understand } from "./intent";
@@ -20,6 +21,7 @@ export function routeOf(text: string, now = Date.now()): string | null {
   const t = String(text ?? "");
   if (isSelfTestCommand(t)) return "selftest";
   if (parseClearCommand(t)) return "clear-activity";
+  if (parseDailyCommand(t)) return "daily-summary";
   if (parseSkillCmd(t)) return "skills";
   if (matchRecipe(t)) return "recipe";
   if (parseP2pCmd(t)) return "p2p";

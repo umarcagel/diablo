@@ -419,6 +419,14 @@
     "covers": ["menu:builder"]
   },
   {
+    "id": "p-daily",
+    "on": "phone",
+    "title": "Daily summary",
+    "says": "Every day from 12 noon Diablo shows a short summary of yesterday (counts of files, backups, alarms, AI use, data, problems) in the chat; it asks whether to read it aloud.",
+    "try": ["daily summary", "read yesterday's summary", "always read my daily summary"],
+    "covers": []
+  },
+  {
     "id": "p-activity",
     "on": "phone",
     "title": "Activity log",
