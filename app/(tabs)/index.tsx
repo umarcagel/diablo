@@ -37,6 +37,7 @@ import { p2pCommand } from "@/lib/p2p";
 import { scorecardReply } from "@/lib/claude-watch";
 import { webReply } from "@/lib/web-skills";
 import { selfTestReply } from "@/lib/selftest";
+import { fixRefusal } from "@/lib/refusal-guard";
 import { isSelfTestCommand } from "@/shared/selftest";
 import { clearWords, parseClearCommand } from "@/shared/activity-log";
 import { reportFindings } from "@/lib/reports";
@@ -1171,9 +1172,12 @@ export default function HomeScreen() {
         if (result.executed.length === 0 && result.trace.length === 0) void cacheAnswer(text, result.text);
         if (result.executed.length === 0 && result.trace.length === 0) void brainLearn(text, result.text, lastProvider() ?? "backend");
       }
-      const reply = makeMessage("assistant", result.text, "text");
+      // If the AI said "I can't" about something Diablo can do, point to the real feature instead, and note the miss.
+      const fixed = atts.length === 0 && !priv && result.executed.length === 0 ? fixRefusal(text, result.text) : null;
+      const finalText = fixed ?? result.text;
+      const reply = makeMessage("assistant", finalText, "text");
       setMessages((cur) => [...cur, ...traceMessages, reply]);
-      speak(result.text);
+      speak(finalText);
     } catch (error) {
       if (turnId.current !== myTurn) return;
       // The user pressed Stop in the browser: end quietly, no error and no offline fallback.

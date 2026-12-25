@@ -17,6 +17,7 @@ import { runPhraseStudy } from "./phrase-study";
 import { checkActivitySize } from "./activity-guard";
 import { announce } from "./announce";
 import { weeklySelfTest } from "./selftest";
+import { monthlyUseNote } from "./feature-use";
 import { loadRuntimes } from "./providers-store";
 import { loadSettings } from "./settings";
 import { kv } from "./storage";
@@ -133,6 +134,7 @@ export function startBrain(): () => void {
       await syncBackgroundPlan();
       await checkActivitySize();
       await weeklySelfTest(announce);
+      await monthlyUseNote(announce);
       await runClaudeWatch();
       const dirty = takeDirty();
       const pack = await buildPack();

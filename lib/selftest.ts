@@ -4,6 +4,8 @@
  */
 import { DAY, WEEK, guarded, report, selfTestDue, type Check } from "../shared/selftest";
 import { understand } from "../shared/intent";
+import { FEATURES } from "../shared/features";
+import { brokenExamples } from "../shared/routes";
 import { matchRecipe } from "../shared/recipes";
 import { addEntries, loadActivity, quietly } from "./activity";
 import { createAlarm, cancelAlarms, loadAlarms, type Scheduler } from "./alarm-store";
@@ -50,6 +52,10 @@ export async function runSelfTest(): Promise<Check[]> {
     await run("understanding", "Understanding without internet", async () => {
       const a = understand("what's the time")?.id === "time" && understand("how much battery is left")?.id === "phone_status";
       return { ok: a && matchRecipe("morning brief")?.id === "morning_brief", detail: "it did not recognise simple sentences." };
+    });
+    await run("routing", "Understanding every feature", async () => {
+      const bad = brokenExamples(FEATURES);
+      return { ok: bad.length === 0, detail: `${bad.length} example sentence${bad.length === 1 ? "" : "s"} no longer reach their feature (${bad.slice(0, 3).join("; ")}).`, fix: "Tell Claude so the matching can be repaired." };
     });
     await run("activity", "Activity log", async () => {
       const m = memoryKv(); await addEntries(m, [{ tool: "selftest", summary: "test entry", cat: "other" }]);

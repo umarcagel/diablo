@@ -1,0 +1,42 @@
+/**
+ * Which of Diablo's own pure matchers claims a sentence. The chat itself runs the same matchers one after another
+ * (app/(tabs)/index.tsx); this list lets tests and the daily self-test prove that every example sentence of every feature
+ * still reaches its handler without any AI.
+ */
+import { parseClearCommand } from "./activity-log";
+import { phoneCommand } from "./chat-offers";
+import { parseDataQuestion } from "./data-meter";
+import { wantsFilesScreen } from "./files";
+import { understand } from "./intent";
+import { parseActivityQuestion, parseSearchCommand } from "./material";
+import { parseP2pCmd } from "./p2p";
+import { matchRecipe } from "./recipes";
+import { isScorecardCommand } from "./scorecard";
+import { isSelfTestCommand } from "./selftest";
+import { parseSkillCmd } from "./taught-skills";
+import { parseWebCmd } from "./web-skills";
+
+export function routeOf(text: string, now = Date.now()): string | null {
+  const t = String(text ?? "");
+  if (isSelfTestCommand(t)) return "selftest";
+  if (parseClearCommand(t)) return "clear-activity";
+  if (parseSkillCmd(t)) return "skills";
+  if (matchRecipe(t)) return "recipe";
+  if (parseP2pCmd(t)) return "p2p";
+  if (parseDataQuestion(t)) return "data";
+  if (isScorecardCommand(t)) return "scorecard";
+  if (parseWebCmd(t)) return "web";
+  if (parseActivityQuestion(t, now)) return "activity";
+  if (parseSearchCommand(t)) return "search";
+  if (phoneCommand(t)) return "phone";
+  if (wantsFilesScreen(t)) return "files";
+  if (understand(t)) return "intent";
+  return null;
+}
+
+/** Example sentences that no longer reach any handler. Empty when everything still works. */
+export function brokenExamples(list: ReadonlyArray<{ title: string; try?: string[] }>): string[] {
+  const bad: string[] = [];
+  for (const f of list) for (const s of f.try ?? []) if (!routeOf(s)) bad.push(`${f.title}: “${s}”`);
+  return bad;
+}

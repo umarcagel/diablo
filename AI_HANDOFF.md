@@ -1063,3 +1063,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.64.0 / Win 1.29.1 — features list complete
 - desktop/src/features.json: 15 new phone features (+ "long": true flag for a longer line, + covers "menu:<id>" for every MenuItem). shared/features.ts: short() caps 100/230 chars, paired state merged into the header so the 10-line AI text keeps it. tests/features.test.ts now FAILS if a MenuItem id is not covered by a feature, and checks 10 lines for phone/pc x paired/alone. RULE: new menu screen or feature => add it to features.json in the same release.
+
+## 3.65.0 / Win 1.29.2 — features really get used
+- shared/routes.ts routeOf() lists the pure matchers (keep in sync with the own-answer chain in index.tsx); features.json entries may have "try": [...] example sentences, checked by tests/routes.test.ts and the daily self-test check "routing". shared/refusal.ts + lib/refusal-guard.ts: refusal catch in runTurnInner (replaces an AI "I can't" with the matching feature; logs feature name only). shared/feature-use.ts + lib/feature-use.ts: monthly "not opened for a month" note (called from brain-study). When adding a feature with a pure matcher, add its "try" sentence AND the matcher to routeOf.

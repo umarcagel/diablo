@@ -85,7 +85,8 @@
   "on": "phone",
   "title": "Files",
   "says": "Browse, find, share, rename, copy, move, zip and unzip files, free up space, tidy Downloads, search inside documents. Only deleting asks first.",
-  "covers": [
+  "try": ["open my files"],
+    "covers": [
    "skill:files"
   ,
       "menu:files"]
@@ -176,7 +177,8 @@
   "on": "link",
   "title": "Other phones",
   "says": "Put files and text on the other paired phone, make it ring, see its battery and whether it is online, browse its files.",
-  "covers": [
+  "try": ["ring my other phone"],
+    "covers": [
    "skill:phone-link",
    "tool:share_to_phone",
    "tool:share_text_to_phone",
@@ -329,7 +331,8 @@
   "on": "link",
   "title": "Search from any device",
   "says": "The phone can search the PC's shared files and the notes and tasks of all paired phones, and the PC searches its files plus the phones' notes.",
-  "covers": [
+  "try": ["search my notes for solar"],
+    "covers": [
       "menu:search"
     ]
  },
@@ -363,6 +366,7 @@
     "on": "phone",
     "title": "Self-test",
     "says": "Say \"self-test\" and Diablo really tests its own skills and tells you what works and what needs attention; it also runs by itself every day, writes the result to the activity log and speaks up only if something fails.",
+    "try": ["run a self test"],
     "covers": [
       "selftest"
     ]
@@ -372,6 +376,7 @@
     "on": "phone",
     "title": "Taught skills",
     "says": "Runs skill scripts (phrases plus steps like say, do, if, repeat, weather or wiki lookups; not real code, so no Python or JavaScript) that you or Diablo make with \"teach yourself ...\" or in Skills; anything that sends, deletes or calls asks first.",
+    "try": ["what skills did you make", "teach yourself to tell me a joke"],
     "covers": ["menu:skills"],
     "long": true
   },
@@ -380,6 +385,7 @@
     "on": "phone",
     "title": "Skill sharing",
     "says": "Skills and lessons can be shared as signed files between your phones and with trusted Diablos.",
+    "try": ["share my skills"],
     "covers": []
   },
   {
@@ -387,6 +393,7 @@
     "on": "phone",
     "title": "Weather, Wikipedia, definitions",
     "says": "Looks up weather, a Wikipedia summary or a word definition from approved sites.",
+    "try": ["weather in Lagos", "define serenity"],
     "covers": []
   },
   {
@@ -394,6 +401,7 @@
     "on": "phone",
     "title": "Data use",
     "says": "Shows Wi-Fi and mobile data use by day, month, year and app, live speed on the status bar, widget and plan alerts; kept forever.",
+    "try": ["how much data did I use today"],
     "covers": ["menu:datause"]
   },
   {
@@ -408,6 +416,7 @@
     "on": "phone",
     "title": "Activity log",
     "says": "Records everything Diablo does, also with the app closed, until you clear it; search it in Menu, Activity.",
+    "try": ["what did I do today", "clear my activity except the last 7 days"],
     "covers": ["menu:activity"]
   },
   {
@@ -422,6 +431,7 @@
     "on": "phone",
     "title": "Claude watch and scorecard",
     "says": "Reads Claude public pages daily, keeps a scorecard against Diablo and builds skills to fill gaps.",
+    "try": ["scorecard"],
     "covers": []
   },
   {
@@ -436,6 +446,7 @@
     "on": "phone",
     "title": "Offline understanding",
     "says": "Understands common requests (time, battery, flashlight, volume, brightness, do not disturb) with no AI key.",
+    "try": ["what's the time", "how much battery is left"],
     "covers": []
   },
   {
@@ -443,6 +454,7 @@
     "on": "phone",
     "title": "Recipes",
     "says": "Say morning brief, end of day, tidy and back up, phone checkup or free up space to run a set of steps.",
+    "try": ["morning brief"],
     "covers": []
   },
   {

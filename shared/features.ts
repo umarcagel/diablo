@@ -2,7 +2,7 @@
 // "what can you do" answers of both apps. A feature that is not listed here does not exist for the AI: add it in desktop/src/features.json.
 import data from "../desktop/src/features.json";
 
-export type Feature = { id: string; on: "phone" | "pc" | "link"; title: string; says: string; covers: string[]; long?: boolean };
+export type Feature = { id: string; on: "phone" | "pc" | "link"; title: string; says: string; covers: string[]; long?: boolean; try?: string[] };
 export const FEATURES: readonly Feature[] = data as Feature[];
 
 const short = (s: string, long = false) => {
