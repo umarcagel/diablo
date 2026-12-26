@@ -11,9 +11,9 @@ const mi = (n) => `<i class="mi">${n}</i>`;
 document.fonts && document.fonts.load('22px "Material Icons"').then((f) => { if (!f.length) document.body.classList.add('nofont'); }).catch(() => document.body.classList.add('nofont'));
 
 // ---- Pages: one step back at a time ----
-const PAGES = ['home', 'sendto', 'browse', 'notes', 'chat', 'find', 'secure', 'chats', 'engine'];
+const PAGES = ['home', 'sendto', 'browse', 'notes', 'chat', 'find', 'secure', 'chats', 'engine', 'builder'];
 let stack = ['home'];
-const titles = { sendto: 'Send to', browse: 'Files', notes: 'Notes & tasks', chat: 'Ask Diablo', find: 'Search', secure: 'Protection', engine: 'Local AI' };
+const titles = { sendto: 'Send to', browse: 'Files', notes: 'Notes & tasks', chat: 'Ask Diablo', find: 'Search', secure: 'Protection', engine: 'Local AI', builder: 'Builder' };
 function show(page, title, keepScroll) {
   PAGES.forEach((p) => { $(p).hidden = p !== page; });
   const home = page === 'home';
@@ -468,6 +468,7 @@ async function refreshPage() {
     else if (pg === 'find') { st = await api.state(); runFind(); }
     else if (pg === 'secure') await runSecure();
     else if (pg === 'engine') await paintEngine();
+    else if (pg === 'builder') await paintBuilder();
   } catch (e) { /* the page keeps what it had */ }
   sc.scrollTop = at; b.classList.remove('spin'); refreshing = false;
 }
@@ -575,6 +576,63 @@ $('engine').onclick = async (e) => {
   paintEngine();
 };
 api.engineOverview().then((r) => { $('localHint').textContent = r.engine.installed && r.models.some((m) => m.installed) ? 'Ready. Diablo uses it when no online AI can be reached.' : 'Diablo\'s own AI, running on this PC. Optional: nothing is downloaded until you choose.'; }).catch(() => {});
+
+// ---- Builder ----
+let bdChanging = null; let bdView = null; let bdTimer = null; let bdStatus = ''; let bdNote = '';
+const bdWords = { working: 'Working', checking: 'Being checked on GitHub', passed: 'Passed its checks', failed: 'Failed its checks', merged: 'Put into Diablo', stopped: 'Stopped' };
+api.onBuilderStatus((t) => { bdStatus = t; const el = $('bdLive'); if (el) el.textContent = t; });
+async function paintBuilder(view) {
+  clearTimeout(bdTimer);
+  if (page() !== 'builder') return;
+  const v = bdView = view || await api.builderView();
+  if (v.result && v.result.error) bdNote = v.result.error; else if (v.result && v.result.ok === false) bdNote = ''; 
+  const box = $('bdBody');
+  let h = '';
+  if (!v.connected) {
+    h += '<div class="group pad"><div>GitHub is not connected on this PC.</div><div class="hint">First connect GitHub in the phone app (Menu &gt; Builder). Then press the button below and tap Allow on the phone. Your AI keys and the GitHub token come over together, only to this PC, and stay locked to this Windows account.</div>' +
+      ((st.phones || []).filter((p) => p.kind !== 'pc').map((p) => `<button class="primary" data-ask="${esc(p.pid)}">Get access from ${esc(p.name)}</button>`).join(' ') || '<div class="hint">No phone is paired yet.</div>') + '</div>';
+  } else {
+    h += `<div class="group pad"><div class="small">GitHub: connected as ${esc(v.login || 'umarcagel')}${v.hasKeys ? '' : ' · no AI keys yet'}</div>` +
+      (v.hasKeys ? '' : '<div class="hint">Get the AI keys from a phone first (Menu on the PC chat, or press the button in Ask Diablo).</div>') +
+      `<div class="cmdrow"><input id="bdModel" value="${esc(v.model)}" spellcheck="false" placeholder="AI model for code"><button class="quiet" id="bdModelSave">Save model</button></div></div>`;
+    h += '<h2>Make a new web app</h2><div class="group pad"><input id="bdTitle" placeholder="Name" maxlength="60"><textarea id="bdReq" rows="3" placeholder="What should it do?"></textarea><button class="primary" id="bdNew"' + (v.busy || !v.hasKeys ? ' disabled' : '') + '>Make it</button></div>';
+    h += '<h2>Change Diablo itself</h2><div class="group pad"><div class="hint">Written on a separate branch, checked by tests. It goes into Diablo only after you say yes here.</div><input id="bdSTitle" placeholder="Short name" maxlength="60"><textarea id="bdSReq" rows="3" placeholder="What should change?"></textarea><button class="primary" id="bdSelf"' + (v.busy || !v.hasKeys ? ' disabled' : '') + '>Write the change</button></div>';
+  }
+  h += '<div class="hint" id="bdLive">' + esc(bdStatus) + '</div>' + (bdNote ? '<div class="hint">' + esc(bdNote) + '</div>' : '');
+  if (v.projects.length) {
+    h += '<h2>Projects</h2>';
+    h += v.projects.map((p) => `<div class="group pad" data-id="${esc(p.id)}"><div><b>${esc(p.title)}</b> <span class="small">${p.kind === 'self' ? 'change to Diablo' : 'web app'} · ${esc(bdWords[p.state] || p.state)}${p.tries ? ' · ' + p.tries + ' fix' + (p.tries === 1 ? '' : 'es') : ''}</span></div>` +
+      (p.message ? `<div class="hint">${esc(p.message)}</div>` : '') + (p.pages ? `<div class="hint">${esc(p.pages)}</div>` : '') +
+      '<div class="cmdrow">' +
+      (p.state === 'checking' || (p.state === 'passed' && p.merging) ? '<button class="quiet" data-a="adv">Check now</button>' : '') +
+      (p.kind === 'self' && p.state === 'passed' && !p.merging ? '<button class="primary" data-a="merge">Put it into Diablo</button>' : '') +
+      (p.kind === 'app' && p.state !== 'stopped' ? '<button class="quiet" data-a="chg">Change it</button><button class="quiet" data-a="pub">Web address</button>' : '') +
+      (p.state !== 'merged' && p.state !== 'stopped' ? '<button class="quiet" data-a="stop">Stop</button>' : '') + '</div>' +
+      (bdChanging === p.id ? '<textarea class="bdChg" rows="3" placeholder="What should change in this app?"></textarea><button class="primary" data-a="chgGo">Make the change</button>' : '') + '</div>').join('');
+  }
+  if (v.needs.length) h += '<h2>For Claude</h2><div class="group pad">' + v.needs.map((n) => `<div class="hint">${esc(n.text)}</div>`).join('') + '</div>';
+  if (v.connected) h += '<div class="group"><button class="row danger" id="bdOff"><i class="mi">link_off</i><span class="t"><span class="l">Disconnect GitHub from this PC</span><span class="h">Projects and repositories are kept.</span></span></button></div>';
+  box.innerHTML = h;
+  if (v.projects.some((p) => (p.state === 'checking' || (p.state === 'passed' && p.merging)) && !v.busy)) bdTimer = setTimeout(async () => { if (page() === 'builder') paintBuilder(await api.builderAdvanceAll()); }, 30000);
+}
+$('builder').onclick = async (e) => {
+  const t = e.target.closest('button'); if (!t) return;
+  const card = t.closest('[data-id]'); const id = card && card.dataset.id;
+  const run = async (fn) => { bdNote = ''; bdStatus = 'Working…'; document.querySelectorAll('#builder button').forEach((b) => { b.disabled = true; }); const r = await fn(); bdStatus = ''; paintBuilder(r); };
+  if (t.dataset.ask) { const r = await api.requestKeys(t.dataset.ask); bdNote = r.ok ? 'Now tap Allow on the phone. This page updates when it arrives.' : (r.error || 'Could not reach the phone.'); paintBuilder(); if (r.ok) bdTimer = setTimeout(function w() { if (page() !== 'builder') return; api.builderView().then((v) => { if (v.connected) { bdNote = ''; paintBuilder(v); } else bdTimer = setTimeout(w, 3000); }); }, 3000); return; }
+  if (t.id === 'bdModelSave') return paintBuilder(await api.builderModel($('bdModel').value));
+  if (t.id === 'bdNew') { const ti = $('bdTitle').value.trim(); const rq = $('bdReq').value.trim(); if (!ti || !rq) { bdNote = 'Give it a name and say what it should do.'; return paintBuilder(); } return run(() => api.builderNew(ti, rq)); }
+  if (t.id === 'bdSelf') { const ti = $('bdSTitle').value.trim(); const rq = $('bdSReq').value.trim(); if (!ti || !rq) { bdNote = 'Give it a short name and say what should change.'; return paintBuilder(); } return run(() => api.builderSelf(ti, rq)); }
+  if (t.id === 'bdOff') { if (!confirm('Disconnect GitHub from this PC? Projects and repositories are kept.')) return; return paintBuilder(await api.builderDisconnect()); }
+  if (!id) return;
+  if (t.dataset.a === 'adv') return run(() => api.builderAdvance(id));
+  if (t.dataset.a === 'merge') return run(() => api.builderMerge(id));
+  if (t.dataset.a === 'pub') return run(() => api.builderPublish(id));
+  if (t.dataset.a === 'stop') { if (!confirm('Stop this project? Its files stay on GitHub.')) return; return run(() => api.builderStop(id)); }
+  if (t.dataset.a === 'chg') { bdChanging = bdChanging === id ? null : id; return paintBuilder(bdView); }
+  if (t.dataset.a === 'chgGo') { const rq = card.querySelector('.bdChg').value.trim(); if (!rq) return; bdChanging = null; return run(() => api.builderChange(id, rq)); }
+};
+$('builderBtn').onclick = () => { curTitle = 'Builder'; go('builder'); return paintBuilder(); };
 $('localBtn').onclick = () => { curTitle = 'Local AI'; go('engine'); return paintEngine(); };
 $('nsBtn').onclick = async () => { $('nsHint').textContent = 'Working… this can take a while'; const r = await api.runNightShift(); $('nsHint').textContent = (r.lines || []).join(' '); };
 $('tidyOn').onchange = async (e) => { st = await api.setTidy(e.target.checked); };

@@ -462,7 +462,9 @@ export async function answerKeyRequests(reqs: Array<{ pid: string; name: string 
       seen.add(rq.pid);
       const peer = getConfig().peers.find((p) => p.pid === rq.pid);
       if (!peer) continue;
-      const ok = await confirm(`${peer.name} wants to use your AI keys (Gemini, Groq and so on) so it can chat with Diablo's AI. The keys are sent only to that paired computer, over the private link. Allow?`);
+      const { getToken: getBuilderToken } = await import("./builder");
+      const builderToken = await getBuilderToken();
+      const ok = await confirm(`${peer.name} wants to use your AI keys (Gemini, Groq and so on) so it can chat with Diablo's AI.${builderToken ? " It also gets your GitHub token, so Diablo Builder can work on that computer." : ""} They are sent only to that paired computer, over the private link. Allow?`);
       if (!ok) continue;
       const { loadSettings } = await import("./settings");
       const { PROVIDER_ORDER } = await import("../shared/providers");
@@ -472,6 +474,7 @@ export async function answerKeyRequests(reqs: Array<{ pid: string; name: string 
       for (const id of PROVIDER_ORDER) { const k = await getKey(id); if (k) keys.push({ id, apiKey: k, model: settings.models[id] }); }
       if (!keys.length) { await confirm("You have not saved any AI keys on this phone yet, so there is nothing to send."); continue; }
       await ask(peer, { op: "item", kind: "keys", title: "", text: keyPackage(keys) });
+      if (builderToken) await ask(peer, { op: "item", kind: "ghtoken", title: "", text: builderToken });
     }
   } finally { keyAsking = false; }
 }

@@ -597,5 +597,12 @@
     "says": "From 12 noon the PC app shows a short summary of yesterday from its own activity log (files, Night shift, things done, problems). Counted by code, no AI. Close it with the x; ask 'daily summary' in the PC chat any time.",
     "try": ["daily summary"],
     "covers": []
+  },
+  {
+    "id": "p-pcbuilder",
+    "on": "pc",
+    "title": "Builder (PC)",
+    "says": "On the PC (Builder on the home page): Diablo writes small web apps in its own private GitHub repositories, changes them, and writes upgrades for Diablo itself on a separate branch that is checked by tests and merged only after you say yes. Same safety rules as the phone. GitHub access and AI keys come from the phone only after you tap Allow there.",
+    "covers": []
   }
 ]

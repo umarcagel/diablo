@@ -75,8 +75,8 @@ const onDisk = readFileSync(".github/workflows/check.yml", "utf8");
 ok(onDisk === SELF_CHECK_YML, ".github/workflows/check.yml is exactly the text in shared/builder.ts");
 
 // Permanence: the builder never deletes anything
-const code = readFileSync("lib/builder.ts", "utf8") + readFileSync("shared/github.ts", "utf8");
+const code = readFileSync("lib/builder.ts", "utf8") + readFileSync("shared/builder-engine.ts", "utf8") + readFileSync("shared/github.ts", "utf8");
 ok(!/"DELETE"|\.delete\(|deleteRepo|force:\s*true/.test(code), "the builder has no delete or force-push calls");
-ok(!/\bmain\b.*putFile|putFile\([^)]*DIABLO_REPO[^)]*"main"/.test(readFileSync("lib/builder.ts", "utf8").split("\n").filter((l) => /DIABLO_REPO/.test(l) && /putFile/.test(l) && /"main"/.test(l)).join("\n")), "no direct write to Diablo's main");
+ok(!/\bmain\b.*putFile|putFile\([^)]*DIABLO_REPO[^)]*"main"/.test((readFileSync("lib/builder.ts", "utf8") + readFileSync("shared/builder-engine.ts", "utf8")).split("\n").filter((l) => /DIABLO_REPO/.test(l) && /putFile/.test(l) && /"main"/.test(l)).join("\n")), "no direct write to Diablo's main");
 console.log(bad ? `${bad} failed` : "all passed");
 process.exit(bad ? 1 : 0);

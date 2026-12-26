@@ -1,6 +1,6 @@
 {
   "name": "diablo",
-  "version": "3.72.0",
+  "version": "3.73.0",
   "private": true,
   "main": "index.js",
   "scripts": {
@@ -16,7 +16,8 @@
     "db:push": "drizzle-kit generate && drizzle-kit migrate",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "qr": "node scripts/generate_qr.mjs"
+    "qr": "node scripts/generate_qr.mjs",
+    "pc-core": "tsc -p scripts/pc-core.tsconfig.json"
   },
   "dependencies": {
     "@expo/metro-runtime": "~57.0.16",

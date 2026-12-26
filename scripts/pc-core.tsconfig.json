@@ -1,0 +1,1 @@
+{"compilerOptions":{"target":"es2020","module":"commonjs","outDir":"../desktop/src/core","rootDir":"../shared","strict":true,"skipLibCheck":true,"types":[],"lib":["es2022","dom"]},"files":["../shared/builder-engine.ts"]}

@@ -164,6 +164,21 @@ function myAddress() {
 
 let actInfoCache = { at: 0, v: { entries: 0, bytes: 0 } };
 function actInfo() { if (Date.now() - actInfoCache.at > 30000) { try { const z = actlog().size(); actInfoCache = { at: Date.now(), v: { entries: z.entries, bytes: z.bytes } }; } catch (e) { /* ignore */ } } return actInfoCache.v; }
+let builderInst = null; let builderBusy = false; let tokenUntil = 0;
+const pcBuilder = () => (builderInst || (builderInst = require('./builder').createPcBuilder({ config, file: path.join(app.getPath('userData'), 'builder.json'), log: (s, ok) => logEvent(s, ok) })));
+function builderStatus(t) { try { if (win && !win.isDestroyed()) win.webContents.send('builderStatus', String(t || '')); } catch (e) { /* ignore */ } }
+async function builderView() {
+  const b = pcBuilder(); const st = await b.load();
+  const projects = st.projects.map((p) => ({ id: p.id, kind: p.kind, title: p.title, repo: p.repo, branch: p.branch, state: p.state, message: p.message || '', merging: !!p.merging, pages: p.pages || '', tries: p.tries || 0, createdAt: p.createdAt }));
+  return { ok: true, connected: await b.hasToken(), login: st.login || '', model: st.model, hasKeys: config.getAi().some((k) => ['openrouter', 'groq', 'mistral'].includes(k.id)), busy: builderBusy, projects, needs: st.needs.slice(0, 20) };
+}
+async function builderRun(fn) {
+  if (builderBusy) return { ok: false, error: 'The builder is already working. Wait a moment.' };
+  builderBusy = true;
+  try { const r = await fn(pcBuilder()); return { ...(await builderView()), result: r }; }
+  catch (e) { logError('builder', e); return { ...(await builderView()), result: { ok: false, error: String(e && e.message || e).slice(0, 200) } }; }
+  finally { builderBusy = false; builderStatus(''); }
+}
 let dailyCache = { day: '', v: null };
 /** Yesterday's summary, shown from noon until it is dismissed for the day. */
 function dailyNow() {
@@ -703,6 +718,29 @@ function ipc() {
   ipcMain.handle('setClipShare', (e, on) => { config.set('clipShare', !!on); return state(); });
   ipcMain.handle('setTidy', (e, on) => { config.set('tidyOn', !!on); return state(); });
   ipcMain.handle('dailySeen', () => { config.set('dailySeen', require('./daily').ymd(new Date())); logEvent('Daily summary read'); return state(); });
+  ipcMain.handle('builderView', () => builderView());
+  ipcMain.handle('builderModel', async (e, m) => { await pcBuilder().setModel(String(m || '').slice(0, 100)); return builderView(); });
+  ipcMain.handle('builderDisconnect', async () => { await pcBuilder().disconnect(); return builderView(); });
+  ipcMain.handle('builderNew', (e, title, request) => builderRun((b) => b.buildNewApp(String(title || '').slice(0, 60), String(request || '').slice(0, 4000), builderStatus)));
+  ipcMain.handle('builderChange', (e, id, request) => builderRun(async (b) => { const p = (await b.load()).projects.find((x) => x.id === String(id)); return p && p.kind === 'app' ? b.changeApp(p, String(request || '').slice(0, 4000), builderStatus) : { ok: false, error: 'Could not find that app.' }; }));
+  ipcMain.handle('builderSelf', (e, title, request) => builderRun((b) => b.buildSelfChange(String(title || '').slice(0, 60), String(request || '').slice(0, 4000), builderStatus)));
+  ipcMain.handle('builderAdvance', (e, id) => builderRun(async (b) => { const p = (await b.load()).projects.find((x) => x.id === String(id)); if (p) await b.advance(p, builderStatus); return { ok: true }; }));
+  ipcMain.handle('builderAdvanceAll', () => builderRun(async (b) => { for (const p of (await b.load()).projects) { if (p.state === 'checking' || (p.state === 'passed' && p.merging)) await b.advance(p, builderStatus); } return { ok: true }; }));
+  ipcMain.handle('builderStop', (e, id) => builderRun(async (b) => { const p = (await b.load()).projects.find((x) => x.id === String(id)); if (p) await b.stopProject(p); return { ok: true }; }));
+  ipcMain.handle('builderMerge', async (e, id) => {
+    const p = (await pcBuilder().load()).projects.find((x) => x.id === String(id));
+    if (!p || p.kind !== 'self') return builderView();
+    const r = await dialog.showMessageBox(win, { type: 'question', buttons: ['Not now', 'Yes, put it into Diablo'], defaultId: 0, cancelId: 0, message: 'Put "' + p.title + '" into Diablo?', detail: 'The change passed its checks. Diablo adds a new version number and a new app build follows.' });
+    if (r.response !== 1) return builderView();
+    return builderRun(async (b) => { await b.startMerge(p); const q = (await b.load()).projects.find((x) => x.id === p.id); if (q) await b.advance(q, builderStatus); return { ok: true }; });
+  });
+  ipcMain.handle('builderPublish', async (e, id) => {
+    const p = (await pcBuilder().load()).projects.find((x) => x.id === String(id));
+    if (!p || p.kind !== 'app') return builderView();
+    const r = await dialog.showMessageBox(win, { type: 'warning', buttons: ['Keep it private', 'Make it public'], defaultId: 0, cancelId: 0, message: 'Give "' + p.title + '" a web address?', detail: 'This makes its GitHub repository public, so anyone can see the files.' });
+    if (r.response !== 1) return builderView();
+    return builderRun(async (b) => { await b.publishWeb(p); return { ok: true }; });
+  });
   ipcMain.handle('setReport', (e, on) => { config.set('reportOff', !on); return state(); });
   ipcMain.handle('runNight', async () => { await nightly(true); return state(); });
   ipcMain.handle('meterGet', () => { const m = meter(); return { s: m.summary(), speed: m.speed(), icon: m.iconOn() }; });
@@ -902,13 +940,19 @@ app.whenReady().then(async () => {
         return;
       }
       if (i.kind === 'quiet') { setQuiet(String(i.text) === 'on'); notify(String(i.text) === 'on' ? 'Quiet time' : 'Quiet time is over', (i.from || 'Another device') + (String(i.text) === 'on' ? ' made everything quiet.' : ' woke everything up.')); return; }
+      if (i.kind === 'ghtoken') {
+        // Only accepted right after the AI keys this PC asked for; checked against GitHub before it is kept.
+        if (Date.now() > tokenUntil) return; tokenUntil = 0;
+        pcBuilder().connect(String(i.text || '').trim()).then((r) => { notify(r.ok ? 'GitHub connected' : 'GitHub token not kept', r.ok ? 'The Builder can now work on this PC.' : r.error); if (win && !win.isDestroyed()) win.webContents.send('recent'); }).catch((e) => logError('ghtoken', e));
+        return;
+      }
       if (i.kind === 'keys') {
         // Only accepted when this PC asked for them a moment ago.
         if (Date.now() > keysWaitUntil) return;
         try {
           const list = validKeys((JSON.parse(i.text) || {}).providers);
           if (!list.length) return;
-          config.setAi(list); keysWaitUntil = 0;
+          config.setAi(list); keysWaitUntil = 0; tokenUntil = Date.now() + 2 * 60 * 1000;
           notify('AI keys received', 'You can now chat with Diablo on this PC.');
           if (win && !win.isDestroyed()) win.webContents.send('recent');
         } catch (e) { /* ignore a bad package */ }

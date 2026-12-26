@@ -37,6 +37,7 @@
     <label class="row"><i class="mi">sync_alt</i><span class="t"><span class="l">Share what I copy with my phones</span><span class="h">Text you copy here is put on your phones’ clipboards automatically. Off by default, because passwords you copy would travel too.</span></span><input type="checkbox" id="clipShareOn" class="switch"></label>
     <label class="row"><i class="mi">bedtime</i><span class="t"><span class="l">Night shift</span><span class="h">From midnight to 5 AM the PC copies everything your phones share here, videos first and exactly as they are (phone battery 30% or more), and skips duplicates. Never touches the originals on the phone.</span></span><input type="checkbox" id="nsOn" class="switch"></label>
     <button class="row" id="localBtn"><i class="mi">memory</i><span class="t"><span class="l">Local AI on this PC</span><span class="h" id="localHint">Diablo's own AI, running on this PC. Optional: nothing is downloaded until you choose.</span></span></button>
+    <button class="row" id="builderBtn"><i class="mi">construction</i><span class="t"><span class="l">Builder</span><span class="h" id="builderHint">Diablo writes web apps and upgrades for itself</span></span></button>
     <button class="row" id="nsBtn"><i class="mi">cloud_sync</i><span class="t"><span class="l">Run Night shift now</span><span class="h" id="nsHint">Copies everything your phones share, now</span></span></button>
     <label class="row"><i class="mi">cleaning_services</i><span class="t"><span class="l">Tidy old downloads at night</span><span class="h">Moves files older than 14 days into “Diablo sorted”. Never deletes.</span></span><input type="checkbox" id="tidyOn" class="switch"></label>
     <label class="row"><i class="mi">wb_twilight</i><span class="t"><span class="l">Morning report</span><span class="h">A short note each morning about what happened</span></span><input type="checkbox" id="repOn" class="switch"></label>
@@ -117,6 +118,8 @@
 </main>
 
 <main id="engine" hidden><div id="eCheck"></div><div id="eEng"></div><p class="hint" id="eNote"></p><div id="eList"></div></main>
+
+<main id="builder" hidden><div id="bdBody"></div></main>
 
 <main id="secure" hidden><p id="sInfo" class="hint"></p><div id="sList"></div></main>
 
