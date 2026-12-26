@@ -18,7 +18,7 @@ jobs:
         run: |
           git config user.name "diablo-lessons"
           git config user.email "lessons@users.noreply.github.com"
-          git add shared-lessons/votes.json shared-lessons/lessons.json
+          git add shared-lessons/votes.json shared-lessons/lessons.json shared-lessons/phrases.json shared-lessons/skills.json
           git diff --cached --quiet || (git commit -m "Update shared lessons" && git pull --rebase -q && git push -q)
       - name: Close the report
         env:

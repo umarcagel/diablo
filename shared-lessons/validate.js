@@ -20,13 +20,55 @@ function validTemplate(t) {
   return true;
 }
 
+const PRIVATE = /\b(password|passwords|passcode|pin|card|account|bank|code|otp|secret|token|cvv|ssn|key|keys|login|private|address|phone number)\b/i;
+
+// Learned phrasings: {id, say}. The app checks the id against its own list and re-tests the phrasing; here only the shape is checked.
+function phraseOK(x) {
+  return !!x && typeof x.id === 'string' && /^[a-z_]{2,30}$/.test(x.id) && typeof x.say === 'string' && x.say.length >= 4 && x.say.length <= 80
+    && /^[A-Za-z' ,?]+$/.test(x.say) && x.say.trim().split(/\s+/).length >= 2 && !PRIVATE.test(x.say);
+}
+const phraseKey = (x) => x.id + '|' + x.say.toLowerCase().replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+// Skills: {name, say[], steps[]}. Shape and privacy only here; every phone runs the full skill rules and a trial before using one.
+function skillOK(s) {
+  if (!s || typeof s.name !== 'string' || !/^[A-Za-z0-9' ]{3,40}$/.test(s.name) || PRIVATE.test(s.name)) return false;
+  if (!Array.isArray(s.say) || !s.say.length || s.say.length > 6 || !s.say.every(phraseTextOK)) return false;
+  if (!Array.isArray(s.steps) || !s.steps.length || s.steps.length > 20) return false;
+  const text = JSON.stringify(s);
+  if (text.length > 4000 || /"web"|https?:|@|\\\\/.test(text) || PRIVATE.test(text.replace(/"(name|say|steps|do|if|then|else|var|op|value|repeat|set|to|add|by|stop|for)"/g, ''))) return false;
+  return true;
+}
+function phraseTextOK(t) { return typeof t === 'string' && t.length >= 4 && t.length <= 80 && /^[A-Za-z' ,?]+$/.test(t) && !PRIVATE.test(t); }
+const skillKey = (s) => s.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 26);
+
 function parseReport(body) {
   let j;
   try { j = JSON.parse(String(body || '').trim()); } catch (e) { return null; }
-  if (!j || j.v !== 1 || typeof j.id !== 'string' || !/^[a-z0-9]{12,32}$/.test(j.id)) return null;
-  if (!Array.isArray(j.lessons) || !j.lessons.length || j.lessons.length > MAX_PER_REPORT) return null;
-  const lessons = [...new Set(j.lessons)].filter(validTemplate);
-  return lessons.length ? { id: j.id, lessons } : null;
+  if (!j || (j.v !== 1 && j.v !== 2) || typeof j.id !== 'string' || !/^[a-z0-9]{12,32}$/.test(j.id)) return null;
+  const list = (a, max) => (Array.isArray(a) ? a.slice(0, max) : []);
+  const lessons = [...new Set(list(j.lessons, MAX_PER_REPORT))].filter(validTemplate);
+  const phrases = j.v === 2 ? list(j.phrases, 200).filter(phraseOK).map((x) => ({ id: x.id, say: x.say.trim() })) : [];
+  const skills = j.v === 2 ? list(j.skills, 30).filter(skillOK).map((x) => ({ name: x.name.trim(), say: x.say, steps: x.steps, ...(typeof x.for === 'string' && /^[a-z]{2,20}$/.test(x.for) ? { for: x.for } : {}) })) : [];
+  if (!lessons.length && !phrases.length && !skills.length) return null;
+  return { id: j.id, lessons, phrases, skills };
+}
+
+// Adds new phrasings and skills to the shared lists (nothing blocked, nothing twice). Returns the new lists and what was added.
+function collect(files, blocked, report) {
+  const phrases = (files && files.phrases ? files.phrases : []).slice();
+  const skills = (files && files.skills ? files.skills : []).slice();
+  const addedP = []; const addedS = [];
+  for (const x of report.phrases || []) {
+    const k = phraseKey(x);
+    if (blocked.includes('phrase:' + k) || phrases.some((p) => phraseKey(p) === k)) continue;
+    phrases.push(x); addedP.push(x);
+  }
+  for (const x of report.skills || []) {
+    const k = skillKey(x);
+    if (blocked.includes('skill:s-' + k) || skills.some((p) => skillKey(p) === k)) continue;
+    skills.push(x); addedS.push(x);
+  }
+  return { phrases, skills, addedP, addedS };
 }
 
 // votes: { _by: {installId: count}, lessons: {template: [installIds]} }. Returns the new state and any newly shared lessons.
@@ -49,4 +91,4 @@ function tally(state, shared, blocked, report) {
   return out;
 }
 
-module.exports = { QUORUM, MAX_PER_REPORT, MAX_PER_INSTALL, MAX_LESSONS, validTemplate, parseReport, tally };
+module.exports = { QUORUM, MAX_PER_REPORT, MAX_PER_INSTALL, MAX_LESSONS, validTemplate, parseReport, tally, collect, phraseOK, skillOK, phraseKey, skillKey };

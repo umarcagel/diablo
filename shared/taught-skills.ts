@@ -16,7 +16,7 @@ export type Op =
 export type Skill = { id: string; name: string; say: string[]; steps: Op[]; made: "you" | "device" | "diablo"; for?: string; from?: string; at: number; off?: boolean; allowed?: boolean; fails?: number };
 export type Tier = "free" | "ask";
 
-export const MAX_SKILLS = 40, MAX_ACTIONS = 20, MAX_EVAL = 300, MAX_DEPTH = 3, MAX_REPEAT = 5, MAX_FAILS = 3, MAX_WEB = 3;
+export const MAX_SKILLS = 1_000_000, MAX_ACTIONS = 20, MAX_EVAL = 300, MAX_DEPTH = 3, MAX_REPEAT = 5, MAX_FAILS = 3, MAX_WEB = 3;
 const plain = (s: unknown, max = 120): s is string => typeof s === "string" && s.length >= 2 && s.length <= max && /^[A-Za-z0-9' ,?.:!{}-]+$/.test(s);
 const varName = (s: unknown): s is string => typeof s === "string" && /^[a-z][a-z0-9]{0,11}$/.test(s);
 export const skillKey = (name: string): string => `s-${String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 26)}`;

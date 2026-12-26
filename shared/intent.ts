@@ -168,6 +168,14 @@ export function understand(input: string, extra: Extra[] = [], blocked: string[]
 }
 
 export const SKILL_IDS: string[] = CATALOGUE.map((e) => e.id);
+/** A phrasing is plausible for a skill when it shares at least one meaning word with that skill's own example phrasings. */
+export function plausible(id: string, say: string): boolean {
+  const e = CATALOGUE.find((x) => x.id === id);
+  if (!e) return false;
+  const m = new Set(meaning(say));
+  m.delete("show"); // tell, show, read, check... all become "show": too common to count
+  return e.say.some((s) => meaning(s).some((w) => w !== "show" && m.has(w)));
+}
 
 // ---------------------------------------------------------------- where each kind runs
 /** Kinds the clock-and-calendar code runs (runOffline). Everything else in the catalogue is a phone command (runPhone). */
@@ -176,7 +184,7 @@ export const isClockKind = (k: string): boolean => CLOCK_KINDS.includes(k);
 
 // ---------------------------------------------------------------- learning more phrasings
 export const MAX_EXTRA = 1_000_000;
-export const MAX_PER_ID = 10;
+export const MAX_PER_ID = 1_000_000; // no limit on learned phrasings per skill (pioneering stage)
 
 /** A learned phrasing is safe to keep when it is short, plain words, no numbers, and nothing private. */
 export const goodPhrase = (s: string): boolean => typeof s === "string" && s.length >= 4 && s.length <= 80 && /^[A-Za-z' ,?]+$/.test(s) && s.trim().split(/\s+/).length >= 2;
