@@ -3,7 +3,7 @@ import { StyleSheet, Switch, Text, View } from "react-native";
 
 import { Press as Pressable } from "@/components/press";
 import { importSkills, shareSkills } from "@/lib/p2p";
-import { loadSkills, saveSkills, storeSkills } from "@/lib/taught-skills";
+import { addStarterSkills, loadSkills, saveSkills, storeSkills } from "@/lib/taught-skills";
 import { doTexts, riskOf, type Skill } from "@/shared/taught-skills";
 
 /** Skills Diablo learned from your other devices or made itself: switch off, allow (when it needs your yes) or delete. */
@@ -41,6 +41,7 @@ export function MySkills() {
       })}
       <View style={{ flexDirection: "row", gap: 12, marginTop: 12 }}>
         {list.length ? <Pressable android_disableSound accessibilityRole="button" onPress={() => void shareSkills().then(setNote)}><Text style={styles.link}>Share my skills</Text></Pressable> : null}
+        <Pressable android_disableSound accessibilityRole="button" onPress={() => void addStarterSkills().then((t) => { setNote(t); void load(); })}><Text style={styles.link}>Add the starter skills</Text></Pressable>
         <Pressable android_disableSound accessibilityRole="button" onPress={() => void importSkills().then((t) => { setNote(t); void load(); })}><Text style={styles.link}>Import skills</Text></Pressable>
       </View>
       {note ? <Text style={[styles.hint, { marginTop: 8 }]}>{note}</Text> : null}

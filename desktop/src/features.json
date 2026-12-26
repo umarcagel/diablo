@@ -419,6 +419,14 @@
     "covers": ["menu:builder"]
   },
   {
+    "id": "p-starter",
+    "on": "phone",
+    "title": "Starter skills",
+    "says": "Say 'add the starter skills' (or Menu > Skills > Add the starter skills): about 30 ready-made safe skills such as 'morning check', 'phone checkup', 'security scan', 'tidy and back up'. They only use things Diablo already does, can be paused or deleted, and a deleted one is never added back. When the AI writes a new skill it is shown the real list of abilities and examples.",
+    "try": ["add the starter skills"],
+    "covers": []
+  },
+  {
     "id": "p-daily",
     "on": "phone",
     "title": "Daily summary",

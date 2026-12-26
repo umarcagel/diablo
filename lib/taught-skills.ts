@@ -1,7 +1,8 @@
 /** Skills Diablo learned or made (see shared/taught-skills.ts): stored on the phone, shared between your own devices, run through the normal chat path. */
-import { envAt, findByName, matchSkill, MAKE_PROMPT, MAX_FAILS, MAX_SKILLS, parseMade, parseSkillCmd, plan, riskOf, describeSkill, type Skill } from "../shared/taught-skills";
+import { envAt, findByName, matchSkill, MAX_FAILS, MAX_SKILLS, parseMade, parseSkillCmd, plan, riskOf, describeSkill, type Skill } from "../shared/taught-skills";
 import { skillKey } from "../shared/taught-skills";
 import { runWeb } from "./web-skills";
+import { addStarter, isStarterCmd, makePromptWithCookbook, starterReply } from "../shared/starter-skills";
 import { logActivity } from "./activity";
 import { loadGone, saveGone } from "./brain-routines";
 import { chatWithFailover } from "./failover";
@@ -57,9 +58,10 @@ export async function makeSkill(what: string, forAbility?: string): Promise<stri
   const runtimes = await loadRuntimes(await loadSettings(kv));
   if (!runtimes.length) return "I need an AI key to write a new skill. Add one in Settings first.";
   used.n++; await kv.setItem(AIDAY, JSON.stringify(used));
+  const have = (await loadSkills()).map((x) => x.name);
   let reply = "";
   try {
-    const { result } = await chatWithFailover({ messages: [{ role: "user", content: MAKE_PROMPT(what) }], context: { timezone: undefined, allowedTools: [] } }, { providers: [runtimes[0]], defaultId: runtimes[0].id, autoSwitch: false });
+    const { result } = await chatWithFailover({ messages: [{ role: "user", content: makePromptWithCookbook(what, have) }], context: { timezone: undefined, allowedTools: [] } }, { providers: [runtimes[0]], defaultId: runtimes[0].id, autoSwitch: false });
     if (result.type === "final") reply = result.text;
   } catch { return "I could not reach the AI just now. Try again later."; }
   const made = parseMade(reply);
@@ -76,10 +78,21 @@ export async function makeSkill(what: string, forAbility?: string): Promise<stri
     : `I made a new skill: ${describeSkill(s)}. It only reads things, so it is switched on. Say “delete ${s.name}” if you do not want it.`;
 }
 
+/** "Add the starter skills": adds the ready-made pack (never one you deleted, never twice). */
+export async function addStarterSkills(): Promise<string> {
+  const r = addStarter(await loadSkills(), await loadGone());
+  if (r.added.length) {
+    await saveSkills(r.list);
+    void logActivity({ tool: "skill", cat: "other", summary: `Added ${r.added.length} starter skills` });
+  }
+  return starterReply(r);
+}
+
 export type SkillResult = { reply: string; run?: string[]; skill?: string };
 /** Commands about skills, and running one by its phrase. Null when the sentence is about something else. */
 export async function skillCommand(text: string): Promise<SkillResult | null> {
   try {
+    if (isStarterCmd(text)) return { reply: await addStarterSkills() };
     const cmd = parseSkillCmd(text);
     const list = await loadSkills();
     if (cmd) {
