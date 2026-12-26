@@ -1,7 +1,7 @@
 {
   "name": "diablo-pc",
   "productName": "Diablo",
-  "version": "1.29.13",
+  "version": "1.29.14",
   "description": "Diablo for Windows: receive files from your phone, send files to it, look in its folders.",
   "main": "src/main.js",
   "private": true,

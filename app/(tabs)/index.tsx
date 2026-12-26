@@ -54,7 +54,7 @@ import { activityReply, materialLines, searchReply } from "@/lib/material";
 import { noteUsed, usualLines } from "@/lib/screen-use";
 import { confirmHabit, habitOffer, noteSaid } from "@/lib/brain-habits";
 import { answerSkillIdea, skillIdea } from "@/lib/skill-ideas";
-import { learnPersonal, personalAnswer, personalLines } from "@/lib/brain-personal";
+import { learnPersonal, personalAnswer, personalLines, recallPersonal } from "@/lib/brain-personal";
 import { routineCommand, routineOffer } from "@/lib/brain-routines";
 import { lastProvider } from "@/lib/direct";
 import { appendTranscript, earlierUserMessage, historyFor } from "@/shared/retry";
@@ -1187,7 +1187,7 @@ export default function HomeScreen() {
       }
       // Diablo's own knowledge: answers it has learned and trusts are given here, with no AI and no internet.
       void brainFeedback(text);
-      const known = (await personalAnswer(text)) ?? (await brainAnswer(text));
+      const known = (await personalAnswer(text)) ?? (await recallPersonal(text)) ?? (await brainAnswer(text));
       if (known) {
         setMessages((cur) => [...cur, makeMessage("assistant", known, "text")]);
         speak(known);
@@ -1198,7 +1198,7 @@ export default function HomeScreen() {
     }
     try {
       const priv = mode === "private";
-      const memoryLines = priv ? [] : [...(await selectMemoryLines(kv, text).catch(() => [] as string[])), ...(await personalLines()), ...lessonLines(await loadLessons(kv)), ...(await usualLines()).slice(0, 2), ...(await materialLines(text))].slice(0, 16);
+      const memoryLines = priv ? [] : [...(await selectMemoryLines(kv, text).catch(() => [] as string[])), ...(await personalLines(text)), ...lessonLines(await loadLessons(kv)), ...(await usualLines()).slice(0, 2), ...(await materialLines(text))].slice(0, 16);
       const history = toWireHistory(priv ? [userMessage] : historyFor(messagesRef.current, userMessage));
       const doc = !priv ? docChatRef.current : null;
       let sendAtts = atts;

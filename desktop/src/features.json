@@ -633,5 +633,14 @@
     "title": "Learning from outcomes",
     "says": "Learns from your 'thanks' and 'that's wrong'. When you answer Diablo with 'thanks' or 'perfect' it notes the last thing it did worked; with 'that's wrong' or 'not what I asked' it notes that it did not. Every mark is kept for good. A skill marked wrong 3 times (more than right) is paused and you are told. 'My score' and the daily summary show what is marked wrong most. Plain words only, no AI.",
     "covers": []
+  },
+  {
+    "id": "p-recall",
+    "on": "phone",
+    "title": "Better memory",
+    "says": "Ask what Diablo remembers about you. Say 'what do you know about me' or 'what do you remember about my sister': it lists the facts with the date you told it, and any older values (an old value is never thrown away). It now also remembers things you like. The list can grow without limit; the AI is given only the facts that matter for the question. Kept on this phone only. No AI is used to answer.",
+    "long": false,
+    "try": ["what do you know about me"],
+    "covers": []
   }
 ]

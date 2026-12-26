@@ -1,4 +1,4 @@
-import { answer, extract, lines, parse, remember, type Personal } from "../shared/brain/personal";
+import { answer, extract, lines, parse, recallAsk, recallReply, remember, type Personal } from "../shared/brain/personal";
 let bad = 0;
 const ok = (c: boolean, m: string) => { console.log(c ? "✓" : "✗", m); if (!c) bad++; };
 let p: Personal[] = [];
@@ -14,4 +14,21 @@ ok(p.filter((x) => x.k === "sister").length === 1 && answer(p, "who is my sister
 ok(lines(p).some((l) => /Lives in Lagos/.test(l)) && parse("x").length === 0 && parse(JSON.stringify(p)).length === p.length, "lines for the AI and loading work");
 p = remember(p, { k: "creator", v: "Ada" }, 2);
 ok(answer(p, "who is your creator?") === "You are. You are the one who made me." && lines(p).some((l) => /your creator/.test(l)) && answer(parse("[]"), "who made you") === null, "the creator is known only when proved");
+
+// Better memory: nothing is thrown away, things you like add up, recall lists it all, only what matters goes to the AI
+const sis = p.find((x) => x.k === "sister");
+ok(sis?.before?.length === 1 && sis.before[0].v === "Amina", "the old value is kept in the history when a new one replaces it");
+say("I really like jollof rice"); say("I love hiking"); say("I like jollof rice");
+ok(p.filter((x) => x.k === "likes").length === 2, "things you like add up, and the same one twice is kept once");
+ok(say("I like to be called Boss") === null && say("I like it when it rains") === null, "wishes and sentences about the moment are not kept as likes");
+let many: Personal[] = []; for (let i = 0; i < 400; i++) many = remember(many, { k: "likes", v: "thing number " + i }, i);
+ok(many.length === 400, "the old cap of 300 is gone: nothing is dropped as the list grows");
+many = remember(many, { k: "sister", v: "Zainab" }, 9999); many = remember(many, { k: "home", v: "Lagos" }, 9999);
+const ctx = lines(many, 12, "what does my sister like");
+ok(ctx.length === 12 && ctx.some((l) => /Zainab/.test(l)) && ctx.some((l) => /Lives in Lagos/.test(l)), "with hundreds of facts the AI gets the twelve that matter, including who they are");
+ok(recallAsk("what do you know about me?") === "" && recallAsk("what do you remember about my sister") === "sister" && recallAsk("what is the weather") === null && recallAsk("what do you know about quantum physics") === "quantum physics", "the recall question is recognised");
+const r = recallReply(p, "");
+ok(/Here is what I remember about you/.test(r) && /Zainab/.test(r) && /before that: Amina until/.test(r) && /Likes: jollof rice, hiking/.test(r), "recall lists everything with dates, the old value and the likes");
+ok(/do not know anything about you yet/.test(recallReply([], "")) && /anything about your pet/.test(recallReply(p, "pet")), "an empty memory says so plainly");
 if (bad) process.exit(1);
+console.log("all passed");
