@@ -2,7 +2,9 @@
 import Constants from "expo-constants";
 
 import { addRun, change, cleanHistory, runBench, scoreReply, slipped, type Run } from "../shared/score";
+import { weakLine } from "../shared/outcomes";
 import { logActivity } from "./activity";
+import { loadLedger } from "./outcomes";
 import { kv } from "./storage";
 
 const KEY = "diablo.score.v1";
@@ -26,5 +28,6 @@ export async function takeScore(): Promise<{ run: Run; prev: Run | undefined }> 
 /** "my score": takes a fresh score and shows it with the trend. */
 export async function scoreAnswer(): Promise<string> {
   await takeScore();
-  return scoreReply(await loadScores());
+  const weak = weakLine(await loadLedger());
+  return scoreReply(await loadScores()) + (weak ? `\n${weak}` : "");
 }

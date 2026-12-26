@@ -100,6 +100,11 @@ export function buildReport(entries: readonly Act[], day: Date, earlier: readonl
   const build = entries.filter((e) => e.tool === "builder");
   if (build.length) lines.push(`Builder: ${plural(build.length, "step")}${build.some((e) => !e.ok) ? `, ${build.filter((e) => !e.ok).length} failed` : ""}.`);
 
+  const marks = entries.filter((e) => e.tool === "learning");
+  if (marks.length) { const g = marks.filter((e) => e.ok).length; lines.push(`You marked ${g} answer${g === 1 ? "" : "s"} right and ${marks.length - g} wrong.`); }
+  const caught = entries.filter((e) => /^Self-check:/.test(e.summary)).length;
+  if (caught) lines.push(`Diablo caught ${plural(caught, "slip")} in AI answers before you saw them.`);
+
   // Background work
   const bg = entries.filter((e) => /^(Study|Scout|Guardian)$/i.test(e.tool) || (/^Files$/i.test(e.tool) && /refreshed/.test(e.summary)));
   const tests = entries.filter((e) => e.tool === "selftest");

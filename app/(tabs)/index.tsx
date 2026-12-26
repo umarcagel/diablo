@@ -43,6 +43,8 @@ import { dailyMode, dueSummary, setDailyMode, summaryFor } from "@/lib/daily-rep
 import { ASK_LINE, ASK_SECONDS, modeConfirmation, parseDailyCommand, parseReadAnswer } from "@/shared/daily-report";
 import { fixRefusal } from "@/lib/refusal-guard";
 import { checkedAnswer } from "@/lib/self-check";
+import { markTurn, noteFeedback } from "@/lib/outcomes";
+import { signal } from "@/shared/outcomes";
 import { isSelfTestCommand } from "@/shared/selftest";
 import { clearWords, parseClearCommand } from "@/shared/activity-log";
 import { reportFindings } from "@/lib/reports";
@@ -1037,6 +1039,7 @@ export default function HomeScreen() {
         let good = true;
         for (const step of sk.run ?? []) { try { await runTurnInner(step, kind); } catch { good = false; break; } }
         if (sk.skill) void noteSkillRun(sk.skill, good);
+        if (sk.skill && good) markTurn(`skill:${sk.skill}`);
         setVoiceState("idle");
         return;
       }
@@ -1132,6 +1135,7 @@ export default function HomeScreen() {
       {
         // The strict patterns first; then Diablo's own understanding of the same requests said in other words (no AI, no internet).
         await noteCorrection(text);
+        void noteFeedback(text).then((n) => { if (n) addMessage("assistant", n, "text"); });
         const strictPhone = parsePhone(text);
         heard = strictPhone ? null : parseOffline(text).kind === "none" ? await understandLocal(text) : null;
         const phone = strictPhone ?? (heard && !isClockKind(heard.cmd.kind) ? (heard.cmd as PhoneCommand) : null);
@@ -1139,6 +1143,7 @@ export default function HomeScreen() {
           try {
             const reply = await runPhone(phone, { kv, confirm: confirmWithUser, originMessageId: userMessage.id }, allowedToolsFor(settingsRef.current.enabledSkills));
             if (reply) {
+              markTurn(`intent:${heard?.id ?? phone.kind}`);
               const said = dressLocal(reply);
             setMessages((cur) => [...cur, makeMessage("assistant", said, "text")]);
               speak(said);
@@ -1157,6 +1162,7 @@ export default function HomeScreen() {
         try {
           const reply = await runOffline(local, { kv, confirm: confirmWithUser, originMessageId: userMessage.id });
           if (reply) {
+            markTurn(`intent:${heard?.id ?? local.kind}`);
             const said = dressLocal(reply);
             setMessages((cur) => [...cur, makeMessage("assistant", said, "text")]);
             speak(said);
@@ -1171,6 +1177,7 @@ export default function HomeScreen() {
       // Phrases it learned from earlier AI answers are handled here too.
       const learnedReply = await tryShortcut(text, { kv, confirm: confirmWithUser, originMessageId: userMessage.id });
       if (learnedReply) {
+        markTurn("shortcut");
         const saidLearned = dressLocal(learnedReply);
         setMessages((cur) => [...cur, makeMessage("assistant", saidLearned, "text")]);
         speak(saidLearned);
@@ -1262,6 +1269,7 @@ export default function HomeScreen() {
       // If the AI said "I can't" about something Diablo can do, point to the real feature instead, and note the miss.
       const fixed = atts.length === 0 && !priv && result.executed.length === 0 ? fixRefusal(text, result.text) : null;
       const finalText = checkedAnswer(fixed ?? result.text, result.executed);
+      if (!signal(text)) markTurn("ai");
       const reply = makeMessage("assistant", finalText, "text");
       setMessages((cur) => [...cur, reply]);
       speak(finalText);
