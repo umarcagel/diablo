@@ -619,5 +619,12 @@
     "says": "Say 'my score' (or 'how smart are you'): Diablo marks itself on a fixed list of test sentences with no AI and no internet, shows the score out of 100, the change since last time, what it still gets wrong and the trend. It also takes the test every day with the self-test and flags a drop. Every result is kept for good.",
     "try": ["show my score"],
     "covers": []
+  },
+  {
+    "id": "p-selfcheck",
+    "on": "phone",
+    "title": "Self-checking answers",
+    "says": "Before showing an AI answer, Diablo works every simple sum in it out again (a + b = c, x% of y) and adds a Correction line if it is wrong. If the answer says it set, saved, sent or deleted something but no action really ran, a Careful line says nothing was done. It only adds a line, never removes the AI's words. No AI is used for the check.",
+    "covers": []
   }
 ]

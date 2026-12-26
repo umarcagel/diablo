@@ -6,6 +6,7 @@ import { DAY, WEEK, guarded, report, selfTestDue, type Check } from "../shared/s
 import { understand } from "../shared/intent";
 import { slipped } from "../shared/score";
 import { takeScore } from "./score";
+import { selfCheck } from "../shared/self-check";
 import { FEATURES } from "../shared/features";
 import { brokenExamples } from "../shared/routes";
 import { matchRecipe } from "../shared/recipes";
@@ -58,6 +59,11 @@ export async function runSelfTest(): Promise<Check[]> {
     await run("routing", "Understanding every feature", async () => {
       const bad = brokenExamples(FEATURES);
       return { ok: bad.length === 0, detail: `${bad.length} example sentence${bad.length === 1 ? "" : "s"} no longer reach their feature (${bad.slice(0, 3).join("; ")}).`, fix: "Tell Claude so the matching can be repaired." };
+    });
+    await run("selfcheck", "Checking its own answers", async () => {
+      const sum = selfCheck("12 × 8 = 98", []).findings.length === 1 && selfCheck("12 × 8 = 96", []).findings.length === 0;
+      const claim = selfCheck("I've set an alarm for 7am.", []).findings.length === 1 && selfCheck("I've set an alarm for 7am.", [{}]).findings.length === 0;
+      return { ok: sum && claim, detail: "it no longer catches a wrong sum or an action it claims but did not do." };
     });
     await run("score", "Score", async () => {
       const { run: now, prev } = await takeScore();
