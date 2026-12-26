@@ -589,5 +589,13 @@
   "title": "Routines",
   "says": "When you do the same two to four things in the same order on at least three days, Diablo offers to save them as a routine (like 'morning routine'). Say yes to save it, then say 'run my morning routine' to do every step. 'What routines do I have' lists them and 'delete my morning routine' removes one, and 'pause my morning routine' or 'turn on my morning routine' switches it (also in Data > What Diablo taught itself). Around the time you usually do a routine, Diablo reminds you it is there. Stays on the phone.",
   "covers": []
- }
+ },
+  {
+    "id": "p-pcdaily",
+    "on": "pc",
+    "title": "Daily summary (PC)",
+    "says": "From 12 noon the PC app shows a short summary of yesterday from its own activity log (files, Night shift, things done, problems). Counted by code, no AI. Close it with the x; ask 'daily summary' in the PC chat any time.",
+    "try": ["daily summary"],
+    "covers": []
+  }
 ]

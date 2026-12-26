@@ -1084,3 +1084,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.71.0 / Win 1.29.7 — starter skills + cookbook
 - shared/starter-skills.ts: STARTER (30 skills, only KNOWN_STEPS + daily summary + test yourself, all free-risk), starterSkills/addStarter (never re-adds a deleted id, never overwrites yours), isStarterCmd (route `starter-skills`), cookbook + makePromptWithCookbook used by lib/taught-skills makeSkill. Starter skills carry from:"starter pack" and are not shared with other Diablos. UI: components/my-skills.tsx link. MAX_SKILLS is 1e6 now. NOT built: skill ideas from habits (offered, optional).
+
+## 3.72.0 / Win 1.29.8 — PC daily summary
+- desktop/src/daily.js (CommonJS: summaryDue noon rule, entriesOn local day reading UTC day files, buildReport, summaryFor, isDailyAsk), main.js `dailyNow()` in state() (`daily`), config key `dailySeen`, ipc `dailySeen`, UI `#dailyBox` in index.html/app.js, chat command in the PC command handler, features.json `p-pcdaily` (on pc), test desktop/test/daily.check.js. Shows only from noon until dismissed for the day. PC builder NOT built yet.

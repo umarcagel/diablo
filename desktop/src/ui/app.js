@@ -46,6 +46,7 @@ function render() {
   $('devTools').hidden = !(st.phones && st.phones.length); $('quietL').textContent = st.quiet ? 'Wake all my devices' : 'Quiet all my devices'; $('clipShareOn').checked = !!st.clipShare; if (document.activeElement !== $('myName')) $('myName').value = st.myName || ''; $('nsOn').checked = st.nightShiftOn !== false; $('tidyOn').checked = !!st.tidyOn; $('pcmdOn').checked = !!st.phoneCmds; $('remoteOn').checked = !!st.remoteOn; $('repOn').checked = !st.reportOff;
   $('findH').textContent = st.index && st.index.at ? `${st.index.files.toLocaleString()} files and ${st.index.docs} notes remembered` + (st.index.building ? ' (updating…)' : '') : (st.index && st.index.building ? 'Building the search memory… a few minutes' : 'Names, text files and your phones\' notes');
   const rb = $('repBox'); rb.hidden = !st.report; if (st.report) rb.innerHTML = `<div class="small">Report · ${esc(new Date(st.report.at).toLocaleString())}</div>` + st.report.lines.map((l) => `<div>${esc(l)}</div>`).join('');
+  const db = $('dailyBox'); db.hidden = !st.daily; if (st.daily) { $('dailyH').textContent = 'Yesterday · ' + st.daily.label; $('dailyBody').innerHTML = st.daily.lines.map((l) => `<div>${esc(l)}</div>`).join(''); }
   $('explorer').checked = st.explorer !== false; $('clipOn').checked = !st.clipOff;
   st.phones.forEach((p) => {
     const d = document.createElement('div'); d.className = 'group';
@@ -528,6 +529,7 @@ async function runSecure() {
 $('pcmdOn').onchange = async (e) => { st = await api.setPhoneCmds(e.target.checked); };
 $('remoteOn').onchange = async (e) => { st = await api.setRemoteOn(e.target.checked); };
 $('clipShareOn').onchange = async (e) => { st = await api.setClipShare(e.target.checked); };
+$('dailyX').onclick = async () => { st = await api.dailySeen(); render(); };
 $('quietBtn').onclick = async () => { const on = !st.quiet; await api.quietAll(on); st = await api.state(); render(); };
 $('copiesBtn').onclick = async () => {
   const box = $('copies'); if (!box.hidden) { box.hidden = true; return; }

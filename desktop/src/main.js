@@ -164,6 +164,17 @@ function myAddress() {
 
 let actInfoCache = { at: 0, v: { entries: 0, bytes: 0 } };
 function actInfo() { if (Date.now() - actInfoCache.at > 30000) { try { const z = actlog().size(); actInfoCache = { at: Date.now(), v: { entries: z.entries, bytes: z.bytes } }; } catch (e) { /* ignore */ } } return actInfoCache.v; }
+let dailyCache = { day: '', v: null };
+/** Yesterday's summary, shown from noon until it is dismissed for the day. */
+function dailyNow() {
+  try {
+    const D = require('./daily'); const now = new Date();
+    if (!D.summaryDue(config.data.dailySeen || null, now)) return null;
+    const key = D.ymd(now);
+    if (dailyCache.day !== key || !dailyCache.v) dailyCache = { day: key, v: D.summaryFor(actlog(), now.getTime()) };
+    return dailyCache.v;
+  } catch (e) { logError('daily summary', e); return null; }
+}
 function state() {
   return {
     name: config.name,
@@ -177,7 +188,7 @@ function state() {
     recent,
     version: app.getVersion(),
     hasKeys: config.getAi().length > 0,
-    index: sidx ? sidx.info() : { at: 0, files: 0, docs: 0, building: false }, tidyOn: !!config.data.tidyOn, nightShiftOn: !config.data.nightShiftOff, clipShare: !!config.data.clipShare, quiet: quietNow, myName: config.name, nsLast: nightShiftObj ? nightShiftObj.lastRun() : 0, phoneCmds: !!config.data.phoneCmds, remoteOn: !!config.data.remoteOn, reportOff: !!config.data.reportOff, report: config.data.report || null,
+    index: sidx ? sidx.info() : { at: 0, files: 0, docs: 0, building: false }, tidyOn: !!config.data.tidyOn, nightShiftOn: !config.data.nightShiftOff, clipShare: !!config.data.clipShare, quiet: quietNow, myName: config.name, nsLast: nightShiftObj ? nightShiftObj.lastRun() : 0, phoneCmds: !!config.data.phoneCmds, remoteOn: !!config.data.remoteOn, reportOff: !!config.data.reportOff, report: config.data.report || null, daily: dailyNow(),
     waitingKeys: Date.now() < keysWaitUntil,
   };
 }
@@ -441,6 +452,7 @@ async function pcCommand(text) {
   if (P.isHelp(text)) return { ok: true, text: P.capabilities(), provider: 'This PC' };
   if (P.isUndo(text)) return { ok: true, ...P.undoLast(), provider: 'This PC' };
   if (P.isLog(text)) return { ok: true, ...P.history(), provider: 'This PC' };
+  { const D = require('./daily'); if (D.isDailyAsk(text)) { const r = D.summaryFor(actlog(), Date.now()); return { ok: true, text: r.lines.join('\n'), provider: 'This PC' }; } }
   { const L = require('./activitylog'); const c = L.parseClear(text);
     if (c) { const sure = c.keep > 0 || (await dialog.showMessageBox(win, { type: 'warning', buttons: ['Keep it', 'Clear all activity'], defaultId: 0, cancelId: 0, message: 'Clear all activity?', detail: 'Every entry will be removed. This cannot be undone.' })).response === 1;
       if (!sure) return { ok: true, text: 'Okay, I left the activity log as it is.', provider: 'This PC' };
@@ -690,6 +702,7 @@ function ipc() {
   ipcMain.handle('clipCopy', (e, i) => { const x = clipWatch.list()[Number(i)]; if (!x) return false; clipboard.writeText(x.text); clipWatch.received(x.text, x.from); return true; });
   ipcMain.handle('setClipShare', (e, on) => { config.set('clipShare', !!on); return state(); });
   ipcMain.handle('setTidy', (e, on) => { config.set('tidyOn', !!on); return state(); });
+  ipcMain.handle('dailySeen', () => { config.set('dailySeen', require('./daily').ymd(new Date())); logEvent('Daily summary read'); return state(); });
   ipcMain.handle('setReport', (e, on) => { config.set('reportOff', !on); return state(); });
   ipcMain.handle('runNight', async () => { await nightly(true); return state(); });
   ipcMain.handle('meterGet', () => { const m = meter(); return { s: m.summary(), speed: m.speed(), icon: m.iconOn() }; });
