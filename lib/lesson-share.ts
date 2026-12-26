@@ -9,7 +9,7 @@ const REPO = "umarcagel/diablo";
 const BASE = `https://raw.githubusercontent.com/${REPO}/main/shared-lessons/`;
 const KEY = "diablo.share.v1";
 const SHORTCUTS = "diablo.shortcuts.v1";
-const DAY = 86_400_000;
+const DAY = 30 * 60_000; // how often to look for new lessons from other Diablos (was once a day)
 
 export type ShareState = { receive: boolean; send: boolean; id: string; lastSync: number; got: number; sentCount: number; sent: string[] };
 const fresh = (): ShareState => ({ receive: true, send: true, id: newInstallId(), lastSync: 0, got: 0, sentCount: 0, sent: [] });
@@ -37,11 +37,11 @@ async function getJson(name: string): Promise<unknown> {
   const r = await fetch(BASE + name, { headers: { "Cache-Control": "no-cache" } });
   if (!r.ok) throw new Error(String(r.status));
   const text = await r.text();
-  if (text.length > 200_000) throw new Error("too big");
+  if (text.length > 50_000_000) throw new Error("too big");
   return JSON.parse(text);
 }
 
-/** About once a day: take in what other Diablos have learned, re-testing each lesson here first. */
+/** Every half hour: take in what other Diablos have learned, re-testing each lesson here first. */
 export async function receiveLessons(force = false): Promise<number> {
   try {
     const s = await loadShare();
@@ -56,7 +56,7 @@ export async function receiveLessons(force = false): Promise<number> {
   } catch { return 0; }
 }
 
-/** Reports this phone's own safe lessons (once each) so that others can learn them when enough Diablos agree. */
+/** Reports this phone's own safe lessons (once each) so that every other Diablo can learn them right away. */
 export async function sendLessons(): Promise<number> {
   try {
     const s = await loadShare();
@@ -70,7 +70,7 @@ export async function sendLessons(): Promise<number> {
       body: JSON.stringify(rep),
     });
     if (!r.ok) return 0;
-    await saveShare({ ...(await loadShare()), sent: [...s.sent, ...todo].slice(-300), sentCount: s.sentCount + todo.length });
+    await saveShare({ ...(await loadShare()), sent: [...s.sent, ...todo], sentCount: s.sentCount + todo.length });
     return todo.length;
   } catch { return 0; }
 }

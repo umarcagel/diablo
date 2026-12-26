@@ -38,9 +38,16 @@ ok(parsed?.lessons.length === 4, "report round-trips");
 ok(js.parseReport("hello") === null && js.parseReport(JSON.stringify({ v: 1, id: "x", lessons: good })) === null, "junk reports are ignored");
 let st: unknown = null, shared: { t: string; n: number }[] = [];
 for (const id of ["aaaaaaaaaaaa", "bbbbbbbbbbbb", "aaaaaaaaaaaa"]) { const o = js.tally(st, shared, [], { id, lessons: ["wake me up at {time}"] }); st = o.votes; shared = o.shared; }
-ok(shared.length === 0, "the same Diablo twice does not count as agreement");
+ok(shared.length === 1 && shared[0].n === 1, "one Diablo is enough: the lesson is shared at once, and the same Diablo twice counts once");
 const o3 = js.tally(st, shared, [], { id: "cccccccccccc", lessons: ["wake me up at {time}"] });
-ok(o3.shared.length === 1 && o3.shared[0].n === 3, "three separate Diablos agree, so it is shared");
+ok(o3.shared.length === 1, "a second Diablo reporting the same lesson adds nothing twice");
+const words = Array.from({ length: 150 }, (_, i) => "alarm " + String.fromCharCode(97 + (i % 26)) + String.fromCharCode(97 + (Math.floor(i / 26) % 26)) + " at {time}");
+const many = js.tally(null, [], [], { id: "eeeeeeeeeeee", lessons: words });
+ok(many.shared.length === 150, "no cap on how many lessons one Diablo shares or the repo holds");
+ok(js.parseReport(JSON.stringify({ v: 1, id: "ffffffffffff", lessons: words }))?.lessons.length === 150, "a report can carry 150 lessons");
+const big = merge([], words.map((t) => ({ t, n: 1 })), []);
+ok(big.added === 150, "a phone adopts every good lesson, with no limit of 40");
+ok(report("abcdefghij0123456789", words).body.includes(words[149]), "a phone sends all of its lessons, not just 5");
 ok(js.tally(null, [], ["wake me up at {time}"], { id: "dddddddddddd", lessons: ["wake me up at {time}"] }).added.length === 0, "blocked lessons never get in");
 ok(/^[a-z0-9]{20}$/.test(newInstallId()), "install id is random letters and numbers");
 if (bad) process.exit(1);

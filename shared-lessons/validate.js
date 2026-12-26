@@ -1,10 +1,12 @@
 'use strict';
 // Rules for a shared lesson. Used by the GitHub Action that collects lessons and (as a mirror in shared/lesson-share.ts)
 // by the app. A lesson is only ever a way of SAYING "set an alarm for {time}"; it can carry no data of any person.
-const QUORUM = 3; // how many separate Diablos must report the same lesson before it is shared
-const MAX_PER_REPORT = 5;
-const MAX_PER_INSTALL = 40;
-const MAX_LESSONS = 500;
+// Pioneering stage: no waiting for agreement and no volume limits. A lesson is shared as soon as one valid report arrives.
+// Every Diablo still re-tests each lesson itself before using it, and blocked.json is the kill switch.
+const QUORUM = 1; // separate Diablos needed before a lesson is shared (raise it when Diablo leaves testing)
+const MAX_PER_REPORT = 200;
+const MAX_PER_INSTALL = 1000000;
+const MAX_LESSONS = 1000000;
 
 function validTemplate(t) {
   if (typeof t !== 'string' || t.length < 6 || t.length > 90) return false;

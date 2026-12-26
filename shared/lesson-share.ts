@@ -5,8 +5,9 @@
  */
 import { templateOf, type Shortcut } from "./learned";
 
-export const MAX_ADOPTED = 40;
-export const SEND_PER_RUN = 5;
+/** Pioneering stage: no limits on learning from other Diablos. Each lesson is still re-tested here before it is used. */
+export const MAX_ADOPTED = Number.MAX_SAFE_INTEGER;
+export const SEND_PER_RUN = 200;
 
 export type SharedLesson = { t: string; n: number };
 
@@ -62,11 +63,11 @@ export function merge(mine: Shortcut[], lessons: SharedLesson[], blocked: string
 
 export function parseLessons(raw: unknown): { lessons: SharedLesson[]; blocked: string[] } {
   const j = raw as { lessons?: unknown } | null;
-  const lessons = Array.isArray(j?.lessons) ? (j!.lessons as unknown[]).filter((x): x is SharedLesson => !!x && validTemplate((x as SharedLesson).t)).slice(0, 500) : [];
+  const lessons = Array.isArray(j?.lessons) ? (j!.lessons as unknown[]).filter((x): x is SharedLesson => !!x && validTemplate((x as SharedLesson).t)).slice(0, 1_000_000) : [];
   return { lessons, blocked: [] };
 }
 
-export const parseBlocked = (raw: unknown): string[] => (Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string").slice(0, 2000) : []);
+export const parseBlocked = (raw: unknown): string[] => (Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string").slice(0, 1_000_000) : []);
 
 /** The issue that reports lessons to the shared repo. Random install id; nothing that identifies the person. */
 export function report(id: string, templates: string[]): { title: string; body: string } {
