@@ -37,6 +37,8 @@ import { p2pCommand } from "@/lib/p2p";
 import { scorecardReply } from "@/lib/claude-watch";
 import { webReply } from "@/lib/web-skills";
 import { selfTestReply } from "@/lib/selftest";
+import { scoreAnswer } from "@/lib/score";
+import { isScoreCommand } from "@/shared/score-command";
 import { dailyMode, dueSummary, setDailyMode, summaryFor } from "@/lib/daily-report";
 import { ASK_LINE, ASK_SECONDS, modeConfirmation, parseDailyCommand, parseReadAnswer } from "@/shared/daily-report";
 import { fixRefusal } from "@/lib/refusal-guard";
@@ -1040,6 +1042,7 @@ export default function HomeScreen() {
       // Questions about its own activity and phone-wide searches are answered on the phone itself.
       const own =
         (isSelfTestCommand(text) ? await selfTestReply() : null) ??
+        (isScoreCommand(text) ? await scoreAnswer() : null) ??
         (await recipeReply(text, { kv, confirm: confirmWithUser, originMessageId: userMessage.id }, allowedToolsFor(settingsRef.current.enabledSkills))) ??
         (await p2pCommand(text)) ??
         (await dataReply(text)) ??

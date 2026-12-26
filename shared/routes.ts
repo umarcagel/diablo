@@ -14,6 +14,7 @@ import { parseActivityQuestion, parseSearchCommand } from "./material";
 import { parseP2pCmd } from "./p2p";
 import { matchRecipe } from "./recipes";
 import { isScorecardCommand } from "./scorecard";
+import { isScoreCommand } from "./score-command";
 import { isSelfTestCommand } from "./selftest";
 import { parseSkillCmd } from "./taught-skills";
 import { parseWebCmd } from "./web-skills";
@@ -21,6 +22,7 @@ import { parseWebCmd } from "./web-skills";
 export function routeOf(text: string, now = Date.now()): string | null {
   const t = String(text ?? "");
   if (isSelfTestCommand(t)) return "selftest";
+  if (isScoreCommand(t)) return "score";
   if (parseClearCommand(t)) return "clear-activity";
   if (parseDailyCommand(t)) return "daily-summary";
   if (isStarterCmd(t)) return "starter-skills";

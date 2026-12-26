@@ -611,5 +611,13 @@
     "title": "Skill ideas from your habits",
     "says": "When you ask for the same thing around the same time on 5 or more days, Diablo offers once (at most once a day) to make it a skill with a short name you can say. It always asks first; 'no' means that idea is never offered again; nothing that sends, deletes or calls is ever offered. Skills made this way stay on your phone (not shared).",
     "covers": []
+  },
+  {
+    "id": "p-score",
+    "on": "phone",
+    "title": "Diablo's score",
+    "says": "Say 'my score' (or 'how smart are you'): Diablo marks itself on a fixed list of test sentences with no AI and no internet, shows the score out of 100, the change since last time, what it still gets wrong and the trend. It also takes the test every day with the self-test and flags a drop. Every result is kept for good.",
+    "try": ["show my score"],
+    "covers": []
   }
 ]
