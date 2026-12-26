@@ -102,7 +102,7 @@ export async function sendLessons(): Promise<number> {
     if (!s.send || !canSendOut() || !(await brainOn())) return 0;
     const lessons = (await loadShortcuts()).map(shareable).filter((t): t is string => !!t && !s.sent.includes(t));
     const phrases = (await loadLearned()).phrases.filter((x) => shareablePhrase(x) && !s.sentPhrases.includes(phraseKey(x)));
-    const skills = (await loadSkills()).filter((k) => k.from !== "starter pack" && shareableSkill(k) && !s.sentSkills.includes(k.id));
+    const skills = (await loadSkills()).filter((k) => k.from !== "starter pack" && k.from !== "habit" && shareableSkill(k) && !s.sentSkills.includes(k.id));
     const chunks = reportsV2(s.id, { lessons, phrases, skills }).slice(0, MAX_REPORTS_PER_RUN);
     if (!chunks.length) return 0;
     let sent = 0; const sentL: string[] = []; const sentP: string[] = []; const sentS: string[] = [];

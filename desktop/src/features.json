@@ -604,5 +604,12 @@
     "title": "Builder (PC)",
     "says": "On the PC (Builder on the home page): Diablo writes small web apps in its own private GitHub repositories, changes them, and writes upgrades for Diablo itself on a separate branch that is checked by tests and merged only after you say yes. Same safety rules as the phone. GitHub access and AI keys come from the phone only after you tap Allow there.",
     "covers": []
+  },
+  {
+    "id": "p-skillideas",
+    "on": "phone",
+    "title": "Skill ideas from your habits",
+    "says": "When you ask for the same thing around the same time on 5 or more days, Diablo offers once (at most once a day) to make it a skill with a short name you can say. It always asks first; 'no' means that idea is never offered again; nothing that sends, deletes or calls is ever offered. Skills made this way stay on your phone (not shared).",
+    "covers": []
   }
 ]

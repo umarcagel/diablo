@@ -48,6 +48,7 @@ import { anticipate } from "@/lib/anticipate";
 import { activityReply, materialLines, searchReply } from "@/lib/material";
 import { noteUsed, usualLines } from "@/lib/screen-use";
 import { confirmHabit, habitOffer, noteSaid } from "@/lib/brain-habits";
+import { answerSkillIdea, skillIdea } from "@/lib/skill-ideas";
 import { learnPersonal, personalAnswer, personalLines } from "@/lib/brain-personal";
 import { routineCommand, routineOffer } from "@/lib/brain-routines";
 import { lastProvider } from "@/lib/direct";
@@ -368,7 +369,7 @@ export default function HomeScreen() {
   // Habits: around the time you usually ask for something, Diablo offers it (once a day).
   useEffect(() => {
     const sr = setTimeout(() => { void runSelfReview().then((r) => { if (r && r.found.length) void reportFindings(r.found); }); }, 20000);
-    const t = setTimeout(() => { void habitOffer().then(async (m) => { const r = m ?? (await routineOffer()) ?? (await anticipate()); if (r) addMessage("assistant", r, "text"); }); }, 8000);
+    const t = setTimeout(() => { void habitOffer().then(async (m) => { const r = m ?? (await routineOffer()) ?? (await anticipate()) ?? (await skillIdea()); if (r) addMessage("assistant", r, "text"); }); }, 8000);
     const again = AppState.addEventListener("change", (st) => { if (st === "active") void anticipate().then((r) => { if (r) addMessage("assistant", r, "text"); }); });
     return () => { clearTimeout(t); clearTimeout(sr); again.remove(); };
   }, []);
@@ -924,6 +925,17 @@ export default function HomeScreen() {
         if (rit.show) addMessage("user", rit.show, kind);
         setMessages((cur) => [...cur, makeMessage("assistant", rit.reply, "text")]);
         speak(rit.reply);
+        setVoiceState("idle");
+        return;
+      }
+    }
+    if (attachmentsRef.current.length === 0) {
+      const idea = await answerSkillIdea(text);
+      if (idea) {
+        setDraft("");
+        addMessage("user", text, kind);
+        addMessage("assistant", idea, "text");
+        speak(idea);
         setVoiceState("idle");
         return;
       }
