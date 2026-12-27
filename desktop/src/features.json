@@ -695,5 +695,12 @@
     "title": "Solved problems",
     "says": "Reuses checked hard answers. A hard answer that a second AI agreed with, or that you thanked Diablo for, is kept with the method that worked, and reused next time the same question comes, with no AI. An answer you call wrong is never reused. Nothing is thrown away.",
     "covers": []
+  },
+  {
+    "id": "p-conductor",
+    "on": "phone",
+    "title": "Effort chooser",
+    "says": "Picks how hard to think. For each hard question Diablo chooses between answering normally, thinking hard, or thinking hard with a second AI, using its own thinking-test scores for that kind of question, so it is cheap when cheap is as good. The reason is written to the activity log.",
+    "covers": []
   }
 ]

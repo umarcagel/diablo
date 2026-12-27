@@ -1126,3 +1126,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.85.0 / Win 1.29.21 — Brain step 5: learning from solved problems
 - shared/solved.ts (similar: same numbers + Jaccard>=0.8; trust 1 examined / 2 second AI agreed / 3 thanked; reuse from 2; bad marks never reused, never deleted; addSolved skips unsure, own-files, time words, <20 chars; kindOf; bestMethod per kind for the conductor), lib/solved.ts (kv `diablo.solved.v1`), runThink returns {text, solvedId}, markTurn("solved:<id>") so noteFeedback (lib/outcomes.ts) calls solvedFeedback, index.tsx checks findSolved before thinking (explicit "get a second opinion" = fresh), features p-solved, tests/solved.test.ts.
+
+## 3.86.0 / Win 1.29.22 — Brain step 6: the conductor
+- shared/conductor.ts (rateFor(run,strategy,kind) from test misses by group; chooseEffort -> normal/think/second: plain>=90% and >= think => normal; second if it lifts >=10 points and 2+ keys; no test => solved-method hint, else careful way), lib/think.ts thinkWanted uses it and logs the reason, features p-conductor, tests/conductor.test.ts. Brain plan (6 steps) complete.

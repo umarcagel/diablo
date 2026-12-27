@@ -1,7 +1,10 @@
 /** Think hard on the phone: the setting, the command answers, and running the method on a hard question. */
 import { forReader, isHardQuestion, thinkCommand, thinkHard } from "../shared/think";
+import { chooseEffort } from "../shared/conductor";
 import { secondCommand, secondOpinion } from "../shared/second";
 import { rememberSolved } from "./solved";
+import { loadHard } from "./hard-bench";
+import { loadSolved } from "./solved";
 import { evidenceFor } from "./evidence";
 import { logActivity } from "./activity";
 import { ask, askProviders } from "./asker";
@@ -36,7 +39,12 @@ export async function thinkWanted(text: string): Promise<{ question: string; sec
   if (sc?.kind === "now") return { question: sc.question, second: true, fresh: true };
   const c = thinkCommand(text);
   if (c?.kind === "now") return { question: c.question, second: await secondAutoOn(), fresh: false };
-  if (!c && !sc && isHardQuestion(text) && (await thinkAutoOn())) return { question: text.trim(), second: await secondAutoOn(), fresh: false };
+  if (!c && !sc && isHardQuestion(text)) {
+    const ch = chooseEffort({ question: text, hard: true, providers: (await askProviders()).length, autoThink: await thinkAutoOn(), autoSecond: await secondAutoOn(), history: await loadHard(), solved: await loadSolved() });
+    void logActivity({ tool: "think", cat: "ai", ok: true, summary: `Chose to ${ch.level === "normal" ? "answer normally" : ch.level === "think" ? "think hard" : "think hard and ask a second AI"}: ${ch.why}` });
+    if (ch.level === "normal") return null;
+    return { question: text.trim(), second: ch.level === "second", fresh: false };
+  }
   return null;
 }
 

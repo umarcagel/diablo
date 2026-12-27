@@ -7,7 +7,7 @@ export const FEATURES: readonly Feature[] = data as Feature[];
 
 const short = (s: string, long = false) => {
   const first = (s.split(/(?<=[.!?])\s/)[0] ?? s).replace(/[.]$/, "");
-  const cap = long ? 230 : 88; // the AI text has a hard limit of 10 lines, so each feature gets a short line
+  const cap = long ? 230 : 78; // the AI text has a hard limit of 10 lines, so each feature gets a short line
   if (first.length <= cap) return first;
   const cut = first.slice(0, cap); return cut.slice(0, Math.max(cut.lastIndexOf(" "), 40)) + "...";
 };
