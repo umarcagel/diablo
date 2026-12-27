@@ -1120,3 +1120,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.83.0 / Win 1.29.19 — Brain step 3: second opinion
 - shared/second.ts (sameAnswer, secondOpinion: other provider via ask({not}) -> agree / third-pass VERDICT A|B|UNSURE / unsure text; secondCommand), ThinkOut now carries `provider`, lib/think.ts (kv `diablo.secondopinion.off`; thinkWanted returns {question, second}; runThink(question,onStatus,second)), hard-bench strategy "second", route `think` also covers second commands, features p-second, tests/second.test.ts.
+
+## 3.84.0 / Win 1.29.20 — Brain step 4: your own evidence
+- shared/evidence.ts (terms/stem, splitPassages, wantsEvidence, rankPassages BM25-style with >=2 question words, isPrivate passages dropped, evidenceBlock/evidenceLines), lib/evidence.ts (open notes only via openNotes(visibleNotes), last 25 saved chats, file index snippets via searchFiles), thinkHard `evidence` option (plan+solve prompts), runThink passes it, index.tsx memoryLines gets evidenceMemoryLines before materialLines, features p-evidence, tests/evidence.test.ts.

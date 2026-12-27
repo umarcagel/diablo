@@ -681,5 +681,12 @@
     "says": "A second AI checks hard answers. When you have two AI keys, a different AI answers the same hard question too: if they agree Diablo says so, if they differ a third check picks one or tells you it is unsure. Say 'get a second opinion on ...' for any question, or 'turn off second opinion'.",
     "try": ["get a second opinion on whether 91 is a prime number"],
     "covers": []
+  },
+  {
+    "id": "p-evidence",
+    "on": "phone",
+    "title": "Your own evidence",
+    "says": "Answers use your notes, chats and files. Ask about your own things ('what did my solar quote say?') and Diablo searches them on the phone with no AI, then gives the AI only the best few passages as evidence. Private notes are never searched, and anything that looks like a card, password or code is left out.",
+    "covers": []
   }
 ]

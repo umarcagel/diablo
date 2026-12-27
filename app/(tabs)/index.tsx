@@ -38,6 +38,7 @@ import { scorecardReply } from "@/lib/claude-watch";
 import { webReply } from "@/lib/web-skills";
 import { selfTestReply } from "@/lib/selftest";
 import { scoreAnswer } from "@/lib/score";
+import { evidenceMemoryLines } from "@/lib/evidence";
 import { runThink, thinkSettingAnswer, thinkWanted } from "@/lib/think";
 import { hardAnswer, maybeWeeklyHard, startHardTest } from "@/lib/hard-bench";
 import { isHardScoreCommand, isHardTestCommand } from "@/shared/hard-bench";
@@ -1222,7 +1223,7 @@ export default function HomeScreen() {
           }
         }
       }
-      const memoryLines = priv ? [] : [...(await selectMemoryLines(kv, text).catch(() => [] as string[])), ...(await personalLines(text)), ...lessonLines(await loadLessons(kv)), ...(await usualLines()).slice(0, 2), ...(await materialLines(text))].slice(0, 16);
+      const memoryLines = priv ? [] : [...(await selectMemoryLines(kv, text).catch(() => [] as string[])), ...(await personalLines(text)), ...lessonLines(await loadLessons(kv)), ...(await usualLines()).slice(0, 2), ...(await evidenceMemoryLines(text)), ...(await materialLines(text))].slice(0, 16);
       const history = toWireHistory(priv ? [userMessage] : historyFor(messagesRef.current, userMessage));
       const doc = !priv ? docChatRef.current : null;
       let sendAtts = atts;

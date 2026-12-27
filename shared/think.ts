@@ -59,18 +59,18 @@ const ENDING = "End your reply with one line of the form 'ANSWER: <your answer>'
 export type ThinkOut = { text: string; calls: number; corrected: boolean; calcs: number; provider: string };
 
 /** The four-step method. Throws only when the AI cannot be reached at all; a later step failing keeps the best answer so far. */
-export async function thinkHard(ask: Asker, question: string, o: { provider?: string; onStatus?: (t: string) => void } = {}): Promise<ThinkOut> {
+export async function thinkHard(ask: Asker, question: string, o: { provider?: string; onStatus?: (t: string) => void; evidence?: string } = {}): Promise<ThinkOut> {
   const opt = { provider: o.provider, maxTokens: 3000 };
   let calls = 0;
   o.onStatus?.("Planning…");
   const plan = (await ask(
-    `Question:\n${question}\n\nDo NOT solve it yet. Write a short numbered plan (under 120 words). Note what the question really asks and any trap in it. If arithmetic is needed, list every exact calculation on its own line as "CALC: <expression>" using only numbers, + - * / ^ and brackets (write 17% of 2340 as 0.17*2340).`,
+    `Question:\n${question}\n\n${o.evidence ? o.evidence + "\n\n" : ""}Do NOT solve it yet. Write a short numbered plan (under 120 words). Note what the question really asks and any trap in it. If arithmetic is needed, list every exact calculation on its own line as "CALC: <expression>" using only numbers, + - * / ^ and brackets (write 17% of 2340 as 0.17*2340).`,
     { ...opt, temperature: 0.3, system: "You are a careful problem solver who plans before solving." },
   )).text; calls++;
   const calcs = runCalcs(plan);
   o.onStatus?.("Working it out…");
   const solvedAsked = (await ask(
-    `Question:\n${question}\n\nPlan:\n${plan}\n\n${calcs.length ? `Exact results from a calculator (trust these, do not redo the arithmetic):\n${calcs.map((c) => `${c.expr} = ${c.value}`).join("\n")}\n\n` : ""}Now solve it step by step. Re-read the question first so you answer exactly what is asked. ${ENDING}`,
+    `Question:\n${question}\n\n${o.evidence ? o.evidence + "\n\n" : ""}Plan:\n${plan}\n\n${calcs.length ? `Exact results from a calculator (trust these, do not redo the arithmetic):\n${calcs.map((c) => `${c.expr} = ${c.value}`).join("\n")}\n\n` : ""}Now solve it step by step. Re-read the question first so you answer exactly what is asked. ${ENDING}`,
     { ...opt, temperature: 0.2, system: "You are a careful problem solver. Never guess; justify each step." },
   )); calls++;
   const solved = solvedAsked.text;

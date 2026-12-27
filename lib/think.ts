@@ -1,6 +1,7 @@
 /** Think hard on the phone: the setting, the command answers, and running the method on a hard question. */
 import { forReader, isHardQuestion, thinkCommand, thinkHard } from "../shared/think";
 import { secondCommand, secondOpinion } from "../shared/second";
+import { evidenceFor } from "./evidence";
 import { logActivity } from "./activity";
 import { ask, askProviders } from "./asker";
 import { kv } from "./storage";
@@ -42,8 +43,9 @@ export async function thinkWanted(text: string): Promise<{ question: string; sec
 export async function runThink(question: string, onStatus: (t: string) => void, second = false): Promise<string | null> {
   try {
     if (!(await askProviders()).length) return null;
-    const out = await thinkHard(ask, question, { onStatus });
-    void logActivity({ tool: "think", cat: "ai", ok: true, summary: `Thought hard (${out.calls} AI calls${out.calcs ? `, ${out.calcs} exact sums` : ""}${out.corrected ? ", corrected after a check" : ""})` });
+    const evidence = await evidenceFor(question);
+    const out = await thinkHard(ask, question, { onStatus, evidence });
+    void logActivity({ tool: "think", cat: "ai", ok: true, summary: `Thought hard (${out.calls} AI calls${out.calcs ? `, ${out.calcs} exact sums` : ""}${out.corrected ? ", corrected after a check" : ""}${evidence ? ", used your own notes/files" : ""})` });
     if (second) {
       try {
         const so = await secondOpinion(ask, question, { text: out.text, provider: out.provider }, { onStatus });
