@@ -688,5 +688,12 @@
     "title": "Your own evidence",
     "says": "Answers use your notes, chats and files. Ask about your own things ('what did my solar quote say?') and Diablo searches them on the phone with no AI, then gives the AI only the best few passages as evidence. Private notes are never searched, and anything that looks like a card, password or code is left out.",
     "covers": []
+  },
+  {
+    "id": "p-solved",
+    "on": "phone",
+    "title": "Solved problems",
+    "says": "Reuses checked hard answers. A hard answer that a second AI agreed with, or that you thanked Diablo for, is kept with the method that worked, and reused next time the same question comes, with no AI. An answer you call wrong is never reused. Nothing is thrown away.",
+    "covers": []
   }
 ]

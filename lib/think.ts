@@ -1,6 +1,7 @@
 /** Think hard on the phone: the setting, the command answers, and running the method on a hard question. */
 import { forReader, isHardQuestion, thinkCommand, thinkHard } from "../shared/think";
 import { secondCommand, secondOpinion } from "../shared/second";
+import { rememberSolved } from "./solved";
 import { evidenceFor } from "./evidence";
 import { logActivity } from "./activity";
 import { ask, askProviders } from "./asker";
@@ -30,29 +31,31 @@ export async function thinkSettingAnswer(text: string): Promise<string | null> {
 }
 
 /** The question to think hard about, or null when this turn should be answered the normal way. */
-export async function thinkWanted(text: string): Promise<{ question: string; second: boolean } | null> {
+export async function thinkWanted(text: string): Promise<{ question: string; second: boolean; fresh: boolean } | null> {
   const sc = secondCommand(text);
-  if (sc?.kind === "now") return { question: sc.question, second: true };
+  if (sc?.kind === "now") return { question: sc.question, second: true, fresh: true };
   const c = thinkCommand(text);
-  if (c?.kind === "now") return { question: c.question, second: await secondAutoOn() };
-  if (!c && !sc && isHardQuestion(text) && (await thinkAutoOn())) return { question: text.trim(), second: await secondAutoOn() };
+  if (c?.kind === "now") return { question: c.question, second: await secondAutoOn(), fresh: false };
+  if (!c && !sc && isHardQuestion(text) && (await thinkAutoOn())) return { question: text.trim(), second: await secondAutoOn(), fresh: false };
   return null;
 }
 
-/** Runs the method. Returns the answer, or null when it could not (the normal path then answers). */
-export async function runThink(question: string, onStatus: (t: string) => void, second = false): Promise<string | null> {
+/** Runs the method. Returns the answer (and the id it was kept under, for "thanks" / "wrong"), or null when it could not (the normal path then answers). */
+export async function runThink(question: string, onStatus: (t: string) => void, second = false): Promise<{ text: string; solvedId: string | null } | null> {
   try {
     if (!(await askProviders()).length) return null;
     const evidence = await evidenceFor(question);
     const out = await thinkHard(ask, question, { onStatus, evidence });
     void logActivity({ tool: "think", cat: "ai", ok: true, summary: `Thought hard (${out.calls} AI calls${out.calcs ? `, ${out.calcs} exact sums` : ""}${out.corrected ? ", corrected after a check" : ""}${evidence ? ", used your own notes/files" : ""})` });
+    let text = out.text, agreed = false, unsure = false, method = "think";
     if (second) {
       try {
         const so = await secondOpinion(ask, question, { text: out.text, provider: out.provider }, { onStatus });
         void logActivity({ tool: "think", cat: "ai", ok: !so.unsure, summary: so.agree ? "Second opinion agreed" : so.unsure ? "Second opinion: the AIs disagreed and it stayed unsure" : "Second opinion: the AIs disagreed, a third check chose one" });
-        return forReader(so.text);
+        text = so.text; agreed = so.agree; unsure = so.unsure; method = "think+second";
       } catch { /* only one AI key, or the second AI is down: keep the first answer */ }
     }
-    return forReader(out.text);
+    const solvedId = await rememberSolved({ question, answer: forReader(text), agreed, unsure, usedOwnFiles: !!evidence, method });
+    return { text: forReader(text), solvedId };
   } catch { return null; }
 }

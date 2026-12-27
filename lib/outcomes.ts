@@ -1,5 +1,6 @@
 /** Learning from outcomes on the phone: remembers what Diablo last did and whether your next words said it worked. */
 import { cleanLedger, keyKind, keyName, note, OUTCOME_WINDOW_MS, shouldPause, signal, type Ledger } from "../shared/outcomes";
+import { solvedFeedback } from "./solved";
 import { logActivity } from "./activity";
 import { loadSkills, saveSkills } from "./taught-skills";
 import { kv } from "./storage";
@@ -24,6 +25,7 @@ export async function noteFeedback(text: string): Promise<string | null> {
     const l = last;
     if (!mark || !l || Date.now() - l.at > OUTCOME_WINDOW_MS) return null;
     last = null;
+    if (keyKind(l.key) === "solved") void solvedFeedback(keyName(l.key), mark);
     const ledger = note(await loadLedger(), l.key, mark);
     await kv.setItem(KEY, JSON.stringify(ledger));
     void logActivity({ tool: "learning", cat: "ai", ok: mark === "good", summary: `Marked ${mark === "good" ? "right" : "wrong"}: ${keyKind(l.key) === "intent" ? `a “${keyName(l.key).replace(/_/g, " ")}” request` : keyKind(l.key) === "skill" ? `the skill “${keyName(l.key)}”` : keyKind(l.key) === "ai" ? "an AI answer" : "a learned shortcut"}` });

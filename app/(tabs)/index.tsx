@@ -39,6 +39,7 @@ import { webReply } from "@/lib/web-skills";
 import { selfTestReply } from "@/lib/selftest";
 import { scoreAnswer } from "@/lib/score";
 import { evidenceMemoryLines } from "@/lib/evidence";
+import { findSolved } from "@/lib/solved";
 import { runThink, thinkSettingAnswer, thinkWanted } from "@/lib/think";
 import { hardAnswer, maybeWeeklyHard, startHardTest } from "@/lib/hard-bench";
 import { isHardScoreCommand, isHardTestCommand } from "@/shared/hard-bench";
@@ -1211,12 +1212,19 @@ export default function HomeScreen() {
       if (atts.length === 0 && !priv && !docChatRef.current) {
         const hard = await thinkWanted(text);
         if (hard) {
+          const before = hard.fresh ? null : await findSolved(hard.question);
+          if (before) {
+            markTurn("ai");
+            setMessages((cur) => [...cur, makeMessage("assistant", before, "text")]);
+            speak(before);
+            return;
+          }
           setProgress("Thinking hard…");
           const thought = await runThink(hard.question, (t) => setProgress(`Thinking hard: ${t}`), hard.second);
           if (turnId.current !== myTurn) return;
           if (thought) {
-            const finalHard = checkedAnswer(thought, []);
-            if (!signal(text)) markTurn("ai");
+            const finalHard = checkedAnswer(thought.text, []);
+            if (!signal(text)) markTurn(thought.solvedId ? `solved:${thought.solvedId}` : "ai");
             setMessages((cur) => [...cur, makeMessage("assistant", finalHard, "text")]);
             speak(finalHard);
             return;

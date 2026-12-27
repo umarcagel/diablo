@@ -1123,3 +1123,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.84.0 / Win 1.29.20 — Brain step 4: your own evidence
 - shared/evidence.ts (terms/stem, splitPassages, wantsEvidence, rankPassages BM25-style with >=2 question words, isPrivate passages dropped, evidenceBlock/evidenceLines), lib/evidence.ts (open notes only via openNotes(visibleNotes), last 25 saved chats, file index snippets via searchFiles), thinkHard `evidence` option (plan+solve prompts), runThink passes it, index.tsx memoryLines gets evidenceMemoryLines before materialLines, features p-evidence, tests/evidence.test.ts.
+
+## 3.85.0 / Win 1.29.21 — Brain step 5: learning from solved problems
+- shared/solved.ts (similar: same numbers + Jaccard>=0.8; trust 1 examined / 2 second AI agreed / 3 thanked; reuse from 2; bad marks never reused, never deleted; addSolved skips unsure, own-files, time words, <20 chars; kindOf; bestMethod per kind for the conductor), lib/solved.ts (kv `diablo.solved.v1`), runThink returns {text, solvedId}, markTurn("solved:<id>") so noteFeedback (lib/outcomes.ts) calls solvedFeedback, index.tsx checks findSolved before thinking (explicit "get a second opinion" = fresh), features p-solved, tests/solved.test.ts.
