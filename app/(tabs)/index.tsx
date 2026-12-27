@@ -38,6 +38,7 @@ import { scorecardReply } from "@/lib/claude-watch";
 import { webReply } from "@/lib/web-skills";
 import { selfTestReply } from "@/lib/selftest";
 import { scoreAnswer } from "@/lib/score";
+import { runThink, thinkSettingAnswer, thinkWanted } from "@/lib/think";
 import { hardAnswer, maybeWeeklyHard, startHardTest } from "@/lib/hard-bench";
 import { isHardScoreCommand, isHardTestCommand } from "@/shared/hard-bench";
 import { isScoreCommand } from "@/shared/score-command";
@@ -1051,6 +1052,7 @@ export default function HomeScreen() {
       const own =
         (isSelfTestCommand(text) ? await selfTestReply() : null) ??
         (isScoreCommand(text) ? await scoreAnswer() : null) ??
+        (await thinkSettingAnswer(text)) ??
         (isHardTestCommand(text) ? await startHardTest() : null) ??
         (isHardScoreCommand(text) ? await hardAnswer() : null) ??
         (await recipeReply(text, { kv, confirm: confirmWithUser, originMessageId: userMessage.id }, allowedToolsFor(settingsRef.current.enabledSkills))) ??
@@ -1204,6 +1206,22 @@ export default function HomeScreen() {
     }
     try {
       const priv = mode === "private";
+      // Hard questions (and "think hard about ...") get the slower, careful method: plan, exact sums, solve, check.
+      if (atts.length === 0 && !priv && !docChatRef.current) {
+        const hard = await thinkWanted(text);
+        if (hard) {
+          setProgress("Thinking hard…");
+          const thought = await runThink(hard, (t) => setProgress(`Thinking hard: ${t}`));
+          if (turnId.current !== myTurn) return;
+          if (thought) {
+            const finalHard = checkedAnswer(thought, []);
+            if (!signal(text)) markTurn("ai");
+            setMessages((cur) => [...cur, makeMessage("assistant", finalHard, "text")]);
+            speak(finalHard);
+            return;
+          }
+        }
+      }
       const memoryLines = priv ? [] : [...(await selectMemoryLines(kv, text).catch(() => [] as string[])), ...(await personalLines(text)), ...lessonLines(await loadLessons(kv)), ...(await usualLines()).slice(0, 2), ...(await materialLines(text))].slice(0, 16);
       const history = toWireHistory(priv ? [userMessage] : historyFor(messagesRef.current, userMessage));
       const doc = !priv ? docChatRef.current : null;

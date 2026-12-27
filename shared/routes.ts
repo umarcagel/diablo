@@ -17,6 +17,7 @@ import { isScorecardCommand } from "./scorecard";
 import { recallAsk } from "./brain/personal";
 import { isResumeJob, planJob } from "./planner";
 import { isScoreCommand } from "./score-command";
+import { thinkCommand } from "./think";
 import { isHardScoreCommand, isHardTestCommand } from "./hard-bench";
 import { isSelfTestCommand } from "./selftest";
 import { parseSkillCmd } from "./taught-skills";
@@ -26,6 +27,7 @@ export function routeOf(text: string, now = Date.now()): string | null {
   const t = String(text ?? "");
   if (isSelfTestCommand(t)) return "selftest";
   if (isScoreCommand(t)) return "score";
+  if (thinkCommand(t)) return "think";
   if (isHardTestCommand(t) || isHardScoreCommand(t)) return "hard-test";
   if (recallAsk(t) !== null) return "memory";
   if (planJob(t) || isResumeJob(t)) return "job";

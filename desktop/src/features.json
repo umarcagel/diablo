@@ -665,5 +665,13 @@
     "says": "Say 'hard score'. About 30 fixed maths, logic and reading questions with checkable answers run in the background (a few cents of AI), comparing ways of answering. Say 'test your thinking' to run it and 'hard score' for the result. Every result is kept, and the test repeats weekly after the first run.",
     "try": ["hard score"],
     "covers": []
+  },
+  {
+    "id": "p-thinkhard",
+    "on": "phone",
+    "title": "Think hard",
+    "says": "Hard questions get a careful method. Say 'think hard about ...' or just ask a hard maths, logic or reading question: Diablo plans, works sums out on its own exact calculator, solves, has the answer checked and corrects it (3 to 4 AI calls, so a little slower). Say 'turn off think hard' to stop it doing this by itself.",
+    "try": ["think hard about how many days are in 7 weeks plus 3 days"],
+    "covers": []
   }
 ]
