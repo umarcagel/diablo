@@ -1135,3 +1135,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.88.0 / Win 1.29.24 — Files gallery views (appearance only)
 - shared/gallery-view.ts (ViewMode dates|folders|list, defaultMode image=dates else folders, dateTitle/groupByDate/groupByFolder/rows, per-kind remembered map), components/gallery-grid.tsx (virtualised rows: date headings + 4-col thumbs, folder tiles 3-col, named 3-col cells for non-media), lib/files-api.ts loadViewModes/saveViewModes (kv `diablo.files.view.v1`), files-panel.tsx: Lens.plain (set by goCategory, loads up to 4000), album state (goUp closes it), mode button on category screens, search/lensHits always list. Folder browsing and cleanup/search lists unchanged. features p-fileviews, tests/gallery-view.test.ts.
+
+## 3.89.0 / Win 1.29.25 — Files gallery polish
+- gallery-grid: FolderArt, sticky date headings (tap = select day), FastScroller, Recent strip, pinned folders (kv diablo.files.pins.v1); files-panel: 300-per-call background chunk loading (native cap), thumb px matched to tile (<=512), icon view switcher + reverse chip, count row at top, no Show more for plain lens. Built, not tested on device.

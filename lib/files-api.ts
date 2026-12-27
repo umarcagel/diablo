@@ -408,7 +408,7 @@ const thumbCache = new Map<string, string | null>();
 export async function thumbUri(path: string, modified: number | undefined, px = 160): Promise<string | null> {
   const key = `${path}|${modified ?? 0}|${px}`;
   if (thumbCache.has(key)) return thumbCache.get(key) ?? null;
-  if (thumbCache.size > 600) thumbCache.clear();
+  if (thumbCache.size > 3000) thumbCache.clear();
   const r = await callAsync("thumbnail", path, px);
   const uri = r.ok && r.data?.path ? `file://${String(r.data.path)}` : null;
   thumbCache.set(key, uri);

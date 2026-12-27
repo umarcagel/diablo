@@ -707,7 +707,7 @@
     "id": "p-fileviews",
     "on": "phone",
     "title": "Gallery views in Files",
-    "says": "Files shows pictures by date and everything else as folder tiles. One small button on each category screen (Images, Videos, Audio, Documents and so on) switches between by date, by folder and the plain list, and the phone remembers the choice for each. Searching always shows the list.",
+    "says": "Files shows pictures by date and everything else as folder tiles. Three small icons switch between by date, by folder and list, beside Newest, Biggest and Name. Thumbnails are sharp, folders can be pinned, and a scroll bar jumps by date.",
     "covers": []
   }
 ]

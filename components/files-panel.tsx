@@ -9,7 +9,7 @@ import { conflictText, type JobKind, type JobStatus, type Policy } from "@/share
 import { MaterialIcons } from "@expo/vector-icons";
 import type { ComponentProps } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, BackHandler, FlatList, Image, ScrollView, StatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { AppState, BackHandler, FlatList, Image, PixelRatio, ScrollView, StatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { Press as Pressable } from "@/components/press";
 import { LOOK as LOOK_BASE } from "@/constants/look";
 import { themedLook, themedStyles, useFilesLook } from "@/lib/files-theme";
@@ -72,7 +72,7 @@ import { UniversalSearch } from "./universal-search";
 import { docKind } from "@/shared/docs";
 import { FileIcon } from "@/components/art-icons";
 import { GalleryGrid } from "@/components/gallery-grid";
-import { inAlbum, modeFor, modeLabel, nextMode, type ModeMap, type ViewMode } from "@/shared/gallery-view";
+import { cleanPins, inAlbum, modeFor, PIN_KEY, togglePin as toggleFolderPin, type Album, type ModeMap, type ViewMode } from "@/shared/gallery-view";
 import { rememberPosition, savedPosition, useResume } from "@/lib/position";
 import { kv } from "@/lib/storage";
 import { getAppearance, getTextSize, loadFilesLook, setAppearance, setTextSize } from "@/lib/files-theme";
@@ -107,6 +107,17 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
   const [grid, setGrid] = useState(false);
   const [viewModes, setViewModes] = useState<ModeMap>({});
   const [album, setAlbum] = useState<string | null>(null);
+  const [lensDesc, setLensDesc] = useState(false);
+  const [pins, setPins] = useState<string[]>([]);
+  const lensLoad = useRef(0);
+  useEffect(() => {
+    void kv.getItem(PIN_KEY).then((v) => setPins(cleanPins(v ? JSON.parse(v) : []))).catch(() => undefined);
+  }, []);
+  const pinFolder = (path: string) => {
+    const next = toggleFolderPin(pins, path);
+    setPins(next);
+    void kv.setItem(PIN_KEY, JSON.stringify(next)).catch(() => undefined);
+  };
   useEffect(() => {
     void loadViewModes().then(setViewModes);
   }, []);
@@ -341,7 +352,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
     if (!lens || !q) return null;
     return (lensBase ?? found ?? []).filter((i) => i.name.toLowerCase().includes(q));
   }, [lens, lensQuery, lensBase, found]);
-  const shown = useMemo(() => (lens && lensHits ? lensHits : lens && found ? (album ? inAlbum(found, album) : found) : sortItems(filterItems(found ?? items, found ? "" : query), sort, desc)), [items, found, query, sort, desc, lens, lensHits, album]);
+  const shown = useMemo(() => (lens && lensHits ? lensHits : lens && found ? (lensDesc ? [...(album ? inAlbum(found, album) : found)].reverse() : album ? inAlbum(found, album) : found) : sortItems(filterItems(found ?? items, found ? "" : query), sort, desc)), [items, found, query, sort, desc, lens, lensHits, album, lensDesc]);
   /** How a whole category (Images, Videos ...) is arranged right now. Searching always shows the plain list. */
   const lensMode: ViewMode = lens?.plain ? modeFor(viewModes, lens.kind) : "list";
   const galleryOn = !!lens && !!lens.plain && !lensHits && !!found && lensMode !== "list";
@@ -354,14 +365,23 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
   };
   const galleryThumb = (i: FileItem, size: number, radius: number) => {
     const k = kindOf(i);
+    // Ask for a picture as sharp as the screen can show it (a whole number of 64 px steps, between 160 and 512).
+    const px = Math.min(512, Math.max(160, Math.ceil(PixelRatio.getPixelSizeForLayoutSize(size) / 64) * 64));
     return k === "image" || k === "video" ? (
-      <Thumb item={i} kind={k} fallbackSize={Math.min(52, Math.floor(size / 2))} style={{ backgroundColor: "#F0EEE9", borderRadius: radius, height: size, width: size }} />
+      <Thumb item={i} kind={k} px={px} fallbackSize={Math.min(52, Math.floor(size / 2))} style={{ backgroundColor: "#F0EEE9", borderRadius: radius, height: size, width: size }} />
     ) : (
       <View style={{ alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: radius, height: size, justifyContent: "center", width: size }}>
         <FileIcon kind={k} size={52} />
       </View>
     );
   };
+  const galleryIcon = (i: FileItem, size: number) => <FileIcon kind={kindOf(i)} size={size} />;
+  const albumMenu = (a: Album) =>
+    appAlert(a.name, `${a.count.toLocaleString()} files`, [
+      { text: pins.includes(a.path) ? "Unpin from the top" : "Pin to the top", onPress: () => pinFolder(a.path) },
+      { text: "Select all in this folder", onPress: () => setSelected((cur) => [...new Set([...cur, ...a.items.map((x) => x.path)])]) },
+      { text: "Cancel", style: "cancel" },
+    ]);
   const byPath = (p: string) => (found ?? items).find((i) => i.path === p);
   const dupBytes = dupGroups ? reclaimable(dupGroups).bytes : null;
 
@@ -629,20 +649,38 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
 
   // A "lens" is a list of files of one kind from anywhere on the phone (Images, Recent files, Large files…).
   const openLens = (l: Omit<Lens, "total"> | Lens, keepPage = false) => {
-    const r = categoryFiles(l.kind, l.sort, 0, l.plain ? 4000 : 200, l.minBytes, l.sinceDays);
-    setLens({ ...l, total: r.total });
-    if (!keepPage) setAlbum(null);
-    setFound(r.items);
-    // Come back to how far you had loaded with "More", so your place can be reached.
-    void savedPosition(`lensn:${l.title}`).then((n) => {
-      if (n > 200 && !l.plain) setFound(categoryFiles(l.kind, l.sort, 0, Math.min(n, 3000), l.minBytes, l.sinceDays).items);
-    });
+    const first = categoryFiles(l.kind, l.sort, 0, 300, l.minBytes, l.sinceDays);
+    setLens({ ...l, total: first.total });
+    if (!keepPage) { setAlbum(null); setLensDesc(false); }
+    setFound(first.items);
+    const token = ++lensLoad.current;
+    if (l.plain && first.total > first.items.length) {
+      // A whole category is loaded right away in the background, 300 at a time, so scrolling never hits an end and there is no "Show more".
+      void (async () => {
+        let all = first.items;
+        while (all.length < first.total && all.length < 60000) {
+          await new Promise((r) => setTimeout(r, 0));
+          if (token !== lensLoad.current) return;
+          const more = categoryFiles(l.kind, l.sort, all.length, 300, l.minBytes, l.sinceDays).items;
+          if (!more.length) break;
+          all = [...all, ...more];
+          if (all.length % 1500 < 300 || all.length >= first.total) setFound(all);
+        }
+        if (token === lensLoad.current) setFound(all);
+      })();
+    } else if (!l.plain) {
+      // Come back to how far you had loaded with "More", so your place can be reached.
+      void savedPosition(`lensn:${l.title}`).then((n) => {
+        if (n > 200) setFound(categoryFiles(l.kind, l.sort, 0, Math.min(n, 3000), l.minBytes, l.sinceDays).items);
+      });
+    }
+    const r = first;
     if (!keepPage) {
       setSelected([]);
       setQuery("");
       setLensSearch(false);
       setLensQuery("");
-    } else setSelected((cur) => cur.filter((x) => r.items.some((i) => i.path === x) || (lensAll ?? []).some((i) => i.path === x)));
+    } else if (!l.plain) setSelected((cur) => cur.filter((x) => r.items.some((i) => i.path === x) || (lensAll ?? []).some((i) => i.path === x)));
     setLensAll(null);
     if (!keepPage) setPage("files");
   };
@@ -1081,16 +1119,15 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
                 : null}
               {lens?.plain && !lensHits ? (
                 <>
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Showing ${modeLabel(lensMode)}. Tap to change how this is arranged`} onPress={() => chooseMode(nextMode(lensMode))} style={styles.viewBtn}>
-                    <MaterialIcons name={lensMode === "dates" ? "calendar-today" : lensMode === "folders" ? "folder" : "view-list"} size={22} color={LOOK.ink} />
-                    <Text style={styles.sortText}>{modeLabel(lensMode)}</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Reverse the order" onPress={() => setLensDesc(!lensDesc)} style={[styles.iconChip, lensDesc && styles.chipOn]}>
+                    <MaterialIcons name="swap-vert" size={20} color={lensDesc ? "#FFFFFF" : LOOK.soft} />
                   </Pressable>
-                  {album ? (
-                    <Pressable accessibilityRole="button" accessibilityLabel="Back to all folders" onPress={() => setAlbum(null)} style={styles.viewBtn}>
-                      <MaterialIcons name="arrow-back" size={20} color={LOOK.soft} />
-                      <Text numberOfLines={1} style={styles.sortText}>{album.split("/").pop() || "Phone"}</Text>
+                  <View style={{ flex: 1 }} />
+                  {(["dates", "folders", "list"] as ViewMode[]).map((m) => (
+                    <Pressable key={m} accessibilityRole="button" accessibilityState={{ selected: lensMode === m }} accessibilityLabel={m === "dates" ? "Show by date" : m === "folders" ? "Show by folder" : "Show as a list"} onPress={() => chooseMode(m)} style={[styles.iconChip, lensMode === m && styles.chipOn]}>
+                      <MaterialIcons name={m === "dates" ? "calendar-today" : m === "folders" ? "folder" : "view-list"} size={20} color={lensMode === m ? "#FFFFFF" : LOOK.soft} />
                     </Pressable>
-                  ) : null}
+                  ))}
                 </>
               ) : null}
               {!lens ? (
@@ -1125,7 +1162,21 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
                 </Pressable>
               ) : null}
             </View>
-            {lens && lensHits ? <Text style={styles.hint}>{lensHits.length ? `${lensHits.length.toLocaleString()} found` : "Nothing found."}</Text> : lens ? <Text style={styles.hint}>{lens.total.toLocaleString()} file{lens.total === 1 ? "" : "s"}{lens.minBytes ? ` of 100 MB or more · ${formatBytes(sumBytes(found ?? []))} shown` : ""}</Text> : found ? <Text style={styles.hint}>{found.length ? `Found ${found.length}${found.length >= 100 ? "+" : ""} in this folder and below.` : "Nothing found."}</Text> : null}
+            {lens?.plain && !lensHits ? (
+              <View style={styles.countRow}>
+                {album ? (
+                  <Pressable accessibilityRole="button" accessibilityLabel="Back to all folders" onPress={() => setAlbum(null)} hitSlop={8}>
+                    <MaterialIcons name="arrow-back" size={20} color={LOOK.accent} />
+                  </Pressable>
+                ) : null}
+                <Text numberOfLines={1} style={[styles.hint, { flex: 1 }]}>
+                  {album
+                    ? `${album.split("/").pop() || "Phone"} · ${(found ? inAlbum(found, album).length : 0).toLocaleString()} files`
+                    : `${lens.total.toLocaleString()} file${lens.total === 1 ? "" : "s"}${lensMode === "folders" && found ? ` · ${new Set(found.map((x) => parentOf(x.path))).size.toLocaleString()} folders` : ""}`}
+                  {found && found.length < lens.total ? ` · loading ${found.length.toLocaleString()} of ${lens.total.toLocaleString()}…` : ""}
+                </Text>
+              </View>
+            ) : lens && lensHits ? <Text style={styles.hint}>{lensHits.length ? `${lensHits.length.toLocaleString()} found` : "Nothing found."}</Text> : lens ? <Text style={styles.hint}>{lens.total.toLocaleString()} file{lens.total === 1 ? "" : "s"}{lens.minBytes ? ` of 100 MB or more · ${formatBytes(sumBytes(found ?? []))} shown` : ""}</Text> : found ? <Text style={styles.hint}>{found.length ? `Found ${found.length}${found.length >= 100 ? "+" : ""} in this folder and below.` : "Nothing found."}</Text> : null}
             {error ? <Text style={[styles.hint, { color: "#A31621" }]}>{error}</Text> : null}
 
             {galleryOn ? (
@@ -1137,6 +1188,12 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
                 selected={selected}
                 onOpen={open}
                 onToggle={(i) => setSelected(toggleIn(selected, i.path))}
+                sort={lens?.sort === "size" ? "size" : lens?.sort === "name" ? "name" : "date"}
+                reverse={lensDesc}
+                pinned={pins}
+                showRecent={!!lens && ["document", "apk", "archive", "other"].includes(lens.kind)}
+                onAlbumMenu={albumMenu}
+                icon={galleryIcon}
                 onOpenAlbum={setAlbum}
                 onToggleAlbum={(fs) => {
                   const paths = fs.map((x) => x.path);
@@ -1146,11 +1203,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
                 thumb={galleryThumb}
                 listRef={listRef as never}
                 listProps={{ refreshing: false, onRefresh: refreshHere, onScroll: resume.onScroll, scrollEventThrottle: resume.scrollEventThrottle, onContentSizeChange: resume.onContentSizeChange, style: { flex: 1 }, initialNumToRender: 12, windowSize: 7, removeClippedSubviews: true }}
-                footer={lens && found && found.length < lens.total ? (
-                  <Pressable accessibilityRole="button" onPress={moreLens} style={[styles.chip, { alignSelf: "center", marginVertical: 12 }]}>
-                    <Text style={styles.chipText}>Show more ({(lens.total - found.length).toLocaleString()} left)</Text>
-                  </Pressable>
-                ) : null}
+                footer={null}
                 empty={error ? null : <Text style={[styles.hint, { marginTop: 24, textAlign: "center" }]}>Nothing here.</Text>}
               />
             ) : (
@@ -1168,7 +1221,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
               style={{ flex: 1 }}
               initialNumToRender={20}
               windowSize={9}
-              ListFooterComponent={lens && !lensHits && found && found.length < lens.total ? (
+              ListFooterComponent={lens && !lens.plain && !lensHits && found && found.length < lens.total ? (
                 <Pressable accessibilityRole="button" onPress={moreLens} style={[styles.chip, { alignSelf: "center", marginVertical: 12 }]}>
                   <Text style={styles.chipText}>Show more ({(lens.total - found.length).toLocaleString()} left)</Text>
                 </Pressable>
@@ -1436,15 +1489,15 @@ function FileGlyph({ item, kind }: { item: FileItem; kind: Kind }) {
 }
 
 /** A picture for a photo or video: from the app's thumbnail cache, with the plain icon until it loads or if there is none. */
-function Thumb({ item, kind, style, fallbackSize }: { item: FileItem; kind: Kind; style: object; fallbackSize: number }) {
+function Thumb({ item, kind, style, fallbackSize, px }: { item: FileItem; kind: Kind; style: object; fallbackSize: number; px?: number }) {
   const [uri, setUri] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    void thumbUri(item.path, item.modified).then((u) => live && setUri(u)).catch(() => undefined);
+    void thumbUri(item.path, item.modified, px).then((u) => live && setUri(u)).catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [item.path, item.modified]);
+  }, [item.path, item.modified, px]);
   if (uri) return <Image source={{ uri }} style={style} />;
   return (
     <View style={[style, { alignItems: "center", justifyContent: "center" }]}>
@@ -1524,6 +1577,8 @@ const styles = themedStyles(StyleSheet.create({
   rowEnd: { color: LOOK.quiet, fontSize: 14, fontWeight: "700", maxWidth: 110 },
   pill: { alignItems: "center", backgroundColor: LOOK.chip, borderRadius: 999, flexDirection: "row", gap: 8, marginTop: 4, minHeight: 46, paddingHorizontal: 16 },
   pillCount: { color: LOOK.soft, fontSize: 14, fontWeight: "600" },
+  iconChip: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 999, height: 36, justifyContent: "center", width: 36 },
+  countRow: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 4 },
   viewBtn: { alignItems: "center", flexDirection: "row", gap: 4, minHeight: 40, paddingHorizontal: 4 },
   viewText: { color: LOOK.ink, fontSize: 18, fontWeight: "700" },
   sortText: { color: LOOK.soft, fontSize: 16 },

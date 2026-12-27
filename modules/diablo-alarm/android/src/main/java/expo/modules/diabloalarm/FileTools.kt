@@ -162,7 +162,7 @@ object FileTools {
         src.recycle()
         if (!tmp.renameTo(out)) { tmp.delete(); return JSONObject().put("error", "No picture.").toString() }
         val all = dir.listFiles()?.sortedBy { it.lastModified() } ?: emptyList()
-        if (all.size > 400) all.take(all.size - 400).forEach { it.delete() }
+        if (all.size > 2500) all.take(all.size - 2500).forEach { it.delete() }
       }
       JSONObject().put("ok", true).put("path", out.path).toString()
     } catch (e: Throwable) {
