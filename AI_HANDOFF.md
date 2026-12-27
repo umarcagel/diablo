@@ -1129,3 +1129,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.86.0 / Win 1.29.22 — Brain step 6: the conductor
 - shared/conductor.ts (rateFor(run,strategy,kind) from test misses by group; chooseEffort -> normal/think/second: plain>=90% and >= think => normal; second if it lifts >=10 points and 2+ keys; no test => solved-method hint, else careful way), lib/think.ts thinkWanted uses it and logs the reason, features p-conductor, tests/conductor.test.ts. Brain plan (6 steps) complete.
+
+## 3.87.0 / Win 1.29.23 — cut-off replies fixed
+- Cause: server/agent/run.ts max_tokens was 600 and finish_reason was never read; thinking models (OpenRouter) used the budget on hidden reasoning. Now 4000; ModelReply.truncated (OpenRouter finish_reason "length", Gemini finishReason MAX_TOKENS with maxOutputTokens 8192); runAgentStep asks up to twice for the rest (tools off, quoting the last 6 words, shared/cutoff.ts joinContinuation) then appends CUT_NOTE. Gemini no-tools path now joins all non-thought parts. isCutOffComplaint/cutOffReply answer "you give incomplete answers" locally. tests/cutoff.test.ts.

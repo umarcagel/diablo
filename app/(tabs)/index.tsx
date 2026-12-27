@@ -40,6 +40,7 @@ import { selfTestReply } from "@/lib/selftest";
 import { scoreAnswer } from "@/lib/score";
 import { evidenceMemoryLines } from "@/lib/evidence";
 import { findSolved } from "@/lib/solved";
+import { cutOffReply, isCutOffComplaint } from "@/shared/cutoff";
 import { runThink, thinkSettingAnswer, thinkWanted } from "@/lib/think";
 import { hardAnswer, maybeWeeklyHard, startHardTest } from "@/lib/hard-bench";
 import { isHardScoreCommand, isHardTestCommand } from "@/shared/hard-bench";
@@ -1054,6 +1055,7 @@ export default function HomeScreen() {
       const own =
         (isSelfTestCommand(text) ? await selfTestReply() : null) ??
         (isScoreCommand(text) ? await scoreAnswer() : null) ??
+        (isCutOffComplaint(text) ? cutOffReply() : null) ??
         (await thinkSettingAnswer(text)) ??
         (isHardTestCommand(text) ? await startHardTest() : null) ??
         (isHardScoreCommand(text) ? await hardAnswer() : null) ??

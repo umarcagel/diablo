@@ -37,10 +37,10 @@ describe("Gemini native request", () => {
     expect(r.type === "final" && r.text).toBe("Hi!");
   });
 
-  it("reads the reply from candidates[0].content.parts[0].text", async () => {
+  it("joins the text parts of candidates[0] (a reply can arrive in several parts)", async () => {
     const f = fake(200, { candidates: [{ content: { parts: [{ text: "first" }, { text: "second" }] } }, { content: { parts: [{ text: "other" }] } }] });
     const r = await geminiChat("k-123456789", hi, undefined, f.fn);
-    expect(r.type === "final" && r.text).toBe("first");
+    expect(r.type === "final" && r.text).toBe("firstsecond");
   });
 
   it("builds alternating turns from a longer conversation", () => {

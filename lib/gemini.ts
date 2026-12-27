@@ -120,8 +120,9 @@ export async function geminiChat(
     logFailure(response.status, text);
     throw new AgentError("PROVIDER_ERROR", `Gemini sent a reply that isn't JSON: ${text.slice(0, 300)}`, response.status);
   }
-  const reply = (parsed as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> })
-    ?.candidates?.[0]?.content?.parts?.[0]?.text;
+  const gparts = (parsed as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> })
+    ?.candidates?.[0]?.content?.parts ?? [];
+  const reply = gparts.filter((p) => typeof p.text === "string" && p.thought !== true).map((p) => p.text).join("");
   if (typeof reply !== "string" || !reply.trim()) {
     logFailure(response.status, text);
     throw new AgentError(
@@ -244,7 +245,7 @@ export function geminiModelCaller(
     if (!apiKey) throw new AgentError("UNAUTHORIZED", "Gemini: no API key is saved.");
     const contents = toGeminiAgentContents(messages);
     if (contents.length === 0) throw new AgentError("EMPTY", "Gemini: there was no message to send.");
-    const bodyObj: Record<string, unknown> = { contents, systemInstruction: { parts: [{ text: system }] } };
+    const bodyObj: Record<string, unknown> = { contents, systemInstruction: { parts: [{ text: system }] }, generationConfig: { maxOutputTokens: 8192 } };
     const decl = toGeminiTools(tools);
     if (decl) bodyObj.tools = decl;
     const body = JSON.stringify(bodyObj);
@@ -304,7 +305,8 @@ export function geminiModelCaller(
         logFailure(response.status, text);
         throw new AgentError("EMPTY", `Gemini returned no text (HTTP ${response.status}). Response: ${text.slice(0, 400)}`, response.status);
       }
-      return { content: reply, toolCalls: calls, model: GEMINI_MODEL };
+      const finish = (parsed as { candidates?: Array<{ finishReason?: string }> })?.candidates?.[0]?.finishReason;
+      return { content: reply, toolCalls: calls, model: GEMINI_MODEL, truncated: finish === "MAX_TOKENS" };
     }
     throw lastError ?? new AgentError("PROVIDER_ERROR", "Gemini request failed.");
   };

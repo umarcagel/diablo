@@ -10,6 +10,7 @@
  * Every model call has a timeout, a bounded retry policy, and failures become
  * readable AgentError messages.
  */
+import { CUT_NOTE, continuePrompt, joinContinuation, tailOf } from "../../shared/cutoff";
 import {
   getTool,
   toToolDefinitions,
@@ -137,7 +138,7 @@ export function buildSystemPrompt(context: AgentContext | undefined, now: Date):
 }
 
 type OpenAiToolCall = { id?: string; type?: string; function?: { name?: string; arguments?: string } };
-export type ModelReply = { content: string; toolCalls: ToolCall[]; model: string };
+export type ModelReply = { content: string; toolCalls: ToolCall[]; model: string; /** The provider stopped because it hit its output limit. */ truncated?: boolean };
 
 /** Lets a provider with its own wire format (Gemini) plug into the same tool loop. */
 export type ModelCaller = (args: {
@@ -214,7 +215,7 @@ export async function runAgentStep(
     const body: Record<string, unknown> = {
       model,
       messages: toOpenAiMessages(system, working),
-      max_tokens: 600,
+      max_tokens: 4000,
       temperature: 0.5,
     };
     const defs = withTools
@@ -246,7 +247,7 @@ export async function runAgentStep(
           signal: controller.signal,
         });
         const payload = (await response.json().catch(() => null)) as {
-          choices?: Array<{ message?: { content?: string | null; tool_calls?: OpenAiToolCall[] } }>;
+          choices?: Array<{ finish_reason?: string | null; message?: { content?: string | null; tool_calls?: OpenAiToolCall[] } }>;
           model?: string;
           error?: { message?: string };
         } | null;
@@ -301,7 +302,7 @@ export async function runAgentStep(
           throw new AgentError("EMPTY", "The model returned an empty response. Please try again.");
         }
         usedModel = payload?.model ?? model;
-        return { content, toolCalls: calls, model: usedModel };
+        return { content, toolCalls: calls, model: usedModel, truncated: payload?.choices?.[0]?.finish_reason === "length" };
       } catch (error) {
         if (error instanceof AgentError) throw error;
         const aborted = error instanceof Error && error.name === "AbortError";
@@ -343,7 +344,29 @@ export async function runAgentStep(
     }
 
     if (reply.toolCalls.length === 0) {
-      return { type: "final", text: reply.content, model: reply.model, appended, trace };
+      let text = reply.content;
+      // The provider ran out of output room (or spent it on hidden thinking): ask for the rest, up to twice, then say so plainly.
+      let more = reply;
+      for (let k = 0; k < 2 && more.truncated && text.trim(); k++) {
+        const tail = tailOf(text);
+        trace.push({ tool: "-", where: "server", ok: false, summary: "The answer was cut off; asking for the rest" });
+        const keepTools: boolean = withTools;
+        withTools = false;
+        working.push({ role: "assistant", content: text }, { role: "user", content: continuePrompt(tail) });
+        try {
+          more = await callModel();
+          text = joinContinuation(text, more.content, tail);
+        } catch {
+          more = { ...more, truncated: true };
+          break;
+        } finally {
+          working.pop();
+          working.pop();
+          withTools = keepTools;
+        }
+      }
+      if (more.truncated && text.trim()) text += CUT_NOTE;
+      return { type: "final", text, model: reply.model, appended, trace };
     }
 
     // The assistant asked for tools. Record that turn before any results.
