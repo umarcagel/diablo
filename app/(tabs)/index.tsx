@@ -1211,7 +1211,7 @@ export default function HomeScreen() {
         const hard = await thinkWanted(text);
         if (hard) {
           setProgress("Thinking hard…");
-          const thought = await runThink(hard, (t) => setProgress(`Thinking hard: ${t}`));
+          const thought = await runThink(hard.question, (t) => setProgress(`Thinking hard: ${t}`), hard.second);
           if (turnId.current !== myTurn) return;
           if (thought) {
             const finalHard = checkedAnswer(thought, []);

@@ -6,6 +6,7 @@
  */
 import type { Asker } from "./ask";
 import { thinkHard } from "./think";
+import { secondOpinion } from "./second";
 
 export type HardGroup = "maths" | "logic" | "reading" | "find";
 export type HardTask = { id: string; group: HardGroup; q: string; expect: string | number };
@@ -98,6 +99,13 @@ export const STRATEGIES: Strategy[] = [
     run: async (ask, t, o) => (await ask(`${t.q}\n\nWork through it step by step, check your working once, then answer. ${ENDING}`, { provider: o.provider, maxTokens: 3000, system: "You are a careful problem solver. Never guess: do each calculation explicitly and verify it." })).text,
   },
   { id: "think", label: "think hard (plan, calculator, check)", run: async (ask, t, o) => (await thinkHard(ask, t.q, { provider: o.provider })).text },
+  {
+    id: "second", label: "think hard, then ask a second AI",
+    run: async (ask, t, o) => {
+      const first = await thinkHard(ask, t.q, { provider: o.provider });
+      try { return (await secondOpinion(ask, t.q, first)).text; } catch { return first.text; }
+    },
+  },
 ];
 
 export type StrategyResult = { id: string; passed: number; total: number; misses: string[]; errors: number };

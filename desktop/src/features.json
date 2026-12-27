@@ -673,5 +673,13 @@
     "says": "Hard questions get a careful method. Say 'think hard about ...' or just ask a hard maths, logic or reading question: Diablo plans, works sums out on its own exact calculator, solves, has the answer checked and corrects it (3 to 4 AI calls, so a little slower). Say 'turn off think hard' to stop it doing this by itself.",
     "try": ["think hard about how many days are in 7 weeks plus 3 days"],
     "covers": []
+  },
+  {
+    "id": "p-second",
+    "on": "phone",
+    "title": "Second opinion",
+    "says": "A second AI checks hard answers. When you have two AI keys, a different AI answers the same hard question too: if they agree Diablo says so, if they differ a third check picks one or tells you it is unsure. Say 'get a second opinion on ...' for any question, or 'turn off second opinion'.",
+    "try": ["get a second opinion on whether 91 is a prime number"],
+    "covers": []
   }
 ]

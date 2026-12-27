@@ -1117,3 +1117,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.82.0 / Win 1.29.18 — Brain step 2: think hard
 - shared/think.ts (calc exact calculator, runCalcs "CALC:" lines, thinkHard plan->solve->examine->correct, thinkCommand now/on/off/status, isHardQuestion heuristics, forReader), lib/think.ts (kv `diablo.thinkhard.off`, thinkWanted/runThink/thinkSettingAnswer), index.tsx branch right after `const priv` (not private, no attachments, no doc chat; falls back to normal path when it fails), strategy "think" added to hard-bench STRATEGIES, route `think`, features p-thinkhard, tests/think.test.ts. features.ts per-feature cap lowered 100->88 chars to fit the AI text budget.
+
+## 3.83.0 / Win 1.29.19 — Brain step 3: second opinion
+- shared/second.ts (sameAnswer, secondOpinion: other provider via ask({not}) -> agree / third-pass VERDICT A|B|UNSURE / unsure text; secondCommand), ThinkOut now carries `provider`, lib/think.ts (kv `diablo.secondopinion.off`; thinkWanted returns {question, second}; runThink(question,onStatus,second)), hard-bench strategy "second", route `think` also covers second commands, features p-second, tests/second.test.ts.

@@ -56,7 +56,7 @@ export function runCalcs(plan: string): Array<{ expr: string; value: number }> {
 
 const ENDING = "End your reply with one line of the form 'ANSWER: <your answer>'.";
 
-export type ThinkOut = { text: string; calls: number; corrected: boolean; calcs: number };
+export type ThinkOut = { text: string; calls: number; corrected: boolean; calcs: number; provider: string };
 
 /** The four-step method. Throws only when the AI cannot be reached at all; a later step failing keeps the best answer so far. */
 export async function thinkHard(ask: Asker, question: string, o: { provider?: string; onStatus?: (t: string) => void } = {}): Promise<ThinkOut> {
@@ -69,10 +69,12 @@ export async function thinkHard(ask: Asker, question: string, o: { provider?: st
   )).text; calls++;
   const calcs = runCalcs(plan);
   o.onStatus?.("Working it out…");
-  const solved = (await ask(
+  const solvedAsked = (await ask(
     `Question:\n${question}\n\nPlan:\n${plan}\n\n${calcs.length ? `Exact results from a calculator (trust these, do not redo the arithmetic):\n${calcs.map((c) => `${c.expr} = ${c.value}`).join("\n")}\n\n` : ""}Now solve it step by step. Re-read the question first so you answer exactly what is asked. ${ENDING}`,
     { ...opt, temperature: 0.2, system: "You are a careful problem solver. Never guess; justify each step." },
-  )).text; calls++;
+  )); calls++;
+  const solved = solvedAsked.text;
+  let provider = solvedAsked.provider;
   let best = solved;
   let corrected = false;
   try {
@@ -83,14 +85,14 @@ export async function thinkHard(ask: Asker, question: string, o: { provider?: st
     )).text; calls++;
     if (/^\s*PROBLEM\b/i.test(review)) {
       o.onStatus?.("Correcting…");
-      const fixedText = (await ask(
+      const fixedAsked = (await ask(
         `Question:\n${question}\n\nA solution:\n${solved}\n\nAn examiner found this problem:\n${review}\n\nGive the corrected solution (briefly). If the examiner is wrong, say so and keep the original answer. ${ENDING}`,
         { ...opt, temperature: 0.1 },
-      )).text; calls++;
-      best = fixedText; corrected = true;
+      )); calls++;
+      best = fixedAsked.text; provider = fixedAsked.provider; corrected = true;
     }
   } catch { /* the checking step is a bonus: keep the solved answer */ }
-  return { text: best, calls, corrected, calcs: calcs.length };
+  return { text: best, calls, corrected, calcs: calcs.length, provider };
 }
 
 // ---- when to think hard -------------------------------------------------------------------------------------------
