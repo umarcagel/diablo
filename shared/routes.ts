@@ -15,6 +15,7 @@ import { parseP2pCmd } from "./p2p";
 import { matchRecipe } from "./recipes";
 import { isScorecardCommand } from "./scorecard";
 import { recallAsk } from "./brain/personal";
+import { isResumeJob, planJob } from "./planner";
 import { isScoreCommand } from "./score-command";
 import { isSelfTestCommand } from "./selftest";
 import { parseSkillCmd } from "./taught-skills";
@@ -25,6 +26,7 @@ export function routeOf(text: string, now = Date.now()): string | null {
   if (isSelfTestCommand(t)) return "selftest";
   if (isScoreCommand(t)) return "score";
   if (recallAsk(t) !== null) return "memory";
+  if (planJob(t) || isResumeJob(t)) return "job";
   if (parseClearCommand(t)) return "clear-activity";
   if (parseDailyCommand(t)) return "daily-summary";
   if (isStarterCmd(t)) return "starter-skills";

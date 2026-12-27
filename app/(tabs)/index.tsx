@@ -44,6 +44,8 @@ import { ASK_LINE, ASK_SECONDS, modeConfirmation, parseDailyCommand, parseReadAn
 import { fixRefusal } from "@/lib/refusal-guard";
 import { checkedAnswer } from "@/lib/self-check";
 import { markTurn, noteFeedback } from "@/lib/outcomes";
+import { endJob, jobOffer, reopenJob, startJob, stepDone } from "@/lib/jobs";
+import { finishText, isResumeJob, isStopJob, planJob, planText, resumable } from "@/shared/planner";
 import { signal } from "@/shared/outcomes";
 import { isSelfTestCommand } from "@/shared/selftest";
 import { clearWords, parseClearCommand } from "@/shared/activity-log";
@@ -374,7 +376,7 @@ export default function HomeScreen() {
   // Habits: around the time you usually ask for something, Diablo offers it (once a day).
   useEffect(() => {
     const sr = setTimeout(() => { void runSelfReview().then((r) => { if (r && r.found.length) void reportFindings(r.found); }); }, 20000);
-    const t = setTimeout(() => { void habitOffer().then(async (m) => { const r = m ?? (await routineOffer()) ?? (await anticipate()) ?? (await skillIdea()); if (r) addMessage("assistant", r, "text"); }); }, 8000);
+    const t = setTimeout(() => { void habitOffer().then(async (m) => { const r = m ?? (await routineOffer()) ?? (await anticipate()) ?? (await jobOffer()) ?? (await skillIdea()); if (r) addMessage("assistant", r, "text"); }); }, 8000);
     const again = AppState.addEventListener("change", (st) => { if (st === "active") void anticipate().then((r) => { if (r) addMessage("assistant", r, "text"); }); });
     return () => { clearTimeout(t); clearTimeout(sr); again.remove(); };
   }, []);
@@ -1346,7 +1348,41 @@ export default function HomeScreen() {
   };
 
   /** Runs a turn so that Stop, or three minutes without an answer, always gives the app back to the person. */
-  const runTurn = async (text: string, kind: "text" | "voice") => {
+  // Big jobs: "do A, then B, then C" is shown as a plan and done one step at a time, each as if you had said it alone.
+  const jobStop = useRef(false);
+  const jobRunning = useRef(false);
+  const runJob = async (steps: string[], from: number, kind: "text" | "voice") => {
+    jobRunning.current = true;
+    jobStop.current = false;
+    let done = from;
+    try {
+      for (let i = from; i < steps.length && !jobStop.current; i++) {
+        await runTurn(steps[i], kind, true);
+        if (jobStop.current) break;
+        done = i + 1;
+        await stepDone(done);
+      }
+    } finally { jobRunning.current = false; }
+    const job = await endJob(jobStop.current ? "stopped" : "finished", done);
+    if (job) addMessage("assistant", finishText(job), "text");
+  };
+  const runTurn = async (text: string, kind: "text" | "voice", inJob = false) => {
+    if (!inJob && jobRunning.current && isStopJob(text)) { jobStop.current = true; addMessage("assistant", "Okay. I will stop the plan after this step.", "text"); return; }
+    if (!inJob && attachmentsRef.current.length === 0 && !jobRunning.current) {
+      if (isResumeJob(text)) {
+        const job = await reopenJob();
+        if (resumable(job)) { addMessage("user", text, kind); addMessage("assistant", `Carrying on from step ${job.done + 1} of ${job.steps.length}.`, "text"); setDraft(""); void runJob(job.steps, job.done, kind); return; }
+      }
+      const plan = planJob(text);
+      if (plan) {
+        setDraft("");
+        addMessage("user", text, kind);
+        addMessage("assistant", planText(plan.steps), "text");
+        await startJob(plan.steps);
+        void runJob(plan.steps, 0, kind);
+        return;
+      }
+    }
     const myTurn = ++turnId.current;
     if (!retryMeta.current) void dropPendingQuestion(text); // asked again by hand: the saved copy would only answer it twice
     const { result, stop, touch } = guardTurn(runTurnInner(text, kind));
@@ -2483,7 +2519,7 @@ export default function HomeScreen() {
               <Pressable android_disableSound
                 accessibilityRole="button"
                 accessibilityLabel="Stop"
-                onPress={() => stopNow.current?.()}
+                onPress={() => { jobStop.current = true; stopNow.current?.(); }}
                 style={[styles.roundChip, { backgroundColor: LOOK.accent }]}
               >
                 <MaterialIcons name="stop" size={22} color="#FFFFFF" />

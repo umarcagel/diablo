@@ -56,6 +56,7 @@ export const TASKS: readonly Task[] = [
   ...R("scorecard", "how do you compare with Claude"),
   ...R("p2p", "share my skills with my other phone"),
   ...R("memory", "what do you know about me", "what do you remember about my sister"),
+  ...R("job", "set a timer for 10 minutes and then tell me the time", "carry on with the job"),
   ...L("explain quantum physics", "write me a poem about rain", "what is the meaning of life", "summarise this article for me", "translate good morning into french", "who won the world cup in 2010"),
 ];
 
