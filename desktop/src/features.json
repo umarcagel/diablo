@@ -650,5 +650,12 @@
     "says": "Do several things in one go. Say 'do A, then B, then C' (or a numbered list, up to 8 steps). Diablo shows the plan and does the steps one after the other, each as if you had said it alone; things that need your yes still ask. Tap Stop to stop the plan; 'carry on with the job' finishes the rest. Finished and stopped jobs are kept for good. Plain markers only (then, after that, finally), no AI is used to split the plan.",
     "try": ["set a timer for 10 minutes and then tell me the time"],
     "covers": []
+  },
+  {
+    "id": "p-selfimprove",
+    "on": "phone",
+    "title": "Safe self-improvement",
+    "says": "Builder can aim a change at Diablo's own score misses. In Menu > Builder press Improve my own score: Diablo writes a change for the test sentences it still gets wrong, on a separate branch. GitHub's check refuses any change that lowers the score (the gate and the score files cannot be changed by Diablo), and nothing goes into Diablo until you say yes.",
+    "covers": []
   }
 ]

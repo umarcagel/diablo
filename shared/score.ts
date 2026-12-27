@@ -121,3 +121,19 @@ export function scoreReply(history: Run[]): string {
   if (h.length > 1) lines.push(`Trend: ${h.slice(-6).map((r) => r.score).join(" → ")}.`);
   return lines.join("\n");
 }
+
+/** The understanding and routing tasks Diablo does not pass yet, with the answer each one should give. */
+export function missedTasks(): Array<{ cat: Cat; say: string; expect: string | null }> {
+  return TASKS.filter((t) => !pass(t)).map((t) => ({ cat: t.cat, say: t.say, expect: t.expect }));
+}
+
+/** What Diablo asks its builder to do to raise its own score (the check refuses any change that lowers it). */
+export function improveRequest(): string | null {
+  const miss = missedTasks().filter((m) => m.cat !== "leave");
+  if (!miss.length) return null;
+  return [
+    "Raise Diablo's own test score by teaching it these sentences. For each one, make the existing code understand it the way the expected answer says, with the smallest change (usually adding a few phrasings to the matching entry, or widening the matching pattern a little).",
+    ...miss.slice(0, 6).map((m) => (m.cat === "understand" ? `- "${m.say}" should be understood by shared/intent.ts as the request with id "${m.expect}".` : `- "${m.say}" should be sent by shared/routes.ts to the "${m.expect}" feature.`)),
+    "Rules: do not change anything in tests/ or any file whose name starts with shared/score or lib/score. Do not remove or loosen any existing phrase or pattern. Every other sentence must keep working exactly as before. The score must go up, never down.",
+  ].join("\n");
+}

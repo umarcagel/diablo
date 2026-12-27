@@ -35,7 +35,7 @@ jobs:
               if [ -n "$extra" ]; then echo "The version bump touched other files: $extra"; exit 1; fi
               base=HEAD~1
             fi
-            bad=$(git diff --name-only origin/main...$base | grep -E '^(\.github/|modules/|package.json|pnpm-lock.yaml|app.config.ts|lib/builder|shared/builder|shared/github|components/builder)')
+            bad=$(git diff --name-only origin/main...$base | grep -E '^(\.github/|modules/|package.json|pnpm-lock.yaml|app.config.ts|lib/builder|shared/builder|shared/github|components/builder|shared/score|lib/score|tests/score)')
             if [ -n "$bad" ]; then echo "This change touches files that only Claude may change: $bad"; exit 1; fi
             for f in $changed; do [ -f "$f" ] && { pnpm exec esbuild "$f" --log-level=error --outfile=/tmp/out.js || { echo "Syntax error in $f"; exit 1; }; }; done
             fail=0

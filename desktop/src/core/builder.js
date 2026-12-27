@@ -85,7 +85,7 @@ const SELF_PROTECTED = [
     /^lib\/builder/, /^shared\/builder/, /^shared\/github/, /^components\/builder/, /^tests\/builder/, /^tests\/github/,
     /^lib\/creator/, /^shared\/creator/, /^shared\/secrets/, /^lib\/lesson-share/, /^shared\/lesson-share/,
     /^lib\/activity-guard/, /^shared\/prime-directive/, /^tests\/permanence/, /^lib\/app-lock/, /^shared\/app-lock/,
-    /^lib\/refusal-guard/, /^shared\/refusal/, /^shared\/browser-guard/, /^desktop\/src\/(main|link|updater)/,
+    /^lib\/refusal-guard/, /^shared\/refusal/, /^shared\/score/, /^lib\/score/, /^tests\/score/, /^shared\/browser-guard/, /^desktop\/src\/(main|link|updater)/,
 ];
 /** Why this path is not allowed, or null when it is fine. */
 function pathProblem(path, kind) {
@@ -341,7 +341,7 @@ jobs:
               if [ -n "$extra" ]; then echo "The version bump touched other files: $extra"; exit 1; fi
               base=HEAD~1
             fi
-            bad=$(git diff --name-only origin/main...$base | grep -E '^(\\.github/|modules/|package.json|pnpm-lock.yaml|app.config.ts|lib/builder|shared/builder|shared/github|components/builder)')
+            bad=$(git diff --name-only origin/main...$base | grep -E '^(\\.github/|modules/|package.json|pnpm-lock.yaml|app.config.ts|lib/builder|shared/builder|shared/github|components/builder|shared/score|lib/score|tests/score)')
             if [ -n "$bad" ]; then echo "This change touches files that only Claude may change: $bad"; exit 1; fi
             for f in $changed; do [ -f "$f" ] && { pnpm exec esbuild "$f" --log-level=error --outfile=/tmp/out.js || { echo "Syntax error in $f"; exit 1; }; }; done
             fail=0

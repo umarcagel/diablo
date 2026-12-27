@@ -11,6 +11,7 @@ import {
   setModel, startMerge, stopProject, type BuilderState, type Outcome,
 } from "@/lib/builder";
 import { DEFAULT_BUILD_MODEL, stateLine, type Project } from "@/shared/builder";
+import { improveRequest } from "@/shared/score";
 
 const TOKEN_URL = "https://github.com/settings/tokens/new?scopes=repo,workflow&description=Diablo%20builder";
 
@@ -71,6 +72,14 @@ export function BuilderPanel({ onClose }: { onClose: () => void }) {
       { text: "Go", onPress: async () => { setBusy(true); setStatus("Starting…"); await finish(await buildSelfChange(t, request, setStatus)); } },
     ]);
   };
+  const improve = () => {
+    const req = improveRequest();
+    if (!req) { setStatus("Nothing to improve: I pass every test sentence I have."); return; }
+    Alert.alert("Improve my own score?", "Diablo will write a change aimed at the test sentences it still gets wrong, on a separate branch. GitHub's check refuses it if the score would go down, and nothing goes into Diablo until you say yes.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Go", onPress: async () => { setBusy(true); setStatus("Starting…"); await finish(await buildSelfChange("Improve my score", req, setStatus)); } },
+    ]);
+  };
   const saveModel = async () => { await setModel(model); setStatus("Model saved."); void reload(); };
   const merge = (p: Project) => Alert.alert("Put this change into Diablo?", "It passed its automatic check, but it has not been tried on a phone. Diablo will add a new version number, merge it, and GitHub will start building a new app. Nothing is deleted.", [
     { text: "Not now", style: "cancel" },
@@ -124,6 +133,9 @@ export function BuilderPanel({ onClose }: { onClose: () => void }) {
               </Pressable>
               <Pressable android_disableSound accessibilityRole="button" disabled={busy} onPress={selfChange} style={[styles.secondary, { marginTop: 10 }, busy && { opacity: 0.5 }]}>
                 <Text style={styles.secondaryText}>Change Diablo itself</Text>
+              </Pressable>
+              <Pressable android_disableSound accessibilityRole="button" disabled={busy} onPress={improve} style={[styles.secondary, { marginTop: 10 }, busy && { opacity: 0.5 }]}>
+                <Text style={styles.secondaryText}>Improve my own score</Text>
               </Pressable>
 
               <Text style={styles.section}>Projects</Text>

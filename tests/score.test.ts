@@ -1,5 +1,7 @@
 import { TASKS, addRun, change, cleanHistory, isScoreCommand, runBench, scoreReply, slipped } from "../shared/score";
 import { routeOf } from "../shared/routes";
+import { improveRequest, missedTasks } from "../shared/score";
+import { pathProblem } from "../shared/builder";
 let bad = 0;
 const ok = (c: boolean, m: string) => { console.log(c ? "✓" : "✗", m); if (!c) bad++; };
 
@@ -31,5 +33,10 @@ ok(/first score/.test(scoreReply([r])), "the first score says so");
 ok(/no score yet/.test(scoreReply([])), "no score yet is said plainly");
 ok(isScoreCommand("my score") && isScoreCommand("how smart are you") && isScoreCommand("show my score") && !isScoreCommand("what is the score of the match") && !isScoreCommand("how do you compare with Claude"), "the question is recognised and nothing else is taken");
 ok(routeOf("show my score") === "score" && routeOf("how do you compare with Claude") === "scorecard", "it reaches its own handler");
+
+const req = improveRequest() ?? "";
+ok(missedTasks().length > 0 && /how much space is left on my phone/.test(req) && /do not change anything in tests/i.test(req) && !/world cup/.test(req), "the improve request names real misses and the rules, and never the leave-to-AI tasks");
+for (const f of ["shared/score.ts", "shared/score-baseline.json", "tests/score-gate.test.ts", "tests/score.test.ts", "lib/score.ts"]) ok(pathProblem(f, "self") !== null, `Diablo may not change ${f}`);
+ok(pathProblem("shared/intent.ts", "self") === null, "Diablo may change the phrases it understands");
 console.log(bad ? `${bad} failed` : "all passed");
 process.exit(bad ? 1 : 0);
