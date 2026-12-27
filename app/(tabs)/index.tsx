@@ -38,6 +38,8 @@ import { scorecardReply } from "@/lib/claude-watch";
 import { webReply } from "@/lib/web-skills";
 import { selfTestReply } from "@/lib/selftest";
 import { scoreAnswer } from "@/lib/score";
+import { hardAnswer, maybeWeeklyHard, startHardTest } from "@/lib/hard-bench";
+import { isHardScoreCommand, isHardTestCommand } from "@/shared/hard-bench";
 import { isScoreCommand } from "@/shared/score-command";
 import { dailyMode, dueSummary, setDailyMode, summaryFor } from "@/lib/daily-report";
 import { ASK_LINE, ASK_SECONDS, modeConfirmation, parseDailyCommand, parseReadAnswer } from "@/shared/daily-report";
@@ -376,7 +378,7 @@ export default function HomeScreen() {
   // Habits: around the time you usually ask for something, Diablo offers it (once a day).
   useEffect(() => {
     const sr = setTimeout(() => { void runSelfReview().then((r) => { if (r && r.found.length) void reportFindings(r.found); }); }, 20000);
-    const t = setTimeout(() => { void habitOffer().then(async (m) => { const r = m ?? (await routineOffer()) ?? (await anticipate()) ?? (await jobOffer()) ?? (await skillIdea()); if (r) addMessage("assistant", r, "text"); }); }, 8000);
+    const t = setTimeout(() => { void maybeWeeklyHard(); void habitOffer().then(async (m) => { const r = m ?? (await routineOffer()) ?? (await anticipate()) ?? (await jobOffer()) ?? (await skillIdea()); if (r) addMessage("assistant", r, "text"); }); }, 8000);
     const again = AppState.addEventListener("change", (st) => { if (st === "active") void anticipate().then((r) => { if (r) addMessage("assistant", r, "text"); }); });
     return () => { clearTimeout(t); clearTimeout(sr); again.remove(); };
   }, []);
@@ -1049,6 +1051,8 @@ export default function HomeScreen() {
       const own =
         (isSelfTestCommand(text) ? await selfTestReply() : null) ??
         (isScoreCommand(text) ? await scoreAnswer() : null) ??
+        (isHardTestCommand(text) ? await startHardTest() : null) ??
+        (isHardScoreCommand(text) ? await hardAnswer() : null) ??
         (await recipeReply(text, { kv, confirm: confirmWithUser, originMessageId: userMessage.id }, allowedToolsFor(settingsRef.current.enabledSkills))) ??
         (await p2pCommand(text)) ??
         (await dataReply(text)) ??

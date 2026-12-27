@@ -657,5 +657,13 @@
     "title": "Safe self-improvement",
     "says": "Builder can aim a change at Diablo's own score misses. In Menu > Builder press Improve my own score: Diablo writes a change for the test sentences it still gets wrong, on a separate branch. GitHub's check refuses any change that lowers the score (the gate and the score files cannot be changed by Diablo), and nothing goes into Diablo until you say yes.",
     "covers": []
+  },
+  {
+    "id": "p-hardtest",
+    "on": "phone",
+    "title": "Thinking test",
+    "says": "Say 'hard score'. About 30 fixed maths, logic and reading questions with checkable answers run in the background (a few cents of AI), comparing ways of answering. Say 'test your thinking' to run it and 'hard score' for the result. Every result is kept, and the test repeats weekly after the first run.",
+    "try": ["hard score"],
+    "covers": []
   }
 ]
