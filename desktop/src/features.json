@@ -702,5 +702,12 @@
     "title": "Effort chooser",
     "says": "Picks how hard to think. For each hard question Diablo chooses between answering normally, thinking hard, or thinking hard with a second AI, using its own thinking-test scores for that kind of question, so it is cheap when cheap is as good. The reason is written to the activity log.",
     "covers": []
+  },
+  {
+    "id": "p-fileviews",
+    "on": "phone",
+    "title": "Gallery views in Files",
+    "says": "Files shows pictures by date and everything else as folder tiles. One small button on each category screen (Images, Videos, Audio, Documents and so on) switches between by date, by folder and the plain list, and the phone remembers the choice for each. Searching always shows the list.",
+    "covers": []
   }
 ]

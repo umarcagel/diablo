@@ -1,4 +1,5 @@
 /** Thin wrapper around the native file functions for the Files screen and the AI tools. Instant copy and move; deleting always goes through the recycle folder. */
+import { cleanModes, type ModeMap } from "../shared/gallery-view";
 import { addOp, canUndo, describeTransfer, lastUndoableMove, planRename, undoAction, undoGroups, type FileItem, type FileOp, type Favorite, type RenameOptions, type RenameStep } from "../shared/files";
 import type { ArchiveEntry } from "../shared/archive-view";
 import { base64ToBytes, extractLegacyText, isLegacyOffice, LEGACY_MAX_BYTES } from "../shared/legacy-text";
@@ -519,4 +520,22 @@ export async function appSizes(): Promise<{ ok: boolean; items: AppSize[]; total
   const r = await callAsync("appSizes");
   if (!r.ok) return { ok: false, items: [], total: 0, needsAccess: r.error === "needs_usage_access", error: r.error };
   return { ok: true, items: (r.data?.items ?? []) as AppSize[], total: Number(r.data?.total ?? 0) };
+}
+
+// ---- How each category screen is arranged (by date, by folder or as a list), remembered per kind ----
+const MODES_KEY = "diablo.files.view.v1";
+export async function loadViewModes(): Promise<ModeMap> {
+  try {
+    const raw = await (await kvStore()).getItem(MODES_KEY);
+    return cleanModes(raw ? JSON.parse(raw) : {});
+  } catch {
+    return {};
+  }
+}
+export async function saveViewModes(map: ModeMap): Promise<void> {
+  try {
+    await (await kvStore()).setItem(MODES_KEY, JSON.stringify(map));
+  } catch {
+    /* ignore */
+  }
 }

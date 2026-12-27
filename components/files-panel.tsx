@@ -26,6 +26,8 @@ import {
   folderSize,
   loadFavorites,
   loadGrid,
+  loadViewModes,
+  saveViewModes,
   readText,
   renameMany,
   saveFavorites,
@@ -69,6 +71,8 @@ import { DocViewer } from "./doc-viewer";
 import { UniversalSearch } from "./universal-search";
 import { docKind } from "@/shared/docs";
 import { FileIcon } from "@/components/art-icons";
+import { GalleryGrid } from "@/components/gallery-grid";
+import { inAlbum, modeFor, modeLabel, nextMode, type ModeMap, type ViewMode } from "@/shared/gallery-view";
 import { rememberPosition, savedPosition, useResume } from "@/lib/position";
 import { kv } from "@/lib/storage";
 import { getAppearance, getTextSize, loadFilesLook, setAppearance, setTextSize } from "@/lib/files-theme";
@@ -79,7 +83,7 @@ import { AppSizesPage, BackupPage, DetailsSheet, PasswordPrompt, VaultPage, Wifi
 
 type IconName = ComponentProps<typeof MaterialIcons>["name"];
 type Page = "home" | "files" | "storage" | "dups" | "cleanup" | "apks" | "backup" | "vault" | "appsizes" | "recycle" | "history";
-type Lens = { title: string; kind: string; sort: LensSort; minBytes: number; sinceDays: number; total: number; from: Page };
+type Lens = { /** A whole category (Images, Videos ...) as opposed to a cleanup or search list: it can be shown by date or by folder. */ plain?: boolean; title: string; kind: string; sort: LensSort; minBytes: number; sinceDays: number; total: number; from: Page };
 type Prompt = { title: string; initial: string; ok: string; run: (value: string) => void } | null;
 type Clip = { kind: "copy" | "move"; paths: string[] } | null;
 
@@ -101,6 +105,11 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
     void loadRecents().then(setRecents);
   }, []);
   const [grid, setGrid] = useState(false);
+  const [viewModes, setViewModes] = useState<ModeMap>({});
+  const [album, setAlbum] = useState<string | null>(null);
+  useEffect(() => {
+    void loadViewModes().then(setViewModes);
+  }, []);
   const [searchOpen, setSearchOpen] = useState(false);
   const [usearch, setUsearch] = useState(false);
   const [more, setMore] = useState(false);
@@ -288,6 +297,10 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
       setSelected([]);
       return true;
     }
+    if (lens && album && !lensQuery) {
+      setAlbum(null);
+      return true;
+    }
     if (lens && (lensSearch || lensQuery)) {
       setLensSearch(false);
       setLensQuery("");
@@ -310,7 +323,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
     }
     setPage("home");
     return true;
-  }, [page, selected.length, found, lens, lensSearch, lensQuery, path, load, editor, batch, more, viewer, wifi, detailsPath, docView, pwAsk]);
+  }, [page, selected.length, found, lens, lensSearch, lensQuery, path, load, editor, batch, more, viewer, wifi, detailsPath, docView, pwAsk, album]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -328,7 +341,27 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
     if (!lens || !q) return null;
     return (lensBase ?? found ?? []).filter((i) => i.name.toLowerCase().includes(q));
   }, [lens, lensQuery, lensBase, found]);
-  const shown = useMemo(() => (lens && lensHits ? lensHits : lens && found ? found : sortItems(filterItems(found ?? items, found ? "" : query), sort, desc)), [items, found, query, sort, desc, lens, lensHits]);
+  const shown = useMemo(() => (lens && lensHits ? lensHits : lens && found ? (album ? inAlbum(found, album) : found) : sortItems(filterItems(found ?? items, found ? "" : query), sort, desc)), [items, found, query, sort, desc, lens, lensHits, album]);
+  /** How a whole category (Images, Videos ...) is arranged right now. Searching always shows the plain list. */
+  const lensMode: ViewMode = lens?.plain ? modeFor(viewModes, lens.kind) : "list";
+  const galleryOn = !!lens && !!lens.plain && !lensHits && !!found && lensMode !== "list";
+  const chooseMode = (m: ViewMode) => {
+    if (!lens) return;
+    const next = { ...viewModes, [lens.kind]: m };
+    setViewModes(next);
+    setAlbum(null);
+    void saveViewModes(next);
+  };
+  const galleryThumb = (i: FileItem, size: number, radius: number) => {
+    const k = kindOf(i);
+    return k === "image" || k === "video" ? (
+      <Thumb item={i} kind={k} fallbackSize={Math.min(52, Math.floor(size / 2))} style={{ backgroundColor: "#F0EEE9", borderRadius: radius, height: size, width: size }} />
+    ) : (
+      <View style={{ alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: radius, height: size, justifyContent: "center", width: size }}>
+        <FileIcon kind={k} size={52} />
+      </View>
+    );
+  };
   const byPath = (p: string) => (found ?? items).find((i) => i.path === p);
   const dupBytes = dupGroups ? reclaimable(dupGroups).bytes : null;
 
@@ -596,12 +629,13 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
 
   // A "lens" is a list of files of one kind from anywhere on the phone (Images, Recent files, Large files…).
   const openLens = (l: Omit<Lens, "total"> | Lens, keepPage = false) => {
-    const r = categoryFiles(l.kind, l.sort, 0, 200, l.minBytes, l.sinceDays);
+    const r = categoryFiles(l.kind, l.sort, 0, l.plain ? 4000 : 200, l.minBytes, l.sinceDays);
     setLens({ ...l, total: r.total });
+    if (!keepPage) setAlbum(null);
     setFound(r.items);
     // Come back to how far you had loaded with "More", so your place can be reached.
     void savedPosition(`lensn:${l.title}`).then((n) => {
-      if (n > 200) setFound(categoryFiles(l.kind, l.sort, 0, Math.min(n, 3000), l.minBytes, l.sinceDays).items);
+      if (n > 200 && !l.plain) setFound(categoryFiles(l.kind, l.sort, 0, Math.min(n, 3000), l.minBytes, l.sinceDays).items);
     });
     if (!keepPage) {
       setSelected([]);
@@ -620,7 +654,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
     const r = categoryFiles(lens.kind, lens.sort, found.length, 200, lens.minBytes, lens.sinceDays);
     setFound([...found, ...r.items]);
   };
-  const goCategory = (id: CategoryId) => openLens({ title: categoryLabel(id), kind: id, sort: "date", minBytes: 0, sinceDays: 0, from: page });
+  const goCategory = (id: CategoryId) => openLens({ plain: true, title: categoryLabel(id), kind: id, sort: "date", minBytes: 0, sinceDays: 0, from: page });
   const goFolder = (p: string) => {
     setLens(null);
     setPage("files");
@@ -1045,6 +1079,20 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
                     </Pressable>
                   ))
                 : null}
+              {lens?.plain && !lensHits ? (
+                <>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Showing ${modeLabel(lensMode)}. Tap to change how this is arranged`} onPress={() => chooseMode(nextMode(lensMode))} style={styles.viewBtn}>
+                    <MaterialIcons name={lensMode === "dates" ? "calendar-today" : lensMode === "folders" ? "folder" : "view-list"} size={22} color={LOOK.ink} />
+                    <Text style={styles.sortText}>{modeLabel(lensMode)}</Text>
+                  </Pressable>
+                  {album ? (
+                    <Pressable accessibilityRole="button" accessibilityLabel="Back to all folders" onPress={() => setAlbum(null)} style={styles.viewBtn}>
+                      <MaterialIcons name="arrow-back" size={20} color={LOOK.soft} />
+                      <Text numberOfLines={1} style={styles.sortText}>{album.split("/").pop() || "Phone"}</Text>
+                    </Pressable>
+                  ) : null}
+                </>
+              ) : null}
               {!lens ? (
                 <>
                   <Pressable accessibilityRole="button" accessibilityLabel="Switch between list and grid" onPress={() => { setGrid(!grid); void saveGrid(!grid); }} style={styles.viewBtn}>
@@ -1080,6 +1128,32 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
             {lens && lensHits ? <Text style={styles.hint}>{lensHits.length ? `${lensHits.length.toLocaleString()} found` : "Nothing found."}</Text> : lens ? <Text style={styles.hint}>{lens.total.toLocaleString()} file{lens.total === 1 ? "" : "s"}{lens.minBytes ? ` of 100 MB or more · ${formatBytes(sumBytes(found ?? []))} shown` : ""}</Text> : found ? <Text style={styles.hint}>{found.length ? `Found ${found.length}${found.length >= 100 ? "+" : ""} in this folder and below.` : "Nothing found."}</Text> : null}
             {error ? <Text style={[styles.hint, { color: "#A31621" }]}>{error}</Text> : null}
 
+            {galleryOn ? (
+              <GalleryGrid
+                mode={lensMode === "dates" ? "dates" : "folders"}
+                items={found ?? []}
+                album={album}
+                width={width}
+                selected={selected}
+                onOpen={open}
+                onToggle={(i) => setSelected(toggleIn(selected, i.path))}
+                onOpenAlbum={setAlbum}
+                onToggleAlbum={(fs) => {
+                  const paths = fs.map((x) => x.path);
+                  const all = paths.every((x) => selected.includes(x));
+                  setSelected(all ? selected.filter((x) => !paths.includes(x)) : [...new Set([...selected, ...paths])]);
+                }}
+                thumb={galleryThumb}
+                listRef={listRef as never}
+                listProps={{ refreshing: false, onRefresh: refreshHere, onScroll: resume.onScroll, scrollEventThrottle: resume.scrollEventThrottle, onContentSizeChange: resume.onContentSizeChange, style: { flex: 1 }, initialNumToRender: 12, windowSize: 7, removeClippedSubviews: true }}
+                footer={lens && found && found.length < lens.total ? (
+                  <Pressable accessibilityRole="button" onPress={moreLens} style={[styles.chip, { alignSelf: "center", marginVertical: 12 }]}>
+                    <Text style={styles.chipText}>Show more ({(lens.total - found.length).toLocaleString()} left)</Text>
+                  </Pressable>
+                ) : null}
+                empty={error ? null : <Text style={[styles.hint, { marginTop: 24, textAlign: "center" }]}>Nothing here.</Text>}
+              />
+            ) : (
             <FlatList
               key={grid ? "grid" : "list"}
               numColumns={grid ? 3 : 1}
@@ -1142,6 +1216,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
                 );
               }}
             />
+            )}
           </>
         )}
 
