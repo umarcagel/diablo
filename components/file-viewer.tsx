@@ -1,6 +1,5 @@
 import { NAV_PAD } from "@/constants/nav";
 import { MaterialIcons } from "@expo/vector-icons";
-import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
@@ -10,16 +9,12 @@ import { FlatList, Image, Modal, Pressable, StatusBar, StyleSheet, Text, View } 
 import { nativeMedia } from "@/lib/media/native";
 import { nativeVoid } from "@/lib/phone-control";
 import { absolutePath } from "@/lib/storage-api";
+import { playQueue } from "@/lib/music";
 import { loadResume, savePosition } from "@/lib/viewer-store";
 import { kindOf } from "@/shared/files";
 import { clampSeek, clock, isWide } from "@/shared/viewer-logic";
 
 export type ViewItem = { path: string; name: string };
-
-const mmss = (s: number): string => {
-  const t = Math.max(0, Math.floor(s || 0));
-  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
-};
 
 function uriFor(path: string): string {
   const abs = absolutePath(path);
@@ -225,40 +220,6 @@ function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, 
   );
 }
 
-function Song({ uri, name, active }: { uri: string; name: string; active: boolean }) {
-  const player = useAudioPlayer({ uri });
-  const st = useAudioPlayerStatus(player);
-  const [barW, setBarW] = useState(1);
-  useEffect(() => {
-    if (!active && st.playing) player.pause();
-  }, [active, st.playing, player]);
-  const dur = st.duration || 0;
-  const ratio = dur ? Math.min(1, (st.currentTime || 0) / dur) : 0;
-  return (
-    <View style={styles.song}>
-      <View style={styles.disc}>
-        <MaterialIcons name="music-note" size={64} color="#FFFFFF" />
-      </View>
-      <Text numberOfLines={2} style={styles.songName}>{name}</Text>
-      <Pressable accessibilityRole="adjustable" accessibilityLabel="Seek" onLayout={(e) => setBarW(e.nativeEvent.layout.width || 1)} onPress={(e) => dur && player.seekTo((e.nativeEvent.locationX / barW) * dur)} style={styles.track}>
-        <View style={[styles.fill, { width: `${ratio * 100}%` }]} />
-      </Pressable>
-      <Text style={styles.time}>{mmss(st.currentTime)} / {mmss(dur)}</Text>
-      <View style={styles.controls}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back 10 seconds" onPress={() => player.seekTo(Math.max(0, (st.currentTime || 0) - 10))} style={styles.small}>
-          <MaterialIcons name="replay-10" size={28} color="#FFFFFF" />
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={st.playing ? "Pause" : "Play"} onPress={() => (st.playing ? player.pause() : player.play())} style={styles.big}>
-          <MaterialIcons name={st.playing ? "pause" : "play-arrow"} size={40} color="#1F1D1B" />
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Forward 10 seconds" onPress={() => player.seekTo(Math.min(dur, (st.currentTime || 0) + 10))} style={styles.small}>
-          <MaterialIcons name="forward-10" size={28} color="#FFFFFF" />
-        </Pressable>
-      </View>
-    </View>
-  );
-}
-
 /** Looks at pictures, plays videos and music inside Diablo, full screen. Tap shows or hides the controls; swipe sideways for the next file. */
 export function FileViewer({
   items,
@@ -277,6 +238,17 @@ export function FileViewer({
   onOpenOther: (path: string) => void;
   onDelete: (path: string) => void;
 }) {
+  // Music goes to the music player (queue, next, previous, plays on). The viewer is only for pictures and videos.
+  const songs = items.filter((i) => kindOf({ name: i.name, dir: false }) === "audio");
+  const first = items[index];
+  const isSong = !!first && kindOf({ name: first.name, dir: false }) === "audio";
+  useEffect(() => {
+    if (!isSong) return;
+    const list = songs.length ? songs : [first];
+    playQueue(list, Math.max(0, list.findIndex((x) => x.path === first.path)));
+    onClose();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const width = box.w;
   const area = box.h;
@@ -331,6 +303,7 @@ export function FileViewer({
     setMenu(false);
     fn();
   };
+  if (isSong) return null;
   return (
     <Modal animationType="fade" statusBarTranslucent onRequestClose={() => (menu ? setMenu(false) : onClose())}>
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -373,9 +346,7 @@ export function FileViewer({
                   />
                 ) : null
               ) : (
-                <Pressable onPress={toggle} style={{ alignItems: "center", height, justifyContent: "center", width }}>
-                  <Song uri={uris[i]} name={item.name} active={i === at} />
-                </Pressable>
+                <View />
               )}
             </View>
           );
@@ -453,13 +424,9 @@ const styles = StyleSheet.create({
   flash: { alignItems: "center", bottom: 0, justifyContent: "center", left: 0, position: "absolute", right: 0, top: 0 },
   flashText: { backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 999, color: "#FFFFFF", fontSize: 18, paddingHorizontal: 20, paddingVertical: 12 },
   msg: { color: "#A19D96", fontSize: 14, paddingHorizontal: 28, textAlign: "center" },
-  song: { alignItems: "center", gap: 16, paddingHorizontal: 28, width: "100%" },
-  disc: { alignItems: "center", backgroundColor: "#A31621", borderRadius: 999, height: 150, justifyContent: "center", width: 150 },
-  songName: { color: "#FFFFFF", fontFamily: "serif", fontSize: 20, textAlign: "center" },
   track: { backgroundColor: "rgba(255,255,255,0.2)", borderRadius: 999, height: 12, overflow: "hidden", width: "100%" },
   fill: { backgroundColor: "#FFFFFF", height: 12 },
   time: { color: "#A19D96", fontSize: 12 },
-  controls: { alignItems: "center", flexDirection: "row", gap: 24 },
   small: { alignItems: "center", height: 48, justifyContent: "center", width: 48 },
   big: { alignItems: "center", backgroundColor: "#FFFFFF", borderRadius: 999, height: 68, justifyContent: "center", width: 68 },
 });

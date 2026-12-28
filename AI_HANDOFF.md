@@ -1144,3 +1144,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.91.0 / Win 1.29.27 — fixes
 - FolderArt thin tab+outline; gallery-grid measures own width (onLayout) -> no right-edge cut; file-viewer measures its own box (not window width), Delete moved into More (callers already confirm), top bar padding 16; FileTools.thumb scales by the SMALLER side (cover, no upscaling), key v2, q88; thumb min px 256. Notes: LIMITS.noteText=Infinity, maxLength removed (editor, scratch pad), import caps removed; selection handlers no longer re-render every move; shared/note-share.ts + lib/note-share.ts (cache file -> copyToDownloads "Diablo Notes" -> shareUri); editor tools row + panel multi-select button; private/locked never shared. Built, not tested on device.
+
+## 3.92.0 / Win 1.29.28 — Music player
+- shared/music-queue.ts (pure: startQueue/advance/back/shuffle/repeat, tested), lib/music.ts (single expo-audio createAudioPlayer, store + useMusic, resume via viewer-store, setActiveForLockScreen notification, didJustFinish -> next), components/music-player.tsx (MusicHost modal in app/_layout.tsx; MusicBar in files-panel), FileViewer routes audio items to playQueue and closes itself (Song component removed). app.config expo-audio enableBackgroundPlayback:true. No 10 s skip, no sleep timer (user declined). Built, not tested on device.

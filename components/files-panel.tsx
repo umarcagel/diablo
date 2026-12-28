@@ -67,6 +67,7 @@ import { cleanupCards, DOWNLOAD_DAYS, SCREENSHOT_DAYS, VIDEO_DAYS, type CleanupC
 import { categoryLabel, LARGE_BYTES, reclaimable, sumBytes, type CategoryId, type DupGroup, type Stats } from "@/shared/storage-view";
 import { ApksPage, CleanupPage, DuplicatesPage, HomePage, StoragePage } from "./storage-pages";
 import { FileViewer, type ViewItem } from "./file-viewer";
+import { MusicBar } from "./music-player";
 import { DocViewer } from "./doc-viewer";
 import { UniversalSearch } from "./universal-search";
 import { docKind } from "@/shared/docs";
@@ -1337,6 +1338,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
           </View>
         ) : null}
 
+        <MusicBar />
         {viewer ? (
           <FileViewer
             items={viewer.items}

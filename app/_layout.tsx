@@ -8,6 +8,7 @@ import "react-native-reanimated";
 import { Platform } from "react-native";
 import "@/lib/_core/nativewind-pressable";
 import { AlertHost } from "@/components/alert-host";
+import { MusicHost } from "@/components/music-player";
 import { ThemeProvider } from "@/lib/theme-provider";
 import {
   SafeAreaFrameContext,
@@ -98,6 +99,7 @@ export default function RootLayout() {
             <Stack.Screen name="shortcut/[kind]" />
           </Stack>
           <StatusBar style="dark" />
+          <MusicHost />
           <AlertHost />
         </QueryClientProvider>
       </trpc.Provider>

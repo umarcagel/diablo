@@ -723,5 +723,12 @@
     "title": "Share notes as a text file",
     "says": "Share one note, or pick several, as a single .txt or .md file to give to an AI. Private and locked notes are never included. Notes have no length limit.",
     "covers": []
+  },
+  {
+    "id": "p-music",
+    "on": "phone",
+    "title": "Music player",
+    "says": "Tap a song in Files and a music player opens with previous, play, next, shuffle and repeat. It plays on through the folder, keeps playing when you leave the screen, and shows a notification.",
+    "covers": []
   }
 ]
