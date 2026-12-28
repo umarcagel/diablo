@@ -14,6 +14,7 @@ export type NativeMedia = {
   addListener?(event: "pdfProgress", cb: (e: { done: number; total: number }) => void): { remove(): void };
   musicShow?(title: string, artist: string, playing: boolean): boolean;
   musicHide?(): boolean;
+  immersive?(on: boolean): boolean;
   addListener?(event: "musicButton", cb: (e: { action: string }) => void): { remove(): void };
   addListener?(event: "sharedReceived", cb: (e: { at: number }) => void): { remove(): void };
   takeShared(): Promise<string>;

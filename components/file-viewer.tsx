@@ -1,6 +1,7 @@
 import { NAV_PAD } from "@/constants/nav";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useVideoPlayer, VideoView } from "expo-video";
+import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -10,7 +11,7 @@ import { nativeMedia } from "@/lib/media/native";
 import { nativeVoid } from "@/lib/phone-control";
 import { absolutePath } from "@/lib/storage-api";
 import { pauseMusic, playQueue } from "@/lib/music";
-import { loadResume, savePosition } from "@/lib/viewer-store";
+import { loadFill, loadResume, saveFill, savePosition } from "@/lib/viewer-store";
 import { kindOf } from "@/shared/files";
 import { clampSeek, clock, isWide } from "@/shared/viewer-logic";
 
@@ -89,7 +90,7 @@ function Picture({ uri, w, h, rot = 0, onTap }: { uri: string; w: number; h: num
   );
 }
 
-function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, onPos, land }: { uri: string; path: string; w: number; h: number; active: boolean; chrome: boolean; onTap: () => void; onPoke: () => void; onTurn: () => void; onWide: (wide: boolean) => void; onPos: (at: number) => void; land: boolean }) {
+function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, onPos, land, actions }: { uri: string; path: string; w: number; h: number; active: boolean; chrome: boolean; onTap: () => void; onPoke: () => void; onTurn: () => void; onWide: (wide: boolean) => void; onPos: (at: number) => void; land: boolean; actions: React.ReactNode }) {
   const player = useVideoPlayer(uri, (p) => {
     p.loop = false;
   });
@@ -99,6 +100,8 @@ function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, 
   const [scrub, setScrub] = useState<number | null>(null);
   const [flash, setFlash] = useState("");
   const [barW, setBarW] = useState(1);
+  const [fill, setFill] = useState(false);
+  useEffect(() => { void loadFill().then(setFill); }, []);
   const last = useRef({ cur: 0, dur: 0 });
   const sized = useRef(false);
   useEffect(() => {
@@ -167,13 +170,22 @@ function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, 
   const dbl = Gesture.Tap().runOnJS(true).numberOfTaps(2).onEnd((e: { x: number }, ok: boolean) => {
     if (ok) skip(e.x < w / 2 ? -10 : 10);
   });
+  const pinch = Gesture.Pinch().runOnJS(true).onEnd((e: { scale: number }) => {
+    if (e.scale > 1.12 || e.scale < 0.88) {
+      const on = e.scale > 1;
+      setFill(on);
+      void saveFill(on);
+      setFlash(on ? "Fill screen" : "Original shape");
+      setTimeout(() => setFlash(""), 900);
+    }
+  });
   const shown = scrub ?? (dur ? Math.min(1, cur / dur) : 0);
   const at = (x: number) => Math.max(0, Math.min(1, x / barW));
   return (
     <View style={{ height: h, width: w }}>
-      <GestureDetector gesture={Gesture.Exclusive(dbl, tap)}>
+      <GestureDetector gesture={Gesture.Simultaneous(pinch, Gesture.Exclusive(dbl, tap))}>
         <View style={{ height: h, width: w }}>
-          <VideoView player={player} nativeControls={false} contentFit="contain" pointerEvents="none" style={{ height: h, width: w }} />
+          <VideoView player={player} nativeControls={false} contentFit={fill ? "cover" : "contain"} pointerEvents="none" style={{ height: h, width: w }} />
         </View>
       </GestureDetector>
       {flash ? (
@@ -182,7 +194,7 @@ function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, 
         </View>
       ) : null}
       {chrome ? (
-        <View style={[styles.vbar, land ? { paddingBottom: 16 } : null]}>
+        <View style={[styles.vbar, land ? { paddingBottom: 16, paddingLeft: 16, paddingRight: 90 } : null]}>
           <View style={styles.seekRow}>
             <Text style={styles.time}>{clock(scrub != null ? scrub * dur : cur)}</Text>
             <View
@@ -206,7 +218,7 @@ function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, 
             <Text style={styles.time}>{clock(dur)}</Text>
           </View>
           <View style={styles.vrow}>
-            <View style={styles.vside} />
+            <View style={styles.vleft}>{land ? actions : null}</View>
             <Pressable accessibilityRole="button" accessibilityLabel={playing ? "Pause" : "Play"} onPress={() => { onPoke(); if (playing) player.pause(); else player.play(); }} style={styles.big}>
               <MaterialIcons name={playing ? "pause" : "play-arrow"} size={40} color="#1F1D1B" />
             </Pressable>
@@ -271,6 +283,25 @@ export function FileViewer({
   const isVid = kind === "video";
   const land = isVid && cur ? (turned[cur.path] ?? wide[cur.path] ?? false) : false;
   const bump = () => setPoke((n) => n + 1);
+  const sideActions = isVid && land;
+  useEffect(() => {
+    try { nativeMedia()?.immersive?.(isVid); } catch { /* the phone buttons just stay */ }
+  }, [isVid]);
+  useEffect(() => () => {
+    try { nativeMedia()?.immersive?.(false); } catch { /* ignore */ }
+  }, []);
+  const actionButtons = (
+    <>
+      {onSend ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Send" onPress={() => cur && onSend(cur.path)} style={styles.small}>
+          <MaterialIcons name="send" size={22} color="#FFFFFF" />
+        </Pressable>
+      ) : null}
+      <Pressable accessibilityRole="button" accessibilityLabel="More" onPress={() => { setMenu((v) => !v); bump(); }} style={styles.small}>
+        <MaterialIcons name="more-vert" size={24} color="#FFFFFF" />
+      </Pressable>
+    </>
+  );
   const toggle = () => {
     setMenu(false);
     setChrome((v) => !v);
@@ -308,7 +339,7 @@ export function FileViewer({
   };
   if (isSong) return null;
   return (
-    <Modal animationType="fade" statusBarTranslucent onRequestClose={() => (menu ? setMenu(false) : onClose())}>
+    <Modal animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => (menu ? setMenu(false) : onClose())}>
     <GestureHandlerRootView style={{ flex: 1 }}>
     <StatusBar hidden={!chrome} />
     <View style={styles.wrap} onLayout={(e) => setBox({ w: Math.floor(e.nativeEvent.layout.width), h: Math.floor(e.nativeEvent.layout.height) })}>
@@ -347,6 +378,7 @@ export function FileViewer({
                     onTurn={() => setTurned((t) => ({ ...t, [item.path]: !(t[item.path] ?? wide[item.path] ?? false) }))}
                     onWide={(v) => setWide((m) => ({ ...m, [item.path]: v }))}
                     onPos={(p) => { posRef.current = p; }}
+                    actions={actionButtons}
                   />
                 ) : null
               ) : (
@@ -364,18 +396,22 @@ export function FileViewer({
           <View style={{ flex: 1 }}>
             {items.length > 1 ? <Text style={styles.count}>{at + 1} / {items.length}</Text> : null}
           </View>
-          {onSend ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Send" onPress={() => cur && onSend(cur.path)} style={styles.round}>
-              <MaterialIcons name="send" size={20} color="#FFFFFF" />
-            </Pressable>
-          ) : null}
-          <Pressable accessibilityRole="button" accessibilityLabel="More" onPress={() => { setMenu((v) => !v); bump(); }} style={styles.round}>
-            <MaterialIcons name="more-vert" size={22} color="#FFFFFF" />
-          </Pressable>
+          {sideActions ? null : (
+            <>
+              {onSend ? (
+                <Pressable accessibilityRole="button" accessibilityLabel="Send" onPress={() => cur && onSend(cur.path)} style={styles.round}>
+                  <MaterialIcons name="send" size={20} color="#FFFFFF" />
+                </Pressable>
+              ) : null}
+              <Pressable accessibilityRole="button" accessibilityLabel="More" onPress={() => { setMenu((v) => !v); bump(); }} style={styles.round}>
+                <MaterialIcons name="more-vert" size={22} color="#FFFFFF" />
+              </Pressable>
+            </>
+          )}
         </View>
       ) : null}
       {chrome && menu ? (
-        <View style={styles.menu}>
+        <View style={[styles.menu, sideActions ? { bottom: 110, left: 16, right: undefined, top: undefined } : null]}>
           <Text numberOfLines={1} style={styles.menuName}>{cur?.name}</Text>
           {isPic ? (
             <Pressable accessibilityRole="button" onPress={act(() => cur && setRots((r) => ({ ...r, [cur.path]: ((r[cur.path] ?? 0) + 1) % 4 })))} style={styles.menuRow}>
@@ -435,7 +471,8 @@ const styles = StyleSheet.create({
   seekRow: { alignItems: "center", flexDirection: "row", gap: 12 },
   seekHit: { flex: 1, justifyContent: "center", paddingVertical: 12 },
   vrow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
-  vside: { alignItems: "flex-end", width: 48 },
+  vside: { alignItems: "flex-end", width: 104 },
+  vleft: { alignItems: "center", flexDirection: "row", gap: 8, width: 104 },
   flash: { alignItems: "center", bottom: 0, justifyContent: "center", left: 0, position: "absolute", right: 0, top: 0 },
   flashText: { backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 999, color: "#FFFFFF", fontSize: 18, paddingHorizontal: 20, paddingVertical: 12 },
   msg: { color: "#A19D96", fontSize: 14, paddingHorizontal: 28, textAlign: "center" },

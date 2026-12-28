@@ -118,6 +118,41 @@ class DiabloMediaModule : Module() {
       }
     }
 
+    // Full screen for video: hides the phone's own buttons (a swipe from the edge brings them back) and lets the picture go under a camera notch.
+    Function("immersive") { on: Boolean ->
+      val activity = appContext.currentActivity ?: return@Function false
+      activity.runOnUiThread {
+        try {
+          val window = activity.window
+          if (Build.VERSION.SDK_INT >= 30) {
+            val controller = window.insetsController
+            if (controller != null) {
+              if (on) {
+                controller.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(android.view.WindowInsets.Type.systemBars())
+              } else {
+                controller.show(android.view.WindowInsets.Type.systemBars())
+              }
+            }
+          } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = if (on) {
+              android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+            } else {
+              android.view.View.SYSTEM_UI_FLAG_VISIBLE
+            }
+          }
+          if (Build.VERSION.SDK_INT >= 28) {
+            val attrs = window.attributes
+            attrs.layoutInDisplayCutoutMode = if (on) android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES else android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+            window.attributes = attrs
+          }
+        } catch (e: Exception) {
+        }
+      }
+      true
+    }
+
     Function("musicHide") {
       val context = appContext.reactContext ?: return@Function false
       try { context.stopService(Intent(context, MusicService::class.java)) } catch (e: Exception) { }

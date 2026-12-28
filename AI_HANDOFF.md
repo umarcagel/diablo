@@ -1150,3 +1150,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.93.0 / Win 1.29.29 — playlists, sleep timer, listen only, notification
 - Native: MusicService.kt (framework MediaSession + Notification.MediaStyle, foreground service mediaPlayback, buttons -> MusicBridge -> DiabloMedia event musicButton), functions musicShow/musicHide; manifest in diablo-media. lib/music.ts syncNotification (falls back to expo-audio setActiveForLockScreen if native fails), setSleep, pauseMusic, pickPlaylist/openLists, missing files skipped. shared/playlists.ts + lib/playlists.ts (kv diablo.playlists.v1, logged), components/playlists-panel.tsx (PlaylistsHost in root layout). Viewer More: Listen only (playQueue with position). Files: Playlist and Play as audio buttons on selected audio/video; Playlists chip on Music screen. Built, not tested on device; Kotlin compiled only by CI.
+
+## 3.94.0 / Win 1.29.30 — video screen
+- file-viewer: landscape video puts Send/More in the bottom-left of Clip (actions prop), right padding 90 to clear system keys; pinch toggles contentFit cover/contain (kv diablo.viewer.fill.v1); DiabloMedia.immersive(on) hides system bars + cutout SHORT_EDGES on the activity window (best effort: viewer is a Modal dialog window, may not honour it); Modal navigationBarTranslucent. Built, not tested on device.

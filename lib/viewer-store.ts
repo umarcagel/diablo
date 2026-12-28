@@ -25,3 +25,22 @@ export async function savePosition(path: string, at: number, duration: number): 
     /* resuming is a convenience only */
   }
 }
+
+const FILL_KEY = "diablo.viewer.fill.v1";
+
+/** Whether videos fill the screen (cropping the edges) or show at their true shape. Remembered for all videos. */
+export async function loadFill(): Promise<boolean> {
+  try {
+    return (await (await store()).getItem(FILL_KEY)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export async function saveFill(on: boolean): Promise<void> {
+  try {
+    await (await store()).setItem(FILL_KEY, on ? "1" : "0");
+  } catch {
+    /* it just starts at the true shape next time */
+  }
+}
