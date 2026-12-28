@@ -12,6 +12,9 @@ export type NativeMedia = {
   picturesToPdf(urisJson: string, name: string): Promise<{ uri: string; path: string; pages: number; skipped: number }>;
   cancelPicturesPdf(): void;
   addListener?(event: "pdfProgress", cb: (e: { done: number; total: number }) => void): { remove(): void };
+  musicShow?(title: string, artist: string, playing: boolean): boolean;
+  musicHide?(): boolean;
+  addListener?(event: "musicButton", cb: (e: { action: string }) => void): { remove(): void };
   addListener?(event: "sharedReceived", cb: (e: { at: number }) => void): { remove(): void };
   takeShared(): Promise<string>;
   shareUri(uri: string, mime: string, title: string): boolean;

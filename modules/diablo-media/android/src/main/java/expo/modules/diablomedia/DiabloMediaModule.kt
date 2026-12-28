@@ -103,7 +103,26 @@ class DiabloMediaModule : Module() {
       mapOf("uri" to uri.toString(), "path" to "Download/Diablo Reports/$name")
     }
 
-    Events("pdfProgress", "sharedReceived")
+    Events("pdfProgress", "sharedReceived", "musicButton")
+
+    // The music notification (previous, play or pause, next, close). The app plays the sound; this only shows the buttons.
+    Function("musicShow") { title: String, artist: String, playing: Boolean ->
+      val context = appContext.reactContext ?: return@Function false
+      MusicBridge.emit = { action -> sendEvent("musicButton", mapOf("action" to action)) }
+      val intent = Intent(context, MusicService::class.java).setAction("show").putExtra("title", title).putExtra("artist", artist).putExtra("playing", playing)
+      try {
+        if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+        true
+      } catch (e: Exception) {
+        false
+      }
+    }
+
+    Function("musicHide") {
+      val context = appContext.reactContext ?: return@Function false
+      try { context.stopService(Intent(context, MusicService::class.java)) } catch (e: Exception) { }
+      true
+    }
 
     // Another app shared something to Diablo while it was already open.
     OnNewIntent { intent ->

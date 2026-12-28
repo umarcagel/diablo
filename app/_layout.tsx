@@ -9,6 +9,7 @@ import { Platform } from "react-native";
 import "@/lib/_core/nativewind-pressable";
 import { AlertHost } from "@/components/alert-host";
 import { MusicHost } from "@/components/music-player";
+import { PlaylistsHost } from "@/components/playlists-panel";
 import { ThemeProvider } from "@/lib/theme-provider";
 import {
   SafeAreaFrameContext,
@@ -100,6 +101,7 @@ export default function RootLayout() {
           </Stack>
           <StatusBar style="dark" />
           <MusicHost />
+          <PlaylistsHost />
           <AlertHost />
         </QueryClientProvider>
       </trpc.Provider>

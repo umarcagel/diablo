@@ -730,5 +730,12 @@
     "title": "Music player",
     "says": "Tap a song in Files and a music player opens with previous, play, next, shuffle and repeat. It plays on through the folder, keeps playing when you leave the screen, and shows a notification.",
     "covers": []
+  },
+  {
+    "id": "p-playlists",
+    "on": "phone",
+    "title": "Playlists and sleep timer",
+    "says": "Make playlists from songs or videos, and set a sleep timer of 10, 20, 30 or 60 minutes. Listen only plays a video as audio, and the notification has previous, play and next.",
+    "covers": []
   }
 ]

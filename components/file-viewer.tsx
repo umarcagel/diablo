@@ -9,7 +9,7 @@ import { FlatList, Image, Modal, Pressable, StatusBar, StyleSheet, Text, View } 
 import { nativeMedia } from "@/lib/media/native";
 import { nativeVoid } from "@/lib/phone-control";
 import { absolutePath } from "@/lib/storage-api";
-import { playQueue } from "@/lib/music";
+import { pauseMusic, playQueue } from "@/lib/music";
 import { loadResume, savePosition } from "@/lib/viewer-store";
 import { kindOf } from "@/shared/files";
 import { clampSeek, clock, isWide } from "@/shared/viewer-logic";
@@ -89,7 +89,7 @@ function Picture({ uri, w, h, rot = 0, onTap }: { uri: string; w: number; h: num
   );
 }
 
-function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, land }: { uri: string; path: string; w: number; h: number; active: boolean; chrome: boolean; onTap: () => void; onPoke: () => void; onTurn: () => void; onWide: (wide: boolean) => void; land: boolean }) {
+function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, onPos, land }: { uri: string; path: string; w: number; h: number; active: boolean; chrome: boolean; onTap: () => void; onPoke: () => void; onTurn: () => void; onWide: (wide: boolean) => void; onPos: (at: number) => void; land: boolean }) {
   const player = useVideoPlayer(uri, (p) => {
     p.loop = false;
   });
@@ -107,6 +107,7 @@ function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, 
       return;
     }
     let live = true;
+    pauseMusic();
     void loadResume().then((m) => {
       if (!live) return;
       if (m[path]) player.currentTime = m[path];
@@ -116,6 +117,7 @@ function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, 
       const c = Number(player.currentTime) || 0;
       const d = Number(player.duration) || 0;
       last.current = { cur: c, dur: d };
+      onPos(c);
       setCur(c);
       setDur(d);
       setPlaying(!!player.playing);
@@ -249,6 +251,7 @@ export function FileViewer({
     onClose();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const posRef = useRef(0);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const width = box.w;
   const area = box.h;
@@ -343,6 +346,7 @@ export function FileViewer({
                     onPoke={bump}
                     onTurn={() => setTurned((t) => ({ ...t, [item.path]: !(t[item.path] ?? wide[item.path] ?? false) }))}
                     onWide={(v) => setWide((m) => ({ ...m, [item.path]: v }))}
+                    onPos={(p) => { posRef.current = p; }}
                   />
                 ) : null
               ) : (
@@ -383,6 +387,17 @@ export function FileViewer({
             <Pressable accessibilityRole="button" onPress={act(() => { setShow((v) => !v); setChrome(false); })} style={styles.menuRow}>
               <MaterialIcons name={show ? "pause" : "slideshow"} size={20} color="#FFFFFF" />
               <Text style={styles.actText}>{show ? "Stop slideshow" : "Slideshow"}</Text>
+            </Pressable>
+          ) : null}
+          {isVid ? (
+            <Pressable accessibilityRole="button" onPress={act(() => {
+              const vids = items.filter((x) => kindOf({ name: x.name, dir: false }) === "video");
+              const idx = Math.max(0, vids.findIndex((x) => x.path === cur?.path));
+              playQueue(vids, idx, posRef.current);
+              onClose();
+            })} style={styles.menuRow}>
+              <MaterialIcons name="headphones" size={20} color="#FFFFFF" />
+              <Text style={styles.actText}>Listen only</Text>
             </Pressable>
           ) : null}
           <Pressable accessibilityRole="button" onPress={act(() => cur && onShare(cur.path))} style={styles.menuRow}>

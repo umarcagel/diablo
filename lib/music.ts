@@ -1,13 +1,18 @@
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from "expo-audio";
+import * as FileSystem from "expo-file-system/legacy";
 import { useSyncExternalStore } from "react";
 
 import { advance, back, currentTrack, nextRepeat, setShuffle, songTitle, startQueue, type Queue, type Repeat, type Track } from "../shared/music-queue";
+import { nativeMedia } from "./media/native";
 import { absolutePath } from "./storage-api";
 import { loadResume, savePosition } from "./viewer-store";
 
-export type MusicState = { queue: Queue | null; playing: boolean; cur: number; dur: number; open: boolean };
+export type MusicState = { queue: Queue | null; playing: boolean; cur: number; dur: number; open: boolean; sleepAt: number | null; lists: boolean; picking: Track[] | null };
 
-let state: MusicState = { queue: null, playing: false, cur: 0, dur: 0, open: false };
+let state: MusicState = { queue: null, playing: false, cur: 0, dur: 0, open: false, sleepAt: null, lists: false, picking: null };
+let noteKey = "";
+let sleepTimer: ReturnType<typeof setTimeout> | null = null;
+let buttons: { remove(): void } | null = null;
 const subs = new Set<() => void>();
 let player: AudioPlayer | null = null;
 let loadId = 0;
@@ -16,7 +21,41 @@ let lastSaved = 0;
 const set = (patch: Partial<MusicState>) => {
   state = { ...state, ...patch };
   subs.forEach((f) => f());
+  syncNotification();
 };
+
+/** Keeps the notification (previous, play or pause, next) in step with the song and the play state. */
+function syncNotification(): void {
+  const t = state.queue ? currentTrack(state.queue) : null;
+  const key = t ? `${t.path}|${state.playing ? 1 : 0}` : "";
+  if (key === noteKey) return;
+  noteKey = key;
+  const native = nativeMedia();
+  if (!t) {
+    try { native?.musicHide?.(); } catch { /* ignore */ }
+    return;
+  }
+  let shown = false;
+  try { shown = !!native?.musicShow?.(songTitle(t.name), folderOf(t.path), state.playing); } catch { /* fall back below */ }
+  if (!shown) {
+    // Without the native notification, the audio library's own notification (play and pause only) is the fallback.
+    try { player?.setActiveForLockScreen(true, { title: songTitle(t.name), artist: folderOf(t.path), albumTitle: "Diablo" }); } catch { /* the notification is a bonus */ }
+  }
+}
+
+function listenToButtons(): void {
+  if (buttons) return;
+  try {
+    buttons = nativeMedia()?.addListener?.("musicButton", (e) => {
+      if (e.action === "prev") prevSong();
+      else if (e.action === "next") nextSong();
+      else if (e.action === "toggle") toggle();
+      else if (e.action === "play" && !state.playing) toggle();
+      else if (e.action === "pause" && state.playing) toggle();
+      else if (e.action === "stop") stopMusic();
+    }) ?? null;
+  } catch { /* buttons are a bonus */ }
+}
 
 function ensure(): AudioPlayer {
   if (player) return player;
@@ -33,6 +72,7 @@ function ensure(): AudioPlayer {
       return;
     }
     set({ playing: !!s.playing, cur, dur: dur || state.dur });
+    if (state.sleepAt && Date.now() >= state.sleepAt) fireSleep();
     if (s.playing && Date.now() - lastSaved > 3000 && state.queue) {
       lastSaved = Date.now();
       const t = currentTrack(state.queue);
@@ -40,6 +80,7 @@ function ensure(): AudioPlayer {
     }
   });
   player = p;
+  listenToButtons();
   return p;
 }
 
@@ -48,13 +89,22 @@ function folderOf(path: string): string {
   return parts.length > 1 ? parts[parts.length - 2] : "Music";
 }
 
-async function load(q: Queue): Promise<void> {
+async function load(q: Queue, startAt?: number, skipped = 0): Promise<void> {
   const t = currentTrack(q);
   if (!t) return;
   const id = ++loadId;
   const p = ensure();
   const abs = absolutePath(t.path);
   if (!abs) {
+    set({ queue: q, playing: false });
+    return;
+  }
+  // A file that is gone from the phone is skipped, not an error.
+  const here = await FileSystem.getInfoAsync(`file://${abs}`).catch(() => null);
+  if (id !== loadId) return;
+  if (here && !here.exists) {
+    const nx = skipped < q.items.length ? advance(q, false) : null;
+    if (nx) return load(nx, undefined, skipped + 1);
     set({ queue: q, playing: false });
     return;
   }
@@ -71,22 +121,18 @@ async function load(q: Queue): Promise<void> {
   }
   if (id !== loadId) return;
   p.replace({ uri: `file://${abs}` });
-  const saved = (await loadResume())[t.path];
+  const saved = startAt ?? (await loadResume())[t.path];
   if (id !== loadId) return;
   if (saved) await p.seekTo(saved).catch(() => undefined);
   p.play();
-  try {
-    p.setActiveForLockScreen(true, { title: songTitle(t.name), artist: folderOf(t.path), albumTitle: "Diablo" });
-  } catch {
-    /* the notification is a bonus; playing does not need it */
-  }
+  syncNotification();
 }
 
 /** Starts playing `items` from `index`. The rest of the list plays on afterwards. */
-export function playQueue(items: Track[], index: number): void {
+export function playQueue(items: Track[], index: number, startAt?: number): void {
   if (!items.length) return;
   const keep = state.queue;
-  void load(startQueue(items, index, { shuffle: keep?.shuffle, repeat: keep?.repeat ?? "all" }));
+  void load(startQueue(items, index, { shuffle: keep?.shuffle, repeat: keep?.repeat ?? "all" }), startAt);
   set({ open: true });
 }
 
@@ -96,6 +142,33 @@ export function toggle(): void {
   if (state.playing) p.pause();
   else p.play();
 }
+
+/** Pauses the music (for example when a video starts). */
+export function pauseMusic(): void {
+  if (player && state.playing) player.pause();
+}
+
+/** Sleep timer: pause after `minutes`, or cancel with null. */
+export function setSleep(minutes: number | null): void {
+  if (sleepTimer) clearTimeout(sleepTimer);
+  sleepTimer = null;
+  if (!minutes) return set({ sleepAt: null });
+  set({ sleepAt: Date.now() + minutes * 60_000 });
+  sleepTimer = setTimeout(fireSleep, minutes * 60_000);
+}
+
+function fireSleep(): void {
+  if (sleepTimer) clearTimeout(sleepTimer);
+  sleepTimer = null;
+  try { player?.pause(); } catch { /* ignore */ }
+  set({ sleepAt: null, playing: false });
+}
+
+export function openLists(): void { set({ lists: true }); }
+export function closeLists(): void { set({ lists: false }); }
+/** Opens the "add to a playlist" chooser for these songs. */
+export function pickPlaylist(tracks: Track[]): void { if (tracks.length) set({ picking: tracks, lists: true }); }
+export function donePicking(): void { set({ picking: null }); }
 
 export function nextSong(): void {
   if (state.queue) {
@@ -146,7 +219,9 @@ export function stopMusic(): void {
   } catch {
     /* ignore */
   }
-  set({ queue: null, playing: false, cur: 0, dur: 0, open: false });
+  if (sleepTimer) clearTimeout(sleepTimer);
+  sleepTimer = null;
+  set({ queue: null, playing: false, cur: 0, dur: 0, open: false, sleepAt: null });
 }
 
 export function useMusic(): MusicState {

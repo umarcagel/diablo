@@ -68,6 +68,7 @@ import { categoryLabel, LARGE_BYTES, reclaimable, sumBytes, type CategoryId, typ
 import { ApksPage, CleanupPage, DuplicatesPage, HomePage, StoragePage } from "./storage-pages";
 import { FileViewer, type ViewItem } from "./file-viewer";
 import { MusicBar } from "./music-player";
+import { openLists, pickPlaylist, playQueue } from "@/lib/music";
 import { DocViewer } from "./doc-viewer";
 import { UniversalSearch } from "./universal-search";
 import { docKind } from "@/shared/docs";
@@ -1118,6 +1119,11 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
                     </Pressable>
                   ))
                 : null}
+              {lens?.kind === "audio" ? (
+                <Pressable accessibilityRole="button" accessibilityLabel="Your playlists" onPress={openLists} style={[styles.chip, styles.iconChip]}>
+                  <MaterialIcons name="queue-music" size={20} color={LOOK.accent} />
+                </Pressable>
+              ) : null}
               {lens?.plain && !lensHits ? (
                 <>
                   <Pressable accessibilityRole="button" accessibilityLabel="Reverse the order" onPress={() => setLensDesc(!lensDesc)} style={[styles.iconChip, lensDesc && styles.chipOn]}>
@@ -1329,6 +1335,8 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
             <BarBtn icon="folder-zip" label="Zip" onPress={() => zipChoice(selected)} />
             <BarBtn icon="lock" label="Vault" onPress={() => { setVaultPending(selected); setSelected([]); setPage("vault"); }} />
             {single && isArchive(single.name) ? <BarBtn icon="unarchive" label="Unzip" onPress={() => void unzipHere(single.path)} /> : null}
+            {sel.length && sel.every((x) => !x.dir && (kindOf(x) === "audio" || kindOf(x) === "video")) ? <BarBtn icon="queue-music" label="Playlist" onPress={() => { pickPlaylist(sel.map((x) => ({ path: x.path, name: x.name }))); setSelected([]); }} /> : null}
+            {sel.length && sel.every((x) => !x.dir && (kindOf(x) === "audio" || kindOf(x) === "video")) ? <BarBtn icon="headphones" label="Play as audio" onPress={() => { playQueue(sel.map((x) => ({ path: x.path, name: x.name })), 0); setSelected([]); }} /> : null}
             {single ? <BarBtn icon="drive-file-rename-outline" label="Rename" onPress={() => rename(single)} /> : null}
             {sel.length > 1 && !lens ? <BarBtn icon="drive-file-rename-outline" label="Rename all" onPress={() => setBatch(true)} /> : null}
             {single && !single.dir ? <BarBtn icon="share" label="Share" onPress={() => openItem(single.path, true)} /> : null}

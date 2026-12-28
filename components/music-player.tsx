@@ -1,10 +1,12 @@
 import { NAV_PAD } from "@/constants/nav";
 import { LOOK } from "@/constants/look";
 import { MaterialIcons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Modal, Pressable, StatusBar, StyleSheet, Text, View } from "react-native";
 
-import { closeFull, cycleRepeat, nextSong, openFull, prevSong, seekRatio, stopMusic, toggle, toggleShuffle, useMusic } from "@/lib/music";
+import { closeFull, cycleRepeat, nextSong, openFull, openLists, pickPlaylist, prevSong, seekRatio, setSleep, stopMusic, toggle, toggleShuffle, useMusic } from "@/lib/music";
+import { appAlert } from "@/lib/app-alert";
+import { kindOf } from "@/shared/files";
 import { clock } from "@/shared/viewer-logic";
 import { currentTrack, positionText, songTitle } from "@/shared/music-queue";
 
@@ -20,6 +22,12 @@ export function MusicHost() {
   const [scrub, setScrub] = useState<number | null>(null);
   const q = m.queue;
   const t = q ? currentTrack(q) : null;
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!m.sleepAt) return;
+    const id = setInterval(() => tick((n) => n + 1), 15_000);
+    return () => clearInterval(id);
+  }, [m.sleepAt]);
   if (!m.open || !q || !t) return null;
   const ratio = scrub ?? (m.dur ? Math.min(1, m.cur / m.dur) : 0);
   const at = (x: number) => Math.max(0, Math.min(1, x / barW));
@@ -31,11 +39,18 @@ export function MusicHost() {
             <MaterialIcons name="arrow-back" size={24} color={LOOK.accent} />
           </Pressable>
           <Text style={s.pos}>{positionText(q)}</Text>
-          <View style={s.round} />
+          <View style={s.topRight}>
+            <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Add this song to a playlist" onPress={() => pickPlaylist([t])} style={s.round}>
+              <MaterialIcons name="playlist-add" size={26} color={LOOK.ink} />
+            </Pressable>
+            <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Your playlists" onPress={openLists} style={s.round}>
+              <MaterialIcons name="queue-music" size={26} color={LOOK.ink} />
+            </Pressable>
+          </View>
         </View>
         <View style={s.mid}>
           <View style={s.disc}>
-            <MaterialIcons name="music-note" size={96} color="#FFFFFF" />
+            <MaterialIcons name={kindOf({ name: t.name, dir: false }) === "video" ? "movie" : "music-note"} size={96} color="#FFFFFF" />
           </View>
           <Text numberOfLines={2} style={s.title}>{songTitle(t.name)}</Text>
           <Text numberOfLines={1} style={s.sub}>{folderOf(t.path)}</Text>
@@ -57,6 +72,27 @@ export function MusicHost() {
           <View style={s.times}>
             <Text style={s.time}>{clock(scrub != null ? scrub * m.dur : m.cur)}</Text>
             <Text style={s.time}>{clock(m.dur)}</Text>
+          </View>
+          <View style={s.sleepRow}>
+            <Pressable
+              android_disableSound
+              accessibilityRole="button"
+              accessibilityLabel="Sleep timer"
+              onPress={() =>
+                appAlert("Sleep timer", "Pause the music after:", [
+                  { text: "10 minutes", onPress: () => setSleep(10) },
+                  { text: "20 minutes", onPress: () => setSleep(20) },
+                  { text: "30 minutes", onPress: () => setSleep(30) },
+                  { text: "60 minutes", onPress: () => setSleep(60) },
+                  ...(m.sleepAt ? [{ text: "Timer off", onPress: () => setSleep(null) }] : []),
+                  { text: "Cancel", style: "cancel" as const },
+                ])
+              }
+              style={[s.sleep, m.sleepAt ? { backgroundColor: LOOK.chip } : null]}
+            >
+              <MaterialIcons name="bedtime" size={20} color={m.sleepAt ? LOOK.accent : LOOK.faint} />
+              {m.sleepAt ? <Text style={s.sleepText}>{Math.max(1, Math.ceil((m.sleepAt - Date.now()) / 60000))} min</Text> : null}
+            </Pressable>
           </View>
           <View style={s.controls}>
             <Pressable android_disableSound accessibilityRole="button" accessibilityLabel={q.shuffle ? "Shuffle on" : "Shuffle off"} onPress={toggleShuffle} style={s.small}>
@@ -108,6 +144,10 @@ const s = StyleSheet.create({
   wrap: { backgroundColor: LOOK.bg, flex: 1, paddingBottom: NAV_PAD, paddingHorizontal: 24, paddingTop: (StatusBar.currentHeight ?? 24) + 8 },
   top: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
   round: { alignItems: "center", height: 42, justifyContent: "center", width: 42 },
+  topRight: { flexDirection: "row" },
+  sleepRow: { alignItems: "center", marginTop: 8 },
+  sleep: { alignItems: "center", borderRadius: 999, flexDirection: "row", gap: 4, height: 40, justifyContent: "center", paddingHorizontal: 12 },
+  sleepText: { color: LOOK.accent, fontSize: 13 },
   pos: { color: LOOK.muted, fontSize: 13 },
   mid: { alignItems: "center", flex: 1, gap: 12, justifyContent: "center" },
   disc: { alignItems: "center", backgroundColor: LOOK.accent, borderRadius: 999, height: 220, justifyContent: "center", width: 220 },
