@@ -1138,3 +1138,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.89.0 / Win 1.29.25 — Files gallery polish
 - gallery-grid: FolderArt, sticky date headings (tap = select day), FastScroller, Recent strip, pinned folders (kv diablo.files.pins.v1); files-panel: 300-per-call background chunk loading (native cap), thumb px matched to tile (<=512), icon view switcher + reverse chip, count row at top, no Show more for plain lens. Built, not tested on device.
+
+## 3.90.0 / Win 1.29.26 — Full-screen viewer
+- components/file-viewer.tsx rewritten: black full-screen, tap toggles chrome (auto-hide 3 s), top bar back/counter/send/delete/more; Clip has own controls (seek, play, rotate), double-tap +-10 s, autoplay, resume via lib/viewer-store.ts (kv diablo.viewer.resume.v1, max 500); wide videos call DiabloFiles.screenTurn (size from player.videoTrack, fallback videoInfo); FlatList keyed by width for rotation. shared/viewer-logic.ts tested. Built, not tested on device.

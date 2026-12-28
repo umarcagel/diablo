@@ -7,8 +7,12 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-g
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { FlatList, Image, Modal, Pressable, StatusBar, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
+import { nativeMedia } from "@/lib/media/native";
+import { nativeVoid } from "@/lib/phone-control";
 import { absolutePath } from "@/lib/storage-api";
+import { loadResume, savePosition } from "@/lib/viewer-store";
 import { kindOf } from "@/shared/files";
+import { clampSeek, clock, isWide } from "@/shared/viewer-logic";
 
 export type ViewItem = { path: string; name: string };
 
@@ -23,7 +27,7 @@ function uriFor(path: string): string {
 }
 
 /** A picture you can pinch to zoom, drag around when zoomed, and double-tap to zoom in and out. */
-function Picture({ uri, w, h, rot = 0 }: { uri: string; w: number; h: number; rot?: number }) {
+function Picture({ uri, w, h, rot = 0, onTap }: { uri: string; w: number; h: number; rot?: number; onTap: () => void }) {
   const scale = useSharedValue(1);
   const saved = useSharedValue(1);
   const tx = useSharedValue(0);
@@ -72,10 +76,13 @@ function Picture({ uri, w, h, rot = 0 }: { uri: string; w: number; h: number; ro
         saved.value = 2.5;
       }
     });
+  const tap = Gesture.Tap().runOnJS(true).onEnd((_e: unknown, ok: boolean) => {
+    if (ok) onTap();
+  });
   const style = useAnimatedStyle(() => ({ transform: [{ translateX: tx.value }, { translateY: ty.value }, { scale: scale.value }] }));
   if (!uri) return <Text style={styles.msg}>This picture could not be opened.</Text>;
   return (
-    <GestureDetector gesture={Gesture.Simultaneous(pinch, pan, dbl)}>
+    <GestureDetector gesture={Gesture.Simultaneous(pinch, pan, Gesture.Exclusive(dbl, tap))}>
       <Animated.View style={[{ height: h, width: w }, style]}>
         <Image
           source={{ uri }}
@@ -87,14 +94,135 @@ function Picture({ uri, w, h, rot = 0 }: { uri: string; w: number; h: number; ro
   );
 }
 
-function Clip({ uri, w, h, active }: { uri: string; w: number; h: number; active: boolean }) {
+function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, land }: { uri: string; path: string; w: number; h: number; active: boolean; chrome: boolean; onTap: () => void; onPoke: () => void; onTurn: () => void; onWide: (wide: boolean) => void; land: boolean }) {
   const player = useVideoPlayer(uri, (p) => {
     p.loop = false;
   });
+  const [cur, setCur] = useState(0);
+  const [dur, setDur] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [scrub, setScrub] = useState<number | null>(null);
+  const [flash, setFlash] = useState("");
+  const [barW, setBarW] = useState(1);
+  const last = useRef({ cur: 0, dur: 0 });
+  const sized = useRef(false);
   useEffect(() => {
-    if (!active) player.pause();
-  }, [active, player]);
-  return <VideoView player={player} nativeControls contentFit="contain" style={{ height: h, width: w }} />;
+    if (!active) {
+      player.pause();
+      return;
+    }
+    let live = true;
+    void loadResume().then((m) => {
+      if (!live) return;
+      if (m[path]) player.currentTime = m[path];
+      player.play();
+    });
+    const tick = setInterval(() => {
+      const c = Number(player.currentTime) || 0;
+      const d = Number(player.duration) || 0;
+      last.current = { cur: c, dur: d };
+      setCur(c);
+      setDur(d);
+      setPlaying(!!player.playing);
+      if (!sized.current) {
+        const size = (player as unknown as { videoTrack?: { size?: { width: number; height: number } } }).videoTrack?.size;
+        if (size && size.width > 0 && size.height > 0) {
+          sized.current = true;
+          onWide(isWide(size.width, size.height));
+        }
+      }
+    }, 250);
+    const keep = setInterval(() => {
+      if (player.playing) void savePosition(path, last.current.cur, last.current.dur);
+    }, 3000);
+    return () => {
+      live = false;
+      clearInterval(tick);
+      clearInterval(keep);
+      void savePosition(path, last.current.cur, last.current.dur);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, player, path]);
+  useEffect(() => {
+    if (!active || sized.current) return;
+    const t = setTimeout(() => {
+      if (sized.current) return;
+      void nativeMedia()?.videoInfo(uri).then((i) => {
+        if (!sized.current && i.width > 0 && i.height > 0) {
+          sized.current = true;
+          onWide(isWide(i.width, i.height));
+        }
+      }).catch(() => undefined);
+    }, 1500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, uri]);
+  const skip = (delta: number) => {
+    const to = clampSeek(Number(player.currentTime) || 0, delta, Number(player.duration) || 0);
+    player.currentTime = to;
+    setCur(to);
+    setFlash(delta < 0 ? "-10 s" : "+10 s");
+    setTimeout(() => setFlash(""), 600);
+  };
+  const tap = Gesture.Tap().runOnJS(true).onEnd((_e: unknown, ok: boolean) => {
+    if (ok) onTap();
+  });
+  const dbl = Gesture.Tap().runOnJS(true).numberOfTaps(2).onEnd((e: { x: number }, ok: boolean) => {
+    if (ok) skip(e.x < w / 2 ? -10 : 10);
+  });
+  const shown = scrub ?? (dur ? Math.min(1, cur / dur) : 0);
+  const at = (x: number) => Math.max(0, Math.min(1, x / barW));
+  return (
+    <View style={{ height: h, width: w }}>
+      <GestureDetector gesture={Gesture.Exclusive(dbl, tap)}>
+        <View style={{ height: h, width: w }}>
+          <VideoView player={player} nativeControls={false} contentFit="contain" pointerEvents="none" style={{ height: h, width: w }} />
+        </View>
+      </GestureDetector>
+      {flash ? (
+        <View pointerEvents="none" style={styles.flash}>
+          <Text style={styles.flashText}>{flash}</Text>
+        </View>
+      ) : null}
+      {chrome ? (
+        <View style={[styles.vbar, land ? { paddingBottom: 16 } : null]}>
+          <View style={styles.seekRow}>
+            <Text style={styles.time}>{clock(scrub != null ? scrub * dur : cur)}</Text>
+            <View
+              onLayout={(e) => setBarW(e.nativeEvent.layout.width || 1)}
+              onStartShouldSetResponder={() => true}
+              onMoveShouldSetResponder={() => true}
+              onResponderGrant={(e) => { onPoke(); setScrub(at(e.nativeEvent.locationX)); }}
+              onResponderMove={(e) => { onPoke(); setScrub(at(e.nativeEvent.locationX)); }}
+              onResponderRelease={(e) => {
+                const r = at(e.nativeEvent.locationX);
+                if (dur) player.currentTime = r * dur;
+                setScrub(null);
+                onPoke();
+              }}
+              style={styles.seekHit}
+            >
+              <View pointerEvents="none" style={styles.track}>
+                <View style={[styles.fill, { width: `${shown * 100}%` }]} />
+              </View>
+            </View>
+            <Text style={styles.time}>{clock(dur)}</Text>
+          </View>
+          <View style={styles.vrow}>
+            <View style={styles.vside} />
+            <Pressable accessibilityRole="button" accessibilityLabel={playing ? "Pause" : "Play"} onPress={() => { onPoke(); if (playing) player.pause(); else player.play(); }} style={styles.big}>
+              <MaterialIcons name={playing ? "pause" : "play-arrow"} size={40} color="#1F1D1B" />
+            </Pressable>
+            <View style={styles.vside}>
+              <Pressable accessibilityRole="button" accessibilityLabel={land ? "Upright" : "Turn sideways"} onPress={() => { onPoke(); onTurn(); }} style={styles.small}>
+                <MaterialIcons name="screen-rotation" size={24} color="#FFFFFF" />
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
 }
 
 function Song({ uri, name, active }: { uri: string; name: string; active: boolean }) {
@@ -131,7 +259,7 @@ function Song({ uri, name, active }: { uri: string; name: string; active: boolea
   );
 }
 
-/** Looks at pictures, plays videos and music inside Diablo. Swipe sideways for the next file of the same kind. */
+/** Looks at pictures, plays videos and music inside Diablo, full screen. Tap shows or hides the controls; swipe sideways for the next file. */
 export function FileViewer({
   items,
   index,
@@ -157,7 +285,34 @@ export function FileViewer({
   const cur = items[at];
   const [rots, setRots] = useState<Record<string, number>>({});
   const [show, setShow] = useState(false);
-  const isPic = !!cur && kindOf({ name: cur.name, dir: false }) === "image";
+  const [chrome, setChrome] = useState(true);
+  const [menu, setMenu] = useState(false);
+  const [poke, setPoke] = useState(0);
+  const [wide, setWide] = useState<Record<string, boolean>>({});
+  const [turned, setTurned] = useState<Record<string, boolean>>({});
+  const kind = cur ? kindOf({ name: cur.name, dir: false }) : "other";
+  const isPic = kind === "image";
+  const isVid = kind === "video";
+  const land = isVid && cur ? (turned[cur.path] ?? wide[cur.path] ?? false) : false;
+  const bump = () => setPoke((n) => n + 1);
+  const toggle = () => {
+    setMenu(false);
+    setChrome((v) => !v);
+    bump();
+  };
+  // Controls hide by themselves after about 3 seconds.
+  useEffect(() => {
+    if (!chrome || menu) return;
+    const t = setTimeout(() => setChrome(false), 3000);
+    return () => clearTimeout(t);
+  }, [chrome, menu, poke, at]);
+  // Wide videos turn the phone sideways; everything else is upright. Back to upright when the viewer closes.
+  useEffect(() => {
+    try { nativeVoid("screenTurn", land); } catch { /* upright is fine */ }
+  }, [land]);
+  useEffect(() => () => {
+    try { nativeVoid("screenTurn", false); } catch { /* ignore */ }
+  }, []);
   useEffect(() => {
     if (!show) return;
     const t = setTimeout(() => {
@@ -171,30 +326,26 @@ export function FileViewer({
     return () => clearTimeout(t);
   }, [show, at, items.length]);
   const uris = useMemo(() => items.map((i) => uriFor(i.path)), [items]);
+  const act = (fn: () => void) => () => {
+    setMenu(false);
+    fn();
+  };
   return (
-    <Modal animationType="slide" statusBarTranslucent onRequestClose={onClose}>
+    <Modal animationType="fade" statusBarTranslucent onRequestClose={() => (menu ? setMenu(false) : onClose())}>
     <GestureHandlerRootView style={{ flex: 1 }}>
-    <View style={styles.wrap}>
-      <View style={styles.top}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close viewer" onPress={onClose} style={styles.round}>
-          <MaterialIcons name="arrow-back" size={22} color="#FFFFFF" />
-        </Pressable>
-        <View style={{ flex: 1 }}>
-          <Text numberOfLines={1} style={styles.title}>{cur?.name}</Text>
-          <Text style={styles.count}>{at + 1} of {items.length}</Text>
-        </View>
-      </View>
-      <View style={styles.area} onLayout={(e) => setArea(Math.floor(e.nativeEvent.layout.height))}>
+    <StatusBar hidden={!chrome} />
+    <View style={styles.wrap} onLayout={(e) => setArea(Math.floor(e.nativeEvent.layout.height))}>
       {area > 0 ? <FlatList
+        key={`${width}x${area}`}
         ref={ref}
         data={items}
         horizontal
         pagingEnabled
-        initialScrollIndex={index}
+        initialScrollIndex={at}
         getItemLayout={(_, i) => ({ index: i, length: width, offset: width * i })}
         keyExtractor={(i) => i.path}
         showsHorizontalScrollIndicator={false}
-        onMomentumScrollEnd={(e) => setAt(Math.round(e.nativeEvent.contentOffset.x / width))}
+        onMomentumScrollEnd={(e) => { setAt(Math.round(e.nativeEvent.contentOffset.x / width)); setMenu(false); }}
         onScrollBeginDrag={() => setShow(false)}
         windowSize={5}
         renderItem={({ item, index: i }) => {
@@ -203,49 +354,78 @@ export function FileViewer({
           return (
             <View style={{ alignItems: "center", height, justifyContent: "center", width }}>
               {!near ? null : k === "image" ? (
-                <Picture uri={uris[i]} w={width} h={height} rot={rots[item.path] ?? 0} />
+                <Picture uri={uris[i]} w={width} h={height} rot={rots[item.path] ?? 0} onTap={toggle} />
               ) : k === "video" ? (
-                i === at ? <Clip uri={uris[i]} w={width} h={height} active /> : null
+                i === at ? (
+                  <Clip
+                    uri={uris[i]}
+                    path={item.path}
+                    w={width}
+                    h={height}
+                    active
+                    chrome={chrome}
+                    land={land}
+                    onTap={toggle}
+                    onPoke={bump}
+                    onTurn={() => setTurned((t) => ({ ...t, [item.path]: !(t[item.path] ?? wide[item.path] ?? false) }))}
+                    onWide={(v) => setWide((m) => ({ ...m, [item.path]: v }))}
+                  />
+                ) : null
               ) : (
-                <Song uri={uris[i]} name={item.name} active={i === at} />
+                <Pressable onPress={toggle} style={{ alignItems: "center", height, justifyContent: "center", width }}>
+                  <Song uri={uris[i]} name={item.name} active={i === at} />
+                </Pressable>
               )}
             </View>
           );
         }}
       /> : null}
-      </View>
-      <View style={styles.bottom}>
-        {isPic ? (
-          <Pressable accessibilityRole="button" onPress={() => cur && setRots((r) => ({ ...r, [cur.path]: ((r[cur.path] ?? 0) + 1) % 4 }))} style={styles.act}>
-            <MaterialIcons name="rotate-right" size={22} color="#FFFFFF" />
-            <Text style={styles.actText}>Rotate</Text>
+      {chrome ? (
+        <View pointerEvents="box-none" style={styles.top}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onClose} style={styles.round}>
+            <MaterialIcons name="arrow-back" size={22} color="#FFFFFF" />
           </Pressable>
-        ) : null}
-        {isPic && items.length > 1 ? (
-          <Pressable accessibilityRole="button" onPress={() => setShow((v) => !v)} style={styles.act}>
-            <MaterialIcons name={show ? "pause" : "slideshow"} size={22} color="#FFFFFF" />
-            <Text style={styles.actText}>{show ? "Stop" : "Slideshow"}</Text>
+          <View style={{ flex: 1 }}>
+            {items.length > 1 ? <Text style={styles.count}>{at + 1} / {items.length}</Text> : null}
+          </View>
+          {onSend ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Send" onPress={() => cur && onSend(cur.path)} style={styles.round}>
+              <MaterialIcons name="send" size={20} color="#FFFFFF" />
+            </Pressable>
+          ) : null}
+          <Pressable accessibilityRole="button" accessibilityLabel="Delete" onPress={() => cur && onDelete(cur.path)} style={styles.round}>
+            <MaterialIcons name="delete-outline" size={22} color="#FFFFFF" />
           </Pressable>
-        ) : null}
-        {onSend ? (
-          <Pressable accessibilityRole="button" onPress={() => cur && onSend(cur.path)} style={styles.act}>
-            <MaterialIcons name="send" size={22} color="#FFFFFF" />
-            <Text style={styles.actText}>Send</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="More" onPress={() => { setMenu((v) => !v); bump(); }} style={styles.round}>
+            <MaterialIcons name="more-vert" size={22} color="#FFFFFF" />
           </Pressable>
-        ) : null}
-        <Pressable accessibilityRole="button" onPress={() => cur && onShare(cur.path)} style={styles.act}>
-          <MaterialIcons name="share" size={22} color="#FFFFFF" />
-          <Text style={styles.actText}>Share</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => cur && onOpenOther(cur.path)} style={styles.act}>
-          <MaterialIcons name="open-in-new" size={22} color="#FFFFFF" />
-          <Text style={styles.actText}>Other app</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => cur && onDelete(cur.path)} style={styles.act}>
-          <MaterialIcons name="delete-outline" size={22} color="#FFFFFF" />
-          <Text style={styles.actText}>Delete</Text>
-        </Pressable>
-      </View>
+        </View>
+      ) : null}
+      {chrome && menu ? (
+        <View style={styles.menu}>
+          <Text numberOfLines={1} style={styles.menuName}>{cur?.name}</Text>
+          {isPic ? (
+            <Pressable accessibilityRole="button" onPress={act(() => cur && setRots((r) => ({ ...r, [cur.path]: ((r[cur.path] ?? 0) + 1) % 4 })))} style={styles.menuRow}>
+              <MaterialIcons name="rotate-right" size={20} color="#FFFFFF" />
+              <Text style={styles.actText}>Rotate</Text>
+            </Pressable>
+          ) : null}
+          {isPic && items.length > 1 ? (
+            <Pressable accessibilityRole="button" onPress={act(() => { setShow((v) => !v); setChrome(false); })} style={styles.menuRow}>
+              <MaterialIcons name={show ? "pause" : "slideshow"} size={20} color="#FFFFFF" />
+              <Text style={styles.actText}>{show ? "Stop slideshow" : "Slideshow"}</Text>
+            </Pressable>
+          ) : null}
+          <Pressable accessibilityRole="button" onPress={act(() => cur && onShare(cur.path))} style={styles.menuRow}>
+            <MaterialIcons name="share" size={20} color="#FFFFFF" />
+            <Text style={styles.actText}>Share</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={act(() => cur && onOpenOther(cur.path))} style={styles.menuRow}>
+            <MaterialIcons name="open-in-new" size={20} color="#FFFFFF" />
+            <Text style={styles.actText}>Open in another app</Text>
+          </Pressable>
+        </View>
+      ) : null}
     </View>
     </GestureHandlerRootView>
     </Modal>
@@ -253,15 +433,21 @@ export function FileViewer({
 }
 
 const styles = StyleSheet.create({
-  wrap: { backgroundColor: "#1F1D1B", flex: 1, overflow: "hidden" },
-  top: { alignItems: "center", backgroundColor: "#1F1D1B", flexDirection: "row", gap: 12, padding: 14, paddingTop: 14 + (StatusBar.currentHeight ?? 24) },
-  area: { flex: 1 },
+  wrap: { backgroundColor: "#000000", flex: 1, overflow: "hidden" },
+  top: { alignItems: "center", backgroundColor: "rgba(0,0,0,0.45)", flexDirection: "row", gap: 8, left: 0, padding: 8, paddingTop: 8 + (StatusBar.currentHeight ?? 24), position: "absolute", right: 0, top: 0 },
   round: { alignItems: "center", backgroundColor: "rgba(255,255,255,0.14)", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
-  title: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
   count: { color: "#A19D96", fontSize: 12 },
-  bottom: { backgroundColor: "#1F1D1B", flexDirection: "row", justifyContent: "space-around", paddingBottom: 12 + NAV_PAD, paddingHorizontal: 8, paddingTop: 12 },
-  act: { alignItems: "center", flex: 1, gap: 4, paddingVertical: 4 },
-  actText: { color: "#FFFFFF", fontSize: 12 },
+  actText: { color: "#FFFFFF", fontSize: 14 },
+  menu: { backgroundColor: "rgba(31,29,27,0.96)", borderRadius: 12, padding: 8, position: "absolute", right: 8, top: 8 + 42 + 8 + (StatusBar.currentHeight ?? 24), width: 230 },
+  menuName: { color: "#A19D96", fontSize: 12, paddingHorizontal: 8, paddingVertical: 4 },
+  menuRow: { alignItems: "center", flexDirection: "row", gap: 12, padding: 12 },
+  vbar: { backgroundColor: "rgba(0,0,0,0.45)", bottom: 0, gap: 8, left: 0, padding: 12, paddingBottom: 12 + NAV_PAD, position: "absolute", right: 0 },
+  seekRow: { alignItems: "center", flexDirection: "row", gap: 12 },
+  seekHit: { flex: 1, justifyContent: "center", paddingVertical: 12 },
+  vrow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
+  vside: { alignItems: "flex-end", width: 48 },
+  flash: { alignItems: "center", bottom: 0, justifyContent: "center", left: 0, position: "absolute", right: 0, top: 0 },
+  flashText: { backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 999, color: "#FFFFFF", fontSize: 18, paddingHorizontal: 20, paddingVertical: 12 },
   msg: { color: "#A19D96", fontSize: 14, paddingHorizontal: 28, textAlign: "center" },
   song: { alignItems: "center", gap: 16, paddingHorizontal: 28, width: "100%" },
   disc: { alignItems: "center", backgroundColor: "#A31621", borderRadius: 999, height: 150, justifyContent: "center", width: 150 },

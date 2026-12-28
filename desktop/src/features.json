@@ -709,5 +709,12 @@
     "title": "Gallery views in Files",
     "says": "Files shows pictures by date and everything else as folder tiles. Three small icons switch between by date, by folder and list, beside Newest, Biggest and Name. Thumbnails are sharp, folders can be pinned, and a scroll bar jumps by date.",
     "covers": []
+  },
+  {
+    "id": "p-viewer",
+    "on": "phone",
+    "title": "Full-screen viewer",
+    "says": "Pictures and videos open full screen. Tap to show or hide the controls. Wide videos turn sideways by themselves, double-tap skips 10 seconds, and a video resumes where you stopped.",
+    "covers": []
   }
 ]
