@@ -1153,3 +1153,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.94.0 / Win 1.29.30 — video screen
 - file-viewer: landscape video puts Send/More in the bottom-left of Clip (actions prop), right padding 90 to clear system keys; pinch toggles contentFit cover/contain (kv diablo.viewer.fill.v1); DiabloMedia.immersive(on) hides system bars + cutout SHORT_EDGES on the activity window (best effort: viewer is a Modal dialog window, may not honour it); Modal navigationBarTranslucent. Built, not tested on device.
+
+## 3.94.1 / Win 1.29.31 — viewer fixes
+- Viewer is no longer a Modal: FileViewer is a thin publisher, ViewerHost (root layout) draws ViewerBody as an absolute overlay on the activity window so DiabloMedia.immersive works. BackHandler closes menu then viewer. Seek bar: onResponderTerminationRequest false + FlatList scrollEnabled={!scrubbing}. Built, not tested on device.

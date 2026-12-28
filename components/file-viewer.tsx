@@ -2,10 +2,10 @@ import { NAV_PAD } from "@/constants/nav";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useVideoPlayer, VideoView } from "expo-video";
 import type React from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import { FlatList, Image, Modal, Pressable, StatusBar, StyleSheet, Text, View } from "react-native";
+import { BackHandler, FlatList, Image, Pressable, StatusBar, StyleSheet, Text, View } from "react-native";
 
 import { nativeMedia } from "@/lib/media/native";
 import { nativeVoid } from "@/lib/phone-control";
@@ -90,7 +90,7 @@ function Picture({ uri, w, h, rot = 0, onTap }: { uri: string; w: number; h: num
   );
 }
 
-function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, onPos, land, actions }: { uri: string; path: string; w: number; h: number; active: boolean; chrome: boolean; onTap: () => void; onPoke: () => void; onTurn: () => void; onWide: (wide: boolean) => void; onPos: (at: number) => void; land: boolean; actions: React.ReactNode }) {
+function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, onPos, onScrub, land, actions }: { uri: string; path: string; w: number; h: number; active: boolean; chrome: boolean; onTap: () => void; onPoke: () => void; onTurn: () => void; onWide: (wide: boolean) => void; onPos: (at: number) => void; onScrub: (on: boolean) => void; land: boolean; actions: React.ReactNode }) {
   const player = useVideoPlayer(uri, (p) => {
     p.loop = false;
   });
@@ -101,6 +101,7 @@ function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, 
   const [flash, setFlash] = useState("");
   const [barW, setBarW] = useState(1);
   const [fill, setFill] = useState(false);
+  useEffect(() => { onScrub(scrub != null); }, [scrub]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void loadFill().then(setFill); }, []);
   const last = useRef({ cur: 0, dur: 0 });
   const sized = useRef(false);
@@ -201,6 +202,7 @@ function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, 
               onLayout={(e) => setBarW(e.nativeEvent.layout.width || 1)}
               onStartShouldSetResponder={() => true}
               onMoveShouldSetResponder={() => true}
+              onResponderTerminationRequest={() => false}
               onResponderGrant={(e) => { onPoke(); setScrub(at(e.nativeEvent.locationX)); }}
               onResponderMove={(e) => { onPoke(); setScrub(at(e.nativeEvent.locationX)); }}
               onResponderRelease={(e) => {
@@ -235,15 +237,7 @@ function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, 
 }
 
 /** Looks at pictures, plays videos and music inside Diablo, full screen. Tap shows or hides the controls; swipe sideways for the next file. */
-export function FileViewer({
-  items,
-  index,
-  onClose,
-  onShare,
-  onSend,
-  onOpenOther,
-  onDelete,
-}: {
+type ViewerProps = {
   items: ViewItem[];
   index: number;
   onClose: () => void;
@@ -251,7 +245,17 @@ export function FileViewer({
   onSend?: (path: string) => void;
   onOpenOther: (path: string) => void;
   onDelete: (path: string) => void;
-}) {
+};
+
+function ViewerBody({
+  items,
+  index,
+  onClose,
+  onShare,
+  onSend,
+  onOpenOther,
+  onDelete,
+}: ViewerProps) {
   // Music goes to the music player (queue, next, previous, plays on). The viewer is only for pictures and videos.
   const songs = items.filter((i) => kindOf({ name: i.name, dir: false }) === "audio");
   const first = items[index];
@@ -264,6 +268,7 @@ export function FileViewer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const posRef = useRef(0);
+  const [scrubbing, setScrubbing] = useState(false);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const width = box.w;
   const area = box.h;
@@ -337,9 +342,18 @@ export function FileViewer({
     setMenu(false);
     fn();
   };
+  // The phone's back button closes the menu first, then the viewer.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (menu) setMenu(false);
+      else onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [menu, onClose]);
   if (isSong) return null;
   return (
-    <Modal animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => (menu ? setMenu(false) : onClose())}>
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: "#000000", elevation: 50, zIndex: 50 }]}>
     <GestureHandlerRootView style={{ flex: 1 }}>
     <StatusBar hidden={!chrome} />
     <View style={styles.wrap} onLayout={(e) => setBox({ w: Math.floor(e.nativeEvent.layout.width), h: Math.floor(e.nativeEvent.layout.height) })}>
@@ -348,6 +362,7 @@ export function FileViewer({
         ref={ref}
         data={items}
         horizontal
+        scrollEnabled={!scrubbing}
         pagingEnabled
         initialScrollIndex={at}
         getItemLayout={(_, i) => ({ index: i, length: width, offset: width * i })}
@@ -378,6 +393,7 @@ export function FileViewer({
                     onTurn={() => setTurned((t) => ({ ...t, [item.path]: !(t[item.path] ?? wide[item.path] ?? false) }))}
                     onWide={(v) => setWide((m) => ({ ...m, [item.path]: v }))}
                     onPos={(p) => { posRef.current = p; }}
+                    onScrub={setScrubbing}
                     actions={actionButtons}
                   />
                 ) : null
@@ -453,8 +469,35 @@ export function FileViewer({
       ) : null}
     </View>
     </GestureHandlerRootView>
-    </Modal>
+    </View>
   );
+}
+
+let current: ViewerProps | null = null;
+const listeners = new Set<() => void>();
+const publish = (p: ViewerProps | null) => {
+  current = p;
+  listeners.forEach((f) => f());
+};
+
+/** Opens the full-screen viewer. The viewer itself is drawn by ViewerHost (in the app's root layout) so that it can hide the phone's own buttons. */
+export function FileViewer(p: ViewerProps) {
+  useEffect(() => {
+    publish(p);
+  });
+  useEffect(() => () => publish(null), []);
+  return null;
+}
+
+export function ViewerHost() {
+  const p = useSyncExternalStore(
+    (f) => {
+      listeners.add(f);
+      return () => listeners.delete(f);
+    },
+    () => current,
+  );
+  return p ? <ViewerBody {...p} /> : null;
 }
 
 const styles = StyleSheet.create({

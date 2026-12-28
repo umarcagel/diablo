@@ -8,6 +8,7 @@ import "react-native-reanimated";
 import { Platform } from "react-native";
 import "@/lib/_core/nativewind-pressable";
 import { AlertHost } from "@/components/alert-host";
+import { ViewerHost } from "@/components/file-viewer";
 import { MusicHost } from "@/components/music-player";
 import { PlaylistsHost } from "@/components/playlists-panel";
 import { ThemeProvider } from "@/lib/theme-provider";
@@ -100,6 +101,7 @@ export default function RootLayout() {
             <Stack.Screen name="shortcut/[kind]" />
           </Stack>
           <StatusBar style="dark" />
+          <ViewerHost />
           <MusicHost />
           <PlaylistsHost />
           <AlertHost />
