@@ -134,7 +134,7 @@ object FileTools {
     val size = px.coerceIn(48, 512)
     return try {
       val dir = File(c.cacheDir, "thumbs").apply { mkdirs() }
-      val key = Integer.toHexString((f.path + f.length() + f.lastModified() + size).hashCode())
+      val key = Integer.toHexString((f.path + f.length() + f.lastModified() + size + "v2").hashCode())
       val out = File(dir, "$key.jpg")
       if (!out.exists() || out.length() == 0L) {
         val ext = f.name.substringAfterLast('.', "").lowercase()
@@ -150,14 +150,14 @@ object FileTools {
           val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
           android.graphics.BitmapFactory.decodeFile(f.path, o)
           var sample = 1
-          while (o.outWidth / (sample * 2) >= size && o.outHeight / (sample * 2) >= size) sample *= 2
+          while (minOf(o.outWidth, o.outHeight) / (sample * 2) >= size) sample *= 2
           bmp = android.graphics.BitmapFactory.decodeFile(f.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
         }
         val src = bmp ?: return JSONObject().put("error", "No picture.").toString()
-        val scale = size.toFloat() / maxOf(src.width, src.height)
+        val scale = minOf(size.toFloat() / minOf(src.width, src.height), 1024f / maxOf(src.width, src.height))
         val small = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(src, maxOf(1, (src.width * scale).toInt()), maxOf(1, (src.height * scale).toInt()), true) else src
         val tmp = File(dir, "$key.part")
-        java.io.FileOutputStream(tmp).use { small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, it) }
+        java.io.FileOutputStream(tmp).use { small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it) }
         if (small !== src) small.recycle()
         src.recycle()
         if (!tmp.renameTo(out)) { tmp.delete(); return JSONObject().put("error", "No picture.").toString() }

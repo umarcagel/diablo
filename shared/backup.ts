@@ -103,7 +103,7 @@ export type SavedChat = { id: string; title: string; messages: StoredMessage[] }
 export const LIMITS = {
   messageText: 50_000,
   itemText: 5_000,
-  noteText: 20_000,
+  noteText: Infinity, // notes have no length limit
   noteTitle: 200,
   maxMessages: 100_000,
   maxItems: 20_000,

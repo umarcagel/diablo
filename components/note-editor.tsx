@@ -33,6 +33,8 @@ import { headings, insertBlock, onTyping, toggleCheck, toggleInline, toggleLine,
 import { TEXT_PX, type NotesPrefs } from "@/shared/notes-prefs";
 import { allTags, backlinks, hasShortcut, notebookIdOf, resolveLink, toggleShortcut, withoutTag, withTag, type NbState } from "@/shared/notebooks";
 import { noteTitle } from "@/shared/notes";
+import { shareNotesFile } from "@/lib/note-share";
+import type { SharePart } from "@/shared/note-share";
 
 type Menu = null | "style" | "insert";
 type Pick = null | "notebook" | "tag" | "link" | "toc" | "tools" | "ai" | "result" | "task" | "history";
@@ -194,6 +196,12 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
     touch();
   };
 
+  const askFormat = (parts: SharePart[]) =>
+    appAlert("Share as a file", "Pick the file type.", [
+      { text: "Text (.txt)", onPress: () => void shareNotesFile(parts, "txt").then((r) => { if (!r.ok && r.reason) appAlert("Not shared", r.reason); }) },
+      { text: "Markdown (.md)", onPress: () => void shareNotesFile(parts, "md").then((r) => { if (!r.ok && r.reason) appAlert("Not shared", r.reason); }) },
+      { text: "Cancel", style: "cancel" },
+    ]);
   const cur = (): Sel => ({ text, start: Math.min(sel.start, text.length), end: Math.min(sel.end, text.length) });
   const line = (k: LineKind | "plain") => (setMenu(null), apply(toggleLine(cur(), k)));
   const inline = (m: "**" | "*" | "++" | "~~" | "==") => (setMenu(null), apply(toggleInline(cur(), m)));
@@ -468,13 +476,12 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
             value={text}
             onChangeText={onChange}
             selection={forced}
-            onSelectionChange={(e) => (setSel(e.nativeEvent.selection), setForced(undefined))}
+            onSelectionChange={(e) => { const x = e.nativeEvent.selection; setSel((o) => (o.start === x.start && o.end === x.end ? o : x)); setForced((f) => (f === undefined ? f : undefined)); }}
             placeholder="Start writing…"
             placeholderTextColor={LOOK.faint}
             style={[styles.body, { flex: 1, minHeight: 120, fontSize: size, lineHeight: Math.round(size * 1.5) }]}
             multiline
             textAlignVertical="top"
-            maxLength={20000}
             autoFocus={!note}
           />
           {atts.length ? (
@@ -517,14 +524,13 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
             value={text}
             onChangeText={onChange}
             selection={forced}
-            onSelectionChange={(e) => (setSel(e.nativeEvent.selection), setForced(undefined))}
+            onSelectionChange={(e) => { const x = e.nativeEvent.selection; setSel((o) => (o.start === x.start && o.end === x.end ? o : x)); setForced((f) => (f === undefined ? f : undefined)); }}
             placeholder="Start writing…"
             placeholderTextColor={LOOK.faint}
             style={[styles.body, { fontSize: size, lineHeight: Math.round(size * 1.5) }]}
             multiline
             scrollEnabled={false}
             textAlignVertical="top"
-            maxLength={20000}
             autoFocus={!note}
           />
         ) : (
@@ -586,6 +592,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
                 ...(atts.some((a) => a.kind !== "sketch") ? [{ icon: "download", label: "Save all attachments to phone", run: () => void saveAll() }] : []),
                 { icon: "history", label: "Earlier versions", run: () => void openHistory() },
                 ...(privateNow ? [] : [{ icon: "share", label: "Share", run: () => (setPick(null), void Share.share({ message: fullText })) }]),
+                ...(privateNow ? [] : [{ icon: "description", label: "Share as a text file (for an AI)", run: () => (setPick(null), askFormat([{ title, text, tags: note?.tags }])) }]),
                 { icon: copied ? "check" : "content-copy", label: "Copy text", run: () => void copyText(fullText).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500))) },
                 ...(savedId.current
                   ? [

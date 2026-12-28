@@ -55,7 +55,7 @@ export function NotesHome({ notes, nb, onScratch, onSaveScratch, onOpen, onOpenN
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: NAV_PAD + 120 }}>
       <Text style={styles.head}>SCRATCH PAD</Text>
       <View style={styles.pad}>
-        <TextInput value={pad} onChangeText={type} placeholder="Jot something down quickly…" placeholderTextColor={LOOK.faint} multiline style={styles.padInput} maxLength={5000} textAlignVertical="top" />
+        <TextInput value={pad} onChangeText={type} placeholder="Jot something down quickly…" placeholderTextColor={LOOK.faint} multiline style={styles.padInput} textAlignVertical="top" />
         {pad.trim() ? (
           <View style={styles.padBtns}>
             <Pressable android_disableSound accessibilityRole="button" onPress={() => (onSaveScratch(pad), setPad(""))} style={styles.chip}>

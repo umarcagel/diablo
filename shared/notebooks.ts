@@ -30,9 +30,9 @@ export function parseState(raw: unknown, now = new Date()): NbState {
       notebooks.push({ id: o.id, name: clip(o.name, 60), ...(typeof o.stack === "string" && o.stack.trim() ? { stack: clip(o.stack, 60) } : {}), createdAt: typeof o.createdAt === "string" ? o.createdAt : now.toISOString() });
     }
   }
-  if (!notebooks.length) return { ...emptyState(now), shortcuts: parseShortcuts(r.shortcuts), scratch: typeof r.scratch === "string" ? r.scratch.slice(0, 5000) : "" };
+  if (!notebooks.length) return { ...emptyState(now), shortcuts: parseShortcuts(r.shortcuts), scratch: typeof r.scratch === "string" ? r.scratch : "" };
   const defaultId = typeof r.defaultId === "string" && notebooks.some((n) => n.id === r.defaultId) ? r.defaultId : notebooks[0].id;
-  return { notebooks, defaultId, shortcuts: parseShortcuts(r.shortcuts), scratch: typeof r.scratch === "string" ? r.scratch.slice(0, 5000) : "" };
+  return { notebooks, defaultId, shortcuts: parseShortcuts(r.shortcuts), scratch: typeof r.scratch === "string" ? r.scratch : "" };
 }
 
 function parseShortcuts(raw: unknown): Shortcut[] {

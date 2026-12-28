@@ -61,7 +61,7 @@ export function parseEnex(xml: string): ImportedNote[] {
     const tags = [...n.matchAll(/<tag>([\s\S]*?)<\/tag>/gi)].map((t) => decodeEntities(t[1]).trim()).filter(Boolean);
     const title = pick(n, "title") || text.split("\n")[0]?.slice(0, 80) || "Untitled";
     if (!title && !text) continue;
-    out.push({ title: title.slice(0, 120), text: text.slice(0, 20000), tags: tags.slice(0, 30), created: enexDate(pick(n, "created")) });
+    out.push({ title: title.slice(0, 120), text: text, tags: tags.slice(0, 30), created: enexDate(pick(n, "created")) });
   }
   return out;
 }
@@ -75,7 +75,7 @@ export function importFile(name: string, content: string): ImportedNote[] {
   if (ext === "html" || ext === "htm") {
     const title = decodeEntities(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(content)?.[1] ?? "").trim() || baseName(name);
     const body = /<body[^>]*>([\s\S]*)<\/body>/i.exec(content)?.[1] ?? content;
-    return [{ title: title.slice(0, 120), text: htmlToText(body.replace(/<title[\s\S]*?<\/title>/i, "")).slice(0, 20000), tags: [] }];
+    return [{ title: title.slice(0, 120), text: htmlToText(body.replace(/<title[\s\S]*?<\/title>/i, "")), tags: [] }];
   }
   if (ext === "md" || ext === "markdown" || ext === "txt" || ext === "text") {
     let text = content.replace(/^﻿/, "").replace(/^---\n[\s\S]*?\n---\n/, "").trim();
@@ -85,7 +85,7 @@ export function importFile(name: string, content: string): ImportedNote[] {
       title = h[1].trim();
       text = text.slice(h[0].length).trim();
     }
-    return text ? [{ title: title.slice(0, 120), text: text.slice(0, 20000), tags: [] }] : [];
+    return text ? [{ title: title.slice(0, 120), text: text, tags: [] }] : [];
   }
   return [];
 }

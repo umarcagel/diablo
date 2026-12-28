@@ -5,7 +5,7 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import { FlatList, Image, Modal, Pressable, StatusBar, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { FlatList, Image, Modal, Pressable, StatusBar, StyleSheet, Text, View } from "react-native";
 
 import { nativeMedia } from "@/lib/media/native";
 import { nativeVoid } from "@/lib/phone-control";
@@ -277,8 +277,9 @@ export function FileViewer({
   onOpenOther: (path: string) => void;
   onDelete: (path: string) => void;
 }) {
-  const { width } = useWindowDimensions();
-  const [area, setArea] = useState(0);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  const width = box.w;
+  const area = box.h;
   const height = area;
   const [at, setAt] = useState(index);
   const ref = useRef<FlatList<ViewItem>>(null);
@@ -334,8 +335,8 @@ export function FileViewer({
     <Modal animationType="fade" statusBarTranslucent onRequestClose={() => (menu ? setMenu(false) : onClose())}>
     <GestureHandlerRootView style={{ flex: 1 }}>
     <StatusBar hidden={!chrome} />
-    <View style={styles.wrap} onLayout={(e) => setArea(Math.floor(e.nativeEvent.layout.height))}>
-      {area > 0 ? <FlatList
+    <View style={styles.wrap} onLayout={(e) => setBox({ w: Math.floor(e.nativeEvent.layout.width), h: Math.floor(e.nativeEvent.layout.height) })}>
+      {area > 0 && width > 0 ? <FlatList
         key={`${width}x${area}`}
         ref={ref}
         data={items}
@@ -393,9 +394,6 @@ export function FileViewer({
               <MaterialIcons name="send" size={20} color="#FFFFFF" />
             </Pressable>
           ) : null}
-          <Pressable accessibilityRole="button" accessibilityLabel="Delete" onPress={() => cur && onDelete(cur.path)} style={styles.round}>
-            <MaterialIcons name="delete-outline" size={22} color="#FFFFFF" />
-          </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="More" onPress={() => { setMenu((v) => !v); bump(); }} style={styles.round}>
             <MaterialIcons name="more-vert" size={22} color="#FFFFFF" />
           </Pressable>
@@ -424,6 +422,11 @@ export function FileViewer({
             <MaterialIcons name="open-in-new" size={20} color="#FFFFFF" />
             <Text style={styles.actText}>Open in another app</Text>
           </Pressable>
+          <View style={styles.menuLine} />
+          <Pressable accessibilityRole="button" onPress={act(() => cur && onDelete(cur.path))} style={styles.menuRow}>
+            <MaterialIcons name="delete-outline" size={20} color="#FFFFFF" />
+            <Text style={styles.actText}>Delete…</Text>
+          </Pressable>
         </View>
       ) : null}
     </View>
@@ -434,12 +437,13 @@ export function FileViewer({
 
 const styles = StyleSheet.create({
   wrap: { backgroundColor: "#000000", flex: 1, overflow: "hidden" },
-  top: { alignItems: "center", backgroundColor: "rgba(0,0,0,0.45)", flexDirection: "row", gap: 8, left: 0, padding: 8, paddingTop: 8 + (StatusBar.currentHeight ?? 24), position: "absolute", right: 0, top: 0 },
+  top: { alignItems: "center", backgroundColor: "rgba(0,0,0,0.45)", flexDirection: "row", gap: 12, left: 0, paddingHorizontal: 16, paddingBottom: 8, paddingTop: 8 + (StatusBar.currentHeight ?? 24), position: "absolute", right: 0, top: 0 },
   round: { alignItems: "center", backgroundColor: "rgba(255,255,255,0.14)", borderRadius: 999, height: 42, justifyContent: "center", width: 42 },
   count: { color: "#A19D96", fontSize: 12 },
   actText: { color: "#FFFFFF", fontSize: 14 },
-  menu: { backgroundColor: "rgba(31,29,27,0.96)", borderRadius: 12, padding: 8, position: "absolute", right: 8, top: 8 + 42 + 8 + (StatusBar.currentHeight ?? 24), width: 230 },
+  menu: { backgroundColor: "rgba(31,29,27,0.96)", borderRadius: 12, padding: 8, position: "absolute", right: 16, top: 8 + 42 + 8 + (StatusBar.currentHeight ?? 24), width: 230 },
   menuName: { color: "#A19D96", fontSize: 12, paddingHorizontal: 8, paddingVertical: 4 },
+  menuLine: { backgroundColor: "rgba(255,255,255,0.16)", height: 1, marginVertical: 4 },
   menuRow: { alignItems: "center", flexDirection: "row", gap: 12, padding: 12 },
   vbar: { backgroundColor: "rgba(0,0,0,0.45)", bottom: 0, gap: 8, left: 0, padding: 12, paddingBottom: 12 + NAV_PAD, position: "absolute", right: 0 },
   seekRow: { alignItems: "center", flexDirection: "row", gap: 12 },

@@ -1141,3 +1141,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.90.0 / Win 1.29.26 — Full-screen viewer
 - components/file-viewer.tsx rewritten: black full-screen, tap toggles chrome (auto-hide 3 s), top bar back/counter/send/delete/more; Clip has own controls (seek, play, rotate), double-tap +-10 s, autoplay, resume via lib/viewer-store.ts (kv diablo.viewer.resume.v1, max 500); wide videos call DiabloFiles.screenTurn (size from player.videoTrack, fallback videoInfo); FlatList keyed by width for rotation. shared/viewer-logic.ts tested. Built, not tested on device.
+
+## 3.91.0 / Win 1.29.27 — fixes
+- FolderArt thin tab+outline; gallery-grid measures own width (onLayout) -> no right-edge cut; file-viewer measures its own box (not window width), Delete moved into More (callers already confirm), top bar padding 16; FileTools.thumb scales by the SMALLER side (cover, no upscaling), key v2, q88; thumb min px 256. Notes: LIMITS.noteText=Infinity, maxLength removed (editor, scratch pad), import caps removed; selection handlers no longer re-render every move; shared/note-share.ts + lib/note-share.ts (cache file -> copyToDownloads "Diablo Notes" -> shareUri); editor tools row + panel multi-select button; private/locked never shared. Built, not tested on device.

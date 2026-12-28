@@ -29,6 +29,8 @@ import { loadNotesPrefs, saveNotesPrefs } from "@/lib/notes-prefs";
 import { lastNotesSync, notesSyncEnabled, setNotesSync, syncStatusLine } from "@/lib/notes-sync";
 import { addNote, emptyNoteBin, eraseNote, kv, loadNbState, loadNotes, saveNbState, saveNotes, setNoteState, setNotesPrivate, unbinNote, updateNote } from "@/lib/storage";
 import type { NoteItem } from "@/shared/backup";
+import { shareNotesFile } from "@/lib/note-share";
+import type { SharePart } from "@/shared/note-share";
 import { snippetOf } from "@/shared/note-format";
 import { archivedNotes, binNotes, noteTitle, searchNotesIn } from "@/shared/notes";
 import { emptyState, filterNotes, moveOut, notebookIdOf, type NbState, type NoteFilter } from "@/shared/notebooks";
@@ -61,6 +63,17 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
     notesChanged();
     void refresh();
     appAlert(on ? "Private" : "Not private", n ? `${n} note${n === 1 ? " is" : "s are"} now ${on ? "private. They stay on this phone and are never sent to any AI, shared or synced." : "no longer private."}` : "Nothing changed.");
+  };
+  const shareChosen = () => {
+    const parts: SharePart[] = notes.filter((n) => chosen.includes(n.id) && !n.private && !n.locked && !n.deletedAt && !n.erased).map((n) => ({ title: noteTitle(n), text: n.text, tags: n.tags }));
+    const left = chosen.length - parts.length;
+    if (!parts.length) return appAlert("Nothing to share", "Private and locked notes are never shared.");
+    const go = (fmt: "txt" | "md") => void shareNotesFile(parts, fmt).then((r) => { if (r.ok) setChosen([]); else if (r.reason) appAlert("Not shared", r.reason); });
+    appAlert("Share as one file", `${parts.length} note${parts.length === 1 ? "" : "s"}${left ? ` (${left} private or locked left out)` : ""}. Pick the file type.`, [
+      { text: "Text (.txt)", onPress: () => go("txt") },
+      { text: "Markdown (.md)", onPress: () => go("md") },
+      { text: "Cancel", style: "cancel" },
+    ]);
   };
   const [importing, setImporting] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
@@ -281,6 +294,9 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
           </Pressable>
           <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Make not private" onPress={() => void markPrivate(false)} style={styles.iconBtn}>
             <MaterialIcons name="remove-moderator" size={24} color={LOOK.ink} />
+          </Pressable>
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Share as a text file" onPress={shareChosen} style={styles.iconBtn}>
+            <MaterialIcons name="description" size={24} color={LOOK.ink} />
           </Pressable>
           <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Move to notebook" onPress={() => setSheet({ moveMany: chosen })} style={styles.iconBtn}>
             <MaterialIcons name="drive-file-move-outline" size={24} color={LOOK.ink} />

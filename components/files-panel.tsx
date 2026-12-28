@@ -365,8 +365,8 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
   };
   const galleryThumb = (i: FileItem, size: number, radius: number) => {
     const k = kindOf(i);
-    // Ask for a picture as sharp as the screen can show it (a whole number of 64 px steps, between 160 and 512).
-    const px = Math.min(512, Math.max(160, Math.ceil(PixelRatio.getPixelSizeForLayoutSize(size) / 64) * 64));
+    // Ask for a picture as sharp as the screen can show it (a whole number of 64 px steps, between 256 and 512).
+    const px = Math.min(512, Math.max(256, Math.ceil(PixelRatio.getPixelSizeForLayoutSize(size) / 64) * 64));
     return k === "image" || k === "video" ? (
       <Thumb item={i} kind={k} px={px} fallbackSize={Math.min(52, Math.floor(size / 2))} style={{ backgroundColor: "#F0EEE9", borderRadius: radius, height: size, width: size }} />
     ) : (

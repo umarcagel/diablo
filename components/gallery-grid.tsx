@@ -45,24 +45,17 @@ type Props = {
 
 const COLS = 4;
 const SIDE = 8;
-const BACK = "rgba(163,22,33,0.30)";
 const FRONT = "rgba(163,22,33,0.16)";
 
 /** A folder drawn in the app's crimson: a back panel with a tab, the newest file peeking out, and a front panel. */
 function FolderArt({ album, size, p }: { album: Album; size: number; p: Props }) {
   const media = kindOf(album.cover) === "image" || kindOf(album.cover) === "video";
-  const coverW = Math.round(size * 0.74);
+  const top = Math.round(size * 0.09);
   return (
     <View style={{ height: size, width: size }}>
-      <View style={[s.abs, { backgroundColor: BACK, borderRadius: 8, height: Math.round(size * 0.18), left: 0, top: 0, width: Math.round(size * 0.42) }]} />
-      <View style={[s.abs, { backgroundColor: BACK, borderRadius: 12, bottom: 0, height: Math.round(size * 0.86), left: 0, width: size }]} />
-      {media ? (
-        <View style={[s.abs, { borderRadius: 8, height: Math.round(size * 0.5), left: Math.round((size - coverW) / 2), overflow: "hidden", top: Math.round(size * 0.14), width: coverW }]}>
-          {p.thumb(album.cover, coverW, 8)}
-        </View>
-      ) : null}
-      <View style={[s.abs, { alignItems: "center", backgroundColor: FRONT, borderRadius: 12, bottom: 0, height: Math.round(size * (media ? 0.58 : 0.74)), justifyContent: "center", left: 0, width: size }]}>
-        {!media ? p.icon(album.cover, Math.round(size * 0.46)) : null}
+      <View style={[s.abs, { borderColor: LOOK.accent, borderTopLeftRadius: 5, borderTopRightRadius: 5, borderWidth: 2, height: top + 4, left: 0, top: 0, width: Math.round(size * 0.36) }]} />
+      <View style={[s.abs, { backgroundColor: FRONT, borderColor: LOOK.accent, borderRadius: 5, borderWidth: 2, bottom: 0, left: 0, overflow: "hidden", top, width: size, alignItems: "center", justifyContent: "center" }]}>
+        {media ? p.thumb(album.cover, size - 4, 0) : p.icon(album.cover, Math.round(size * 0.46))}
       </View>
       {album.fresh > 0 ? (
         <View style={s.badge}>
@@ -120,8 +113,10 @@ export function GalleryGrid(p: Props) {
   const tiles = p.mode === "folders" && p.album === null;
   const files = p.album !== null ? inAlbum(p.items, p.album) : p.items;
   const dated = !tiles && files.every(media);
-  const cell = Math.floor((p.width - SIDE * 2) / COLS);
-  const tile = Math.floor((p.width - SIDE * 2) / 3);
+  const [gw, setGw] = useState(0);
+  const avail = gw > 0 ? gw : p.width;
+  const cell = Math.floor((avail - SIDE * 2) / COLS);
+  const tile = Math.floor((avail - SIDE * 2) / 3);
   const metrics = useRef({ y: 0, content: 1, view: 1 });
   const pos = useRef(new Animated.Value(0)).current;
   const [long, setLong] = useState(false);
@@ -214,7 +209,7 @@ export function GalleryGrid(p: Props) {
   };
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1 }} onLayout={(e) => setGw(Math.floor(e.nativeEvent.layout.width))}>
       <FlatList
         {...p.listProps}
         ref={p.listRef}
