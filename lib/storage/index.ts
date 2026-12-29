@@ -75,12 +75,14 @@ function filed(dir: string, key: string, adapt?: typeof keyed): Filed {
 }
 
 /**
- * Notes, and the history of every note, live one file per note, so a big pile of notes can never stop a list from opening.
+ * Notes, the history of every note, memories and tasks live one file per item, so a big pile of notes can never stop a list from opening.
  * The old single value is kept untouched. Removing never deletes: everything is moved to a removed folder.
  */
 const FILED: Record<string, Filed> = {
   [NOTES_KEY]: filed("notes2", NOTES_KEY),
   "diablo.notehist.v1": filed("notehist2", "diablo.notehist.v1", keyed),
+  "diablo.memories.v1": filed("memories2", "diablo.memories.v1"),
+  "diablo.tasks.v1": filed("tasks2", "diablo.tasks.v1"),
 };
 
 /** The app's storage. Everything works as before; only where some big values are kept has changed. */

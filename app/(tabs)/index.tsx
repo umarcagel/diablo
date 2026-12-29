@@ -42,6 +42,8 @@ import { evidenceMemoryLines } from "@/lib/evidence";
 import { findSolved } from "@/lib/solved";
 import { cutOffReply, isCutOffComplaint } from "@/shared/cutoff";
 import { tidyReply, weeklyTidyAsk } from "@/lib/backup-tidy";
+import { storageHealth } from "@/lib/storage-health";
+import { isStorageQuestion } from "@/shared/storage-health";
 import { runThink, thinkSettingAnswer, thinkWanted } from "@/lib/think";
 import { hardAnswer, maybeWeeklyHard, startHardTest } from "@/lib/hard-bench";
 import { isHardScoreCommand, isHardTestCommand } from "@/shared/hard-bench";
@@ -1060,6 +1062,7 @@ export default function HomeScreen() {
         (isScoreCommand(text) ? await scoreAnswer() : null) ??
         (isCutOffComplaint(text) ? cutOffReply() : null) ??
         (await tidyReply(text)) ??
+        (isStorageQuestion(text) ? await storageHealth() : null) ??
         (await thinkSettingAnswer(text)) ??
         (isHardTestCommand(text) ? await startHardTest() : null) ??
         (isHardScoreCommand(text) ? await hardAnswer() : null) ??

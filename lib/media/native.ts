@@ -16,6 +16,7 @@ export type NativeMedia = {
   musicHide?(): boolean;
   immersive?(on: boolean): boolean;
   readStorage?(key: string): Promise<string | null>;
+  dbBytes?(): number;
   addListener?(event: "musicButton", cb: (e: { action: string }) => void): { remove(): void };
   addListener?(event: "sharedReceived", cb: (e: { at: number }) => void): { remove(): void };
   takeShared(): Promise<string>;

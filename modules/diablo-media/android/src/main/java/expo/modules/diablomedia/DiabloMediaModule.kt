@@ -175,6 +175,12 @@ class DiabloMediaModule : Module() {
       }
     }
 
+    // How big the app's stored-data file is, for the storage health report.
+    Function("dbBytes") {
+      val context = appContext.reactContext ?: return@Function 0.0
+      context.getDatabasePath("RKStorage").length().toDouble()
+    }
+
     Function("musicHide") {
       val context = appContext.reactContext ?: return@Function false
       try { context.stopService(Intent(context, MusicService::class.java)) } catch (e: Exception) { }

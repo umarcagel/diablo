@@ -1165,3 +1165,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.97.0 / Win 1.29.34 — limits removed
 - LIMITS.messageText/itemText Infinity, noteTitle 2000; removed 20000 slices (doc-actions, attachment text, pins); MAX_CLIP_TEXT 1M, MAX_STROKES 100k, MAX_NOTEBOOKS/MAX_VIDEOS 1M, MAX_PICTURES 2000, MAX_OPS 10k, MAX_HISTORY 2000, MAX_VERSIONS 50, MAX_POSITIONS 5000. lib/storage/index.ts FILED map now also files diablo.notehist.v1 (notehist2/, keyedAdapter object<->list). note-history record/prune never overwrite on failed read. Built, not tested on device.
+
+## 3.98.0 / Win 1.29.35 — memories+tasks per file, storage health
+- lib/storage/index.ts FILED adds diablo.memories.v1 -> memories2/, diablo.tasks.v1 -> tasks2/ (same createNoteFiles; legacy left untouched). shared/storage-health.ts + lib/storage-health.ts: chat "storage health" report (chat chain after tidyReply); DiabloMedia.dbBytes native fn. features.json p-storage.

@@ -751,5 +751,13 @@
     "title": "Tidy old backups on the PC",
     "says": "Every 7 days Diablo asks on the PC whether to keep the latest 3 backups from each phone. Yes moves the rest to the Recycle Bin.",
     "covers": []
+  },
+  {
+    "id": "p-storage",
+    "on": "phone",
+    "title": "Storage health",
+    "says": "Ask for your storage health and Diablo shows what it uses for notes, memories, tasks and backups, and warns if space is low.",
+    "try": ["storage health"],
+    "covers": []
   }
 ]
