@@ -7,7 +7,7 @@ import { ScreenFade } from "@/components/screen-fade";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { copyText } from "@/lib/clipboard";
 import {
-  advance, addNeed, buildNewApp, buildSelfChange, changeApp, connect, disconnect, getToken, loadBuilder, publishWeb,
+  advance, addNeed, buildNewApp, buildSelfChange, changeApp, connect, disconnect, getToken, loadBuilder, makePlan, publishWeb,
   setModel, startMerge, stopProject, type BuilderState, type Outcome,
 } from "@/lib/builder";
 import { DEFAULT_BUILD_MODEL, stateLine, type Project } from "@/shared/builder";
@@ -21,6 +21,7 @@ export function BuilderPanel({ onClose }: { onClose: () => void }) {
   const [token, setToken] = useState("");
   const [title, setTitle] = useState("");
   const [request, setRequest] = useState("");
+  const [about, setAbout] = useState("");
   const [model, setModelText] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
@@ -51,7 +52,7 @@ export function BuilderPanel({ onClose }: { onClose: () => void }) {
 
   const finish = async (r: Outcome) => {
     setBusy(false);
-    if (r.ok) { setStatus("Saved to GitHub. Diablo is now watching the check."); setTitle(""); setRequest(""); setChangeFor(null); setChangeText(""); }
+    if (r.ok) { setStatus("Saved to GitHub. Diablo is now watching the check."); setTitle(""); setRequest(""); setAbout(""); setChangeFor(null); setChangeText(""); }
     else setStatus(r.error);
     void reload();
   };
@@ -64,13 +65,25 @@ export function BuilderPanel({ onClose }: { onClose: () => void }) {
     if (r.ok) { setToken(""); setStatus(`Connected as ${r.login}.`); } else setStatus(r.error);
     void reload();
   };
-  const newApp = async () => { const t = needTitle(); if (!t) return; setBusy(true); setStatus("Starting…"); await finish(await buildNewApp(t, request, setStatus)); };
-  const selfChange = () => {
-    const t = needTitle(); if (!t) return;
-    Alert.alert("Change Diablo itself?", "Diablo will write the change on a separate branch on GitHub and have it checked. Nothing goes into Diablo until you say yes after the check.", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Go", onPress: async () => { setBusy(true); setStatus("Starting…"); await finish(await buildSelfChange(t, request, setStatus)); } },
+  /** Shows the plan in plain words first. Nothing is written until the user says Go. */
+  const planThen = async (kind: "app" | "self" | "change", t: string, req: string, extra: string, go: () => Promise<void>, repo = "") => {
+    setBusy(true); setStatus("Thinking about the plan…");
+    const r = await makePlan(kind, t, req, setStatus, repo);
+    setBusy(false);
+    if (!r.ok) { setStatus(r.error); return; }
+    setStatus("Here is the plan. Nothing has been made yet.");
+    Alert.alert("The plan", `${r.plan}\n\n${extra}`, [
+      { text: "Not yet", style: "cancel" },
+      { text: "Go", onPress: () => { setBusy(true); setStatus("Starting…"); void go(); } },
     ]);
+  };
+  const newApp = async () => {
+    const t = needTitle(); if (!t) return;
+    await planThen("app", t, request, "Diablo will make a private app on GitHub and have it checked. It is not tried on a phone until you try it.", async () => { await finish(await buildNewApp(t, request, setStatus, about)); });
+  };
+  const selfChange = async () => {
+    const t = needTitle(); if (!t) return;
+    await planThen("self", t, request, "It is written on a separate branch and checked. Nothing goes into Diablo until you say yes after the check.", async () => { await finish(await buildSelfChange(t, request, setStatus)); });
   };
   const improve = () => {
     const req = improveRequest();
@@ -89,7 +102,7 @@ export function BuilderPanel({ onClose }: { onClose: () => void }) {
     { text: "Keep private", style: "cancel" },
     { text: "Make it public", onPress: async () => { try { const n = await publishWeb(p); setStatus(`Address: ${n.pages} (it can take a minute to start working).`); } catch (e) { setStatus(e instanceof Error ? e.message : "That did not work."); } void reload(); } },
   ]);
-  const askChange = async (p: Project) => { if (!changeText.trim()) { setStatus("Say what to change first."); return; } setBusy(true); setStatus("Starting…"); await finish(await changeApp(p, changeText, setStatus)); };
+  const askChange = async (p: Project) => { if (!changeText.trim()) { setStatus("Say what to change first."); return; } await planThen("change", p.title, changeText, "Diablo will change the app and have it checked.", async () => { await finish(await changeApp(p, changeText, setStatus)); }, p.repo); };
 
   const repoUrl = (p: Project) => `https://github.com/${p.repo}${p.kind === "self" ? `/tree/${p.branch}` : ""}`;
 
@@ -128,10 +141,11 @@ export function BuilderPanel({ onClose }: { onClose: () => void }) {
               <Text style={styles.hint}>Describe it in your own words. A new app is a small web app saved in its own private GitHub repository. A change to Diablo is written on a separate branch and only goes in when you say yes.</Text>
               <TextInput accessibilityLabel="Name" onChangeText={setTitle} placeholder="Name (optional)" placeholderTextColor="#85817B" style={styles.input} value={title} />
               <TextInput accessibilityLabel="What to make" multiline onChangeText={setRequest} placeholder="For example: a tip calculator with big buttons" placeholderTextColor="#85817B" style={[styles.input, { minHeight: 90, textAlignVertical: "top" }]} value={request} />
+              <TextInput accessibilityLabel="About the app" onChangeText={setAbout} placeholder="Who is it for, and what must never happen? (optional)" placeholderTextColor="#85817B" style={styles.input} value={about} />
               <Pressable android_disableSound accessibilityRole="button" disabled={busy} onPress={() => void newApp()} style={[styles.primary, busy && { opacity: 0.5 }]}>
                 <Text style={styles.primaryText}>{busy ? "Working…" : "Make a new app"}</Text>
               </Pressable>
-              <Pressable android_disableSound accessibilityRole="button" disabled={busy} onPress={selfChange} style={[styles.secondary, { marginTop: 10 }, busy && { opacity: 0.5 }]}>
+              <Pressable android_disableSound accessibilityRole="button" disabled={busy} onPress={() => void selfChange()} style={[styles.secondary, { marginTop: 10 }, busy && { opacity: 0.5 }]}>
                 <Text style={styles.secondaryText}>Change Diablo itself</Text>
               </Pressable>
               <Pressable android_disableSound accessibilityRole="button" disabled={busy} onPress={improve} style={[styles.secondary, { marginTop: 10 }, busy && { opacity: 0.5 }]}>

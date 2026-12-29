@@ -9,6 +9,7 @@ exports.createBuilder = createBuilder;
  * (The PC runs a compiled copy: desktop/src/core/. Run `npm run pc-core` after changing this file; a test checks they match.)
  */
 const builder_1 = require("./builder");
+const builder_rules_1 = require("./builder-rules");
 const github_1 = require("./github");
 function validToken(raw) {
     const t = raw.trim();
@@ -24,7 +25,7 @@ function createBuilder(env) {
         try {
             const raw = await env.loadRaw();
             const s = raw ? JSON.parse(raw) : {};
-            return { model: s.model || builder_1.DEFAULT_BUILD_MODEL, projects: Array.isArray(s.projects) ? s.projects : [], needs: Array.isArray(s.needs) ? s.needs : [], login: s.login };
+            return { model: s.model || builder_1.DEFAULT_BUILD_MODEL, projects: Array.isArray(s.projects) ? s.projects : [], needs: Array.isArray(s.needs) ? s.needs : [], login: s.login, lessons: s.lessons && typeof s.lessons === "object" ? s.lessons : {} };
         }
         catch {
             return { model: builder_1.DEFAULT_BUILD_MODEL, projects: [], needs: [] };
@@ -39,6 +40,45 @@ function createBuilder(env) {
     }
     const setModel = (model) => update((s) => { s.model = model.trim() || builder_1.DEFAULT_BUILD_MODEL; });
     const addNeed = (text) => update((s) => { s.needs.unshift({ at: new Date().toISOString(), text: text.slice(0, 1500) }); });
+    const lessonKey = (p) => (p.kind === "self" ? "self" : p.repo);
+    const addLessonFor = (key, text) => update((s) => { s.lessons = { ...(s.lessons ?? {}), [key]: (0, builder_rules_1.addLesson)(s.lessons?.[key], text) }; });
+    /** The rule block for one project: Layer 1 always, Layer 2 (Diablo's own, or the app's RULES.md), and the lessons so far. */
+    async function rulesFor(kind, repo, branch, about, title = "") {
+        const st = await load();
+        if (kind === "self")
+            return (0, builder_rules_1.rulesBlock)(builder_rules_1.DIABLO_RULES, st.lessons?.self);
+        let layer2 = about !== undefined ? (0, builder_rules_1.layer2FromAbout)(title, about) : "";
+        const lessons = [...(st.lessons?.[repo] ?? [])];
+        if (about === undefined) {
+            try {
+                const gh = await api();
+                layer2 = (await gh.getFile(repo, "RULES.md", branch))?.content ?? "";
+                const les = (await gh.getFile(repo, "LESSONS.md", branch))?.content ?? "";
+                for (const l of les.split("\n")) {
+                    const t = l.replace(/^[-*\s]+/, "").trim();
+                    if (t && !t.startsWith("#") && !lessons.includes(t))
+                        lessons.push(t);
+                }
+            }
+            catch { /* the app has no rule file yet: Layer 1 still applies */ }
+        }
+        return (0, builder_rules_1.rulesBlock)(layer2, lessons);
+    }
+    /** Asks for the plan first, in plain words. Nothing is written anywhere. */
+    async function makePlan(kind, title, request, onStatus, repo = "") {
+        try {
+            const st = await load();
+            const rules = await rulesFor(kind === "self" ? "self" : "app", repo, "main", kind === "app" ? "" : undefined, title);
+            onStatus("Thinking about the plan…");
+            const plan = (0, builder_rules_1.cleanPlan)(await askCode((0, builder_rules_1.planPrompt)(request, rules, kind), st.model, onStatus));
+            if (!plan)
+                return { ok: false, error: "The AI did not give a plan. Try again." };
+            return { ok: true, plan };
+        }
+        catch (e) {
+            return { ok: false, error: e instanceof Error ? e.message : "Something went wrong." };
+        }
+    }
     /* ---------- token ---------- */
     async function connect(raw) {
         const bad = validToken(raw);
@@ -123,7 +163,7 @@ function createBuilder(env) {
         return sha;
     }
     /* ---------- new app ---------- */
-    async function buildNewApp(title, request, onStatus) {
+    async function buildNewApp(title, request, onStatus, about) {
         try {
             if ((0, builder_1.needsClaude)(request)) {
                 await addNeed(`${title}: ${request}`);
@@ -132,10 +172,11 @@ function createBuilder(env) {
             const gh = await api();
             const st = await load();
             onStatus("Writing the app…");
-            let parsed = (0, builder_1.parseFiles)(await askCode((0, builder_1.newAppPrompt)(request), st.model, onStatus), "app");
+            const rules = (0, builder_rules_1.rulesBlock)((0, builder_rules_1.layer2FromAbout)(title, about), []);
+            let parsed = (0, builder_1.parseFiles)(await askCode((0, builder_1.newAppPrompt)(request, rules), st.model, onStatus), "app");
             if (!parsed.files.some((f) => f.path === "index.html")) {
                 onStatus("Trying once more…");
-                parsed = (0, builder_1.parseFiles)(await askCode((0, builder_1.newAppPrompt)(request), st.model, onStatus), "app");
+                parsed = (0, builder_1.parseFiles)(await askCode((0, builder_1.newAppPrompt)(request, rules), st.model, onStatus), "app");
             }
             if (!parsed.files.some((f) => f.path === "index.html"))
                 return { ok: false, error: "The AI did not write a usable app. Nothing was created. Try again or describe it differently." };
@@ -146,7 +187,7 @@ function createBuilder(env) {
             const p = newProject("app", title, full, "main", request);
             await putProject(p);
             onStatus("Saving the files to GitHub…");
-            await pushAll(gh, full, "main", parsed.files, "Add");
+            await pushAll(gh, full, "main", [...parsed.files.filter((f) => f.path !== "RULES.md"), { path: "RULES.md", content: (0, builder_rules_1.layer2FromAbout)(title, about) }], "Add");
             const sha = await gh.putFile(full, { path: ".github/workflows/check.yml", content: builder_1.APP_CHECK_YML }, "main", "Add automatic check");
             const done = { ...p, sha, state: "checking", message: parsed.notes || undefined };
             await putProject(done);
@@ -168,7 +209,8 @@ function createBuilder(env) {
             const paths = (await gh.tree(p.repo, "main")).filter((x) => !x.startsWith(".github/") && /\.(html|css|js|json|md|txt|svg)$/.test(x));
             const cur = (0, builder_1.fitContext)(await readFiles(gh, p.repo, "main", paths));
             onStatus("Writing the change…");
-            const parsed = (0, builder_1.parseFiles)(await askCode((0, builder_1.changeAppPrompt)(request, cur), st.model, onStatus), "app");
+            const rules = await rulesFor("app", p.repo, "main");
+            const parsed = (0, builder_1.parseFiles)(await askCode((0, builder_1.changeAppPrompt)(request, cur, rules), st.model, onStatus), "app");
             if (!parsed.files.length)
                 return { ok: false, error: "The AI did not give a change. Nothing was changed." };
             onStatus("Saving to GitHub…");
@@ -200,7 +242,7 @@ function createBuilder(env) {
                 return { ok: false, error: "The AI could not tell which parts to change. Try describing it more simply." };
             const cur = (0, builder_1.fitContext)(await readFiles(gh, builder_1.DIABLO_REPO, "main", picked.filter((x) => all.includes(x))));
             onStatus("Writing the change…");
-            const parsed = (0, builder_1.parseFiles)(await askCode((0, builder_1.changePrompt)(request, cur), st.model, onStatus), "self");
+            const parsed = (0, builder_1.parseFiles)(await askCode((0, builder_1.changePrompt)(request, cur, undefined, await rulesFor("self", builder_1.DIABLO_REPO, "main")), st.model, onStatus), "self");
             if (!parsed.files.length)
                 return { ok: false, error: parsed.rejected.length ? `The AI tried to change files it is not allowed to (${parsed.rejected[0].why}). Nothing was changed.` : "The AI did not give a change. Nothing was changed." };
             const branch = (0, builder_1.branchNameFor)(title);
@@ -250,7 +292,20 @@ function createBuilder(env) {
                     const changed = await changedOnBranch(gh, p);
                     cur = (0, builder_1.fitContext)(await readFiles(gh, p.repo, p.branch, changed));
                 }
-                const prompt = p.kind === "app" ? (0, builder_1.fixAppPrompt)(p.request, cur, c.failure ?? "") : (0, builder_1.changePrompt)(p.request, cur, c.failure ?? "");
+                const lesson = (0, builder_rules_1.lessonFromFailure)(c.failure ?? "");
+                if (lesson) {
+                    await addLessonFor(lessonKey(p), lesson);
+                    if (p.kind === "app") {
+                        try {
+                            const old = (await gh.getFile(p.repo, "LESSONS.md", p.branch))?.content ?? "# Mistakes made here before\n\n";
+                            if (!old.includes(lesson))
+                                await gh.putFile(p.repo, { path: "LESSONS.md", content: `${old.trimEnd()}\n- ${lesson}\n` }, p.branch, "Add a lesson");
+                        }
+                        catch { /* the lesson is still kept on the phone */ }
+                    }
+                }
+                const rules = await rulesFor(p.kind, p.repo, p.branch);
+                const prompt = p.kind === "app" ? (0, builder_1.fixAppPrompt)(p.request, cur, c.failure ?? "", rules) : (0, builder_1.changePrompt)(p.request, cur, c.failure ?? "", rules);
                 const parsed = (0, builder_1.parseFiles)(await askCode(prompt, st.model, onStatus), p.kind);
                 if (!parsed.files.length) {
                     const next = { ...p, state: "failed", message: "The AI could not fix it. " + (c.failure ?? "").slice(0, 300) };
@@ -335,6 +390,6 @@ function createBuilder(env) {
         log(`Builder published a web address for "${p.title}" (the repository is now public)`);
         return next;
     }
-    return { load, setModel, addNeed, connect, disconnect, askCode, buildNewApp, changeApp, buildSelfChange, advance, startMerge, stopProject, publishWeb, hasToken: async () => !!(await env.getToken()) };
+    return { load, setModel, addNeed, makePlan, connect, disconnect, askCode, buildNewApp, changeApp, buildSelfChange, advance, startMerge, stopProject, publishWeb, hasToken: async () => !!(await env.getToken()) };
 }
 exports.BRANCH_NOTE = builder_1.BRANCH_PREFIX;

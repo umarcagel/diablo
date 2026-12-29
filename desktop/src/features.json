@@ -759,5 +759,12 @@
     "says": "Ask for your storage health and Diablo shows what it uses for notes, memories, tasks and backups, and warns if space is low.",
     "try": ["storage health"],
     "covers": []
+  },
+  {
+    "id": "p-builder-rules",
+    "on": "phone",
+    "title": "Builder plan and rules",
+    "says": "The Builder shows a short plan first and starts only after you tap Go. It follows a rule sheet and learns from failed checks.",
+    "covers": []
   }
 ]

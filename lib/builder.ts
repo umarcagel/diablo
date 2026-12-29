@@ -42,6 +42,7 @@ export const addNeed = engine.addNeed;
 export const connect = engine.connect;
 export const disconnect = engine.disconnect;
 export const askCode = engine.askCode;
+export const makePlan = engine.makePlan;
 export const buildNewApp = engine.buildNewApp;
 export const changeApp = engine.changeApp;
 export const buildSelfChange = engine.buildSelfChange;

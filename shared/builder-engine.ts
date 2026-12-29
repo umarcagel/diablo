@@ -9,10 +9,11 @@ import {
   needsClaude, newAppPrompt, parseFiles, parsePicked, pathProblem, pickPrompt, repoNameFor,
   type BuildFile, type Kind, type Project,
 } from "./builder";
+import { DIABLO_RULES, addLesson, cleanPlan, layer2FromAbout, lessonFromFailure, planPrompt, rulesBlock } from "./builder-rules";
 import { github, GitHubError, type Fetch, type GitHubApi } from "./github";
 
 export type NeedItem = { at: string; text: string };
-export type BuilderState = { model: string; projects: Project[]; needs: NeedItem[]; login?: string };
+export type BuilderState = { model: string; projects: Project[]; needs: NeedItem[]; login?: string; /** One-line lessons per project: "self" for Diablo, the repository name for an app. */ lessons?: Record<string, string[]> };
 export type CodeProvider = { id: string; name: string; chatUrl: string; apiKey: string; defaultModel: string };
 export type Env = {
   fetch: Fetch;
@@ -41,7 +42,7 @@ export function createBuilder(env: Env) {
     try {
       const raw = await env.loadRaw();
       const s = raw ? (JSON.parse(raw) as Partial<BuilderState>) : {};
-      return { model: s.model || DEFAULT_BUILD_MODEL, projects: Array.isArray(s.projects) ? s.projects : [], needs: Array.isArray(s.needs) ? s.needs : [], login: s.login };
+      return { model: s.model || DEFAULT_BUILD_MODEL, projects: Array.isArray(s.projects) ? s.projects : [], needs: Array.isArray(s.needs) ? s.needs : [], login: s.login, lessons: s.lessons && typeof s.lessons === "object" ? s.lessons : {} };
     } catch { return { model: DEFAULT_BUILD_MODEL, projects: [], needs: [] }; }
   }
   async function update(fn: (s: BuilderState) => void): Promise<BuilderState> { const s = await load(); fn(s); await env.saveRaw(JSON.stringify(s)); return s; }
@@ -50,6 +51,37 @@ export function createBuilder(env: Env) {
   }
   const setModel = (model: string) => update((s) => { s.model = model.trim() || DEFAULT_BUILD_MODEL; });
   const addNeed = (text: string) => update((s) => { s.needs.unshift({ at: new Date().toISOString(), text: text.slice(0, 1500) }); });
+
+  const lessonKey = (p: { kind: Kind; repo: string }) => (p.kind === "self" ? "self" : p.repo);
+  const addLessonFor = (key: string, text: string) => update((s) => { s.lessons = { ...(s.lessons ?? {}), [key]: addLesson(s.lessons?.[key], text) }; });
+  /** The rule block for one project: Layer 1 always, Layer 2 (Diablo's own, or the app's RULES.md), and the lessons so far. */
+  async function rulesFor(kind: Kind, repo: string, branch: string, about?: string, title = ""): Promise<string> {
+    const st = await load();
+    if (kind === "self") return rulesBlock(DIABLO_RULES, st.lessons?.self);
+    let layer2 = about !== undefined ? layer2FromAbout(title, about) : "";
+    const lessons = [...(st.lessons?.[repo] ?? [])];
+    if (about === undefined) {
+      try {
+        const gh = await api();
+        layer2 = (await gh.getFile(repo, "RULES.md", branch))?.content ?? "";
+        const les = (await gh.getFile(repo, "LESSONS.md", branch))?.content ?? "";
+        for (const l of les.split("\n")) { const t = l.replace(/^[-*\s]+/, "").trim(); if (t && !t.startsWith("#") && !lessons.includes(t)) lessons.push(t); }
+      } catch { /* the app has no rule file yet: Layer 1 still applies */ }
+    }
+    return rulesBlock(layer2, lessons);
+  }
+
+  /** Asks for the plan first, in plain words. Nothing is written anywhere. */
+  async function makePlan(kind: "app" | "self" | "change", title: string, request: string, onStatus: (t: string) => void, repo = ""): Promise<{ ok: true; plan: string } | { ok: false; error: string }> {
+    try {
+      const st = await load();
+      const rules = await rulesFor(kind === "self" ? "self" : "app", repo, "main", kind === "app" ? "" : undefined, title);
+      onStatus("Thinking about the plan…");
+      const plan = cleanPlan(await askCode(planPrompt(request, rules, kind), st.model, onStatus));
+      if (!plan) return { ok: false, error: "The AI did not give a plan. Try again." };
+      return { ok: true, plan };
+    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : "Something went wrong." }; }
+  }
 
   /* ---------- token ---------- */
   async function connect(raw: string): Promise<{ ok: true; login: string } | { ok: false; error: string }> {
@@ -127,16 +159,17 @@ export function createBuilder(env: Env) {
   }
 
   /* ---------- new app ---------- */
-  async function buildNewApp(title: string, request: string, onStatus: (t: string) => void): Promise<Outcome> {
+  async function buildNewApp(title: string, request: string, onStatus: (t: string) => void, about?: string): Promise<Outcome> {
     try {
       if (needsClaude(request)) { await addNeed(`${title}: ${request}`); return { ok: false, needsClaude: true, error: "A web app cannot do that. It is saved in the list for Claude." }; }
       const gh = await api();
       const st = await load();
       onStatus("Writing the app…");
-      let parsed = parseFiles(await askCode(newAppPrompt(request), st.model, onStatus), "app");
+      const rules = rulesBlock(layer2FromAbout(title, about), []);
+      let parsed = parseFiles(await askCode(newAppPrompt(request, rules), st.model, onStatus), "app");
       if (!parsed.files.some((f) => f.path === "index.html")) {
         onStatus("Trying once more…");
-        parsed = parseFiles(await askCode(newAppPrompt(request), st.model, onStatus), "app");
+        parsed = parseFiles(await askCode(newAppPrompt(request, rules), st.model, onStatus), "app");
       }
       if (!parsed.files.some((f) => f.path === "index.html")) return { ok: false, error: "The AI did not write a usable app. Nothing was created. Try again or describe it differently." };
       onStatus("Making your private repository…");
@@ -146,7 +179,7 @@ export function createBuilder(env: Env) {
       const p = newProject("app", title, full, "main", request);
       await putProject(p);
       onStatus("Saving the files to GitHub…");
-      await pushAll(gh, full, "main", parsed.files, "Add");
+      await pushAll(gh, full, "main", [...parsed.files.filter((f) => f.path !== "RULES.md"), { path: "RULES.md", content: layer2FromAbout(title, about) }], "Add");
       const sha = await gh.putFile(full, { path: ".github/workflows/check.yml", content: APP_CHECK_YML }, "main", "Add automatic check");
       const done: Project = { ...p, sha, state: "checking", message: parsed.notes || undefined };
       await putProject(done);
@@ -168,7 +201,8 @@ export function createBuilder(env: Env) {
       const paths = (await gh.tree(p.repo, "main")).filter((x) => !x.startsWith(".github/") && /\.(html|css|js|json|md|txt|svg)$/.test(x));
       const cur = fitContext(await readFiles(gh, p.repo, "main", paths));
       onStatus("Writing the change…");
-      const parsed = parseFiles(await askCode(changeAppPrompt(request, cur), st.model, onStatus), "app");
+      const rules = await rulesFor("app", p.repo, "main");
+      const parsed = parseFiles(await askCode(changeAppPrompt(request, cur, rules), st.model, onStatus), "app");
       if (!parsed.files.length) return { ok: false, error: "The AI did not give a change. Nothing was changed." };
       onStatus("Saving to GitHub…");
       const sha = await pushAll(gh, p.repo, "main", parsed.files, "Change");
@@ -195,7 +229,7 @@ export function createBuilder(env: Env) {
       if (!picked.length) return { ok: false, error: "The AI could not tell which parts to change. Try describing it more simply." };
       const cur = fitContext(await readFiles(gh, DIABLO_REPO, "main", picked.filter((x) => all.includes(x))));
       onStatus("Writing the change…");
-      const parsed = parseFiles(await askCode(changePrompt(request, cur), st.model, onStatus), "self");
+      const parsed = parseFiles(await askCode(changePrompt(request, cur, undefined, await rulesFor("self", DIABLO_REPO, "main")), st.model, onStatus), "self");
       if (!parsed.files.length) return { ok: false, error: parsed.rejected.length ? `The AI tried to change files it is not allowed to (${parsed.rejected[0].why}). Nothing was changed.` : "The AI did not give a change. Nothing was changed." };
       const branch = branchNameFor(title);
       onStatus("Saving to a separate branch…");
@@ -241,7 +275,18 @@ export function createBuilder(env: Env) {
           const changed = await changedOnBranch(gh, p);
           cur = fitContext(await readFiles(gh, p.repo, p.branch, changed));
         }
-        const prompt = p.kind === "app" ? fixAppPrompt(p.request, cur, c.failure ?? "") : changePrompt(p.request, cur, c.failure ?? "");
+        const lesson = lessonFromFailure(c.failure ?? "");
+        if (lesson) {
+          await addLessonFor(lessonKey(p), lesson);
+          if (p.kind === "app") {
+            try {
+              const old = (await gh.getFile(p.repo, "LESSONS.md", p.branch))?.content ?? "# Mistakes made here before\n\n";
+              if (!old.includes(lesson)) await gh.putFile(p.repo, { path: "LESSONS.md", content: `${old.trimEnd()}\n- ${lesson}\n` }, p.branch, "Add a lesson");
+            } catch { /* the lesson is still kept on the phone */ }
+          }
+        }
+        const rules = await rulesFor(p.kind, p.repo, p.branch);
+        const prompt = p.kind === "app" ? fixAppPrompt(p.request, cur, c.failure ?? "", rules) : changePrompt(p.request, cur, c.failure ?? "", rules);
         const parsed = parseFiles(await askCode(prompt, st.model, onStatus), p.kind);
         if (!parsed.files.length) {
           const next: Project = { ...p, state: "failed", message: "The AI could not fix it. " + (c.failure ?? "").slice(0, 300) };
@@ -327,7 +372,7 @@ export function createBuilder(env: Env) {
     return next;
   }
 
-  return { load, setModel, addNeed, connect, disconnect, askCode, buildNewApp, changeApp, buildSelfChange, advance, startMerge, stopProject, publishWeb, hasToken: async () => !!(await env.getToken()) };
+  return { load, setModel, addNeed, makePlan, connect, disconnect, askCode, buildNewApp, changeApp, buildSelfChange, advance, startMerge, stopProject, publishWeb, hasToken: async () => !!(await env.getToken()) };
 }
 export type Builder = ReturnType<typeof createBuilder>;
 export const BRANCH_NOTE = BRANCH_PREFIX;

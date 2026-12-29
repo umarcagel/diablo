@@ -1168,3 +1168,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.98.0 / Win 1.29.35 — memories+tasks per file, storage health
 - lib/storage/index.ts FILED adds diablo.memories.v1 -> memories2/, diablo.tasks.v1 -> tasks2/ (same createNoteFiles; legacy left untouched). shared/storage-health.ts + lib/storage-health.ts: chat "storage health" report (chat chain after tidyReply); DiabloMedia.dbBytes native fn. features.json p-storage.
+
+## 3.99.0 / Win 1.29.36 — smarter Builder
+- shared/builder-rules.ts (pure, tested in tests/builder-rules.test.ts): UNIVERSAL_RULES (layer 1), DIABLO_RULES (layer 2 for self), layer2FromAbout (RULES.md of a new app), addLesson/lessonFromFailure (lessons per project in BuilderState.lessons; apps also keep LESSONS.md in the repo), rulesBlock (newest 15 lessons), planPrompt/cleanPlan. builder prompts take optional rules param. Engine: makePlan (phone panel shows plan in an Alert, Go starts the build), rulesFor, buildNewApp(about?) writes RULES.md. APP_CHECK_YML refuses maxlength and localStorage delete without confirm(). PC UI has no plan step yet (engine supports it; desktop core rebuilt with npm run pc-core).

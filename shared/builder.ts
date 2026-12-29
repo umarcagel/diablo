@@ -128,11 +128,12 @@ const FORMAT = [
   "You may put one short sentence before the first file saying what you did.",
 ].join("\n");
 
-export function newAppPrompt(request: string): string {
+export function newAppPrompt(request: string, rules = ""): string {
   return [
     "You are Diablo's builder. Write a small web app that works by opening index.html in a phone browser.",
     "Rules: plain HTML, CSS and JavaScript only; no build step; no libraries or fonts loaded from the internet; nothing is sent anywhere; data stays on the device (localStorage is fine); big touch-friendly buttons; clean and simple look; every file small.",
     "Always include index.html and a README.md that says in two sentences what the app does. Do not write any file under .github.",
+    ...(rules ? ["", rules, ""] : []),
     FORMAT,
     "",
     "The app to build:",
@@ -167,10 +168,11 @@ export function parsePicked(reply: string, existing: readonly string[], kind: Ki
   return out;
 }
 
-export function changePrompt(request: string, current: readonly BuildFile[], failure?: string): string {
+export function changePrompt(request: string, current: readonly BuildFile[], failure?: string, rules = ""): string {
   const parts = [
     "You change Diablo, a React Native (Expo) app written in TypeScript (shared/ holds plain logic with tests in tests/, lib/ holds phone code, components/ holds screens).",
     "Make the smallest change that does the request. Keep every existing behaviour. Never delete data or add automatic deleting: anything that deletes must ask the user first. Do not add packages. Do not touch native code. Add or update a test in tests/ when you add logic to shared/ (tests print a check mark or a cross line per check and count failures, like the existing ones).",
+    ...(rules ? ["", rules, ""] : []),
     FORMAT,
     "",
     "Request:",
@@ -182,10 +184,11 @@ export function changePrompt(request: string, current: readonly BuildFile[], fai
   return parts.join("\n");
 }
 
-export function fixAppPrompt(request: string, current: readonly BuildFile[], failure: string): string {
+export function fixAppPrompt(request: string, current: readonly BuildFile[], failure: string, rules = ""): string {
   const parts = [
     "You are Diablo's builder fixing a small web app (plain HTML, CSS, JavaScript; opens from index.html; nothing from the internet).",
     "Its automatic check failed. Fix the problem with the smallest change. Do not write any file under .github.",
+    ...(rules ? ["", rules, ""] : []),
     FORMAT,
     "",
     "What the app should do:",
@@ -200,9 +203,10 @@ export function fixAppPrompt(request: string, current: readonly BuildFile[], fai
   return parts.join("\n");
 }
 
-export function changeAppPrompt(request: string, current: readonly BuildFile[]): string {
+export function changeAppPrompt(request: string, current: readonly BuildFile[], rules = ""): string {
   const parts = [
     "You are Diablo's builder changing a small web app (plain HTML, CSS, JavaScript; opens from index.html; nothing from the internet). Make the change asked for, keep what works. Do not write any file under .github.",
+    ...(rules ? ["", rules, ""] : []),
     FORMAT,
     "",
     "The change to make:",
@@ -262,6 +266,8 @@ jobs:
             test -f index.html || { echo "index.html is missing"; exit 1; }
             for f in $(find . -name "*.js" -not -path "./node_modules/*" -not -path "./.git/*"); do node --check "$f" || exit 1; done
             grep -rEl "https?://[^\\"' ]+\\.(js|css)" --include=*.html . && { echo "A page loads code from the internet. Keep everything inside the app."; exit 1; }
+            grep -rEli "maxlength" --include=*.html --include=*.js . && { echo "Do not limit how much the user can type (no maxlength). Their own text must never be cut."; exit 1; }
+            grep -rEl "localStorage\\.(clear|removeItem)" --include=*.js --include=*.html . | while read f; do grep -q "confirm(" "$f" || { echo "$f deletes saved data without asking first. Call confirm() before any delete."; exit 1; }; done || exit 1
             echo "All good"
           ) > check.log 2>&1
           code=$?
@@ -363,7 +369,7 @@ export type Project = {
 };
 
 export const stateLine = (p: Project): string =>
-  p.state === "passed" ? "Passed its check" :
+  p.state === "passed" ? "Passed its check, not tried on a phone yet" :
   p.state === "failed" ? "Check failed" :
   p.state === "checking" ? "GitHub is checking it" :
   p.state === "merged" ? "In Diablo (a new app build follows)" :
