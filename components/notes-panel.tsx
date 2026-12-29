@@ -106,13 +106,27 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
   const [tab, setTab] = useState<Tab>("home");
   const [nb, setNbState] = useState<NbState>(emptyState());
   const [filter, setFilter] = useState<NoteFilter>({});
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const refresh = useCallback(async () => {
-    setNotes(await loadNotes(kv));
+    let list: NoteItem[];
+    try {
+      list = await loadNotes(kv);
+      setLoadFailed(false);
+    } catch {
+      // Unreadable is not the same as empty: say so, change nothing, and clean nothing up.
+      setLoadFailed(true);
+      return;
+    }
+    setNotes(list);
     setNbState(await loadNbState(kv));
     setAtts(await loadAtts(kv));
-    void pruneHistory(kv, new Set((await loadNotes(kv)).filter((n) => !n.erased).map((n) => n.id)));
-    void cleanAttachments(kv, new Set((await loadNotes(kv)).filter((n) => !n.erased).map((n) => n.id)));
+    // History and attachments are only tidied when the list really has notes in it.
+    const live = new Set(list.filter((n) => !n.erased).map((n) => n.id));
+    if (live.size) {
+      void pruneHistory(kv, live);
+      void cleanAttachments(kv, live);
+    }
     setSyncOn(await notesSyncEnabled(kv));
     setStatus(syncStatusLine(await lastNotesSync(kv)));
   }, []);
@@ -186,6 +200,14 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
     return (
       <View style={styles.panel}>
       <ScreenFade />
+      {loadFailed ? (
+        <View style={{ backgroundColor: LOOK.chip, borderRadius: 12, margin: 16, padding: 16 }}>
+          <Text style={{ color: LOOK.ink, fontSize: 15 }}>Your notes could not be read just now. Nothing was changed or deleted, and new notes are not saved until they can be read, so nothing gets overwritten.</Text>
+          <Pressable android_disableSound accessibilityRole="button" onPress={() => void refresh()} style={{ alignSelf: "flex-start", paddingVertical: 12 }}>
+            <Text style={{ color: LOOK.accent, fontSize: 15 }}>Try again</Text>
+          </Pressable>
+        </View>
+      ) : null}
         <NoteEditor
           key={page.id ?? "new"}
           note={notes.find((n) => n.id === page.id) ?? null}

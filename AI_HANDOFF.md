@@ -1156,3 +1156,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.94.1 / Win 1.29.31 — viewer fixes
 - Viewer is no longer a Modal: FileViewer is a thin publisher, ViewerHost (root layout) draws ViewerBody as an absolute overlay on the activity window so DiabloMedia.immersive works. BackHandler closes menu then viewer. Seek bar: onResponderTerminationRequest false + FlatList scrollEnabled={!scrubbing}. Built, not tested on device.
+
+## 3.95.0 / Win 1.29.32 — notes safety, backup tidy
+- lib/storage/index.ts kv.getItem falls back to DiabloMedia.readStorage (SQLite substr chunks of RKStorage) when AsyncStorage read throws (>2 MB rows); never returns empty on failure. store.ts saveList keeps `<key>.shrunk` copy when a save drops >30% of list. notes-panel refresh: load failure shows banner, no history/attachment cleanup from empty list. plugins/with-storage-size.js sets AsyncStorage_db_size_in_MB=512. Phone backup tidy: shared/backup-tidy.ts + lib/backup-tidy.ts (weekly ask in chat on open, tidyReply yes/no, keeps latest 3 .dmem in documentDirectory/backups, logged). PC: backup-prune.js rewritten (names with HHMM, keep 3, survey/due), main.js backupTidyAsk() every hour -> dialog every 7 days, trash via shell.trashItem. Built, not tested on device.

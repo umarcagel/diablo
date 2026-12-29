@@ -153,6 +153,28 @@ class DiabloMediaModule : Module() {
       true
     }
 
+    // Reads one stored value in small pieces, for values too big for Android to read in one go (the 2 MB window limit).
+    AsyncFunction("readStorage") { key: String ->
+      val context = appContext.reactContext ?: return@AsyncFunction null
+      val file = context.getDatabasePath("RKStorage")
+      if (!file.exists()) return@AsyncFunction null
+      val db = android.database.sqlite.SQLiteDatabase.openDatabase(file.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY)
+      try {
+        var total = 0L
+        db.rawQuery("SELECT length(value) FROM catalystLocalStorage WHERE key = ?", arrayOf(key)).use { c -> if (c.moveToFirst()) total = c.getLong(0) else return@AsyncFunction null }
+        val out = StringBuilder()
+        var from = 1L
+        val step = 300000L
+        while (from <= total) {
+          db.rawQuery("SELECT substr(value, ?, ?) FROM catalystLocalStorage WHERE key = ?", arrayOf(from.toString(), step.toString(), key)).use { c -> if (c.moveToFirst()) out.append(c.getString(0)) }
+          from += step
+        }
+        out.toString()
+      } finally {
+        db.close()
+      }
+    }
+
     Function("musicHide") {
       val context = appContext.reactContext ?: return@Function false
       try { context.stopService(Intent(context, MusicService::class.java)) } catch (e: Exception) { }

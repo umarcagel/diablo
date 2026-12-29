@@ -142,19 +142,29 @@ export async function deleteConversation(kv: KV): Promise<void> {
 
 type ListKind = "memories" | "notes" | "tasks";
 
+// What each list looked like when it was last read, so a save that would lose a lot of it can keep a copy first.
+const lastRead: Partial<Record<ListKind, { count: number; text: string }>> = {};
+
 async function loadList<T>(kv: KV, kind: ListKind): Promise<T[]> {
   const key = K[kind];
   const raw = await readJson(kv, key);
   if (raw === undefined) return [];
   const parsed = raw === null ? null : parseStoredList<T>(raw, kind);
-  if (parsed) return parsed;
+  if (parsed) {
+    lastRead[kind] = { count: parsed.length, text: JSON.stringify(raw) };
+    return parsed;
+  }
   const text = await kv.getItem(key);
   if (text) await kv.setItem(`${key}.corrupt`, text);
   return [];
 }
 
 async function saveList<T>(kv: KV, kind: ListKind, items: T[]): Promise<void> {
+  // If a save would drop most of the list, the copy read a moment ago is kept next to it first. Nothing is lost by a bad read.
+  const was = lastRead[kind];
+  if (was && was.count >= 3 && items.length < was.count * 0.7) await kv.setItem(`${K[kind]}.shrunk`, was.text);
   await kv.setItem(K[kind], JSON.stringify(items));
+  lastRead[kind] = { count: items.length, text: "" };
 }
 
 const score = relevance;

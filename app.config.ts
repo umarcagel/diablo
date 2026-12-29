@@ -64,7 +64,7 @@ const publicRuntime = {
 const config: ExpoConfig = {
   name: env.appName,
   slug: env.appSlug,
-  version: "3.94.1",
+  version: "3.95.0",
   extra: publicRuntime,
   orientation: "portrait",
   icon: "./assets/images/icon.png",
@@ -86,7 +86,7 @@ const config: ExpoConfig = {
     },
     predictiveBackGestureEnabled: false,
     package: env.androidPackage,
-    versionCode: 4751,
+    versionCode: 4760,
     permissions: [
       "POST_NOTIFICATIONS",
       "RECORD_AUDIO",
@@ -127,6 +127,7 @@ const config: ExpoConfig = {
   plugins: [
     "expo-asset",
     "./plugins/with-shortcuts",
+    "./plugins/with-storage-size",
     "expo-router",
     [
       "expo-camera",

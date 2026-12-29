@@ -41,6 +41,7 @@ import { scoreAnswer } from "@/lib/score";
 import { evidenceMemoryLines } from "@/lib/evidence";
 import { findSolved } from "@/lib/solved";
 import { cutOffReply, isCutOffComplaint } from "@/shared/cutoff";
+import { tidyReply, weeklyTidyAsk } from "@/lib/backup-tidy";
 import { runThink, thinkSettingAnswer, thinkWanted } from "@/lib/think";
 import { hardAnswer, maybeWeeklyHard, startHardTest } from "@/lib/hard-bench";
 import { isHardScoreCommand, isHardTestCommand } from "@/shared/hard-bench";
@@ -333,9 +334,11 @@ export default function HomeScreen() {
     ensureMeter();
     void ensureBackgroundBackup();
     void drainNativeLog();
+    const askTidy = () => { void weeklyTidyAsk().then((q) => { if (q) setMessages((cur) => [...cur, makeMessage("assistant", q, "text")]); }); };
+    setTimeout(askTidy, 4000);
     const go = () => { if (meterTapped()) setMeterOpen(true); };
     go();
-    const sub = AppState.addEventListener("change", (st) => { if (st === "active") { setTimeout(go, 150); void drainNativeLog(); } });
+    const sub = AppState.addEventListener("change", (st) => { if (st === "active") { setTimeout(go, 150); void drainNativeLog(); askTidy(); } });
     const timer = setInterval(() => { if (AppState.currentState === "active") void drainNativeLog(); }, 60_000);
     return () => { sub.remove(); clearInterval(timer); };
   }, []);
@@ -1056,6 +1059,7 @@ export default function HomeScreen() {
         (isSelfTestCommand(text) ? await selfTestReply() : null) ??
         (isScoreCommand(text) ? await scoreAnswer() : null) ??
         (isCutOffComplaint(text) ? cutOffReply() : null) ??
+        (await tidyReply(text)) ??
         (await thinkSettingAnswer(text)) ??
         (isHardTestCommand(text) ? await startHardTest() : null) ??
         (isHardScoreCommand(text) ? await hardAnswer() : null) ??

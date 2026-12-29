@@ -537,6 +537,24 @@ async function nightShiftTick(force) {
   }
   return r;
 }
+
+let tidyAsking = false;
+async function backupTidyAsk() {
+  const bp = require('./backup-prune');
+  if (tidyAsking || !config || !bp.due(Date.now(), config.data.tidyAsked || 0)) return;
+  const s = bp.survey({ root: config.receiveDir });
+  if (!s.old.length) return;
+  tidyAsking = true;
+  try {
+    const mb = Math.max(1, Math.round(s.bytes / 1048576));
+    const r = await dialog.showMessageBox({ type: 'question', buttons: ['Not now', 'Yes, keep the latest 3'], defaultId: 0, cancelId: 0, title: 'Diablo', message: 'Tidy old Diablo backups?', detail: 'Diablo has ' + s.all + ' locked backups on this PC. Keep the latest ' + bp.KEEP + ' and move the other ' + s.old.length + ' (about ' + mb + ' MB) to the Recycle Bin? You can still restore them from there.' });
+    config.set('tidyAsked', Date.now());
+    if (r.response !== 1) { logEvent('Asked to tidy old backups; you chose Not now'); return; }
+    const done = await bp.prune({ root: config.receiveDir, trash: (p) => shell.trashItem(p) });
+    logEvent('Moved ' + done.removed + ' old locked backup' + (done.removed === 1 ? '' : 's') + ' to the Recycle Bin, keeping the latest ' + bp.KEEP);
+  } finally { tidyAsking = false; }
+}
+
 async function nightly(force) {
   if (!force && !jobs.due(Date.now(), config.data.lastNight || 0, 2)) return;
   config.set('lastNight', Date.now());
@@ -1015,6 +1033,9 @@ app.whenReady().then(async () => {
   cleanTemp(); setInterval(cleanTemp, 3600 * 1000);
   setTimeout(() => nightly(false).catch((e) => logError('night', e)), 60000);
   setInterval(() => nightly(false).catch((e) => logError('night', e)), 15 * 60 * 1000);
+  // Every 7 days, Diablo asks before removing old locked backups: it keeps the latest 3 and moves the rest to the Recycle Bin.
+  setTimeout(() => backupTidyAsk().catch((e) => logError('backup tidy', e)), 150000);
+  setInterval(() => backupTidyAsk().catch((e) => logError('backup tidy', e)), 3600 * 1000);
   setTimeout(() => nightShiftTick(false).catch((e) => logError('night shift', e)), 90000);
   setInterval(() => nightShiftTick(false).catch((e) => logError('night shift', e)), 15 * 60 * 1000);
   // Diablo's brain studies on the PC every 6 hours (first check a few minutes after start).

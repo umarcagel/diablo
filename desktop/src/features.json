@@ -737,5 +737,19 @@
     "title": "Playlists and sleep timer",
     "says": "Make playlists from songs or videos, and set a sleep timer of 10, 20, 30 or 60 minutes. Listen only plays a video as audio, and the notification has previous, play and next.",
     "covers": []
+  },
+  {
+    "id": "p-backuptidy",
+    "on": "phone",
+    "title": "Tidy old backups",
+    "says": "Every 7 days Diablo asks whether to delete all but the latest 3 backups of your chats and settings. Say yes in the chat and it does. Notes and other backups stay.",
+    "covers": []
+  },
+  {
+    "id": "c-backuptidy",
+    "on": "pc",
+    "title": "Tidy old backups on the PC",
+    "says": "Every 7 days Diablo asks on the PC whether to keep the latest 3 backups from each phone. Yes moves the rest to the Recycle Bin.",
+    "covers": []
   }
 ]
