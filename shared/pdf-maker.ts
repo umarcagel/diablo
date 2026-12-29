@@ -1,5 +1,5 @@
 /** Pictures-to-PDF list handling: pure, no phone access. */
-export const MAX_PICTURES = 200;
+export const MAX_PICTURES = 2_000;
 
 export type Picture = { uri: string; name: string };
 

@@ -3,7 +3,7 @@ import { youtubeUrl } from "./video";
 
 export type Transcript = { text: string; source: "captions" | "gemini"; lang?: string; at: number };
 export type SavedVideo = { id: string; url: string; title: string; channel: string; savedAt: number; transcript?: Transcript; favourite?: boolean; watched?: boolean };
-export const MAX_VIDEOS = 300;
+export const MAX_VIDEOS = 1_000_000;
 export const VIDEOS_KEY = "diablo.videos.v1";
 
 export const thumbOf = (id: string): string => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;

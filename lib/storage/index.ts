@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system/legacy";
 
-import { createNoteFiles, type FS } from "../../shared/note-files";
+import { createNoteFiles, keyedAdapter as keyed, type FS } from "../../shared/note-files";
 import { nativeMedia } from "../media/native";
 import type { KV } from "./store";
 
@@ -31,7 +31,7 @@ const plain: KV = {
   removeItem: (key) => AsyncStorage.removeItem(key),
 };
 
-const base = () => `${FileSystem.documentDirectory ?? ""}notes2`;
+const root = (dir: string) => `${FileSystem.documentDirectory ?? ""}${dir}`;
 
 const phoneFs: FS = {
   async read(path) {
@@ -57,15 +57,37 @@ const phoneFs: FS = {
   },
 };
 
-/** Notes live one file per note, so a big pile of notes can never stop the list from opening. The old single value is kept untouched. */
-const noteFiles = createNoteFiles(phoneFs, base(), () => plain.getItem(NOTES_KEY));
+type Filed = { load(): Promise<string | null>; save(text: string): Promise<void>; empty: string };
 
-/** The app's storage. Everything works as before; only where notes are kept has changed. */
+function filed(dir: string, key: string, adapt?: typeof keyed): Filed {
+  const files = createNoteFiles(phoneFs, root(dir), async () => {
+    const raw = await plain.getItem(key);
+    return raw !== null && adapt ? adapt.toList(raw) : raw;
+  });
+  return {
+    load: async () => {
+      const text = await files.load();
+      return text !== null && adapt ? adapt.fromList(text) : text;
+    },
+    save: (text) => files.save(adapt ? adapt.toList(text) : text),
+    empty: adapt ? "{}" : "[]",
+  };
+}
+
+/**
+ * Notes, and the history of every note, live one file per note, so a big pile of notes can never stop a list from opening.
+ * The old single value is kept untouched. Removing never deletes: everything is moved to a removed folder.
+ */
+const FILED: Record<string, Filed> = {
+  [NOTES_KEY]: filed("notes2", NOTES_KEY),
+  "diablo.notehist.v1": filed("notehist2", "diablo.notehist.v1", keyed),
+};
+
+/** The app's storage. Everything works as before; only where some big values are kept has changed. */
 export const kv: KV = {
-  getItem: (key) => (key === NOTES_KEY ? noteFiles.load() : plain.getItem(key)),
-  setItem: (key, value) => (key === NOTES_KEY ? noteFiles.save(value) : plain.setItem(key, value)),
-  // Removing the notes never deletes files: every note is moved to removed/ and can be put back.
-  removeItem: (key) => (key === NOTES_KEY ? noteFiles.save("[]") : plain.removeItem(key)),
+  getItem: (key) => (FILED[key] ? FILED[key].load() : plain.getItem(key)),
+  setItem: (key, value) => (FILED[key] ? FILED[key].save(value) : plain.setItem(key, value)),
+  removeItem: (key) => (FILED[key] ? FILED[key].save(FILED[key].empty) : plain.removeItem(key)),
 };
 
 export * from "./store";

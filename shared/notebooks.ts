@@ -8,7 +8,7 @@ export type NbState = { notebooks: Notebook[]; defaultId: string; shortcuts: Sho
 
 export const DEFAULT_NB_ID = "nb-default";
 export const DEFAULT_NB_NAME = "My notes";
-export const MAX_NOTEBOOKS = 200;
+export const MAX_NOTEBOOKS = 1_000_000;
 
 const clip = (s: string, n: number) => s.replace(/\s+/g, " ").trim().slice(0, n);
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();

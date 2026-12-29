@@ -105,7 +105,7 @@ export const validName = (name: string): boolean => {
 
 export type FileOp = { id: string; at: number; kind: "copy" | "move" | "rename" | "trash" | "zip" | "unzip"; pairs: [string, string][]; failed?: number; undone?: boolean };
 
-export const MAX_OPS = 100;
+export const MAX_OPS = 10_000;
 export const MAX_PAIRS_KEPT = 5000;
 
 export function addOp(log: FileOp[], op: Omit<FileOp, "id">, newId: () => string): FileOp[] {

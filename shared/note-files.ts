@@ -147,3 +147,15 @@ export function createNoteFiles(fs: FS, dir: string, readLegacy: () => Promise<s
       }),
   };
 }
+
+/** Some stored values are an object keyed by id, not a list. They are filed as a list of {id, v} and put back as an object. */
+export const keyedAdapter = {
+  toList: (text: string): string => {
+    const o: unknown = JSON.parse(text);
+    return o && typeof o === "object" && !Array.isArray(o) ? JSON.stringify(Object.entries(o).map(([id, v]) => ({ id, v }))) : text;
+  },
+  fromList: (text: string): string => {
+    const a = JSON.parse(text) as { id: string; v: unknown }[];
+    return JSON.stringify(Object.fromEntries(a.map((e) => [e.id, e.v])));
+  },
+};

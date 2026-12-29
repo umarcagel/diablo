@@ -38,6 +38,6 @@ describe("note attachments", () => {
     expect(fmtSize(2048)).toBe("2 KB");
     expect(fmtTime(65000)).toBe("1:05");
     expect(safeName("a/b?.png")).toBe("a_b_.png");
-    expect(trimSketch({ w: 1, h: 1, strokes: Array.from({ length: 700 }, () => ({ c: "x", w: 1, d: "M0 0" })) }).strokes).toHaveLength(600);
+    expect(trimSketch({ w: 1, h: 1, strokes: Array.from({ length: 100_100 }, () => ({ c: "x", w: 1, d: "M0 0" })) }).strokes).toHaveLength(100_000);
   });
 });

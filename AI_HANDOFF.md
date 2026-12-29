@@ -1162,3 +1162,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.96.0 / Win 1.29.33 — notes one file per note
 - shared/note-files.ts (pure, FS-injected, tested): documentDirectory/notes2/n-<id>.json + _order.json + _rev + _migrated marker; migration copies legacy kv `diablo.notes.v1` (read with chunk fallback), verifies count, never touches/deletes the legacy value; removed notes move to notes2/removed/ (never hard-deleted); save diffs and writes only changed notes via tmp+replace; _rev lets other JS contexts refresh. lib/storage/index.ts kv wrapper routes the notes key to it, so store.ts/backup/restore/sync are unchanged. Built, not tested on device.
+
+## 3.97.0 / Win 1.29.34 — limits removed
+- LIMITS.messageText/itemText Infinity, noteTitle 2000; removed 20000 slices (doc-actions, attachment text, pins); MAX_CLIP_TEXT 1M, MAX_STROKES 100k, MAX_NOTEBOOKS/MAX_VIDEOS 1M, MAX_PICTURES 2000, MAX_OPS 10k, MAX_HISTORY 2000, MAX_VERSIONS 50, MAX_POSITIONS 5000. lib/storage/index.ts FILED map now also files diablo.notehist.v1 (notehist2/, keyedAdapter object<->list). note-history record/prune never overwrite on failed read. Built, not tested on device.

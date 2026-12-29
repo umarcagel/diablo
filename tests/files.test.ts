@@ -74,9 +74,9 @@ describe("copy and move log", () => {
   const mv = (pairs: [string, string][]): Omit<FileOp, "id"> => ({ at: 1, kind: "move", pairs });
   it("keeps the newest first and caps the log", () => {
     let log: FileOp[] = [];
-    for (let i = 0; i < 130; i++) log = addOp(log, mv([[`a${i}`, `b/a${i}`]]), id);
-    expect(log.length).toBe(100);
-    expect(log[0].pairs[0][0]).toBe("a129");
+    for (let i = 0; i < 10_050; i++) log = addOp(log, mv([[`a${i}`, `b/a${i}`]]), id);
+    expect(log.length).toBe(10_000);
+    expect(log[0].pairs[0][0]).toBe("a10049");
   });
   it("describes operations", () => {
     expect(opSummary({ id: "x", at: 1, kind: "move", pairs: [["Download/a.pdf", "Documents/a.pdf"]] })).toBe("Moved a.pdf to Documents");

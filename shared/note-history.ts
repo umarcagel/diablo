@@ -1,7 +1,7 @@
 /** The last few versions of each note, so a bad edit can be undone later. */
 export type Version = { at: string; title: string; text: string };
 export type HistMap = Record<string, Version[]>;
-export const MAX_VERSIONS = 10;
+export const MAX_VERSIONS = 50;
 export const MIN_GAP_MS = 5 * 60 * 1000;
 
 export function parseHist(raw: unknown): HistMap {

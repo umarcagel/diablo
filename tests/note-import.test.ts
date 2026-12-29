@@ -81,7 +81,7 @@ describe("note history", () => {
     h = pushVersion(h, "n", { title: "A", text: "e1" }, min(10));
     h = pushVersion(h, "n", { title: "A", text: "e2" }, min(12));
     expect(versionsOf(h, "n").map((v) => v.text)).toEqual(["e2", "base"]);
-    for (let i = 0; i < 30; i++) h = pushVersion(h, "n", { title: "A", text: `v${i}` }, min(100 + i * 10));
+    for (let i = 0; i < 80; i++) h = pushVersion(h, "n", { title: "A", text: `v${i}` }, min(100 + i * 10));
     expect(versionsOf(h, "n")).toHaveLength(MAX_VERSIONS);
     expect(Object.keys(dropHistory(h, new Set()))).toEqual([]);
   });

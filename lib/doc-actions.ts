@@ -69,7 +69,7 @@ export async function readDocumentAloud(path: string, name: string): Promise<{ o
 export async function saveDocumentAsNote(kv: KV, path: string, name: string): Promise<{ ok: boolean; error?: string; message?: string }> {
   const t = await documentText(path, name);
   if (!t.ok || !t.text) return { ok: false, error: t.error };
-  await addNote(kv, t.text.slice(0, 20000), title(name));
+  await addNote(kv, t.text, title(name));
   notesChanged();
   return { ok: true, message: "Saved a copy in your Diablo notes." };
 }

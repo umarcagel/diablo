@@ -7,7 +7,7 @@ export type AttMap = Record<string, NoteAtt[]>;
 
 export const MAX_PER_NOTE = 30;
 export const MAX_FILE_BYTES = 40 * 1024 * 1024;
-export const MAX_STROKES = 600;
+export const MAX_STROKES = 100_000;
 
 export function kindOf(mime: string, name: string): AttKind {
   const m = (mime || "").toLowerCase();
@@ -46,7 +46,7 @@ export function removeAtt(m: AttMap, noteId: string, id: string): AttMap {
 export function setAttText(m: AttMap, noteId: string, id: string, text: string): AttMap {
   const cur = m[noteId];
   if (!cur) return m;
-  return { ...m, [noteId]: cur.map((a) => (a.id === id ? { ...a, text: text.slice(0, 20000) } : a)) };
+  return { ...m, [noteId]: cur.map((a) => (a.id === id ? { ...a, text } : a)) };
 }
 /** Notes whose attachments are gone from the phone's notes (so their files can be cleaned up). */
 export const orphanIds = (m: AttMap, live: Set<string>): string[] => Object.keys(m).filter((id) => !live.has(id));

@@ -7,7 +7,7 @@ export const MAX_PINS = 1_000_000;
 
 export function togglePin(pins: Pin[], m: Pick<StoredMessage, "id" | "text" | "role">, now = new Date()): Pin[] {
   if (pins.some((p) => p.id === m.id)) return pins.filter((p) => p.id !== m.id);
-  return [{ id: m.id, text: m.text.slice(0, 20_000), role: m.role, at: now.toISOString() }, ...pins].slice(0, MAX_PINS);
+  return [{ id: m.id, text: m.text, role: m.role, at: now.toISOString() }, ...pins].slice(0, MAX_PINS);
 }
 
 export function parsePins(raw: unknown): Pin[] {

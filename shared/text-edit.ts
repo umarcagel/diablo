@@ -39,7 +39,7 @@ export function replaceAll(text: string, query: string, withText: string, matchC
 // ---- undo and redo ----
 
 export type History = { past: string[]; future: string[] };
-export const MAX_HISTORY = 100;
+export const MAX_HISTORY = 2_000;
 export const emptyHistory = (): History => ({ past: [], future: [] });
 
 /** Remembers `previous` before it is replaced by a new text. A new edit clears what could have been redone. */

@@ -101,10 +101,10 @@ export type BackupFile = {
 export type SavedChat = { id: string; title: string; messages: StoredMessage[] };
 
 export const LIMITS = {
-  messageText: 50_000,
-  itemText: 5_000,
+  messageText: Infinity, // no cut-off for what you write or what Diablo answers
+  itemText: Infinity,
   noteText: Infinity, // notes have no length limit
-  noteTitle: 200,
+  noteTitle: 2_000,
   maxMessages: 100_000,
   maxItems: 20_000,
 };

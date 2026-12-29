@@ -42,7 +42,7 @@ describe("undo and redo", () => {
     const h = emptyHistory();
     expect(remember(h, "a", "a")).toBe(h);
     let x = h;
-    for (let i = 0; i < 150; i++) x = remember(x, `t${i}`, `t${i + 1}`);
-    expect(x.past.length).toBe(100);
+    for (let i = 0; i < 2_050; i++) x = remember(x, `t${i}`, `t${i + 1}`);
+    expect(x.past.length).toBe(2_000);
   });
 });

@@ -13,7 +13,7 @@ describe("picture list", () => {
     const b = addPictures(a.list, [pic(2), pic(99)]);
     expect(b.list.length).toBe(6);
     expect(b.list[5].name).toBe("99.jpg");
-    const c = addPictures(many(MAX_PICTURES - 1), [pic(1000), pic(1001), pic(1002)]);
+    const c = addPictures(many(MAX_PICTURES - 1), [pic(90000), pic(90001), pic(90002)]);
     expect(c.list.length).toBe(MAX_PICTURES);
     expect(c.left).toBe(2);
   });

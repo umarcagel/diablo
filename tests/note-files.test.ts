@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createNoteFiles, type FS } from "../shared/note-files";
+import { createNoteFiles, keyedAdapter, type FS } from "../shared/note-files";
 
 function memFs(): FS & { files: Map<string, string> } {
   const files = new Map<string, string>();
@@ -88,5 +88,11 @@ describe("note files", () => {
   it("rejects text that is not a list of notes", async () => {
     const nf = createNoteFiles(memFs(), D, async () => null);
     expect(await fails(() => nf.save("{}"))).toBe(true);
+  });
+  it("files an object keyed by id and puts it back", async () => {
+    const obj = { n1: [{ at: "t", title: "a", text: "x".repeat(10) }], n2: [{ at: "t", title: "b", text: "y" }] };
+    const nf = createNoteFiles(memFs(), D, async () => keyedAdapter.toList(JSON.stringify(obj)));
+    const back = JSON.parse(keyedAdapter.fromList((await nf.load())!));
+    expect(back).toEqual(obj);
   });
 });
