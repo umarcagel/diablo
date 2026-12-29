@@ -162,7 +162,7 @@ async function loadList<T>(kv: KV, kind: ListKind): Promise<T[]> {
 async function saveList<T>(kv: KV, kind: ListKind, items: T[]): Promise<void> {
   // If a save would drop most of the list, the copy read a moment ago is kept next to it first. Nothing is lost by a bad read.
   const was = lastRead[kind];
-  if (was && was.count >= 3 && items.length < was.count * 0.7) await kv.setItem(`${K[kind]}.shrunk`, was.text);
+  if (kind !== "notes" && was && was.count >= 3 && items.length < was.count * 0.7) await kv.setItem(`${K[kind]}.shrunk`, was.text);
   await kv.setItem(K[kind], JSON.stringify(items));
   lastRead[kind] = { count: items.length, text: "" };
 }
