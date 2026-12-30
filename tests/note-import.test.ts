@@ -118,3 +118,37 @@ describe("exporting notes", () => {
     expect(t).toContain("two");
   });
 });
+
+import { EnexStream as ES2 } from "../shared/note-import";
+import { importSummary, isNoteFile } from "../shared/note-import-report";
+describe("big attachments and results", () => {
+  it("an attachment too big to copy leaves a visible line in its note", () => {
+    const s = new ES2("all");
+    const big = "A".repeat(111 * 1024 * 1024);
+    const out = [...s.push(`<en-export><note><title>Big</title><content><![CDATA[<en-note>hi</en-note>]]></content><resource><data encoding="base64">`), ...s.push(big), ...s.push(`</data><mime>video/mp4</mime></resource></note></en-export>`), ...s.end()];
+    expect(out.length).toBe(1);
+    expect(out[0].text).toContain("too big for this phone to copy");
+    expect(s.skippedBig).toBe(1);
+    expect(out[0].files).toBeUndefined();
+  });
+  it("a normal attachment is still kept", () => {
+    const s = new ES2("all");
+    const out = [...s.push(`<note><title>Pic</title><content><![CDATA[<en-note>x</en-note>]]></content><resource><data encoding="base64">QUJD</data><mime>image/png</mime></resource></note>`), ...s.end()];
+    expect(out[0].files?.length).toBe(1);
+    expect(s.skippedBig).toBe(0);
+  });
+  it("the summary says everything plainly", () => {
+    const r = importSummary({ notes: 3, files: 1, skipped: ["a.enex (x)"], attachments: 2, duplicates: 1, attachmentsFailed: 1, tooBig: 2 });
+    expect(r.title).toBe("Imported 3 notes");
+    expect(r.body).toContain("2 attachments saved");
+    expect(r.body).toContain("1 attachment could not be saved");
+    expect(r.body).toContain("2 attachments were too big");
+    expect(r.body).toContain("running it again is safe");
+    expect(r.body).toContain("a.enex (x)");
+    expect(importSummary({ notes: 0, files: 0, skipped: [], attachments: 0, duplicates: 0 }).title).toBe("Nothing imported");
+  });
+  it("knows which files are note files", () => {
+    for (const n of ["a.enex", "A.ENEX", "x.md", "y.markdown", "z.html", "z.htm", "t.txt"]) expect(isNoteFile(n)).toBe(true);
+    for (const n of ["a.zip", "p.png", "v.mp4", "enex"]) expect(isNoteFile(n)).toBe(false);
+  });
+});

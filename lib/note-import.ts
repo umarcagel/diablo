@@ -6,13 +6,22 @@ import * as FileSystem from "expo-file-system/legacy";
 import { kindOf } from "../shared/note-attachments";
 import { EnexStream, importFile, type EnexAttachments, type ImportedNote } from "../shared/note-import";
 import { contentHash } from "../shared/notes";
+import { importSummary, type ImportReport } from "../shared/note-import-report";
+import { Utf8Stream, base64ToBytes } from "../shared/utf8-chunks";
 import { mimeFor, planZip } from "../shared/zip-import";
 import { attachFile, readWordsLater } from "./note-attachments";
 import { callAsync } from "./files-api";
 import { notesChanged } from "./notes-events";
+import { reportError } from "./report-error";
+import { logActivity } from "./activity";
 import { addNote, kv, loadNotes, notebookByName, saveNotes } from "./storage";
 
-export type ImportReport = { notes: number; files: number; skipped: string[]; attachments: number; duplicates: number };
+
+/** A short plain reason from an error, for the result and the activity log. */
+const why = (e: unknown): string => {
+  const m = (e instanceof Error ? e.message : String(e ?? "")).replace(/\s+/g, " ").trim().slice(0, 100);
+  return /memory|alloc|heap/i.test(m) ? "ran out of memory" : /permission|denied|EACCES/i.test(m) ? "Android would not let Diablo read it" : /not exist|ENOENT|no such/i.test(m) ? "the file could not be found" : m || "unknown reason";
+};
 
 const askAttachments = (mb: number): Promise<EnexAttachments> =>
   new Promise((resolve) => {
@@ -91,6 +100,8 @@ async function importZip(f: { uri: string; name: string }, report: ImportReport,
 }
 
 /** Pick one or more files (Evernote .enex, Markdown, HTML, text) and add their notes. Returns null if cancelled. */
+export type { ImportReport } from "../shared/note-import-report";
+export { isNoteFile } from "../shared/note-import-report";
 export async function importNotes(onProgress?: (text: string) => void, chosen?: { uri: string; name: string; size?: number }[]): Promise<ImportReport | null> {
   const res: { canceled: boolean; assets: { uri: string; name: string; size?: number }[] } = chosen
     ? { canceled: false, assets: chosen }
@@ -105,8 +116,8 @@ export async function importNotes(onProgress?: (text: string) => void, chosen?: 
       try {
         if (await importZip(f, report, later, onProgress)) report.files++;
         else report.skipped.push(f.name);
-      } catch {
-        report.skipped.push(f.name);
+      } catch (e) {
+        report.skipped.push(`${f.name} (${why(e)})`);
       }
       continue;
     }
@@ -136,8 +147,10 @@ export async function importNotes(onProgress?: (text: string) => void, chosen?: 
               const att = await attachFile(kv, made.id, { uri: tmp, name: file.name, mime: file.mime, kind: kindOf(file.mime, file.name) }, { words: false });
               later.push({ noteId: made.id, id: att.id, kind: att.kind, uri: att.uri });
               report.attachments++;
-            } catch {
-              /* too big or full: the note itself is kept */
+            } catch (e) {
+              // the note itself is kept; the result says how many attachments could not be saved
+              report.attachmentsFailed = (report.attachmentsFailed ?? 0) + 1;
+              reportError("note import attachment", e);
             } finally {
               await FileSystem.deleteAsync(tmp, { idempotent: true }).catch(() => undefined);
             }
@@ -147,33 +160,55 @@ export async function importNotes(onProgress?: (text: string) => void, chosen?: 
       if (isEnex) {
         // Evernote exports can be hundreds of MB (attachments). Read in pieces so memory stays small.
         const stream = new EnexStream(mode);
-        const PIECE = 3 * 1024 * 1024;
+        const utf8 = new Utf8Stream();
+        const PIECE = 3 * 1024 * 1024; // a multiple of 3, so every piece is whole base64
         const total = f.size ?? 0;
         for (let pos = 0; ; pos += PIECE) {
           if (total && pos >= total) break;
-          const part = await FileSystem.readAsStringAsync(f.uri, { position: pos, length: PIECE });
-          if (!part) break;
-          await add(stream.push(part));
+          const raw = await FileSystem.readAsStringAsync(f.uri, { encoding: FileSystem.EncodingType.Base64, position: pos, length: PIECE });
+          if (!raw) break;
+          await add(stream.push(utf8.push(base64ToBytes(raw))));
+          if (total) onProgress?.(`Reading ${Math.min(100, Math.round(((pos + PIECE) / total) * 100))}%… ${report.notes} notes${report.attachments ? `, ${report.attachments} attachments` : ""}`);
         }
+        await add(stream.push(utf8.end()));
         await add(stream.end());
+        report.tooBig = (report.tooBig ?? 0) + stream.skippedBig;
       } else {
         if ((f.size ?? 0) > 50 * 1024 * 1024) {
-          report.skipped.push(`${f.name} (too big)`);
+          report.skipped.push(`${f.name} (a text file over 50 MB is too big to read in one go)`);
           continue;
         }
         await add(importFile(f.name, await FileSystem.readAsStringAsync(f.uri)));
       }
       if (!count && !report.duplicates) {
-        report.skipped.push(f.name);
+        report.skipped.push(`${f.name} (${isEnex ? "no notes found in it. Is it an Evernote .enex export?" : "nothing in it could be used as a note"})`);
         continue;
       }
       if (dates.size) await saveNotes(kv, (await loadNotes(kv)).map((x) => (dates.has(x.id) ? { ...x, createdAt: dates.get(x.id)!, updatedAt: dates.get(x.id)! } : x)));
       report.files++;
-    } catch {
-      report.skipped.push(f.name);
+    } catch (e) {
+      report.skipped.push(`${f.name} (${why(e)})`);
+      reportError("note import", e);
     }
   }
   notesChanged();
   if (later.length) void readWordsLater(kv, later);
   return report;
+}
+
+/** Runs an import and tells the person exactly what happened. Used from Notes and from Files. */
+export async function runNoteImport(chosen: { uri: string; name: string; size?: number }[] | undefined, onProgress: (t: string | null) => void, afterDone?: () => void): Promise<void> {
+  try {
+    const r = await importNotes((t) => onProgress(t), chosen);
+    onProgress(null);
+    if (!r) return;
+    afterDone?.();
+    const { title, body } = importSummary(r);
+    void logActivity({ tool: "import notes", summary: `${title}. ${r.attachments} attachments, ${r.attachmentsFailed ?? 0} failed, ${r.tooBig ?? 0} too big, ${r.duplicates} duplicates, ${r.skipped.length} files not used.`, cat: "note", ok: r.notes > 0 || !r.skipped.length });
+    appAlert(title, body);
+  } catch (e) {
+    onProgress(null);
+    reportError("note import", e);
+    appAlert("Import failed", `The import stopped: ${why(e)}. Nothing was deleted, and notes already imported are kept. You can run it again; notes already here are skipped.`);
+  }
 }

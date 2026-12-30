@@ -1,6 +1,8 @@
 import { ScreenFade } from "@/components/screen-fade";
 import { Sheet, SheetGroup, SheetRow } from "@/components/sheet";
 import { appAlert } from "@/lib/app-alert";
+import { fileUriFor } from "@/lib/files-api";
+import { isNoteFile, runNoteImport } from "@/lib/note-import";
 import { ArchiveSheet } from "@/components/archive-sheet";
 import { JobBar, UndoBar } from "@/components/job-bar";
 import { findConflicts, runJob, type JobHandle } from "@/lib/file-jobs";
@@ -387,13 +389,29 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
   const byPath = (p: string) => (found ?? items).find((i) => i.path === p);
   const dupBytes = dupGroups ? reclaimable(dupGroups).bytes : null;
 
+  const importToNotes = (i: FileItem) => void runNoteImport([{ uri: fileUriFor(i.path), name: i.name, size: i.size }], (t) => setNote(t ?? ""));
+  /** The old tap: the in-app editor for text files, another app for the rest. */
+  const openPlain = (i: FileItem) => {
+    if (isEditable(i.name)) return openEditor(i);
+    const r = openItem(i.path, false);
+    if (!r.ok) setNote(r.error ?? "No app on the phone can open that.");
+  };
   const open = (i: FileItem) => {
     if (selected.length) return setSelected(toggleIn(selected, i.path));
     if (i.dir) return load(i.path);
     if (pick) return pick(i);
+    if (isNoteFile(i.name)) {
+      appAlert(i.name, "What would you like to do with this file?", [
+        { text: "Import into notes", onPress: () => importToNotes(i) },
+        { text: isEditable(i.name) ? "Open here" : "Open with another app", onPress: () => openPlain(i) },
+        { text: "Cancel", style: "cancel" },
+      ]);
+      return;
+    }
     if (isArchive(i.name)) {
       appAlert(i.name, "What would you like to do with this archive?", [
         { text: "Unzip here", onPress: () => void unzipHere(i.path) },
+        ...(/\.zip$/i.test(i.name) ? [{ text: "Import into notes", onPress: () => importToNotes(i) }] : []),
         { text: "Look inside", onPress: () => setArchive({ path: i.path, name: i.name, password: "" }) },
         { text: "Other app", onPress: () => void openItem(i.path, false) },
         { text: "Cancel", style: "cancel" },

@@ -1178,3 +1178,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.100.1 / Win 1.29.38 — version label fix
 - BUG found by user: app.config.ts `version` was left at 3.97.0 through 3.98-3.100.0 (only versionCode and package.json were bumped), so About and the device-update compare showed 3.97.0 although the APK content was newer. Fixed and guarded by tests/version-sync.test.ts (app.config version == package.json == top of RELEASES; versionCode rises). ALWAYS bump app.config.ts `version` too.
+
+## 3.101.0 / Win 1.29.39 — note import from Files, Evernote reader hardening
+- Files: tapping .enex/.md/.html/.txt shows Import into notes / Open (editor or other app); zip sheet gains Import into notes. lib/note-import.ts runNoteImport (shared by Notes and Files) + shared/note-import-report.ts importSummary. Reader now reads pieces as base64 and decodes with shared/utf8-chunks.ts (no broken letters at piece borders). EnexStream RES_CAP 54->110 MB of base64; bigger attachments are named in the note (<!--big:N--> marker) and counted. Errors carry a reason, logged to activity log. features.json p-noteimport.

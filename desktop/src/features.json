@@ -766,5 +766,12 @@
     "title": "Builder plan and rules",
     "says": "The Builder shows a short plan first and starts only after you tap Go. It follows a rule sheet and learns from failed checks.",
     "covers": []
+  },
+  {
+    "id": "p-noteimport",
+    "on": "phone",
+    "title": "Import notes",
+    "says": "Imports Evernote, Markdown, HTML, text and zip files as notes. Tap the file in Files.",
+    "covers": []
   }
 ]

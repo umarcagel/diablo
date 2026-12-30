@@ -90,7 +90,8 @@ export function importFile(name: string, content: string): ImportedNote[] {
   return [];
 }
 
-const RES_CAP = 54 * 1024 * 1024;
+/** The most text of one attachment held in memory at once (about 80 MB of file). Bigger ones are not copied; the note says so. */
+const RES_CAP = 110 * 1024 * 1024;
 const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp", "application/pdf": "pdf", "audio/mpeg": "mp3", "audio/amr": "amr", "audio/wav": "wav", "audio/aac": "aac", "audio/mp4": "m4a" };
 
 /** Reads a big Evernote export piece by piece. Attachments are dropped as they pass (mode "none"), or kept as base64 text to be saved as files. */
@@ -100,6 +101,9 @@ export class EnexStream {
   private inRes = false;
   private res = "";
   private overflow = false;
+  private overflowChars = 0;
+  /** How many attachments were too big to copy (the note itself is kept and says so). */
+  skippedBig = 0;
   private store = new Map<number, ImportedFile>();
   private next = 0;
   constructor(private mode: EnexAttachments = "none") {}
@@ -133,6 +137,7 @@ export class EnexStream {
       this.inRes = true;
       this.res = "";
       this.overflow = false;
+      this.overflowChars = 0;
     }
     return this.take();
   }
@@ -143,9 +148,11 @@ export class EnexStream {
     return this.take();
   }
   private add(text: string) {
-    if (this.mode === "none" || this.overflow) return;
+    if (this.mode === "none") return;
+    if (this.overflow) { this.overflowChars += text.length; return; }
     if (this.res.length + text.length > RES_CAP) {
       this.overflow = true;
+      this.overflowChars = this.res.length + text.length;
       this.res = "";
       return;
     }
@@ -154,7 +161,12 @@ export class EnexStream {
   private finishRes() {
     const r = this.res;
     this.res = "";
-    if (this.mode === "none" || this.overflow) return;
+    if (this.mode !== "none" && this.overflow) {
+      this.skippedBig++;
+      this.cur += `<!--big:${Math.round((this.overflowChars * 0.75) / 1048576)}-->`;
+      return;
+    }
+    if (this.mode === "none") return;
     const mime = (/<mime>([\s\S]*?)<\/mime>/i.exec(r)?.[1] ?? "").trim().toLowerCase();
     if (this.mode === "images" && !mime.startsWith("image/")) return;
     const data = (/<data[^>]*>([\s\S]*?)<\/data>/i.exec(r)?.[1] ?? "").replace(/\s+/g, "");
@@ -180,6 +192,8 @@ export class EnexStream {
       }
       const notes = parseEnex(piece);
       if (notes[0] && files.length) notes[0].files = files;
+      const big = [...piece.matchAll(/<!--big:(\d+)-->/g)].map((m) => Number(m[1]));
+      if (notes[0] && big.length) notes[0].text += `\n\n${big.map((mb) => `[An attachment of about ${mb} MB was too big for this phone to copy and was left out.]`).join("\n")}`;
       out.push(...notes);
     }
     return out;
