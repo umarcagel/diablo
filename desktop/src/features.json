@@ -859,10 +859,17 @@
     "id": "p-lessons",
     "on": "phone",
     "title": "Lessons",
-    "says": "Diablo keeps every correction you give it forever and uses the ones that fit your question. Say show my lessons.",
+    "says": "Keeps corrections forever. Say show my lessons.",
     "try": [
       "show my lessons"
     ],
+    "covers": []
+  },
+  {
+    "id": "p-followup",
+    "on": "phone",
+    "title": "Follow-ups",
+    "says": "Understands and tomorrow, same for Mary, again.",
     "covers": []
   }
 ]

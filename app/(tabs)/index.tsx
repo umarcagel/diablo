@@ -117,6 +117,7 @@ import { attachmentFromShared, cleanSharedFiles, onShareReceived, takeShare } fr
 import { playQueue } from "@/lib/music";
 import { runNoteImport } from "@/lib/note-import";
 import { routeOpened } from "@/shared/share";
+import { followUp } from "@/lib/conversation";
 import { isImage, isPdf, linkIn, noteFromShare, picksDeviceFirst, taskTitleFromShare, type ShareAction, type SharePayload } from "@/shared/share";
 import { setPdfMakerOpener } from "@/lib/pdf-maker-events";
 import { LinkPanel } from "@/components/link-panel";
@@ -981,6 +982,7 @@ export default function HomeScreen() {
       }
     }
     text = confirmHabit(text);
+    if (attachmentsRef.current.length === 0) text = followUp(text);
     if (attachmentsRef.current.length === 0) { void noteSaid(text); void learnPersonal(text); }
     const myTurn = turnId.current;
     const mode = askModeRef.current;

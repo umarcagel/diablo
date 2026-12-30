@@ -1194,3 +1194,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.104.0 — PDF/Office in Open with
 - `routeOpened` returns "doc" for `docKind` files; index.tsx opens `DocViewer` (state `openedDoc`) using the cached absolute path (files ≤ 40 MB, `file://`); bigger content:// files fall back to share choices. DocViewer Share/Other app buttons now optional.
 - Built, not tested on a phone.
+
+## 3.105.0 — Diablo follows the conversation
+- shared/followup.ts resolves short follow-ups against the last request (15 min, memory only); lib/conversation.ts hooks runTurnInner after confirmHabit.
+- Built, not tested on a phone.
