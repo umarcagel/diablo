@@ -118,6 +118,8 @@ import { playQueue } from "@/lib/music";
 import { runNoteImport } from "@/lib/note-import";
 import { routeOpened } from "@/shared/share";
 import { followUp } from "@/lib/conversation";
+import { aloneReply, noteAI, noteTurn } from "@/lib/alone";
+import { isAloneQuestion } from "@/shared/alone";
 import { isImage, isPdf, linkIn, noteFromShare, picksDeviceFirst, taskTitleFromShare, type ShareAction, type SharePayload } from "@/shared/share";
 import { setPdfMakerOpener } from "@/lib/pdf-maker-events";
 import { LinkPanel } from "@/components/link-panel";
@@ -1087,6 +1089,7 @@ export default function HomeScreen() {
         (isCutOffComplaint(text) ? cutOffReply() : null) ??
         (await tidyReply(text)) ??
         (await lessonsReply(text)) ??
+        (isAloneQuestion(text) ? await aloneReply() : null) ??
         (isStorageQuestion(text) ? await storageHealth() : null) ??
         (await thinkSettingAnswer(text)) ??
         (isHardTestCommand(text) ? await startHardTest() : null) ??
@@ -1304,6 +1307,7 @@ export default function HomeScreen() {
       const browsing = allowedNow.includes("browser_click") && (browser.get().tabs.length > 0 || /\b(browser|website|web ?site|webpage|online|price|prices|cheapest|compare|research|amazon|jumia|konga|google|youtube|[a-z0-9-]+\.(com|org|net|ng|io))\b/i.test(text));
       const turnCap = modeSteps(mode, turnSteps(settingsRef.current.effort, browsing && !priv, settingsRef.current.browserStepCap));
       if (browsing && !priv) browser.beginTask(turnCap);
+      void noteAI(turnId.current);
       const result = await runAgentTurn({
         maxSteps: turnCap,
         isCancelled: () => browser.isStopped(),
@@ -1450,6 +1454,7 @@ export default function HomeScreen() {
     }
     const myTurn = ++turnId.current;
     if (!retryMeta.current) void dropPendingQuestion(text); // asked again by hand: the saved copy would only answer it twice
+    void noteTurn(myTurn);
     const { result, stop, touch } = guardTurn(runTurnInner(text, kind));
     stopNow.current = stop;
     touchTurn.current = touch;

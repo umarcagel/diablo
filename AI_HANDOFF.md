@@ -1202,3 +1202,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.106.0 — Diablo understands typos
 - shared/fuzzy.ts (editDistance, nearestWord, fixTypos, numberWords); shared/intent.ts understand() fixes typos against a vocabulary from the catalogue, synonyms and learned phrasings.
 - Built, not tested on a phone.
+
+## 3.107.0 — How much Diablo does alone
+- shared/alone.ts + lib/alone.ts count turns and AI turns per day (key diablo.alone.v1); noteTurn in runTurn, noteAI before runAgentTurn; chat question routed in shared/routes.ts.
+- Built, not tested on a phone.
