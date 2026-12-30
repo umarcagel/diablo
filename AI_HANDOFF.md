@@ -1214,3 +1214,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.109.0 — Everything about a thing
 - shared/everything.ts + lib/everything.ts: parseEverything, everythingAbout (open notes, tasks, memories, chats, file snippets via rankPassages); evidence Doc source gained 'memory'; chat chain after the alone question; private-notes test allow-list updated.
 - Built, not tested on a phone.
+
+## 3.110.0 — Diablo offers your usual next step
+- shared/brain/nextstep.ts (pairs within 15 min, >=4 pairs, >=50%); lib/brain-habits.ts nextStepOffer(); shown after a successful runTurn; 'yes' runs it via confirmHabit.
+- Built, not tested on a phone.

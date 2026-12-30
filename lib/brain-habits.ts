@@ -1,5 +1,6 @@
 /** Habits on this phone (see shared/brain/habits.ts): stored locally, never shared. */
 import { dueNow, habits, isYes, offerText, record, type HabitEvent } from "../shared/brain/habits";
+import { key, nextFor, nextText } from "../shared/brain/nextstep";
 import { brainOn } from "./brain";
 import { kv } from "./storage";
 
@@ -43,5 +44,21 @@ export async function habitOffer(): Promise<string | null> {
     await kv.setItem(OFFERED, JSON.stringify(offered));
     pending = { ex: h.ex, at: Date.now() };
     return offerText(h);
+  } catch { return null; }
+}
+
+/** Right after a request: the usual next step, offered (never done) once in a while. "Yes" runs it, like any habit offer. */
+export async function nextStepOffer(): Promise<string | null> {
+  try {
+    if (!(await brainOn())) return null;
+    const events = await load<HabitEvent[]>(EVENTS, []);
+    const offered = await load<Record<string, number>>("diablo.habits.nextoffered.v1", {});
+    const now = Date.now();
+    const s = nextFor(events, offered, now);
+    if (!s) return null;
+    offered[key(s)] = now;
+    await kv.setItem("diablo.habits.nextoffered.v1", JSON.stringify(offered));
+    pending = { ex: s.ex, at: now };
+    return nextText(s);
   } catch { return null; }
 }

@@ -859,7 +859,7 @@
     "id": "p-lessons",
     "on": "phone",
     "title": "Lessons and follow-ups",
-    "says": "Keeps corrections; follows up; reads typos.",
+    "says": "Keeps corrections; follows up; typos; offers next steps.",
     "try": [
       "show my lessons"
     ],

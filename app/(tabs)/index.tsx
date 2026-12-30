@@ -64,7 +64,7 @@ import { reviewCommand } from "@/shared/self-review";
 import { anticipate } from "@/lib/anticipate";
 import { activityReply, materialLines, searchReply } from "@/lib/material";
 import { noteUsed, usualLines } from "@/lib/screen-use";
-import { confirmHabit, habitOffer, noteSaid } from "@/lib/brain-habits";
+import { confirmHabit, habitOffer, nextStepOffer, noteSaid } from "@/lib/brain-habits";
 import { answerSkillIdea, skillIdea } from "@/lib/skill-ideas";
 import { learnPersonal, personalAnswer, personalLines, recallPersonal } from "@/lib/brain-personal";
 import { routineCommand, routineOffer } from "@/lib/brain-routines";
@@ -1468,6 +1468,7 @@ export default function HomeScreen() {
     touchTurn.current = touch;
     const r = await result;
     if (stopNow.current === stop) stopNow.current = null;
+    if (r.ok && !inJob && turnId.current === myTurn && attachmentsRef.current.length === 0) void nextStepOffer().then((m) => { if (m) addMessage("assistant", m, "text"); });
     if (!r.ok && turnId.current === myTurn) {
       turnId.current += 1; // the old work is ignored from here on
       browser.stopTask();
