@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addAtt, fmtSize, fmtTime, kindOf, MAX_PER_NOTE, orphanIds, parseMap, removeAtt, safeName, searchAttachments, setAttText, trimSketch, type NoteAtt } from "../shared/note-attachments";
+import { addAtt, fmtSize, fmtTime, kindOf, orphanIds, parseMap, removeAtt, safeName, searchAttachments, setAttText, trimSketch, type NoteAtt } from "../shared/note-attachments";
 
 const att = (id: string, extra: Partial<NoteAtt> = {}): NoteAtt => ({ id, kind: "image", name: `${id}.jpg`, uri: "file:///x", mime: "image/jpeg", size: 10, addedAt: "2026-01-01T00:00:00.000Z", ...extra });
 
@@ -17,8 +17,8 @@ describe("note attachments", () => {
     expect(removeAtt(m, "n1", "a").n1.map((a) => a.id)).toEqual(["b"]);
     expect(removeAtt(removeAtt(m, "n1", "a"), "n1", "b").n1).toBeUndefined();
     let full = {};
-    for (let i = 0; i < MAX_PER_NOTE + 5; i++) full = addAtt(full, "n", att(`x${i}`));
-    expect((full as Record<string, NoteAtt[]>).n).toHaveLength(MAX_PER_NOTE);
+    for (let i = 0; i < 400; i++) full = addAtt(full, "n", att(`x${i}`));
+    expect((full as Record<string, NoteAtt[]>).n).toHaveLength(400); // no limit: every attachment is kept
   });
   it("searches names and the words read from pictures", () => {
     let m = addAtt({}, "n1", att("a", { text: "Total due 5000 naira" }));
