@@ -50,7 +50,7 @@ const LOCAL_ONLY = new Set([
   "components/phone-strip.tsx", // counts only, shown on this phone
   "lib/note-import.ts", // brings notes in
   "lib/storage/store.ts", // the store (helpers there use openNotes)
-  "lib/inbox.ts", "lib/phone-search.ts", "lib/material.ts", "lib/recipes.ts", "lib/evidence.ts", // use openNotes
+  "lib/inbox.ts", "lib/phone-search.ts", "lib/material.ts", "lib/recipes.ts", "lib/evidence.ts", "lib/everything.ts", // use openNotes
   "lib/selftest.ts", // only a scratch copy in memory
   "lib/device-tools.ts", "lib/link.ts", "lib/notes-sync.ts", "lib/reader.ts", "lib/reminder-checkin.ts", "lib/anticipate.ts", "lib/notes-export.ts", "app/(tabs)/index.tsx",
 ]);

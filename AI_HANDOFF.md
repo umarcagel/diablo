@@ -1210,3 +1210,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.108.0 — Diablo says when it is only fairly sure
 - shared/confidence.ts; lib/brain.ts adds a note when confidence < 0.9 and takeCheckable() skips memory once (60 s) for 'check that'; hooked in runTurnInner before followUp.
 - Built, not tested on a phone.
+
+## 3.109.0 — Everything about a thing
+- shared/everything.ts + lib/everything.ts: parseEverything, everythingAbout (open notes, tasks, memories, chats, file snippets via rankPassages); evidence Doc source gained 'memory'; chat chain after the alone question; private-notes test allow-list updated.
+- Built, not tested on a phone.

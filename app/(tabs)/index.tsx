@@ -121,6 +121,8 @@ import { followUp } from "@/lib/conversation";
 import { parseCheckThat } from "@/shared/confidence";
 import { aloneReply, noteAI, noteTurn } from "@/lib/alone";
 import { isAloneQuestion } from "@/shared/alone";
+import { everythingAbout } from "@/lib/everything";
+import { parseEverything } from "@/shared/everything";
 import { isImage, isPdf, linkIn, noteFromShare, picksDeviceFirst, taskTitleFromShare, type ShareAction, type SharePayload } from "@/shared/share";
 import { setPdfMakerOpener } from "@/lib/pdf-maker-events";
 import { LinkPanel } from "@/components/link-panel";
@@ -1095,6 +1097,7 @@ export default function HomeScreen() {
         (await tidyReply(text)) ??
         (await lessonsReply(text)) ??
         (isAloneQuestion(text) ? await aloneReply() : null) ??
+        (parseEverything(text) ? await everythingAbout(parseEverything(text)!) : null) ??
         (isStorageQuestion(text) ? await storageHealth() : null) ??
         (await thinkSettingAnswer(text)) ??
         (isHardTestCommand(text) ? await startHardTest() : null) ??

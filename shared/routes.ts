@@ -26,6 +26,7 @@ import { parseWebCmd } from "./web-skills";
 import { isStorageQuestion } from "./storage-health";
 import { parseLessonCmd } from "./lessons-chat";
 import { isAloneQuestion } from "./alone";
+import { parseEverything } from "./everything";
 
 export function routeOf(text: string, now = Date.now()): string | null {
   const t = String(text ?? "");
@@ -44,6 +45,7 @@ export function routeOf(text: string, now = Date.now()): string | null {
   if (isStorageQuestion(t)) return "storage";
   if (parseLessonCmd(t)) return "lessons";
   if (isAloneQuestion(t)) return "alone";
+  if (parseEverything(t)) return "everything";
   if (parseDataQuestion(t)) return "data";
   if (isScorecardCommand(t)) return "scorecard";
   if (parseWebCmd(t)) return "web";

@@ -859,7 +859,7 @@
     "id": "p-lessons",
     "on": "phone",
     "title": "Lessons and follow-ups",
-    "says": "Keeps corrections forever; understands and tomorrow, same for Mary, typos.",
+    "says": "Keeps corrections; follows up; reads typos.",
     "try": [
       "show my lessons"
     ],
@@ -868,11 +868,12 @@
   {
     "id": "p-alone",
     "on": "phone",
-    "title": "Independence and checks",
-    "says": "Says how much it does alone. Say check that to re-ask an AI.",
+    "title": "Independence, checks, search",
+    "says": "Says how much it does alone; searches all your things.",
     "covers": [],
     "try": [
-      "how much do you do alone"
+      "how much do you do alone",
+      "everything about the solar quote"
     ]
   }
 ]

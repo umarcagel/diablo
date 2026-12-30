@@ -5,7 +5,7 @@
  */
 import { isPrivate } from "./brain/private";
 
-export type Doc = { source: "note" | "chat" | "file" | "task"; title: string; text: string };
+export type Doc = { source: "note" | "chat" | "file" | "task" | "memory"; title: string; text: string };
 export type Passage = { source: Doc["source"]; title: string; text: string; score: number };
 
 const STOP = new Set("the and for are was were with that this from have has had not but you your what when where which who whom how why did does can could would should about into than then them they their there here been being also just like some any all out our its his her she him will more most other over such only own same too very".split(" "));
@@ -70,7 +70,7 @@ export function rankPassages(question: string, docs: Doc[], max = 5): Passage[] 
   return scored.sort((a, b) => b.score - a.score).filter((p) => { const k = p.text.slice(0, 60); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, max);
 }
 
-const label = (p: Passage) => (p.source === "note" ? `your note “${p.title.slice(0, 50)}”` : p.source === "chat" ? `an earlier chat “${p.title.slice(0, 50)}”` : p.source === "file" ? `your file ${p.title.slice(0, 60)}` : `your task`);
+const label = (p: Passage) => (p.source === "note" ? `your note “${p.title.slice(0, 50)}”` : p.source === "chat" ? `an earlier chat “${p.title.slice(0, 50)}”` : p.source === "file" ? `your file ${p.title.slice(0, 60)}` : p.source === "memory" ? `something you asked me to remember` : `your task`);
 
 /** The block handed to the AI with a hard question. Says plainly that it may be incomplete. */
 export function evidenceBlock(ps: Passage[]): string {
