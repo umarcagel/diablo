@@ -1181,3 +1181,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.101.0 / Win 1.29.39 — note import from Files, Evernote reader hardening
 - Files: tapping .enex/.md/.html/.txt shows Import into notes / Open (editor or other app); zip sheet gains Import into notes. lib/note-import.ts runNoteImport (shared by Notes and Files) + shared/note-import-report.ts importSummary. Reader now reads pieces as base64 and decodes with shared/utf8-chunks.ts (no broken letters at piece borders). EnexStream RES_CAP 54->110 MB of base64; bigger attachments are named in the note (<!--big:N--> marker) and counted. Errors carry a reason, logged to activity log. features.json p-noteimport.
+
+## 3.102.0 / Win 1.29.40 — Open with Diablo
+- app.config.ts: VIEW intent filter for image/video/audio/pdf/text/zip/xml/enex/octet-stream. Kotlin SharedIntent.take also reads ACTION_VIEW (data content:// or file://) and returns view:true; module OnNewIntent accepts it. JS: shared/share.ts routeOpened (viewer/music/notes/share); index.tsx takeShare handler opens FileViewer (onShare/onOpenOther/onDelete now optional, hidden for outside files), playQueue, or runNoteImport. viewer uriFor and music load accept file:// and content:// paths. PDFs and other types go to the SharePanel. Built, not tested; Kotlin only compiled by CI.

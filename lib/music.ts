@@ -94,13 +94,15 @@ async function load(q: Queue, startAt?: number, skipped = 0): Promise<void> {
   if (!t) return;
   const id = ++loadId;
   const p = ensure();
-  const abs = absolutePath(t.path);
+  const outside = /^(file|content):\/\//.test(t.path); // opened from another app
+  const src = outside ? t.path : "";
+  const abs = outside ? t.path : absolutePath(t.path);
   if (!abs) {
     set({ queue: q, playing: false });
     return;
   }
   // A file that is gone from the phone is skipped, not an error.
-  const here = await FileSystem.getInfoAsync(`file://${abs}`).catch(() => null);
+  const here = src.startsWith("content://") ? null : await FileSystem.getInfoAsync(src || `file://${abs}`).catch(() => null);
   if (id !== loadId) return;
   if (here && !here.exists) {
     const nx = skipped < q.items.length ? advance(q, false) : null;
@@ -120,7 +122,7 @@ async function load(q: Queue, startAt?: number, skipped = 0): Promise<void> {
     /* the default mode still plays */
   }
   if (id !== loadId) return;
-  p.replace({ uri: `file://${abs}` });
+  p.replace({ uri: src || `file://${abs}` });
   const saved = startAt ?? (await loadResume())[t.path];
   if (id !== loadId) return;
   if (saved) await p.seekTo(saved).catch(() => undefined);

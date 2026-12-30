@@ -20,7 +20,11 @@ object SharedIntent {
   private fun streamsOf(intent: Intent): List<Uri> {
     val out = ArrayList<Uri>()
     try {
-      if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
+      if (intent.action == Intent.ACTION_VIEW) {
+        // "Open with Diablo": one file, its address in the intent's data (content:// or file://)
+        val d = intent.data
+        if (d != null && (d.scheme == "content" || d.scheme == "file")) out.add(d)
+      } else if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
         val list = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
         else @Suppress("DEPRECATION") intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
         if (list != null) out.addAll(list)
@@ -58,7 +62,8 @@ object SharedIntent {
   /** JSON: { text, subject, files: [{ path, name, mime, size }] } or {} when there is nothing to take. */
   fun take(context: Context, intent: Intent?): String {
     if (intent == null) return "{}"
-    if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) return "{}"
+    val viewing = intent.action == Intent.ACTION_VIEW && (intent.data?.scheme == "content" || intent.data?.scheme == "file")
+    if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE && !viewing) return "{}"
     val cr = context.contentResolver
     val dir = File(context.cacheDir, "shared").apply { mkdirs() }
     // clear leftovers from earlier shares
@@ -104,6 +109,6 @@ object SharedIntent {
     val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: ""
     val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT) ?: ""
     if (text.isEmpty() && files.length() == 0) return "{}"
-    return JSONObject().put("text", text.take(200_000)).put("subject", subject.take(200)).put("files", files).toString()
+    return JSONObject().put("text", text.take(200_000)).put("subject", subject.take(200)).put("files", files).put("view", viewing).toString()
   }
 }

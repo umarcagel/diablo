@@ -189,7 +189,8 @@ class DiabloMediaModule : Module() {
 
     // Another app shared something to Diablo while it was already open.
     OnNewIntent { intent ->
-      if (intent.action == android.content.Intent.ACTION_SEND || intent.action == android.content.Intent.ACTION_SEND_MULTIPLE) {
+      val opened = intent.action == android.content.Intent.ACTION_VIEW && (intent.data?.scheme == "content" || intent.data?.scheme == "file")
+      if (intent.action == android.content.Intent.ACTION_SEND || intent.action == android.content.Intent.ACTION_SEND_MULTIPLE || opened) {
         SharedIntent.pending = intent
         sendEvent("sharedReceived", mapOf("at" to System.currentTimeMillis()))
       }

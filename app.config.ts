@@ -64,7 +64,7 @@ const publicRuntime = {
 const config: ExpoConfig = {
   name: env.appName,
   slug: env.appSlug,
-  version: "3.101.0",
+  version: "3.102.0",
   extra: publicRuntime,
   orientation: "portrait",
   icon: "./assets/images/icon.png",
@@ -86,7 +86,7 @@ const config: ExpoConfig = {
     },
     predictiveBackGestureEnabled: false,
     package: env.androidPackage,
-    versionCode: 4830,
+    versionCode: 4840,
     permissions: [
       "POST_NOTIFICATIONS",
       "RECORD_AUDIO",
@@ -117,6 +117,25 @@ const config: ExpoConfig = {
       // Share to Diablo: text and links, and files of any kind (pictures, PDFs, install files, videos, audio, zips, documents), one or many.
       { action: "SEND", category: ["DEFAULT"], data: [{ mimeType: "*/*" }] },
       { action: "SEND_MULTIPLE", category: ["DEFAULT"], data: [{ mimeType: "*/*" }] },
+      // Open with Diablo: pictures, videos, music, PDFs, text and Markdown, zip files, Evernote exports (.enex has no standard type, so the usual guesses are listed).
+      {
+        action: "VIEW",
+        category: ["DEFAULT"],
+        data: [
+          { mimeType: "image/*" },
+          { mimeType: "video/*" },
+          { mimeType: "audio/*" },
+          { mimeType: "application/pdf" },
+          { mimeType: "text/*" },
+          { mimeType: "application/zip" },
+          { mimeType: "application/x-zip-compressed" },
+          { mimeType: "application/xml" },
+          { mimeType: "application/enex" },
+          { mimeType: "application/x-enex" },
+          { mimeType: "application/enex+xml" },
+          { mimeType: "application/octet-stream" },
+        ],
+      },
     ],
   },
   web: {

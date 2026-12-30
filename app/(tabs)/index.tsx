@@ -113,6 +113,9 @@ import { SharePanel } from "@/components/share-panel";
 import { attachFile } from "@/lib/note-attachments";
 import { kindOf as attKindOf } from "@/shared/note-attachments";
 import { attachmentFromShared, cleanSharedFiles, onShareReceived, takeShare } from "@/lib/share-intake";
+import { playQueue } from "@/lib/music";
+import { runNoteImport } from "@/lib/note-import";
+import { routeOpened } from "@/shared/share";
 import { isImage, isPdf, linkIn, noteFromShare, picksDeviceFirst, taskTitleFromShare, type ShareAction, type SharePayload } from "@/shared/share";
 import { setPdfMakerOpener } from "@/lib/pdf-maker-events";
 import { LinkPanel } from "@/components/link-panel";
@@ -464,9 +467,25 @@ export default function HomeScreen() {
   const [pdfMakerInitial, setPdfMakerInitial] = useState<{ uri: string; name: string }[] | undefined>(undefined);
   const [sharePayload, setSharePayload] = useState<SharePayload | null>(null);
   const [shareMore, setShareMore] = useState(false);
+  const [openedView, setOpenedView] = useState<ViewItem[] | null>(null); // a picture or video opened with Diablo from another app
+  const [openedLine, setOpenedLine] = useState<string | null>(null);
   // Something shared to Diablo from another app: at start, when the app comes back, or while it is open.
   useEffect(() => {
-    const check = () => void takeShare().then((p) => { if (p) { setShareMore(false); setSharePayload(p); } });
+    const check = () => void takeShare().then((p) => {
+      if (!p) return;
+      const f = p.view && p.files.length === 1 ? p.files[0] : null;
+      const route = f ? routeOpened(f) : "share";
+      if (f && route === "viewer") return setOpenedView([{ path: f.path, name: f.name }]);
+      if (f && route === "music") return playQueue([{ path: f.path, name: f.name }], 0);
+      if (f && route === "notes") {
+        return appAlert(f.name, "Import this into your notes? Nothing is deleted, and notes already there are skipped.", [
+          { text: "Import", onPress: () => void runNoteImport([{ uri: f.path, name: f.name, size: f.size }], (t) => setOpenedLine(t)) },
+          { text: "Cancel", style: "cancel" },
+        ]);
+      }
+      setShareMore(false);
+      setSharePayload(p);
+    });
     check();
     const sub = AppState.addEventListener("change", (st) => { if (st === "active") check(); });
     const off = onShareReceived(check);
@@ -2702,6 +2721,8 @@ export default function HomeScreen() {
         {securityOpen ? <SecurityPanel onClose={() => setSecurityOpen(false)} /> : null}
         {modeSheetOpen ? <AskModeSheet value={askMode} onPick={(m) => { setAskMode(m); setModeSheetOpen(false); }} onClose={() => setModeSheetOpen(false)} /> : null}
         {actionMsg ? <MessageActionsSheet text={actionMsg.text} pinned={pinnedIds.has(actionMsg.id)} onPick={(a) => void runMessageAction(a)} onClose={() => setActionMsg(null)} /> : null}
+        {openedView ? <FileViewer items={openedView} index={0} onClose={() => setOpenedView(null)} /> : null}
+        {openedLine ? <View pointerEvents="none" style={styles.openedPill}><Text style={styles.openedPillText}>{openedLine}</Text></View> : null}
         {cardView?.kind === "media" ? <FileViewer items={cardView.items ?? []} index={0} onClose={() => setCardView(null)} onShare={(p) => void openItem(p, true)} onOpenOther={(p) => void openItem(p, false)} onDelete={(p) => deleteCardFile(p)} /> : null}
         {cardView?.kind === "doc" ? <DocViewer path={cardView.path} name={cardView.name} onClose={() => setCardView(null)} onShare={() => void openItem(cardView.path, true)} onOther={() => void openItem(cardView.path, false)} onDelete={() => deleteCardFile(cardView.path)} /> : null}
         {pickOpen ? (
@@ -2823,6 +2844,8 @@ function makeMessage(role: MessageRole, text: string, kind: MessageKind): Stored
 }
 
 const styles = StyleSheet.create({
+  openedPill: { alignSelf: "center", backgroundColor: LOOK.ink, borderRadius: 999, bottom: 96, paddingHorizontal: 12, paddingVertical: 8, position: "absolute" },
+  openedPillText: { color: "#FFFFFF", fontSize: 14 },
   header: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: 6, minHeight: 48 },
   headerIcon: { alignItems: "center", borderRadius: 999, height: 40, justifyContent: "center", width: 40 },
   headerTitle: { color: LOOK.ink, fontFamily: LOOK.serif, fontSize: 21 },

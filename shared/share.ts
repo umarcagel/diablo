@@ -2,7 +2,7 @@ import { videoIdOf } from "./saved-videos";
 
 /** What was shared to Diablo and what can be done with it. Pure logic; shared content is data, never instructions. */
 export type SharedFile = { path: string; name: string; mime: string; size: number; /** Folder the file sits in when a whole folder is sent ("Trip/Day 1"). */ rel?: string; /** When it was last changed: lets an interrupted send carry on safely. */ mt?: number };
-export type SharePayload = { text: string; subject: string; files: SharedFile[] };
+export type SharePayload = { text: string; subject: string; files: SharedFile[]; /** True when the person chose "Open with Diablo" on a file, instead of sharing it. */ view?: boolean };
 
 export type ShareKind = "link" | "text" | "images" | "pdf" | "mixed" | "other";
 export type ShareAction = "note" | "task" | "read" | "ask" | "pdf-maker" | "attach" | "video" | "phone";
@@ -18,7 +18,7 @@ export function parseShare(raw: string): SharePayload | null {
       : [];
     const text = typeof o.text === "string" ? o.text : "";
     if (!text.trim() && !files.length) return null;
-    return { text, subject: typeof o.subject === "string" ? o.subject : "", files };
+    return { text, subject: typeof o.subject === "string" ? o.subject : "", files, ...(o.view === true ? { view: true } : {}) };
   } catch {
     return null;
   }
@@ -128,3 +128,15 @@ export function shareSummary(p: SharePayload): string {
 
 /** Files shared from another app go straight to "Send to" when at least one phone or PC is connected. Text and links keep the usual menu. */
 export const picksDeviceFirst = (p: SharePayload, devices: number): boolean => p.files.length > 0 && devices > 0;
+
+export type OpenRoute = "viewer" | "music" | "notes" | "share";
+const NOTE_NAME = /\.(enex|md|markdown|html?|txt)$/i;
+/** What "Open with Diablo" does with one file. Pictures and videos open in the viewer, music in the player, note files start an import; everything else shows the usual share choices. */
+export function routeOpened(f: SharedFile): OpenRoute {
+  const n = f.name.toLowerCase();
+  if (NOTE_NAME.test(n) || /\.zip$/.test(n)) return "notes";
+  if (f.mime.startsWith("image/") || /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/.test(n)) return "viewer";
+  if (f.mime.startsWith("video/") || /\.(mp4|mkv|webm|3gp|mov|avi|m4v)$/.test(n)) return "viewer";
+  if (f.mime.startsWith("audio/") || /\.(mp3|m4a|aac|wav|ogg|opus|flac|amr)$/.test(n)) return "music";
+  return "share";
+}

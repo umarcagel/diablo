@@ -18,6 +18,7 @@ import { clampSeek, clock, isWide } from "@/shared/viewer-logic";
 export type ViewItem = { path: string; name: string };
 
 function uriFor(path: string): string {
+  if (/^(file|content):\/\//.test(path)) return path; // opened from another app
   const abs = absolutePath(path);
   return abs ? `file://${abs}` : "";
 }
@@ -241,10 +242,11 @@ type ViewerProps = {
   items: ViewItem[];
   index: number;
   onClose: () => void;
-  onShare: (path: string) => void;
+  onShare?: (path: string) => void;
   onSend?: (path: string) => void;
-  onOpenOther: (path: string) => void;
-  onDelete: (path: string) => void;
+  onOpenOther?: (path: string) => void;
+  /** Left out for a file that came from another app: Diablo never deletes someone else's file. */
+  onDelete?: (path: string) => void;
 };
 
 function ViewerBody({
@@ -452,19 +454,27 @@ function ViewerBody({
               <Text style={styles.actText}>Listen only</Text>
             </Pressable>
           ) : null}
-          <Pressable accessibilityRole="button" onPress={act(() => cur && onShare(cur.path))} style={styles.menuRow}>
-            <MaterialIcons name="share" size={20} color="#FFFFFF" />
-            <Text style={styles.actText}>Share</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={act(() => cur && onOpenOther(cur.path))} style={styles.menuRow}>
-            <MaterialIcons name="open-in-new" size={20} color="#FFFFFF" />
-            <Text style={styles.actText}>Open in another app</Text>
-          </Pressable>
-          <View style={styles.menuLine} />
-          <Pressable accessibilityRole="button" onPress={act(() => cur && onDelete(cur.path))} style={styles.menuRow}>
-            <MaterialIcons name="delete-outline" size={20} color="#FFFFFF" />
-            <Text style={styles.actText}>Delete…</Text>
-          </Pressable>
+          {onShare ? (
+            <Pressable accessibilityRole="button" onPress={act(() => cur && onShare(cur.path))} style={styles.menuRow}>
+              <MaterialIcons name="share" size={20} color="#FFFFFF" />
+              <Text style={styles.actText}>Share</Text>
+            </Pressable>
+          ) : null}
+          {onOpenOther ? (
+            <Pressable accessibilityRole="button" onPress={act(() => cur && onOpenOther(cur.path))} style={styles.menuRow}>
+              <MaterialIcons name="open-in-new" size={20} color="#FFFFFF" />
+              <Text style={styles.actText}>Open in another app</Text>
+            </Pressable>
+          ) : null}
+          {onDelete ? (
+            <>
+              <View style={styles.menuLine} />
+              <Pressable accessibilityRole="button" onPress={act(() => cur && onDelete(cur.path))} style={styles.menuRow}>
+                <MaterialIcons name="delete-outline" size={20} color="#FFFFFF" />
+                <Text style={styles.actText}>Delete…</Text>
+              </Pressable>
+            </>
+          ) : null}
         </View>
       ) : null}
     </View>

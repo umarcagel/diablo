@@ -773,5 +773,12 @@
     "title": "Import notes",
     "says": "Imports Evernote, Markdown, HTML, text and zip files as notes. Tap the file in Files.",
     "covers": []
+  },
+  {
+    "id": "p-openwith",
+    "on": "phone",
+    "title": "Open with Diablo",
+    "says": "Diablo shows in Open with for pictures, videos, music and note files in other apps.",
+    "covers": []
   }
 ]
