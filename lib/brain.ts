@@ -1,5 +1,6 @@
 /** Diablo's own knowledge on this phone: stored privately, used before any AI provider is asked (see shared/brain). */
 import { feedback, learn, mergeFacts, parseFacts, prune, recall, shareable, stats, sureEnough, used, type Fact } from "../shared/brain/knowledge";
+import { noteFor } from "../shared/confidence";
 import { isGeneral } from "../shared/brain/private";
 import { emptyStudy, type StudyState } from "../shared/brain/study";
 import { kv } from "./storage";
@@ -11,6 +12,8 @@ const ON = "diablo.brain.on.v1";
 
 let cache: Fact[] | null = null;
 let lastServed: { id: string; at: number } | null = null;
+let lastQuestion: { q: string; at: number } | null = null;
+let skipUntil = 0;
 let dirty = false;
 
 export async function loadFacts(): Promise<Fact[]> {
@@ -46,12 +49,15 @@ export async function saveStudy(s: StudyState): Promise<void> {
 export async function brainAnswer(question: string): Promise<string | null> {
   try {
     if (!(await brainOn())) return null;
+    if (skipUntil > Date.now()) { skipUntil = 0; return null; } // "check that": ask again from scratch
     const facts = await loadFacts();
     const r = recall(facts, question);
     if (!sureEnough(r)) return null;
     lastServed = { id: r.fact.id, at: Date.now() };
+    lastQuestion = { q: question, at: Date.now() };
     await saveFacts(used(facts, r.fact.id));
-    return r.fact.a;
+    const note = noteFor(r.confidence);
+    return note ? `${r.fact.a}\n\n${note}` : r.fact.a;
   } catch { return null; }
 }
 
@@ -101,3 +107,12 @@ export async function mergeIncoming(incoming: unknown[]): Promise<number> {
 
 export const outgoing = async (limit = 80): Promise<Fact[]> => shareable(await loadFacts(), 0, limit);
 export { isGeneral };
+
+/** "Check that": the question Diablo just answered from memory, so it can be asked again with no memory. Null when there is none. */
+export function takeCheckable(): string | null {
+  if (!lastQuestion || Date.now() - lastQuestion.at > 10 * 60_000) return null;
+  const q = lastQuestion.q;
+  lastQuestion = null;
+  skipUntil = Date.now() + 60_000;
+  return q;
+}

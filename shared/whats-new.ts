@@ -3,6 +3,7 @@ export type Release = { version: string; title: string; items: string[] };
 export type InfoSection = { heading: string; lines: string[] };
 
 export const RELEASES: readonly Release[] = [
+  { version: "3.108.0", title: "Diablo says when it is only fairly sure", items: ["When Diablo answers from what it learned earlier and is only fairly sure, it says so under the answer.", "Say \"check that\" or \"are you sure?\" and Diablo asks an AI the same question again, from scratch."] },
   { version: "3.107.0", title: "How much Diablo does alone", items: ["Ask \"how much do you do alone?\" and Diablo tells you the share of your requests it handled without any AI model: all time, the last 7 days and today.", "The counts are tiny, kept for good and stay on your phone."] },
   { version: "3.106.0", title: "Diablo understands typos", items: ["Diablo now reads \"batery level\", \"flashligt on\" or \"tidy my donwloads\" as you meant them.", "Number words work too: \"brightness to fifty percent\".", "It only fixes a word when exactly one known word is close, and stays quiet otherwise."] },
   { version: "3.105.0", title: "Diablo follows the conversation", items: ["Say \"and tomorrow?\", \"what about Abuja?\", \"the same for Mary\" or \"again\" and Diablo understands what you mean from your last request.", "It remembers the last request for 15 minutes, in memory only."] },

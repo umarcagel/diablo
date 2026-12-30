@@ -868,8 +868,8 @@
   {
     "id": "p-alone",
     "on": "phone",
-    "title": "Independence",
-    "says": "Says how much it does alone.",
+    "title": "Independence and checks",
+    "says": "Says how much it does alone. Say check that to re-ask an AI.",
     "covers": [],
     "try": [
       "how much do you do alone"

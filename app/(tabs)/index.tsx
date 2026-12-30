@@ -22,7 +22,7 @@ import { recentVoiceDiagnostics } from "@/lib/voice/diagnostics";
 import { AlarmScreen } from "@/components/alarm-screen";
 import { runOffline, runPhone, OFFLINE_HINT } from "@/lib/offline-agent";
 import { recordLearning, tryShortcut } from "@/lib/learned";
-import { brainAnswer, brainFeedback, brainLearn } from "@/lib/brain";
+import { brainAnswer, brainFeedback, brainLearn, takeCheckable } from "@/lib/brain";
 import { ritual } from "@/lib/creator";
 import { applyCorrection, loadLessons } from "@/lib/corrections";
 import { loadLast, setSaid } from "@/lib/last-alarm";
@@ -118,6 +118,7 @@ import { playQueue } from "@/lib/music";
 import { runNoteImport } from "@/lib/note-import";
 import { routeOpened } from "@/shared/share";
 import { followUp } from "@/lib/conversation";
+import { parseCheckThat } from "@/shared/confidence";
 import { aloneReply, noteAI, noteTurn } from "@/lib/alone";
 import { isAloneQuestion } from "@/shared/alone";
 import { isImage, isPdf, linkIn, noteFromShare, picksDeviceFirst, taskTitleFromShare, type ShareAction, type SharePayload } from "@/shared/share";
@@ -984,6 +985,10 @@ export default function HomeScreen() {
       }
     }
     text = confirmHabit(text);
+    if (attachmentsRef.current.length === 0 && parseCheckThat(text)) {
+      const again = takeCheckable();
+      if (again) { addMessage("user", text, kind); setDraft(""); await runTurnInner(again, kind); return; }
+    }
     if (attachmentsRef.current.length === 0) text = followUp(text);
     if (attachmentsRef.current.length === 0) { void noteSaid(text); void learnPersonal(text); }
     const myTurn = turnId.current;
