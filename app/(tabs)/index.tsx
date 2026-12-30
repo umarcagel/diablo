@@ -42,6 +42,7 @@ import { evidenceMemoryLines } from "@/lib/evidence";
 import { findSolved } from "@/lib/solved";
 import { cutOffReply, isCutOffComplaint } from "@/shared/cutoff";
 import { tidyReply, weeklyTidyAsk } from "@/lib/backup-tidy";
+import { lessonsReply } from "@/lib/lessons-chat";
 import { storageHealth } from "@/lib/storage-health";
 import { isStorageQuestion } from "@/shared/storage-health";
 import { runThink, thinkSettingAnswer, thinkWanted } from "@/lib/think";
@@ -121,7 +122,7 @@ import { setPdfMakerOpener } from "@/lib/pdf-maker-events";
 import { LinkPanel } from "@/components/link-panel";
 import { QuickSend } from "@/components/quick-send";
 import { askReconnect } from "@/lib/reconnect-flow";
-import { aboutLines } from "@/shared/features";
+import { aboutLinesFor } from "@/shared/features";
 import { ensureLink, expandForSend, getConfig as getLinkConfig, hasLink, onKeyRequest, onPcCommand, onReconnect, onUpdateOffer, retryQueued, pullInbox as pullLinkInbox, syncPcSnapshot, takeTileRequest } from "@/lib/link";
 import { findApp, launchApp } from "@/lib/phone-actions";
 import { fileSizeOf } from "@/lib/link-extras";
@@ -1081,6 +1082,7 @@ export default function HomeScreen() {
         (isScoreCommand(text) ? await scoreAnswer() : null) ??
         (isCutOffComplaint(text) ? cutOffReply() : null) ??
         (await tidyReply(text)) ??
+        (await lessonsReply(text)) ??
         (isStorageQuestion(text) ? await storageHealth() : null) ??
         (await thinkSettingAnswer(text)) ??
         (isHardTestCommand(text) ? await startHardTest() : null) ??
@@ -1259,7 +1261,7 @@ export default function HomeScreen() {
           }
         }
       }
-      const memoryLines = priv ? [] : [...(await selectMemoryLines(kv, text).catch(() => [] as string[])), ...(await personalLines(text)), ...lessonLines(await loadLessons(kv)), ...(await usualLines()).slice(0, 2), ...(await evidenceMemoryLines(text)), ...(await materialLines(text))].slice(0, 16);
+      const memoryLines = priv ? [] : [...(await selectMemoryLines(kv, text).catch(() => [] as string[])), ...(await personalLines(text)), ...lessonLines(await loadLessons(kv), text), ...(await usualLines()).slice(0, 2), ...(await evidenceMemoryLines(text)), ...(await materialLines(text))].slice(0, 16);
       const history = toWireHistory(priv ? [userMessage] : historyFor(messagesRef.current, userMessage));
       const doc = !priv ? docChatRef.current : null;
       let sendAtts = atts;
@@ -1314,7 +1316,7 @@ export default function HomeScreen() {
         memoryLines,
         allowedTools: priv ? [] : allowedToolsFor(settingsRef.current.enabledSkills),
         skillLines: priv ? [] : skillPrompt(settingsRef.current.enabledSkills),
-        aboutLines: priv ? [] : aboutLines({ here: "phone", paired: hasLink() && getLinkConfig().peers.length > 0 }),
+        aboutLines: priv ? [] : aboutLinesFor({ here: "phone", paired: hasLink() && getLinkConfig().peers.length > 0, text }),
         personaLines: priv ? [] : [primeDirectiveLine(), ...instructionLine(settingsRef.current.customInstructions), ...personaPromptLines(settingsRef.current.personaStyle, settingsRef.current.personaAddress, lastAssistantReply())],
         onProgress: (p) => (touchTurn.current?.(), narrateStep(p), setProgress(p.phase === "tool" ? `${p.label}…` : waitingLine(settingsRef.current.personaStyle, settingsRef.current.personaAddress))),
       }).finally(stopNarration);

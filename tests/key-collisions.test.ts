@@ -13,7 +13,7 @@ for (const f of [...walk("lib"), ...walk("shared"), ...walk("app"), ...walk("com
   for (const m of readFileSync(f, "utf8").matchAll(/const [A-Za-z_]+\s*(?::\s*string)?\s*=\s*"(diablo\.[A-Za-z0-9._-]+)"/g)) found.set(m[1], [...(found.get(m[1]) ?? []), f]);
 }
 // The same data deliberately read by two files (checked by hand).
-const SAME_DATA = new Set(["diablo.shortcuts.v1", "diablo.habits.events.v1", "diablo.personal.v1", "diablo.chats.index.v1"]);
+const SAME_DATA = new Set(["diablo.shortcuts.v1", "diablo.habits.events.v1", "diablo.personal.v1", "diablo.chats.index.v1", "diablo.lessons.v1"]);
 const clash = [...found].filter(([k, files]) => new Set(files).size > 1 && !SAME_DATA.has(k));
 ok(clash.length === 0, "no storage key is shared by two files by accident" + (clash.length ? ": " + clash.map(([k, f]) => `${k} (${f.join(", ")})`).join("; ") : ""));
 

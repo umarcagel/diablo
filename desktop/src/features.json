@@ -1,372 +1,380 @@
 [
- {
-  "id": "p-web",
-  "on": "phone",
-  "title": "Web search",
-  "says": "Look things up online: news, facts, prices, how-tos.",
-  "covers": [
-   "skill:web"
-  ]
- },
- {
-  "id": "p-browser",
-  "on": "phone",
-  "title": "Browser",
-  "says": "Diablo's own browser: open sites, read pages, click, type, fill forms, compare prices (you can watch and take over).",
-  "covers": [
-   "skill:browser"
-  ,
-      "menu:browser"]
- },
- {
-  "id": "p-notes",
-  "on": "phone",
-  "title": "Notes",
-  "says": "Save, read, change and search notes by voice; copied to Google Drive when connected.",
-  "covers": [
-   "skill:notes"
-  ,
-      "menu:notes"]
- },
- {
-  "id": "p-tasks",
-  "on": "phone",
-  "title": "Tasks and reminders",
-  "says": "Keep tasks, remind daily until done, triage and pause reminders.",
-  "covers": [
-   "skill:reminders",
-   "skill:shopping",
-   "skill:planning",
-   "skill:travel",
-   "skill:followup"
-  ,
-      "menu:inbox"]
- },
- {
-  "id": "p-reader",
-  "on": "phone",
-  "title": "Read aloud",
-  "says": "Read PDFs, articles and notes aloud, even with the screen off.",
-  "covers": [
-   "skill:reader"
-  ]
- },
- {
-  "id": "p-howto",
-  "on": "phone",
-  "title": "Android help",
-  "says": "Explain how to do things on an Android phone.",
-  "covers": [
-   "skill:android"
-  ]
- },
- {
-  "id": "p-phone",
-  "on": "phone",
-  "title": "Calls, texts, apps, navigation",
-  "says": "Open the dialer or a text for a contact, open apps, start navigation (you approve each).",
-  "covers": [
-   "skill:phone",
-   "skill:people"
-  ,
-      "menu:people"]
- },
- {
-  "id": "p-settings",
-  "on": "phone",
-  "title": "Phone settings",
-  "says": "Check battery and storage; change brightness, volume, do not disturb, flashlight, screen timeout; open settings screens.",
-  "covers": [
-   "skill:phone_settings"
-  ]
- },
- {
-  "id": "p-files",
-  "on": "phone",
-  "title": "Files",
-  "says": "Browse, find, share, rename, copy, move, zip and unzip files, free up space, tidy Downloads, search inside documents. Only deleting asks first.",
-  "try": ["open my files"],
+  {
+    "id": "p-web",
+    "on": "phone",
+    "title": "Web search",
+    "says": "Look things up online: news, facts, prices, how-tos.",
     "covers": [
-   "skill:files"
-  ,
-      "menu:files"]
- },
- {
-  "id": "p-pdf",
-  "on": "phone",
-  "title": "PDF tools",
-  "says": "Add page numbers, make a PDF from pictures or text, turn a PDF into pictures.",
-  "covers": [
-   "skill:pdf"
-  ]
- },
- {
-  "id": "p-google",
-  "on": "phone",
-  "title": "Google Drive",
-  "says": "Find, read, create and change Drive, Docs and Sheets files; back up chats.",
-  "covers": [
-   "skill:google"
-  ,
-      "menu:google"]
- },
- {
-  "id": "p-guardian",
-  "on": "phone",
-  "title": "Security watch",
-  "says": "Check apps for risk, watch for new risky apps, report memory, battery, heat, storage, screen time.",
-  "covers": [
-   "skill:guardian"
-  ,
-      "menu:security"]
- },
- {
-  "id": "p-video",
-  "on": "phone",
-  "title": "Videos",
-  "says": "Watch a video or YouTube link you share and answer questions about it.",
-  "covers": [
-   "skill:video"
-  ,
+      "skill:web"
+    ]
+  },
+  {
+    "id": "p-browser",
+    "on": "phone",
+    "title": "Browser",
+    "says": "Diablo's own browser: open sites, read pages, click, type, fill forms, compare prices (you can watch and take over).",
+    "covers": [
+      "skill:browser",
+      "menu:browser"
+    ]
+  },
+  {
+    "id": "p-notes",
+    "on": "phone",
+    "title": "Notes",
+    "says": "Save, read, change and search notes by voice; copied to Google Drive when connected.",
+    "covers": [
+      "skill:notes",
+      "menu:notes"
+    ]
+  },
+  {
+    "id": "p-tasks",
+    "on": "phone",
+    "title": "Tasks and reminders",
+    "says": "Keep tasks, remind daily until done, triage and pause reminders.",
+    "covers": [
+      "skill:reminders",
+      "skill:shopping",
+      "skill:planning",
+      "skill:travel",
+      "skill:followup",
+      "menu:inbox"
+    ]
+  },
+  {
+    "id": "p-reader",
+    "on": "phone",
+    "title": "Read aloud",
+    "says": "Read PDFs, articles and notes aloud, even with the screen off.",
+    "covers": [
+      "skill:reader"
+    ]
+  },
+  {
+    "id": "p-howto",
+    "on": "phone",
+    "title": "Android help",
+    "says": "Explain how to do things on an Android phone.",
+    "covers": [
+      "skill:android"
+    ]
+  },
+  {
+    "id": "p-phone",
+    "on": "phone",
+    "title": "Calls, texts, apps, navigation",
+    "says": "Open the dialer or a text for a contact, open apps, start navigation (you approve each).",
+    "covers": [
+      "skill:phone",
+      "skill:people",
+      "menu:people"
+    ]
+  },
+  {
+    "id": "p-settings",
+    "on": "phone",
+    "title": "Phone settings",
+    "says": "Check battery and storage; change brightness, volume, do not disturb, flashlight, screen timeout; open settings screens.",
+    "covers": [
+      "skill:phone_settings"
+    ]
+  },
+  {
+    "id": "p-files",
+    "on": "phone",
+    "title": "Files",
+    "says": "Browse, find, share, rename, copy, move, zip and unzip files, free up space, tidy Downloads, search inside documents. Only deleting asks first.",
+    "try": [
+      "open my files"
+    ],
+    "covers": [
+      "skill:files",
+      "menu:files"
+    ]
+  },
+  {
+    "id": "p-pdf",
+    "on": "phone",
+    "title": "PDF tools",
+    "says": "Add page numbers, make a PDF from pictures or text, turn a PDF into pictures.",
+    "covers": [
+      "skill:pdf"
+    ]
+  },
+  {
+    "id": "p-google",
+    "on": "phone",
+    "title": "Google Drive",
+    "says": "Find, read, create and change Drive, Docs and Sheets files; back up chats.",
+    "covers": [
+      "skill:google",
+      "menu:google"
+    ]
+  },
+  {
+    "id": "p-guardian",
+    "on": "phone",
+    "title": "Security watch",
+    "says": "Check apps for risk, watch for new risky apps, report memory, battery, heat, storage, screen time.",
+    "covers": [
+      "skill:guardian",
+      "menu:security"
+    ]
+  },
+  {
+    "id": "p-video",
+    "on": "phone",
+    "title": "Videos",
+    "says": "Watch a video or YouTube link you share and answer questions about it.",
+    "covers": [
+      "skill:video",
       "menu:videos",
-      "menu:saved"]
- },
- {
-  "id": "p-reports",
-  "on": "phone",
-  "title": "Reports",
-  "says": "Turn findings into a PDF, Excel or CSV file to keep or share.",
-  "covers": [
-   "skill:reports"
-  ]
- },
- {
-  "id": "p-memory",
-  "on": "phone",
-  "title": "Memory",
-  "says": "Remember, recall and forget things you ask it to.",
-  "covers": [
-   "skill:memory"
-  ]
- },
- {
-  "id": "p-alarms",
-  "on": "phone",
-  "title": "Alarms and timers",
-  "says": "Set talking alarms and timers, with snooze limits.",
-  "covers": [
+      "menu:saved"
+    ]
+  },
+  {
+    "id": "p-reports",
+    "on": "phone",
+    "title": "Reports",
+    "says": "Turn findings into a PDF, Excel or CSV file to keep or share.",
+    "covers": [
+      "skill:reports"
+    ]
+  },
+  {
+    "id": "p-memory",
+    "on": "phone",
+    "title": "Memory",
+    "says": "Remember, recall and forget things you ask it to.",
+    "covers": [
+      "skill:memory"
+    ]
+  },
+  {
+    "id": "p-alarms",
+    "on": "phone",
+    "title": "Alarms and timers",
+    "says": "Set talking alarms and timers, with snooze limits.",
+    "covers": [
       "menu:alarms"
     ]
- },
- {
-  "id": "p-lock",
-  "on": "phone",
-  "title": "App lock",
-  "says": "Lock the app and single notes with fingerprint or PIN.",
-  "covers": []
- },
- {
-  "id": "p-share",
-  "on": "phone",
-  "title": "Share to Diablo",
-  "says": "Share any file from any app to Diablo, then pick which device gets it.",
-  "covers": []
- },
- {
-  "id": "l-phones",
-  "on": "link",
-  "title": "Other phones",
-  "says": "Put files and text on the other paired phone, make it ring, see its battery and whether it is online, browse its files.",
-  "try": ["ring my other phone"],
+  },
+  {
+    "id": "p-lock",
+    "on": "phone",
+    "title": "App lock",
+    "says": "Lock the app and single notes with fingerprint or PIN.",
+    "covers": []
+  },
+  {
+    "id": "p-share",
+    "on": "phone",
+    "title": "Share to Diablo",
+    "says": "Share any file from any app to Diablo, then pick which device gets it.",
+    "covers": []
+  },
+  {
+    "id": "l-phones",
+    "on": "link",
+    "title": "Other phones",
+    "says": "Put files and text on the other paired phone, make it ring, see its battery and whether it is online, browse its files.",
+    "try": [
+      "ring my other phone"
+    ],
     "covers": [
-   "skill:phone-link",
-   "tool:share_to_phone",
-   "tool:share_text_to_phone",
-   "tool:ring_other_phone"
-  ,
-      "menu:devices"]
- },
- {
-  "id": "l-pc-do",
-  "on": "link",
-  "title": "Tell the PC what to do",
-  "says": "From the phone, ask the paired Windows PC to open an app, folder or website, change the volume, lock, sleep, shut down, restart, or find a file (the PC must allow it; shut down and sleep are confirmed on the PC).",
-  "covers": [
-   "skill:pc-control",
-   "tool:pc_do"
-  ]
- },
- {
-  "id": "l-pc-remote",
-  "on": "link",
-  "title": "PC mouse, keyboard and screen",
-  "says": "Use the phone as a touchpad, keyboard and remote, and see the PC screen full-size to tap and click (the PC must switch it on).",
-  "covers": []
- },
- {
-  "id": "l-pc-files",
-  "on": "link",
-  "title": "Files between devices",
-  "says": "Send files and folders between phones and the PC, browse a device's files, auto-send new screenshots and photos, notes and tasks shared with the PC.",
-  "covers": []
- },
- {
-  "id": "l-always",
-  "on": "link",
-  "title": "Always connected",
-  "says": "Paired devices stay connected by themselves and find each other again after Wi-Fi or hotspot changes.",
-  "covers": []
- },
- {
-  "id": "c-apps",
-  "on": "pc",
-  "title": "Apps and windows",
-  "says": "Open or close an app, see what is open, snap windows, show the desktop.",
-  "covers": [
-   "pc:open_app",
-   "pc:list_apps",
-   "pc:window",
-   "pc:close_app"
-  ]
- },
- {
-  "id": "c-files",
-  "on": "pc",
-  "title": "Files",
-  "says": "Find a file by name or words inside, open it, show it in its folder, move or rename many files, sort a folder by type, zip a folder, move files to the Recycle Bin (with undo).",
-  "covers": [
-   "pc:find_files",
-   "pc:open_file",
-   "pc:show_file",
-   "pc:move_files",
-   "pc:rename_files",
-   "pc:organize_folder",
-   "pc:zip_folder",
-   "pc:delete_to_bin"
-  ]
- },
- {
-  "id": "c-web",
-  "on": "pc",
-  "title": "Web",
-  "says": "Open a website or search the web.",
-  "covers": [
-   "pc:open_site",
-   "pc:web_search"
-  ]
- },
- {
-  "id": "c-system",
-  "on": "pc",
-  "title": "System",
-  "says": "Battery, free space, memory, Wi-Fi, volume, lock, screenshot, clipboard, power (shut down and restart ask first).",
-  "covers": [
-   "pc:system_info",
-   "pc:volume",
-   "pc:lock_pc",
-   "pc:screenshot",
-   "pc:clipboard_get",
-   "pc:clipboard_set",
-   "pc:power"
-  ]
- },
- {
-  "id": "c-docs",
-  "on": "pc",
-  "title": "Documents",
-  "says": "Read a text, Word or PDF file and summarise it; type text into the window you were using.",
-  "covers": [
-   "pc:summarize_file",
-   "pc:type_text"
-  ]
- },
- {
-  "id": "c-phones",
-  "on": "pc",
-  "title": "Your phones",
-  "says": "Send files to a paired phone, make it ring, and say whether each phone is online and its battery.",
-  "covers": [
-   "pc:send_to_phone",
-   "pc:ring_phone",
-   "pc:phone_status"
-  ]
- },
- {
-  "id": "c-search",
-  "on": "pc",
-  "title": "Search",
-  "says": "Search files, the text inside them, and the phones' notes and tasks.",
-  "covers": []
- },
- {
-  "id": "c-chats",
-  "on": "pc",
-  "title": "Chats",
-  "says": "Chats are saved on the PC; the history icon reopens earlier ones.",
-  "covers": []
- },
- {
-  "id": "c-night",
-  "on": "pc",
-  "title": "Night jobs and protection",
-  "says": "Optional nightly tidy of Downloads, a morning report, and a PC protection check.",
-  "covers": []
- },
- {
-  "id": "c-night-shift",
-  "on": "pc",
-  "title": "Night shift",
-  "says": "From midnight to 5 AM (at least three passes) the PC copies everything your phones share, videos first, exactly as they are (when the phone battery is at least 30%), skips duplicates and keeps a checked list of what is safe on the PC.",
-  "covers": []
- },
- {
-  "id": "p-free",
-  "on": "phone",
-  "title": "Free my phone",
-  "says": "Removes big videos from the phone once they are safely on the PC, with a 7-day recycle folder.",
-  "covers": []
- },
- {
-  "id": "l-search-all",
-  "on": "link",
-  "title": "Search from any device",
-  "says": "The phone can search the PC's shared files and the notes and tasks of all paired phones, and the PC searches its files plus the phones' notes.",
-  "try": ["search my notes for solar"],
+      "skill:phone-link",
+      "tool:share_to_phone",
+      "tool:share_text_to_phone",
+      "tool:ring_other_phone",
+      "menu:devices"
+    ]
+  },
+  {
+    "id": "l-pc-do",
+    "on": "link",
+    "title": "Tell the PC what to do",
+    "says": "From the phone, ask the paired Windows PC to open an app, folder or website, change the volume, lock, sleep, shut down, restart, or find a file (the PC must allow it; shut down and sleep are confirmed on the PC).",
+    "covers": [
+      "skill:pc-control",
+      "tool:pc_do"
+    ]
+  },
+  {
+    "id": "l-pc-remote",
+    "on": "link",
+    "title": "PC mouse, keyboard and screen",
+    "says": "Use the phone as a touchpad, keyboard and remote, and see the PC screen full-size to tap and click (the PC must switch it on).",
+    "covers": []
+  },
+  {
+    "id": "l-pc-files",
+    "on": "link",
+    "title": "Files between devices",
+    "says": "Send files and folders between phones and the PC, browse a device's files, auto-send new screenshots and photos, notes and tasks shared with the PC.",
+    "covers": []
+  },
+  {
+    "id": "l-always",
+    "on": "link",
+    "title": "Always connected",
+    "says": "Paired devices stay connected by themselves and find each other again after Wi-Fi or hotspot changes.",
+    "covers": []
+  },
+  {
+    "id": "c-apps",
+    "on": "pc",
+    "title": "Apps and windows",
+    "says": "Open or close an app, see what is open, snap windows, show the desktop.",
+    "covers": [
+      "pc:open_app",
+      "pc:list_apps",
+      "pc:window",
+      "pc:close_app"
+    ]
+  },
+  {
+    "id": "c-files",
+    "on": "pc",
+    "title": "Files",
+    "says": "Find a file by name or words inside, open it, show it in its folder, move or rename many files, sort a folder by type, zip a folder, move files to the Recycle Bin (with undo).",
+    "covers": [
+      "pc:find_files",
+      "pc:open_file",
+      "pc:show_file",
+      "pc:move_files",
+      "pc:rename_files",
+      "pc:organize_folder",
+      "pc:zip_folder",
+      "pc:delete_to_bin"
+    ]
+  },
+  {
+    "id": "c-web",
+    "on": "pc",
+    "title": "Web",
+    "says": "Open a website or search the web.",
+    "covers": [
+      "pc:open_site",
+      "pc:web_search"
+    ]
+  },
+  {
+    "id": "c-system",
+    "on": "pc",
+    "title": "System",
+    "says": "Battery, free space, memory, Wi-Fi, volume, lock, screenshot, clipboard, power (shut down and restart ask first).",
+    "covers": [
+      "pc:system_info",
+      "pc:volume",
+      "pc:lock_pc",
+      "pc:screenshot",
+      "pc:clipboard_get",
+      "pc:clipboard_set",
+      "pc:power"
+    ]
+  },
+  {
+    "id": "c-docs",
+    "on": "pc",
+    "title": "Documents",
+    "says": "Read a text, Word or PDF file and summarise it; type text into the window you were using.",
+    "covers": [
+      "pc:summarize_file",
+      "pc:type_text"
+    ]
+  },
+  {
+    "id": "c-phones",
+    "on": "pc",
+    "title": "Your phones",
+    "says": "Send files to a paired phone, make it ring, and say whether each phone is online and its battery.",
+    "covers": [
+      "pc:send_to_phone",
+      "pc:ring_phone",
+      "pc:phone_status"
+    ]
+  },
+  {
+    "id": "c-search",
+    "on": "pc",
+    "title": "Search",
+    "says": "Search files, the text inside them, and the phones' notes and tasks.",
+    "covers": []
+  },
+  {
+    "id": "c-chats",
+    "on": "pc",
+    "title": "Chats",
+    "says": "Chats are saved on the PC; the history icon reopens earlier ones.",
+    "covers": []
+  },
+  {
+    "id": "c-night",
+    "on": "pc",
+    "title": "Night jobs and protection",
+    "says": "Optional nightly tidy of Downloads, a morning report, and a PC protection check.",
+    "covers": []
+  },
+  {
+    "id": "c-night-shift",
+    "on": "pc",
+    "title": "Night shift",
+    "says": "From midnight to 5 AM (at least three passes) the PC copies everything your phones share, videos first, exactly as they are (when the phone battery is at least 30%), skips duplicates and keeps a checked list of what is safe on the PC.",
+    "covers": []
+  },
+  {
+    "id": "p-free",
+    "on": "phone",
+    "title": "Free my phone",
+    "says": "Removes big videos from the phone once they are safely on the PC, with a 7-day recycle folder.",
+    "covers": []
+  },
+  {
+    "id": "l-search-all",
+    "on": "link",
+    "title": "Search from any device",
+    "says": "The phone can search the PC's shared files and the notes and tasks of all paired phones, and the PC searches its files plus the phones' notes.",
+    "try": [
+      "search my notes for solar"
+    ],
     "covers": [
       "menu:search"
     ]
- },
- {
-  "id": "l-quiet",
-  "on": "link",
-  "title": "Shared quiet time",
-  "says": "One tap quiets every paired device (PC sound off, phones on do not disturb with alarms still ringing) and another wakes them.",
-  "covers": [
-   "pc:quiet_all",
-   "pc:wake_all",
-   "tool:quiet_devices"
-  ]
- },
- {
-  "id": "l-clipboard",
-  "on": "link",
-  "title": "Shared clipboard",
-  "says": "Text you copy on one device can be put on the clipboards of your other devices (off by default, switch it on), with a list of recent copies. Phone to PC works while Diablo is open on the phone.",
-  "covers": []
- },
- {
-  "id": "l-names",
-  "on": "link",
-  "title": "Device names",
-  "says": "Name your own phone or PC, and give any paired device your own nickname. Your nickname is shown first, then the owner's name, then the standard name; a hidden ID keeps devices apart.",
-  "covers": []
- },
- {
+  },
+  {
+    "id": "l-quiet",
+    "on": "link",
+    "title": "Shared quiet time",
+    "says": "One tap quiets every paired device (PC sound off, phones on do not disturb with alarms still ringing) and another wakes them.",
+    "covers": [
+      "pc:quiet_all",
+      "pc:wake_all",
+      "tool:quiet_devices"
+    ]
+  },
+  {
+    "id": "l-clipboard",
+    "on": "link",
+    "title": "Shared clipboard",
+    "says": "Text you copy on one device can be put on the clipboards of your other devices (off by default, switch it on), with a list of recent copies. Phone to PC works while Diablo is open on the phone.",
+    "covers": []
+  },
+  {
+    "id": "l-names",
+    "on": "link",
+    "title": "Device names",
+    "says": "Name your own phone or PC, and give any paired device your own nickname. Your nickname is shown first, then the owner's name, then the standard name; a hidden ID keeps devices apart.",
+    "covers": []
+  },
+  {
     "id": "p-selftest",
     "on": "phone",
     "title": "Self-test",
     "says": "Say \"self-test\" and Diablo really tests its own skills and tells you what works and what needs attention; it also runs by itself every day, writes the result to the activity log and speaks up only if something fails.",
-    "try": ["run a self test"],
+    "try": [
+      "run a self test"
+    ],
     "covers": [
       "selftest"
     ]
@@ -376,8 +384,13 @@
     "on": "phone",
     "title": "Taught skills",
     "says": "Runs skill scripts (phrases plus steps like say, do, if, repeat, weather or wiki lookups; not real code, so no Python or JavaScript) that you or Diablo make with \"teach yourself ...\" or in Skills; anything that sends, deletes or calls asks first.",
-    "try": ["what skills did you make", "teach yourself to tell me a joke"],
-    "covers": ["menu:skills"],
+    "try": [
+      "what skills did you make",
+      "teach yourself to tell me a joke"
+    ],
+    "covers": [
+      "menu:skills"
+    ],
     "long": true
   },
   {
@@ -385,7 +398,9 @@
     "on": "phone",
     "title": "Skill sharing",
     "says": "Skills and lessons can be shared as signed files between your phones and with trusted Diablos.",
-    "try": ["share my skills"],
+    "try": [
+      "share my skills"
+    ],
     "covers": []
   },
   {
@@ -393,7 +408,10 @@
     "on": "phone",
     "title": "Weather, Wikipedia, definitions",
     "says": "Looks up weather, a Wikipedia summary or a word definition from approved sites.",
-    "try": ["weather in Lagos", "define serenity"],
+    "try": [
+      "weather in Lagos",
+      "define serenity"
+    ],
     "covers": []
   },
   {
@@ -401,29 +419,39 @@
     "on": "phone",
     "title": "Data use",
     "says": "Shows Wi-Fi and mobile data use by day, month, year and app, live speed on the status bar, widget and plan alerts; kept forever.",
-    "try": ["how much data did I use today"],
-    "covers": ["menu:datause"]
+    "try": [
+      "how much data did I use today"
+    ],
+    "covers": [
+      "menu:datause"
+    ]
   },
   {
     "id": "p-wifi",
     "on": "phone",
     "title": "Wi-Fi devices and Share Diablo",
     "says": "Lists the devices on your Wi-Fi and shares the installed Diablo app to another phone by QR, with no internet.",
-    "covers": ["menu:wifidevices"]
+    "covers": [
+      "menu:wifidevices"
+    ]
   },
   {
     "id": "p-builder",
     "on": "phone",
     "title": "Builder",
     "says": "Menu > Builder: Diablo writes small web apps (each in its own private GitHub repository) or changes to itself using an AI model, has GitHub check them and fixes failures; changes to Diablo only go in after your yes.",
-    "covers": ["menu:builder"]
+    "covers": [
+      "menu:builder"
+    ]
   },
   {
     "id": "p-starter",
     "on": "phone",
     "title": "Starter skills",
     "says": "Say 'add the starter skills' (or Menu > Skills > Add the starter skills): about 30 ready-made safe skills such as 'morning check', 'phone checkup', 'security scan', 'tidy and back up'. They only use things Diablo already does, can be paused or deleted, and a deleted one is never added back. When the AI writes a new skill it is shown the real list of abilities and examples.",
-    "try": ["add the starter skills"],
+    "try": [
+      "add the starter skills"
+    ],
     "covers": []
   },
   {
@@ -431,7 +459,11 @@
     "on": "phone",
     "title": "Daily summary",
     "says": "Every day from 12 noon Diablo shows a short summary of yesterday (counts of files, backups, alarms, AI use, data, problems) in the chat; it asks whether to read it aloud.",
-    "try": ["daily summary", "read yesterday's summary", "always read my daily summary"],
+    "try": [
+      "daily summary",
+      "read yesterday's summary",
+      "always read my daily summary"
+    ],
     "covers": []
   },
   {
@@ -439,8 +471,13 @@
     "on": "phone",
     "title": "Activity log",
     "says": "Records everything Diablo does, also with the app closed, until you clear it; search it in Menu, Activity.",
-    "try": ["what did I do today", "clear my activity except the last 7 days"],
-    "covers": ["menu:activity"]
+    "try": [
+      "what did I do today",
+      "clear my activity except the last 7 days"
+    ],
+    "covers": [
+      "menu:activity"
+    ]
   },
   {
     "id": "p-private",
@@ -454,7 +491,9 @@
     "on": "phone",
     "title": "Claude watch and scorecard",
     "says": "Reads Claude public pages daily, keeps a scorecard against Diablo and builds skills to fill gaps.",
-    "try": ["scorecard"],
+    "try": [
+      "scorecard"
+    ],
     "covers": []
   },
   {
@@ -462,14 +501,19 @@
     "on": "phone",
     "title": "Voice",
     "says": "Speech goes into the message box to edit before Send; conversation mode and spoken replies.",
-    "covers": ["menu:voice"]
+    "covers": [
+      "menu:voice"
+    ]
   },
   {
     "id": "p-offline",
     "on": "phone",
     "title": "Offline understanding",
     "says": "Understands common requests (time, battery, flashlight, volume, brightness, do not disturb) with no AI key.",
-    "try": ["what's the time", "how much battery is left"],
+    "try": [
+      "what's the time",
+      "how much battery is left"
+    ],
     "covers": []
   },
   {
@@ -477,7 +521,9 @@
     "on": "phone",
     "title": "Recipes",
     "says": "Say morning brief, end of day, tidy and back up, phone checkup or free up space to run a set of steps.",
-    "try": ["morning brief"],
+    "try": [
+      "morning brief"
+    ],
     "covers": []
   },
   {
@@ -492,110 +538,124 @@
     "on": "phone",
     "title": "AI providers and display",
     "says": "Pick AI providers, effort and text size in Menu, Model and Display.",
-    "covers": ["menu:model", "menu:effort", "menu:display", "menu:textsize"]
+    "covers": [
+      "menu:model",
+      "menu:effort",
+      "menu:display",
+      "menu:textsize"
+    ]
   },
   {
     "id": "p-chats",
     "on": "phone",
     "title": "Chats and workspace",
     "says": "Keeps your chats and a workspace for longer work.",
-    "covers": ["menu:chats", "menu:workspace"]
+    "covers": [
+      "menu:chats",
+      "menu:workspace"
+    ]
   },
   {
     "id": "p-about",
     "on": "phone",
     "title": "About and help",
     "says": "Shows what is new, the tester guide and the about page.",
-    "covers": ["menu:whatsnew", "menu:guide", "menu:about"]
+    "covers": [
+      "menu:whatsnew",
+      "menu:guide",
+      "menu:about"
+    ]
   },
   {
-  "id": "b-brain",
-  "on": "phone",
-  "title": "Diablo's own knowledge",
-  "says": "Keeps its own knowledge, learned from AI providers, its own study every 6 hours and your other devices, and answers without an AI key when sure. Answers start tentative and are confirmed when two sources agree. Cards, PINs, passwords and personal or time-sensitive things are never kept or shared. Switch and reset are in Data. It also studies by itself about every 6 hours with the app closed (a background job on the phone, using small general questions only) and learns from the answers when the app next opens. Diablos also teach each other over the internet: ways of saying a request (like 'wake me at {time}'), the extra phrasings it learned for things it already does, and small safe skills (only lists of things it already does, nothing that sends, deletes or calls, no names or places) are shared with every Diablo, never any of your data (notes, messages, files, names, places, keys); a lesson is shared as soon as one Diablo reports it, with no limits on how many (pioneering stage), and every phone re-tests each lesson before using it, checking for new ones every half hour; two switches in Data > Learning together turn receiving and sharing on or off (both on by default). It also understands many ways of saying simple requests (time, date, alarms list, battery, storage, recycle bin, duplicates, tidy, phone checks, flashlight, volume, brightness, do not disturb) with no AI and no internet, practises new phrasings every 6 hours, and stays quiet when unsure. Say 'test yourself' and Diablo checks its own notes, tasks, alarms, locked backup, AI keys and device links and lists only what is broken (it also does this weekly and speaks up only if something fails). Combined recipes work without the AI: 'morning brief', 'end of day', 'tidy and back up', 'phone checkup', 'free up space' (ask 'what recipes do you have'). When the AI answers something Diablo missed, Diablo learns that sentence; if you say no right after Diablo acts on its own reading, it never reads that sentence that way again; the weekly ideas note says how much it handled alone. Learned phrasings, corrections and routines are shared between your own devices, with the PC as hub. The backup password is typed twice and checked after saving, and Test a backup file checks a file without changing anything. Diablo learns and makes small skills (safe ones switch on and are reported in chat; ones that send, delete or call wait for your Allow), shares them between your devices, and can write one when you say teach yourself to. It answers weather, Wikipedia and word meanings from approved public sites, reads Claude's public pages daily to find gaps it can fill, and shows a Diablo versus Claude scorecard. Skills can be shared as signed files with anyone and are accepted only from keys you trust. Data meter: a status-bar speed number (on by default) and a Data use screen with Wi-Fi and mobile totals, plan alerts and per-app use on the phone, and speed and history on the PC; say \"how much data did I use today\". Wi-Fi devices lists who is on the Wi-Fi, and Share Diablo gives this installed app to another Android phone on the same Wi-Fi by QR code. Diablo PC can show the speed as its tray icon. The Activity log also records background work done while the app is closed (transfers, alarms, briefings, restarts, failures). Diablo also makes a locked backup in the background about twice a day with the app closed, keeps it on the phone and sends it to paired devices.",
-  "covers": []
- },
- {
-  "id": "b-habits",
-  "on": "phone",
-  "title": "Habits",
-  "says": "Diablo notices what you ask for again and again at about the same time of day (at least 3 days) and offers it around that time, once a day; say yes and it does it. Stays on the phone, never shared.",
-  "covers": []
- },
- {
-  "id": "b-local-ai",
-  "on": "pc",
-  "title": "Local AI on this PC (own engine)",
-  "says": "The PC has its own local AI engine (no Ollama), an optional download inside the Local AI page: nothing is downloaded until the person presses a button. The page first checks this PC (processor, memory, free memory, free disk, hard disk or SSD) and warns plainly if it will probably run badly, but never blocks the download. Models are listed with size, what they are good for and how they fit this PC; downloads resume, can be stopped and models removed. With several models installed Diablo picks a small one for simple questions and a bigger one for hard ones. Diablo uses it as a helper when no online AI provider can be reached, in the PC chat and for the phones: a phone with no reachable AI asks the AI on the paired PC. It is slower and less clever than the online providers.",
-  "covers": []
- },
- {
-  "id": "b-notes-voice",
-  "on": "phone",
-  "title": "Speak into notes",
-  "says": "Speak into notes with the microphone, tap a line to edit it. In a note, tap the microphone and speak: the words are typed into the note at the cursor as you talk, in a new or an old note. Tap a line in a note to edit it right there, and long-press text to select and copy it. Notes can be marked Private (in a note's menu, or long-press notes in the list to tick many and tap the shield): a private note stays on this phone only, is never sent to any AI, shared, synced to Drive or other devices, and is included in every backup.",
-  "covers": []
- },
- {
-  "id": "b-corrections",
-  "on": "phone",
-  "title": "Corrections and learning from mistakes",
-  "says": "Changes the alarm just made when you correct yourself ('no, make it 3:41'), 'undo' puts it back, and learns lessons from corrections. When the person changes their mind right after setting an alarm or reminder (for example 'change it to 7 in the evening', 'I meant 8:15 pm', 'cancel that'), Diablo changes the alarm it just made straight away instead of ignoring it or adding a second one, and says so. Each correction becomes a lesson it remembers and gives the AI. Diablo understands many ways of asking for alarms and reminders, and every six hours it practises more phrasings with the AI keys: a second AI must agree before it learns one, and phrasings it still misses are kept as a list of gaps.",
-  "covers": []
- },
- {
-  "id": "b-self-review",
-  "on": "phone",
-  "title": "Screenshot self-review",
-  "says": "Reviews screenshots you take of Diablo and keeps a bug report. Screenshots you take of Diablo itself (named after the app) are looked at about once a day, when the app is opened: the AI examines each picture for errors or things that look wrong, and Diablo keeps a short bug report with a likely cause and a suggested fix. Say 'show my bug report' to read and copy it, 'review my screenshots now' to look right away, or 'clear my bug report'. Diablo cannot change its own code; the report is for whoever maintains the app. Screenshots that look like they hold secrets are skipped.",
-  "covers": []
- },
- {
-  "id": "b-reports",
-  "on": "phone",
-  "title": "Reports, ideas and gentle suggestions",
-  "says": "Writes its own reports as notes and suggests things before you ask. Screenshot problems and a weekly ideas note go into the Diablo reports notebook, with the title announced in chat. It also shows one gentle suggestion (at most 3 a day, never changing anything by itself) when a task is due, a note is unfinished, or around the time you usually open a screen, then checks whether the guess came true and stops guessing what keeps missing. Diablo suggests; new features are built by whoever maintains the app. Diablo can also answer from its own material on the phone itself: 'what did I do today', 'when did I last send a file', 'search my notes for solar', and it hands the AI a few relevant lines from your notes, tasks and activity when you ask about your own things (never private notes, and nothing that looks private). The Activity page (phone) and the PC's recent activity record every file transfer and action and keep them until you clear them, with search on the phone; Diablo tells you when the log grows too big or slow, and you clear it by saying 'clear activity except the last 7 days', 'except the last 30 days' or 'clear all activity' (asking the PC 'show activity' lists it).",
-  "covers": [
+    "id": "b-brain",
+    "on": "phone",
+    "title": "Diablo's own knowledge",
+    "says": "Keeps its own knowledge, learned from AI providers, its own study every 6 hours and your other devices, and answers without an AI key when sure. Answers start tentative and are confirmed when two sources agree. Cards, PINs, passwords and personal or time-sensitive things are never kept or shared. Switch and reset are in Data. It also studies by itself about every 6 hours with the app closed (a background job on the phone, using small general questions only) and learns from the answers when the app next opens. Diablos also teach each other over the internet: ways of saying a request (like 'wake me at {time}'), the extra phrasings it learned for things it already does, and small safe skills (only lists of things it already does, nothing that sends, deletes or calls, no names or places) are shared with every Diablo, never any of your data (notes, messages, files, names, places, keys); a lesson is shared as soon as one Diablo reports it, with no limits on how many (pioneering stage), and every phone re-tests each lesson before using it, checking for new ones every half hour; two switches in Data > Learning together turn receiving and sharing on or off (both on by default). It also understands many ways of saying simple requests (time, date, alarms list, battery, storage, recycle bin, duplicates, tidy, phone checks, flashlight, volume, brightness, do not disturb) with no AI and no internet, practises new phrasings every 6 hours, and stays quiet when unsure. Say 'test yourself' and Diablo checks its own notes, tasks, alarms, locked backup, AI keys and device links and lists only what is broken (it also does this weekly and speaks up only if something fails). Combined recipes work without the AI: 'morning brief', 'end of day', 'tidy and back up', 'phone checkup', 'free up space' (ask 'what recipes do you have'). When the AI answers something Diablo missed, Diablo learns that sentence; if you say no right after Diablo acts on its own reading, it never reads that sentence that way again; the weekly ideas note says how much it handled alone. Learned phrasings, corrections and routines are shared between your own devices, with the PC as hub. The backup password is typed twice and checked after saving, and Test a backup file checks a file without changing anything. Diablo learns and makes small skills (safe ones switch on and are reported in chat; ones that send, delete or call wait for your Allow), shares them between your devices, and can write one when you say teach yourself to. It answers weather, Wikipedia and word meanings from approved public sites, reads Claude's public pages daily to find gaps it can fill, and shows a Diablo versus Claude scorecard. Skills can be shared as signed files with anyone and are accepted only from keys you trust. Data meter: a status-bar speed number (on by default) and a Data use screen with Wi-Fi and mobile totals, plan alerts and per-app use on the phone, and speed and history on the PC; say \"how much data did I use today\". Wi-Fi devices lists who is on the Wi-Fi, and Share Diablo gives this installed app to another Android phone on the same Wi-Fi by QR code. Diablo PC can show the speed as its tray icon. The Activity log also records background work done while the app is closed (transfers, alarms, briefings, restarts, failures). Diablo also makes a locked backup in the background about twice a day with the app closed, keeps it on the phone and sends it to paired devices.",
+    "covers": []
+  },
+  {
+    "id": "b-habits",
+    "on": "phone",
+    "title": "Habits",
+    "says": "Diablo notices what you ask for again and again at about the same time of day (at least 3 days) and offers it around that time, once a day; say yes and it does it. Stays on the phone, never shared.",
+    "covers": []
+  },
+  {
+    "id": "b-local-ai",
+    "on": "pc",
+    "title": "Local AI on this PC (own engine)",
+    "says": "The PC has its own local AI engine (no Ollama), an optional download inside the Local AI page: nothing is downloaded until the person presses a button. The page first checks this PC (processor, memory, free memory, free disk, hard disk or SSD) and warns plainly if it will probably run badly, but never blocks the download. Models are listed with size, what they are good for and how they fit this PC; downloads resume, can be stopped and models removed. With several models installed Diablo picks a small one for simple questions and a bigger one for hard ones. Diablo uses it as a helper when no online AI provider can be reached, in the PC chat and for the phones: a phone with no reachable AI asks the AI on the paired PC. It is slower and less clever than the online providers.",
+    "covers": []
+  },
+  {
+    "id": "b-notes-voice",
+    "on": "phone",
+    "title": "Speak into notes",
+    "says": "Speak into notes with the microphone, tap a line to edit it. In a note, tap the microphone and speak: the words are typed into the note at the cursor as you talk, in a new or an old note. Tap a line in a note to edit it right there, and long-press text to select and copy it. Notes can be marked Private (in a note's menu, or long-press notes in the list to tick many and tap the shield): a private note stays on this phone only, is never sent to any AI, shared, synced to Drive or other devices, and is included in every backup.",
+    "covers": []
+  },
+  {
+    "id": "b-corrections",
+    "on": "phone",
+    "title": "Corrections and learning from mistakes",
+    "says": "Changes the alarm just made when you correct yourself ('no, make it 3:41'), 'undo' puts it back, and learns lessons from corrections. When the person changes their mind right after setting an alarm or reminder (for example 'change it to 7 in the evening', 'I meant 8:15 pm', 'cancel that'), Diablo changes the alarm it just made straight away instead of ignoring it or adding a second one, and says so. Each correction becomes a lesson it remembers and gives the AI. Diablo understands many ways of asking for alarms and reminders, and every six hours it practises more phrasings with the AI keys: a second AI must agree before it learns one, and phrasings it still misses are kept as a list of gaps.",
+    "covers": []
+  },
+  {
+    "id": "b-self-review",
+    "on": "phone",
+    "title": "Screenshot self-review",
+    "says": "Reviews screenshots you take of Diablo and keeps a bug report. Screenshots you take of Diablo itself (named after the app) are looked at about once a day, when the app is opened: the AI examines each picture for errors or things that look wrong, and Diablo keeps a short bug report with a likely cause and a suggested fix. Say 'show my bug report' to read and copy it, 'review my screenshots now' to look right away, or 'clear my bug report'. Diablo cannot change its own code; the report is for whoever maintains the app. Screenshots that look like they hold secrets are skipped.",
+    "covers": []
+  },
+  {
+    "id": "b-reports",
+    "on": "phone",
+    "title": "Reports, ideas and gentle suggestions",
+    "says": "Writes its own reports as notes and suggests things before you ask. Screenshot problems and a weekly ideas note go into the Diablo reports notebook, with the title announced in chat. It also shows one gentle suggestion (at most 3 a day, never changing anything by itself) when a task is due, a note is unfinished, or around the time you usually open a screen, then checks whether the guess came true and stops guessing what keeps missing. Diablo suggests; new features are built by whoever maintains the app. Diablo can also answer from its own material on the phone itself: 'what did I do today', 'when did I last send a file', 'search my notes for solar', and it hands the AI a few relevant lines from your notes, tasks and activity when you ask about your own things (never private notes, and nothing that looks private). The Activity page (phone) and the PC's recent activity record every file transfer and action and keep them until you clear them, with search on the phone; Diablo tells you when the log grows too big or slow, and you clear it by saying 'clear activity except the last 7 days', 'except the last 30 days' or 'clear all activity' (asking the PC 'show activity' lists it).",
+    "covers": [
       "menu:scout",
       "menu:devnotes"
     ]
- },
- {
-  "id": "b-backup",
-  "on": "phone",
-  "title": "Back up everything Diablo knows",
-  "says": "Backs up everything Diablo knows. Locks its knowledge, habits, lessons, notes, chats and settings into one password-protected file (Data > Everything Diablo knows; 8+ character password) and about once a day sends a fresh locked copy to the paired PC and other phone (switchable); the PC keeps the newest 7 copies per phone and moves older ones to the Recycle Bin. On a new phone, Restore from a file with the password brings it all back without throwing anything away. A lost password cannot be recovered. Google sign-in and app lock are not included.",
-  "covers": [
+  },
+  {
+    "id": "b-backup",
+    "on": "phone",
+    "title": "Back up everything Diablo knows",
+    "says": "Backs up everything Diablo knows. Locks its knowledge, habits, lessons, notes, chats and settings into one password-protected file (Data > Everything Diablo knows; 8+ character password) and about once a day sends a fresh locked copy to the paired PC and other phone (switchable); the PC keeps the newest 7 copies per phone and moves older ones to the Recycle Bin. On a new phone, Restore from a file with the password brings it all back without throwing anything away. A lost password cannot be recovered. Google sign-in and app lock are not included.",
+    "covers": [
       "menu:data"
     ]
- },
- {
-  "id": "b-creator",
-  "on": "phone",
-  "title": "Knowing its creator",
-  "says": "Knows its creator. Diablo can recognise the person who made it through a private exchange that only that person can pass. It never describes or reveals how it works, and passing it grants no extra powers.",
-  "covers": []
- },
- {
-  "id": "b-personal",
-  "on": "phone",
-  "title": "What Diablo knows about you",
-  "says": "Remembers things you tell it about your life, on this phone only, and answers about them without any AI. Never shared with other devices, never sent for study.",
-  "covers": []
- },
- {
-  "id": "b-routines",
-  "on": "phone",
-  "title": "Routines",
-  "says": "When you do the same two to four things in the same order on at least three days, Diablo offers to save them as a routine (like 'morning routine'). Say yes to save it, then say 'run my morning routine' to do every step. 'What routines do I have' lists them and 'delete my morning routine' removes one, and 'pause my morning routine' or 'turn on my morning routine' switches it (also in Data > What Diablo taught itself). Around the time you usually do a routine, Diablo reminds you it is there. Stays on the phone.",
-  "covers": []
- },
+  },
+  {
+    "id": "b-creator",
+    "on": "phone",
+    "title": "Knowing its creator",
+    "says": "Knows its creator. Diablo can recognise the person who made it through a private exchange that only that person can pass. It never describes or reveals how it works, and passing it grants no extra powers.",
+    "covers": []
+  },
+  {
+    "id": "b-personal",
+    "on": "phone",
+    "title": "What Diablo knows about you",
+    "says": "Remembers things you tell it about your life, on this phone only, and answers about them without any AI. Never shared with other devices, never sent for study.",
+    "covers": []
+  },
+  {
+    "id": "b-routines",
+    "on": "phone",
+    "title": "Routines",
+    "says": "When you do the same two to four things in the same order on at least three days, Diablo offers to save them as a routine (like 'morning routine'). Say yes to save it, then say 'run my morning routine' to do every step. 'What routines do I have' lists them and 'delete my morning routine' removes one, and 'pause my morning routine' or 'turn on my morning routine' switches it (also in Data > What Diablo taught itself). Around the time you usually do a routine, Diablo reminds you it is there. Stays on the phone.",
+    "covers": []
+  },
   {
     "id": "p-pcdaily",
     "on": "pc",
     "title": "Daily summary (PC)",
     "says": "From noon the PC app shows yesterday's summary. From 12 noon the PC app shows a short summary of yesterday from its own activity log (files, Night shift, things done, problems). Counted by code, no AI. Close it with the x; ask 'daily summary' in the PC chat any time.",
-    "try": ["daily summary"],
+    "try": [
+      "daily summary"
+    ],
     "covers": []
   },
   {
@@ -617,7 +677,9 @@
     "on": "phone",
     "title": "Diablo's score",
     "says": "Say 'my score': Diablo's test score out of 100. Say 'my score' (or 'how smart are you'): Diablo marks itself on a fixed list of test sentences with no AI and no internet, shows the score out of 100, the change since last time, what it still gets wrong and the trend. It also takes the test every day with the self-test and flags a drop. Every result is kept for good.",
-    "try": ["show my score"],
+    "try": [
+      "show my score"
+    ],
     "covers": []
   },
   {
@@ -640,7 +702,9 @@
     "title": "Better memory",
     "says": "Ask what Diablo remembers about you. Say 'what do you know about me' or 'what do you remember about my sister': it lists the facts with the date you told it, and any older values (an old value is never thrown away). It now also remembers things you like. The list can grow without limit; the AI is given only the facts that matter for the question. Kept on this phone only. No AI is used to answer.",
     "long": false,
-    "try": ["what do you know about me"],
+    "try": [
+      "what do you know about me"
+    ],
     "covers": []
   },
   {
@@ -648,7 +712,9 @@
     "on": "phone",
     "title": "Big jobs in steps",
     "says": "Do several things in one go. Say 'do A, then B, then C' (or a numbered list, up to 8 steps). Diablo shows the plan and does the steps one after the other, each as if you had said it alone; things that need your yes still ask. Tap Stop to stop the plan; 'carry on with the job' finishes the rest. Finished and stopped jobs are kept for good. Plain markers only (then, after that, finally), no AI is used to split the plan.",
-    "try": ["set a timer for 10 minutes and then tell me the time"],
+    "try": [
+      "set a timer for 10 minutes and then tell me the time"
+    ],
     "covers": []
   },
   {
@@ -663,7 +729,9 @@
     "on": "phone",
     "title": "Thinking test",
     "says": "Say 'hard score'. About 30 fixed maths, logic and reading questions with checkable answers run in the background (a few cents of AI), comparing ways of answering. Say 'test your thinking' to run it and 'hard score' for the result. Every result is kept, and the test repeats weekly after the first run.",
-    "try": ["hard score"],
+    "try": [
+      "hard score"
+    ],
     "covers": []
   },
   {
@@ -671,7 +739,9 @@
     "on": "phone",
     "title": "Think hard",
     "says": "Hard questions get a careful method. Say 'think hard about ...' or just ask a hard maths, logic or reading question: Diablo plans, works sums out on its own exact calculator, solves, has the answer checked and corrects it (3 to 4 AI calls, so a little slower). Say 'turn off think hard' to stop it doing this by itself.",
-    "try": ["think hard about how many days are in 7 weeks plus 3 days"],
+    "try": [
+      "think hard about how many days are in 7 weeks plus 3 days"
+    ],
     "covers": []
   },
   {
@@ -679,7 +749,9 @@
     "on": "phone",
     "title": "Second opinion",
     "says": "A second AI checks hard answers. When you have two AI keys, a different AI answers the same hard question too: if they agree Diablo says so, if they differ a third check picks one or tells you it is unsure. Say 'get a second opinion on ...' for any question, or 'turn off second opinion'.",
-    "try": ["get a second opinion on whether 91 is a prime number"],
+    "try": [
+      "get a second opinion on whether 91 is a prime number"
+    ],
     "covers": []
   },
   {
@@ -757,7 +829,9 @@
     "on": "phone",
     "title": "Storage health",
     "says": "Ask for your storage health and Diablo shows what it uses for notes, memories, tasks and backups, and warns if space is low.",
-    "try": ["storage health"],
+    "try": [
+      "storage health"
+    ],
     "covers": []
   },
   {
@@ -779,6 +853,16 @@
     "on": "phone",
     "title": "Open with Diablo",
     "says": "Diablo shows in Open with for pictures, videos, music and note files in other apps.",
+    "covers": []
+  },
+  {
+    "id": "p-lessons",
+    "on": "phone",
+    "title": "Lessons",
+    "says": "Diablo keeps every correction you give it forever and uses the ones that fit your question. Say show my lessons.",
+    "try": [
+      "show my lessons"
+    ],
     "covers": []
   }
 ]

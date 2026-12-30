@@ -24,6 +24,7 @@ import { isSelfTestCommand } from "./selftest";
 import { parseSkillCmd } from "./taught-skills";
 import { parseWebCmd } from "./web-skills";
 import { isStorageQuestion } from "./storage-health";
+import { parseLessonCmd } from "./lessons-chat";
 
 export function routeOf(text: string, now = Date.now()): string | null {
   const t = String(text ?? "");
@@ -40,6 +41,7 @@ export function routeOf(text: string, now = Date.now()): string | null {
   if (matchRecipe(t)) return "recipe";
   if (parseP2pCmd(t)) return "p2p";
   if (isStorageQuestion(t)) return "storage";
+  if (parseLessonCmd(t)) return "lessons";
   if (parseDataQuestion(t)) return "data";
   if (isScorecardCommand(t)) return "scorecard";
   if (parseWebCmd(t)) return "web";

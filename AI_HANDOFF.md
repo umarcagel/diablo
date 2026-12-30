@@ -1184,3 +1184,9 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 
 ## 3.102.0 / Win 1.29.40 — Open with Diablo
 - app.config.ts: VIEW intent filter for image/video/audio/pdf/text/zip/xml/enex/octet-stream. Kotlin SharedIntent.take also reads ACTION_VIEW (data content:// or file://) and returns view:true; module OnNewIntent accepts it. JS: shared/share.ts routeOpened (viewer/music/notes/share); index.tsx takeShare handler opens FileViewer (onShare/onOpenOther/onDelete now optional, hidden for outside files), playQueue, or runNoteImport. viewer uriFor and music load accept file:// and content:// paths. PDFs and other types go to the SharePanel. Built, not tested; Kotlin only compiled by CI.
+
+## 3.103.0 — Permanent lessons, skills by relevance
+- `shared/relevance.ts` pure word matching. `shared/lessons.ts`: no MAX_LESSONS; `rankLessons`/`lessonLines` pick the lessons that fit the question.
+- `shared/lessons-chat.ts` + `lib/lessons-chat.ts`: "show my lessons", "forget lesson N" (confirm, copy kept in `diablo.lessons.removed.v1`).
+- `shared/features.ts` `aboutLinesFor` sends only the best-matching features (plus an area index) to the AI; broad asks get the full list.
+- Built, not tested on a phone.
