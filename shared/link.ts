@@ -93,7 +93,7 @@ export function mergeReceived(list: Received[], inbox: unknown): Received[] {
     for (const x of inbox as Array<Record<string, unknown>>) {
       if (!x || !KINDS.includes(x.kind as ReceivedKind)) continue;
       const ts = Number(x.ts) || Date.now();
-      add.push({ id: `${ts}-${add.length}-${list.length}`, ts, kind: x.kind as ReceivedKind, title: String(x.title ?? "").slice(0, 200), text: String(x.text ?? ""), path: String(x.path ?? ""), size: Number(x.size) || 0, from: String(x.from ?? ""), done: false });
+      add.push({ id: `${ts}-${add.length}-${list.length}`, ts, kind: x.kind as ReceivedKind, title: String(x.title ?? ""), text: String(x.text ?? ""), path: String(x.path ?? ""), size: Number(x.size) || 0, from: String(x.from ?? ""), done: false });
     }
   }
   return [...add.reverse(), ...list].slice(0, MAX_RECEIVED);
@@ -127,7 +127,7 @@ const ms = (x: Stamp | undefined): number => (typeof x === "number" ? x : x ? Da
 type SnapNote = { id?: string; title?: string; text: string; createdAt: Stamp; updatedAt?: Stamp; pinned?: boolean; deletedAt?: Stamp; erased?: boolean; locked?: boolean; private?: boolean; archivedAt?: Stamp };
 export type SnapAlarm = { id: string; hour: number; minute: number; label?: string; repeat?: string; enabled: boolean; at?: string };
 type SnapTask = { id?: string; title: string; done: boolean; due?: string; dueDate?: string; dropped?: boolean; createdAt: Stamp };
-/** What the PC page shows of the notes and tasks: no deleted items, newest first, capped so the file stays small. */
+/** What the PC page shows of the notes and tasks: no deleted items, newest first. Nothing is cut: every note and task goes across in full. */
 export function buildSnapshot(notes: SnapNote[], tasks: SnapTask[], now = Date.now(), extra: { alarms?: SnapAlarm[]; off?: boolean; cmds?: boolean } = {}): string {
   // Switched off on the phone: nothing is shared, and the phone refuses changes from computers.
   if (extra.off) return JSON.stringify({ at: now, off: true, cmds: !!extra.cmds, notes: [], tasks: [], alarms: [] });
@@ -135,13 +135,11 @@ export function buildSnapshot(notes: SnapNote[], tasks: SnapTask[], now = Date.n
   const n = notes
     .filter((x) => !x.deletedAt && !x.erased && !x.locked && !x.private && !x.archivedAt && (x.text || x.title))
     .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || at(b) - at(a))
-    .slice(0, 300)
-    .map((x) => ({ id: x.id ?? "", title: (x.title ?? "").slice(0, 200), text: x.text.slice(0, 12000), at: at(x) }));
+    .map((x) => ({ id: x.id ?? "", title: x.title ?? "", text: x.text, at: at(x) }));
   const t = tasks
     .filter((x) => !x.dropped && !x.done)
     .sort((a, b) => ms(b.createdAt) - ms(a.createdAt))
-    .slice(0, 300)
-    .map((x) => ({ id: x.id ?? "", title: x.title.slice(0, 300), done: false, due: x.dueDate ?? x.due ?? "" }));
+    .map((x) => ({ id: x.id ?? "", title: x.title, done: false, due: x.dueDate ?? x.due ?? "" }));
   const al = (extra.alarms ?? []).slice(0, 60).map((a) => ({ id: a.id, time: `${String(a.hour).padStart(2, "0")}:${String(a.minute).padStart(2, "0")}`, label: (a.label ?? "").slice(0, 120), repeat: a.repeat ?? "none", on: !!a.enabled, at: a.at ?? "" }));
   return JSON.stringify({ at: now, cmds: !!extra.cmds, notes: n, tasks: t, alarms: al });
 }

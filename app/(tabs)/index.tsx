@@ -197,7 +197,7 @@ type VoiceState = "idle" | "listening" | "processing" | "speaking" | "error";
 type MenuItem = "builder" | "datause" | "wifidevices" | "security" | "chats" | "search" | "scout" | "effort" | "textsize" | "inbox" | "notes" | "files" | "devnotes" | "videos" | "people" | "saved" | "display" | "whatsnew" | "guide" | "workspace" | "model" | "skills" | "browser" | "devices" | "google" | "voice" | "alarms" | "activity" | "data" | "about";
 
 const COMPOSER_MAX = 180;
-const MAX_RECORD_SECONDS = 60;
+const MAX_RECORD_SECONDS = 1200; // 20 minutes: only the size of the upload needs a stop
 const AUTO_SEND_SECONDS = 15;
 
 const stateCopy: Record<VoiceState, { label: string; detail: string }> = {
@@ -526,7 +526,7 @@ export default function HomeScreen() {
           void lib.fetchCaptions(r.video.id).then((t) => say(t.ok ? `Captions saved for “${r.video.title}”. Open Saved videos to ask about it.` : `${t.error} Open Saved videos and tap “Get text” if you want Gemini to write it.`));
         }
       } else if (action === "ask") {
-        setDraft(p.text.trim().slice(0, 4000));
+        setDraft(p.text.trim());
       } else if (action === "read") {
         const reader = await import("@/lib/reader");
         const link = linkIn(p.text);

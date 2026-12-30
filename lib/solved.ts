@@ -2,6 +2,7 @@
 import { addSolved, cleanSolved, feedback, reuse, reuseReply, type Learned, type Solved } from "../shared/solved";
 import { logActivity } from "./activity";
 import { kv } from "./storage";
+import { reportError } from "./report-error";
 
 const KEY = "diablo.solved.v1";
 
@@ -32,5 +33,5 @@ export async function rememberSolved(l: Learned): Promise<string | null> {
 }
 
 export async function solvedFeedback(id: string, mark: "good" | "bad"): Promise<void> {
-  try { await save(feedback(await loadSolved(), id, mark)); } catch { /* best effort */ }
+  try { await save(feedback(await loadSolved(), id, mark)); } catch (e) { reportError("solved", e); /* best effort */ }
 }

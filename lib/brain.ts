@@ -3,6 +3,7 @@ import { feedback, learn, mergeFacts, parseFacts, prune, recall, shareable, stat
 import { isGeneral } from "../shared/brain/private";
 import { emptyStudy, type StudyState } from "../shared/brain/study";
 import { kv } from "./storage";
+import { reportError } from "./report-error";
 
 const FACTS = "diablo.brain.facts.v1";
 const STUDY = "diablo.brain.study.v1";
@@ -21,7 +22,7 @@ export async function loadFacts(): Promise<Fact[]> {
 export async function saveFacts(list: Fact[]): Promise<void> {
   cache = list;
   dirty = true;
-  try { await kv.setItem(FACTS, JSON.stringify(list)); } catch { /* best effort */ }
+  try { await kv.setItem(FACTS, JSON.stringify(list)); } catch (e) { reportError("brain", e); /* best effort */ }
 }
 
 export const takeDirty = (): boolean => { const d = dirty; dirty = false; return d; };
@@ -31,14 +32,14 @@ export async function brainOn(): Promise<boolean> {
   try { return (await kv.getItem(ON)) !== "off"; } catch { return true; }
 }
 export async function setBrainOn(on: boolean): Promise<void> {
-  try { await kv.setItem(ON, on ? "on" : "off"); } catch { /* ignore */ }
+  try { await kv.setItem(ON, on ? "on" : "off"); } catch (e) { reportError("brain", e); /* ignore */ }
 }
 
 export async function loadStudy(): Promise<StudyState> {
   try { return { ...emptyStudy(), ...(JSON.parse((await kv.getItem(STUDY)) ?? "{}") as Partial<StudyState>) }; } catch { return emptyStudy(); }
 }
 export async function saveStudy(s: StudyState): Promise<void> {
-  try { await kv.setItem(STUDY, JSON.stringify(s)); } catch { /* best effort */ }
+  try { await kv.setItem(STUDY, JSON.stringify(s)); } catch (e) { reportError("brain", e); /* best effort */ }
 }
 
 /** Before asking an AI: answer from what Diablo already knows, when it is sure. Returns the answer or null. */
@@ -87,14 +88,14 @@ export async function brainStats(): Promise<{ total: number; confirmed: number; 
 export async function forgetBrain(): Promise<void> {
   cache = [];
   lastServed = null;
-  try { await kv.removeItem?.(FACTS); } catch { /* ignore */ }
-  try { await kv.setItem(FACTS, "[]"); } catch { /* ignore */ }
+  try { await kv.removeItem?.(FACTS); } catch (e) { reportError("brain", e); /* ignore */ }
+  try { await kv.setItem(FACTS, "[]"); } catch (e) { reportError("brain", e); /* ignore */ }
 }
 
 export async function mergeIncoming(incoming: unknown[]): Promise<number> {
   const facts = await loadFacts();
   const m = mergeFacts(facts, incoming as Fact[]);
-  if (m.added || m.changed) { cache = prune(m.facts); try { await kv.setItem(FACTS, JSON.stringify(cache)); } catch { /* ignore */ } }
+  if (m.added || m.changed) { cache = prune(m.facts); try { await kv.setItem(FACTS, JSON.stringify(cache)); } catch (e) { reportError("brain", e); /* ignore */ } }
   return m.added + m.changed;
 }
 

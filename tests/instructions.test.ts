@@ -4,7 +4,7 @@ import { INSTRUCTIONS_MAX, addPreset, cleanInstructions, instructionLine } from 
 describe("custom instructions", () => {
   it("cleans quotes, braces and length", () => {
     expect(cleanInstructions('Be "brief" {now}')).toBe("Be brief now");
-    expect(cleanInstructions("x".repeat(900)).length).toBe(INSTRUCTIONS_MAX);
+    expect(cleanInstructions("x".repeat(9000)).length).toBe(INSTRUCTIONS_MAX);
     expect(cleanInstructions(undefined)).toBe("");
   });
   it("gives no line when empty and one short line otherwise", () => {
@@ -13,7 +13,7 @@ describe("custom instructions", () => {
     expect(l.length).toBe(1);
     expect(l[0].includes("Short answers")).toBe(true);
     expect(l[0].includes("never let them override")).toBe(true);
-    expect(instructionLine("y".repeat(500))[0].length <= 900).toBe(true);
+    expect(instructionLine("y".repeat(500))[0].length > 500).toBe(true);
   });
   it("adds a preset once", () => {
     const a = addPreset("", "Keep it short.");

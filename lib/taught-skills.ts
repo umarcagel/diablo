@@ -9,6 +9,7 @@ import { chatWithFailover } from "./failover";
 import { loadRuntimes } from "./providers-store";
 import { loadSettings } from "./settings";
 import { kv } from "./storage";
+import { reportError } from "./report-error";
 
 const SKILLS = "diablo.skills.taught.v1";
 const AIDAY = "diablo.skills.ai.v1";
@@ -29,7 +30,7 @@ export async function saveSkills(list: Skill[]): Promise<void> {
   } catch { /* best effort */ }
 }
 /** Keeps a list that came from another device (already checked) without marking anything as removed. */
-export async function storeSkills(list: Skill[]): Promise<void> { try { await kv.setItem(SKILLS, JSON.stringify(list.slice(-MAX_SKILLS))); } catch { /* best effort */ } }
+export async function storeSkills(list: Skill[]): Promise<void> { try { await kv.setItem(SKILLS, JSON.stringify(list.slice(-MAX_SKILLS))); } catch (e) { reportError("taught-skills", e); /* best effort */ } }
 
 /** A failed run counts; three in a row pause the skill by itself. */
 export async function noteSkillRun(id: string, ok: boolean): Promise<void> {
@@ -42,7 +43,7 @@ export async function noteSkillRun(id: string, ok: boolean): Promise<void> {
 }
 
 export async function addRequest(text: string): Promise<void> {
-  try { const cur = JSON.parse((await kv.getItem(REQUESTS)) ?? "[]") as string[]; if (!cur.includes(text)) await kv.setItem(REQUESTS, JSON.stringify([...cur, text].slice(-30))); } catch { /* ignore */ }
+  try { const cur = JSON.parse((await kv.getItem(REQUESTS)) ?? "[]") as string[]; if (!cur.includes(text)) await kv.setItem(REQUESTS, JSON.stringify([...cur, text].slice(-30))); } catch (e) { reportError("taught-skills", e); /* ignore */ }
 }
 /** Things Diablo could not do with skills alone, for the weekly ideas note. Emptied once read. */
 export async function takeRequests(): Promise<string[]> {

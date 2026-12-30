@@ -5,8 +5,8 @@ export type Sketch = { w: number; h: number; strokes: Stroke[]; bg?: string };
 export type NoteAtt = { id: string; kind: AttKind; name: string; uri: string; mime: string; size: number; addedAt: string; text?: string; sketch?: Sketch; ms?: number };
 export type AttMap = Record<string, NoteAtt[]>;
 
-export const MAX_PER_NOTE = 30;
-export const MAX_FILE_BYTES = 40 * 1024 * 1024;
+export const MAX_PER_NOTE = 1_000_000;
+export const MAX_FILE_BYTES = 8 * 1024 * 1024 * 1024; // the file is only copied, so the phone's free space is the real limit
 export const MAX_STROKES = 100_000;
 
 export function kindOf(mime: string, name: string): AttKind {

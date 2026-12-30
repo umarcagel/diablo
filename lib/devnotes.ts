@@ -10,7 +10,7 @@ import { addNote, type KV } from "./storage/store";
 export type Loaded = { notes: Classified[]; total: number; read: number };
 
 const PAGE = 300;
-const MAX = 3000;
+const MAX = 3000; // first pass only; the loop keeps going until every note the phone reported is read
 
 export function canReadDeviceNotes(): boolean {
   try {
@@ -29,7 +29,7 @@ export function loadDeviceNotes(): { ok: true; data: Loaded } | { ok: false; err
     const all: DeviceNote[] = [];
     let total = 0;
     let read = 0;
-    for (let offset = 0; offset < MAX; offset += PAGE) {
+    for (let offset = 0; offset < Math.max(MAX, total); offset += PAGE) {
       const r = nativeJson("indexNotes", offset, PAGE, 1500);
       if (!r.ok) return { ok: false, error: r.error ?? "The notes could not be listed." };
       const items = (r.data?.items ?? []) as DeviceNote[];

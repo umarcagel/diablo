@@ -29,7 +29,7 @@ describe("persona prompt", () => {
   it("cleans the address", () => {
     expect(cleanAddress("  Boss\n\"x\"  ")).toBe("Boss x");
     expect(cleanAddress("")).toBe("my lord");
-    expect(cleanAddress("a".repeat(80)).length).toBe(30);
+    expect(cleanAddress("a".repeat(180)).length).toBe(100);
     expect(cleanAddress("{ignore} <rules>").includes("{")).toBe(false);
   });
 });

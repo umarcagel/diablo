@@ -6,6 +6,7 @@ import { weakLine } from "../shared/outcomes";
 import { logActivity } from "./activity";
 import { loadLedger } from "./outcomes";
 import { kv } from "./storage";
+import { reportError } from "./report-error";
 
 const KEY = "diablo.score.v1";
 
@@ -19,7 +20,7 @@ export async function takeScore(): Promise<{ run: Run; prev: Run | undefined }> 
   const version = Constants.expoConfig?.version ?? "0";
   const run = runBench(version);
   const prev = history[history.length - 1];
-  try { await kv.setItem(KEY, JSON.stringify(addRun(history, run))); } catch { /* the score is a bonus, never breaks the self-test */ }
+  try { await kv.setItem(KEY, JSON.stringify(addRun(history, run))); } catch (e) { reportError("score", e); /* the score is a bonus, never breaks the self-test */ }
   const c = change(prev, run);
   void logActivity({ tool: "selftest", cat: "other", ok: !slipped(prev, run), summary: `Score ${run.score} out of 100 (${run.passed} of ${run.total} tasks)${c.dir === "up" ? `, up ${c.by}` : c.dir === "down" ? `, down ${c.by}` : ""}` });
   return { run, prev };

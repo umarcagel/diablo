@@ -5,6 +5,7 @@ import { addLesson, dropLesson, parseLessons } from "../shared/lessons";
 import { createAlarm, loadAlarms, saveAlarms, type Scheduler } from "./alarm-store";
 import { loadLast, saveLast, snapOf, type Snap } from "./last-alarm";
 import type { KV } from "./storage/store";
+import { reportError } from "./report-error";
 
 const LESSONS = "diablo.lessons.v1";
 const pad = (n: number) => (n < 10 ? `0${n}` : String(n));
@@ -12,7 +13,7 @@ const dayOf = (iso?: string) => { if (!iso) return undefined; const d = new Date
 const labelOf = (a: { label?: string }) => (a.label ? ` for “${a.label}”` : "");
 
 export const loadLessons = async (kv: KV) => { try { return parseLessons(await kv.getItem(LESSONS)); } catch { return []; } };
-const saveLessons = async (kv: KV, l: ReturnType<typeof parseLessons>) => { try { await kv.setItem(LESSONS, JSON.stringify(l)); } catch { /* ignore */ } };
+const saveLessons = async (kv: KV, l: ReturnType<typeof parseLessons>) => { try { await kv.setItem(LESSONS, JSON.stringify(l)); } catch (e) { reportError("corrections", e); /* ignore */ } };
 
 async function remove(kv: KV, sched: Scheduler, id: string): Promise<void> {
   const all = await loadAlarms(kv); const a = all.find((x) => x.id === id);

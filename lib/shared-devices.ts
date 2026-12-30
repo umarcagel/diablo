@@ -5,6 +5,7 @@ import { ask, clipboardNow, getConfig, peerLive } from "./link";
 import { nativeBool, nativeJson } from "./phone-control";
 import { kv } from "./storage";
 import { addClip, decideShare, parseClips, type Clip, type ClipState } from "../shared/shared-devices";
+import { reportError } from "./report-error";
 
 const CLIP_ON = "diablo.clipShare";
 const CLIPS = "diablo.recentClips";
@@ -14,7 +15,7 @@ export const loadClipShare = async (): Promise<boolean> => (await kv.getItem(CLI
 export const setClipShare = async (on: boolean): Promise<void> => { await kv.setItem(CLIP_ON, on ? "1" : "0"); };
 export const loadClips = async (): Promise<Clip[]> => parseClips(await kv.getItem(CLIPS));
 export const rememberClip = async (text: string, from: string): Promise<void> => {
-  try { await kv.setItem(CLIPS, JSON.stringify(addClip(await loadClips(), text, from, Date.now()))); } catch { /* the list is only a help */ }
+  try { await kv.setItem(CLIPS, JSON.stringify(addClip(await loadClips(), text, from, Date.now()))); } catch (e) { reportError("shared-devices", e); /* the list is only a help */ }
 };
 export const loadQuiet = async (): Promise<boolean> => (await kv.getItem(QUIET)) === "1";
 

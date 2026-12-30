@@ -1,0 +1,11 @@
+import { errorLine, makeLimiter } from "../shared/error-report";
+let bad = 0;
+const ok = (c: boolean, m: string) => { console.log(c ? "✓" : "✗", m); if (!c) bad++; };
+ok(errorLine("brain", new Error("disk full")) === "brain failed: disk full", "a line says where and why");
+ok(errorLine("x", undefined) === "x failed", "an unknown error still says where");
+ok(!/abc123/.test(errorLine("x", new Error("bad key=abc123 given"))), "a key in the message is hidden");
+ok(errorLine("x", new Error("y".repeat(900))).length < 200, "a line stays short");
+let t = 0; const allow = makeLimiter(1000, () => t);
+ok(allow("a") && !allow("a") && allow("b"), "the same line is reported once per window");
+t = 1500; ok(allow("a"), "and again after the window");
+if (bad) process.exit(1);

@@ -137,7 +137,7 @@ export function VoicePanel({ directMode, directLabel, settings, onChange, onClos
         <TextInput
           accessibilityLabel="What Diablo calls you"
           defaultValue={settings.personaAddress}
-          maxLength={30}
+          maxLength={100}
           onEndEditing={(e) => onChange({ ...settings, personaAddress: cleanAddress(e.nativeEvent.text) })}
           placeholder="my lord"
           placeholderTextColor="#85817B"

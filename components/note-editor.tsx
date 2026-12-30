@@ -468,7 +468,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
 
       {editing ? (
         <View style={{ flex: 1, paddingBottom: 4 }}>
-          <TextInput value={title} onChangeText={(v) => (setTitle(v), touch())} placeholder="Title" placeholderTextColor={LOOK.faint} style={[styles.title, { fontSize: Math.round(size * 1.7), maxHeight: 96 }]} multiline maxLength={200} />
+          <TextInput value={title} onChangeText={(v) => (setTitle(v), touch())} placeholder="Title" placeholderTextColor={LOOK.faint} style={[styles.title, { fontSize: Math.round(size * 1.7), maxHeight: 96 }]} multiline />
           {note?.updatedAt || note?.createdAt ? <Text style={styles.when}>{when(note.updatedAt ?? note.createdAt)}</Text> : null}
           {chipsRow}
           <TextInput
@@ -510,7 +510,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
         scrollEventThrottle={16}
         onContentSizeChange={(w, h) => { if (!editing) resume.onContentSizeChange(w, h); }} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 96 }}>
         {editing ? (
-          <TextInput value={title} onChangeText={(v) => (setTitle(v), touch())} placeholder="Title" placeholderTextColor={LOOK.faint} style={[styles.title, { fontSize: Math.round(size * 1.7) }]} multiline maxLength={200} />
+          <TextInput value={title} onChangeText={(v) => (setTitle(v), touch())} placeholder="Title" placeholderTextColor={LOOK.faint} style={[styles.title, { fontSize: Math.round(size * 1.7) }]} multiline />
         ) : (
           <Pressable accessibilityRole="button" onPress={prefs.editProtect ? undefined : () => startEdit()}>
             <Text style={[styles.title, { fontSize: Math.round(size * 1.7) }]}>{title.trim() || (note ? "Untitled" : "")}</Text>

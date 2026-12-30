@@ -10,6 +10,7 @@ import { logGot, logInbox, logItem, logSent, noteCancelled, peerName, syncQueueL
 import { NO_NAMES, displayName, parseNames, withNick, withOwner, type Names } from "../shared/device-names";
 import { applyPoll, type PeerLive } from "../shared/peer-live";
 import { buildSnapshot, planNoteEdit, shareOn, SHARE_KEY, CMDS_KEY, cmdsOn, keyPackage, destFolder, isFullPath, toFullPath, parseSelfCheck, type SelfStep, folderUri, parseQueue, transferId, updateVersionOf, type QueueEntry, mergeReceived, parseConfig, parseNearby, parseReceived, RECEIVED_KEY, type LinkConfig, type Nearby, type Peer, type Received } from "../shared/link";
+import { reportError } from "./report-error";
 
 type Native = {
   config(): string;
@@ -83,7 +84,7 @@ let names: Names = NO_NAMES;
 void kv.getItem(NAMES_KEY).then((raw) => { names = parseNames(raw); }).catch(() => undefined);
 export const setNickname = async (pid: string, nick: string): Promise<void> => {
   names = withNick(names, pid, nick);
-  try { await kv.setItem(NAMES_KEY, JSON.stringify(names)); } catch { /* the name still works until the app closes */ }
+  try { await kv.setItem(NAMES_KEY, JSON.stringify(names)); } catch (e) { reportError("link", e); /* the name still works until the app closes */ }
 };
 const learnOwner = (pid: string, name: unknown): void => {
   const next = withOwner(names, pid, String(name ?? ""));
@@ -356,7 +357,7 @@ export async function pullInbox(): Promise<{ list: Received[]; paired: string[] 
       if (auto.some((a) => a.kind === "task")) void import("./reminders").then((m) => m.rescheduleReminders(kv));
       const { notesChanged } = await import("./notes-events");
       notesChanged();
-    } catch {}
+    } catch (e) { reportError("link", e); }
     void syncPcSnapshot();
   }
   const keyReqs = all.filter((i) => i.kind === "keyrequest").map((i) => ({ pid: String((i as { pid?: string }).pid ?? ""), name: String(i.title ?? "") }));
@@ -390,7 +391,7 @@ export const onUpdateOffer = (fn: ((u: UpdateOffer) => void) | null): void => {
 export const ensureLink = (): void => {
   try {
     nativeLink()?.ensure();
-  } catch {}
+  } catch (e) { reportError("link", e); }
 };
 
 export function startPcPairing(): { pin: string; port: number } | null {
@@ -438,10 +439,10 @@ export async function syncPcSnapshot(): Promise<void> {
           const w = wt.ok ? (wt.data as { accessibility?: unknown; admins?: unknown; listeners?: unknown }) : {};
           snap.guard = guardCache = { at: Date.now(), scanned: d.scanned ?? 0, high: d.high ?? 0, medium: d.medium ?? 0, monitoring: nativeBool("guardianMonitoring"), apps: (d.apps ?? []).filter((a) => a.score >= 25).slice(0, 5).map((a) => ({ name: a.name, score: a.score, reasons: a.reasons.slice(0, 2) })), accessibility: w.accessibility ?? [], admins: w.admins ?? [], listeners: w.listeners ?? [] };
         }
-      } catch {}
+      } catch (e) { reportError("link", e); }
     }
     n.setSnapshot(JSON.stringify(snap));
-  } catch {}
+  } catch (e) { reportError("link", e); }
 }
 
 export const getCommands = async (): Promise<boolean> => cmdsOn(await kv.getItem(CMDS_KEY));

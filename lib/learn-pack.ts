@@ -6,6 +6,7 @@ import { loadGone, loadRoutines, saveGone, saveRoutines } from "./brain-routines
 import { loadSkills, storeSkills } from "./taught-skills";
 import { loadLearned, saveLearned } from "./intent";
 import { kv } from "./storage";
+import { reportError } from "./report-error";
 
 const SENT = "diablo.pack.sent.v1";
 
@@ -20,7 +21,7 @@ export async function buildPack(): Promise<Pack> {
 export async function packChanged(p: Pack): Promise<boolean> {
   try { return (await kv.getItem(SENT)) !== packKey(p); } catch { return true; }
 }
-export async function markPackSent(p: Pack): Promise<void> { try { await kv.setItem(SENT, packKey(p)); } catch { /* ignore */ } }
+export async function markPackSent(p: Pack): Promise<void> { try { await kv.setItem(SENT, packKey(p)); } catch (e) { reportError("learn-pack", e); /* ignore */ } }
 
 /** Merge a pack from another of our devices; tell the user in the chat what was learned. */
 export async function applyPack(raw: unknown, from: string): Promise<void> {

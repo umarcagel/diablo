@@ -8,13 +8,14 @@ import { nativeBool, nativeJson } from "./phone-control";
 import { loadSettings } from "./settings";
 import { kv } from "./storage";
 import { shotsEnabled } from "./inbox";
+import { reportError } from "./report-error";
 
 const FINDINGS = "diablo.selfreview.findings.v1";
 const SEEN = "diablo.selfreview.seen.v1";
 const LAST = "diablo.selfreview.last.v1";
 
 export const loadFindings = async (): Promise<Finding[]> => { try { return parseFindings(await kv.getItem(FINDINGS)); } catch { return []; } };
-export const clearFindings = async (): Promise<void> => { try { await kv.setItem(FINDINGS, "[]"); } catch { /* ignore */ } };
+export const clearFindings = async (): Promise<void> => { try { await kv.setItem(FINDINGS, "[]"); } catch (e) { reportError("self-review", e); /* ignore */ } };
 export const bugReport = async (version = ""): Promise<string> => reportText(await loadFindings(), version);
 
 /** Looks at up to three new screenshots of Diablo. Returns the new findings (possibly none), or null when it could not run. */

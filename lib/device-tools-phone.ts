@@ -21,6 +21,7 @@ import {
 import { callAsync } from "./files-api";
 import { describeSearch } from "../shared/phone-search";
 import { NEEDS_TEXT, nativeBool, nativeJson, nativeVoid, openPermissionScreen, type NativeResult } from "./phone-control";
+import { reportError } from "./report-error";
 
 export type PhoneToolOutcome = { ok: boolean; summary: string; result?: Record<string, unknown>; error?: string };
 type Args = Record<string, string | number | boolean>;
@@ -72,9 +73,21 @@ const isOutcome = (x: NativeResult | PhoneToolOutcome): x is PhoneToolOutcome =>
 const TIDY_LOG_KEY = "diablo.tidy.last";
 const mem: { tidy: TidyMove[] } = { tidy: [] };
 
+/** The last tidy-up is kept as a plain file (not in the shared app storage), so a big tidy can never fail to save or load. */
+const tidyFile = async () => {
+  const FS = await import("expo-file-system/legacy");
+  return { FS, path: `${FS.documentDirectory}tidy-last.json` };
+};
 async function loadTidy(): Promise<TidyMove[]> {
   if (mem.tidy.length) return mem.tidy;
   try {
+    const { FS, path } = await tidyFile();
+    if ((await FS.getInfoAsync(path)).exists) return JSON.parse(await FS.readAsStringAsync(path)) as TidyMove[];
+  } catch (e) {
+    reportError("tidy log", e);
+  }
+  try {
+    // an older version kept it in the shared app storage
     const { default: AsyncStorage } = await import("@react-native-async-storage/async-storage");
     const raw = await AsyncStorage.getItem(TIDY_LOG_KEY);
     return raw ? (JSON.parse(raw) as TidyMove[]) : [];
@@ -85,10 +98,10 @@ async function loadTidy(): Promise<TidyMove[]> {
 async function saveTidy(moves: TidyMove[]) {
   mem.tidy = moves;
   try {
-    const { default: AsyncStorage } = await import("@react-native-async-storage/async-storage");
-    await AsyncStorage.setItem(TIDY_LOG_KEY, JSON.stringify(moves));
-  } catch {
-    /* the in-memory copy still allows an undo during this session */
+    const { FS, path } = await tidyFile();
+    await FS.writeAsStringAsync(path, JSON.stringify(moves));
+  } catch (e) {
+    reportError("tidy log", e); // the in-memory copy still allows an undo during this session
   }
 }
 

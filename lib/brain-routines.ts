@@ -5,6 +5,7 @@ import { routineKey, nextOffer, offerText, parseCommand, parseList, save, type C
 import { brainOn } from "./brain";
 import { noteUsed } from "./screen-use";
 import { kv } from "./storage";
+import { reportError } from "./report-error";
 
 const ROUTINES = "diablo.routines.v1";
 const OFFERED = "diablo.routines.offered.v1";
@@ -14,7 +15,7 @@ let pending: { c: Candidate; at: number } | null = null;
 export const loadRoutines = async (): Promise<Routine[]> => { try { return parseList(await kv.getItem(ROUTINES)); } catch { return []; } };
 const GONE = "diablo.routines.gone.v1";
 export const loadGone = async (): Promise<string[]> => { try { const v = JSON.parse((await kv.getItem(GONE)) ?? "[]") as unknown; return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; } catch { return []; } };
-export const saveGone = async (g: string[]): Promise<void> => { try { await kv.setItem(GONE, JSON.stringify(g.slice(-60))); } catch { /* best effort */ } };
+export const saveGone = async (g: string[]): Promise<void> => { try { await kv.setItem(GONE, JSON.stringify(g.slice(-60))); } catch (e) { reportError("brain-routines", e); /* best effort */ } };
 /** Saves the list; a routine that disappeared from it is remembered as removed so other devices stop re-sharing it. */
 export const saveRoutines = async (l: Routine[], keepGone = false): Promise<void> => {
   try {

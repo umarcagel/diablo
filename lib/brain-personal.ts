@@ -2,6 +2,7 @@
 import { answer, extract, lines, parse, recallAsk, recallReply, remember, type Personal } from "../shared/brain/personal";
 import { brainOn } from "./brain";
 import { kv } from "./storage";
+import { reportError } from "./report-error";
 
 const KEY = "diablo.personal.v1";
 
@@ -35,4 +36,4 @@ export async function recallPersonal(question: string): Promise<string | null> {
   } catch { return null; }
 }
 
-export async function forgetPersonal(): Promise<void> { try { await kv.setItem(KEY, "[]"); } catch { /* ignore */ } }
+export async function forgetPersonal(): Promise<void> { try { await kv.setItem(KEY, "[]"); } catch (e) { reportError("brain-personal", e); /* ignore */ } }

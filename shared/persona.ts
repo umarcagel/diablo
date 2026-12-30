@@ -19,7 +19,7 @@ export function isPersonaStyle(x: unknown): x is PersonaStyle {
 
 /** The name the user wants to be called. It reaches the system prompt, so it is kept short and plain. */
 export function cleanAddress(raw: unknown): string {
-  const t = String(raw ?? "").replace(/[\r\n\t"`\\{}<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 30);
+  const t = String(raw ?? "").replace(/[\r\n\t"`\\{}<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 100);
   return t || DEFAULT_ADDRESS;
 }
 

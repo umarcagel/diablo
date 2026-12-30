@@ -49,7 +49,7 @@ export async function attachFile(kv: KV, noteId: string, f: { uri: string; name:
   const size = info && info.exists && "size" in info ? Number(info.size) || 0 : 0;
   if (size > MAX_FILE_BYTES) {
     await FileSystem.deleteAsync(to, { idempotent: true }).catch(() => undefined);
-    throw new AttachError(`“${f.name}” is too big to keep in a note (limit 40 MB).`);
+    throw new AttachError(`“${f.name}” is too big to keep in a note.`);
   }
   const att: NoteAtt = { id, kind: f.kind, name: f.name, uri: to, mime: f.mime, size, addedAt: new Date().toISOString(), ...(f.ms ? { ms: f.ms } : {}) };
   const cur = await loadAtts(kv);

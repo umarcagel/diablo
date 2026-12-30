@@ -12,6 +12,7 @@ import { loadSkills, saveSkills } from "./taught-skills";
 import { brainOn } from "./brain";
 import { loadShortcuts } from "./learned";
 import { kv } from "./storage";
+import { fetchWithTimeout } from "./fetch-timeout";
 
 const REPO = "umarcagel/diablo";
 const BASE = `https://raw.githubusercontent.com/${REPO}/main/shared-lessons/`;
@@ -42,7 +43,7 @@ const shareKey = (): string => String(((Constants.expoConfig?.extra ?? {}) as Re
 export const canSendOut = (): boolean => shareKey().length > 10;
 
 async function getJson(name: string): Promise<unknown> {
-  const r = await fetch(BASE + name, { headers: { "Cache-Control": "no-cache" } });
+  const r = await fetchWithTimeout(BASE + name, { headers: { "Cache-Control": "no-cache" } });
   if (!r.ok) throw new Error(String(r.status));
   const text = await r.text();
   if (text.length > 50_000_000) throw new Error("too big");
@@ -107,7 +108,7 @@ export async function sendLessons(): Promise<number> {
     if (!chunks.length) return 0;
     let sent = 0; const sentL: string[] = []; const sentP: string[] = []; const sentS: string[] = [];
     for (const c of chunks) {
-      const r = await fetch(`https://api.github.com/repos/${REPO}/issues`, {
+      const r = await fetchWithTimeout(`https://api.github.com/repos/${REPO}/issues`, {
         method: "POST",
         headers: { Authorization: `Bearer ${shareKey()}`, Accept: "application/vnd.github+json", "Content-Type": "application/json", "X-GitHub-Api-Version": "2022-11-28" },
         body: JSON.stringify(c),
