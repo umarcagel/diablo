@@ -1175,3 +1175,6 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.100.0 / Win 1.29.37 — limits 1-8, error reporting, timeouts, dead login removed
 - Limits removed: link snapshot text/title/count, shared text to chat draft, recording 60s->1200s, attachments per note/size, shared clips 10->1000, rename undo pairs, device-notes read past 3000, note title maxLength, custom instructions 500->4000, persona address 30->100.
 - lib/report-error.ts + shared/error-report.ts: save-failures that used to be swallowed (setItem/removeItem/write catches, link.ts) now log to the activity log, rate limited, no content. lib/fetch-timeout.ts used by trpc (120s) and lesson-share (30s). Tidy log now documentDirectory/tidy-last.json. Removed hooks/use-auth.ts, app/oauth/callback.tsx, lib/_core/api.ts. Not removed: lib/_core/auth.ts + constants/oauth.ts (trpc/direct use them).
+
+## 3.100.1 / Win 1.29.38 — version label fix
+- BUG found by user: app.config.ts `version` was left at 3.97.0 through 3.98-3.100.0 (only versionCode and package.json were bumped), so About and the device-update compare showed 3.97.0 although the APK content was newer. Fixed and guarded by tests/version-sync.test.ts (app.config version == package.json == top of RELEASES; versionCode rises). ALWAYS bump app.config.ts `version` too.
