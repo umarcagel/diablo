@@ -1,3 +1,4 @@
+import { fixTypos, numberWords } from "./fuzzy";
 /**
  * Diablo's own understanding of what you mean, with no internet and no AI model.
  * The strict patterns in offline.ts only know a few exact sentences. This engine is the fallback behind them: it cleans a
@@ -164,7 +165,27 @@ export function understand(input: string, extra: Extra[] = [], blocked: string[]
   const raw = String(input ?? "").trim();
   if (!raw || raw.length > 160) return null;
   if (blocked.length && blocked.includes(meaning(raw).join(" "))) return null; // you corrected this reading before: leave it to the AI
-  return details(raw) ?? catalogueMatch(meaning(raw), extra);
+  const fixed = numberWords(fixTypos(raw, vocabFor(extra))); // "batery level" and "fifty percent" are read as meant
+  if (fixed !== raw && blocked.length && blocked.includes(meaning(fixed).join(" "))) return null;
+  return details(fixed) ?? catalogueMatch(meaning(fixed), extra);
+}
+
+// ---------------------------------------------------------------- typos
+const DETAIL_WORDS = "flashlight torch flash disturb brightness brighten volume mute unmute silent silence ringer ringtone percent maximum highest screen display lower quiet quieter softer dimmer louder higher bright brighter muted enable enabled activate deactivate disabled disable light halfway".split(" ");
+const wordsOf = (s: string): string[] => s.toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 4);
+let baseVocab: Set<string> | null = null;
+const withExtras = new WeakMap<Extra[], Set<string>>();
+/** Every word Diablo knows from its skills, synonyms and learned phrasings. */
+function vocabFor(extra: Extra[]): Set<string> {
+  if (!baseVocab) {
+    baseVocab = new Set<string>(DETAIL_WORDS);
+    for (const e of CATALOGUE) for (const s of e.say) for (const w of wordsOf(s)) baseVocab.add(w);
+    for (const w of Object.keys(SYN)) if (w.length >= 4) baseVocab.add(w);
+  }
+  if (!extra.length) return baseVocab;
+  let v = withExtras.get(extra);
+  if (!v) { v = new Set(baseVocab); for (const x of extra) for (const w of wordsOf(x.say)) v.add(w); withExtras.set(extra, v); }
+  return v;
 }
 
 export const SKILL_IDS: string[] = CATALOGUE.map((e) => e.id);

@@ -871,5 +871,12 @@
     "title": "Follow-ups",
     "says": "Understands and tomorrow, same for Mary, again.",
     "covers": []
+  },
+  {
+    "id": "p-typos",
+    "on": "phone",
+    "title": "Typos",
+    "says": "Reads slipped words like batery and number words like fifty.",
+    "covers": []
   }
 ]

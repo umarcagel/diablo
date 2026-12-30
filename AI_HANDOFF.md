@@ -1198,3 +1198,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.105.0 — Diablo follows the conversation
 - shared/followup.ts resolves short follow-ups against the last request (15 min, memory only); lib/conversation.ts hooks runTurnInner after confirmHabit.
 - Built, not tested on a phone.
+
+## 3.106.0 — Diablo understands typos
+- shared/fuzzy.ts (editDistance, nearestWord, fixTypos, numberWords); shared/intent.ts understand() fixes typos against a vocabulary from the catalogue, synonyms and learned phrasings.
+- Built, not tested on a phone.
