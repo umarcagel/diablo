@@ -11,7 +11,7 @@ import { rememberPosition, savedPosition, useResume } from "@/lib/position";
 import { ResumePill } from "@/components/resume-pill";
 import { colLetter, docKind, FONT_STEPS, pageHeight, PDF_ZOOMS, step, widest } from "@/shared/docs";
 
-type Props = { path: string; name: string; onClose: () => void; onShare: () => void; onSend?: () => void; onOther: () => void; onDelete?: () => void };
+type Props = { path: string; name: string; onClose: () => void; onShare?: () => void; onSend?: () => void; onOther?: () => void; onDelete?: () => void };
 
 function PdfPageView({ path, index, width, height }: { path: string; index: number; width: number; height: number }) {
   const [uri, setUri] = useState<string | null>(null);
@@ -306,14 +306,18 @@ export function DocViewer({ path, name, onClose, onShare, onSend, onOther, onDel
             <Text numberOfLines={1} style={styles.actText}>Send</Text>
           </Pressable>
         ) : null}
-        <Pressable accessibilityRole="button" onPress={onShare} style={styles.act}>
-          <MaterialIcons name="share" size={22} color="#FFFFFF" />
-          <Text numberOfLines={1} style={styles.actText}>Share</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={onOther} style={styles.act}>
-          <MaterialIcons name="open-in-new" size={22} color="#FFFFFF" />
-          <Text numberOfLines={1} style={styles.actText}>Other app</Text>
-        </Pressable>
+        {onShare ? (
+          <Pressable accessibilityRole="button" onPress={onShare} style={styles.act}>
+            <MaterialIcons name="share" size={22} color="#FFFFFF" />
+            <Text numberOfLines={1} style={styles.actText}>Share</Text>
+          </Pressable>
+        ) : null}
+        {onOther ? (
+          <Pressable accessibilityRole="button" onPress={onOther} style={styles.act}>
+            <MaterialIcons name="open-in-new" size={22} color="#FFFFFF" />
+            <Text numberOfLines={1} style={styles.actText}>Other app</Text>
+          </Pressable>
+        ) : null}
       </View>
     </View>
     </Modal>

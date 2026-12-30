@@ -1190,3 +1190,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 - `shared/lessons-chat.ts` + `lib/lessons-chat.ts`: "show my lessons", "forget lesson N" (confirm, copy kept in `diablo.lessons.removed.v1`).
 - `shared/features.ts` `aboutLinesFor` sends only the best-matching features (plus an area index) to the AI; broad asks get the full list.
 - Built, not tested on a phone.
+
+## 3.104.0 — PDF/Office in Open with
+- `routeOpened` returns "doc" for `docKind` files; index.tsx opens `DocViewer` (state `openedDoc`) using the cached absolute path (files ≤ 40 MB, `file://`); bigger content:// files fall back to share choices. DocViewer Share/Other app buttons now optional.
+- Built, not tested on a phone.

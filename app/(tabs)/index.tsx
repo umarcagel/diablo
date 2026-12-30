@@ -469,6 +469,7 @@ export default function HomeScreen() {
   const [sharePayload, setSharePayload] = useState<SharePayload | null>(null);
   const [shareMore, setShareMore] = useState(false);
   const [openedView, setOpenedView] = useState<ViewItem[] | null>(null); // a picture or video opened with Diablo from another app
+  const [openedDoc, setOpenedDoc] = useState<{ path: string; name: string } | null>(null); // a PDF or Office file opened with Diablo
   const [openedLine, setOpenedLine] = useState<string | null>(null);
   // Something shared to Diablo from another app: at start, when the app comes back, or while it is open.
   useEffect(() => {
@@ -478,6 +479,7 @@ export default function HomeScreen() {
       const route = f ? routeOpened(f) : "share";
       if (f && route === "viewer") return setOpenedView([{ path: f.path, name: f.name }]);
       if (f && route === "music") return playQueue([{ path: f.path, name: f.name }], 0);
+      if (f && route === "doc" && f.path.startsWith("file://")) return setOpenedDoc({ path: f.path.slice(7), name: f.name });
       if (f && route === "notes") {
         return appAlert(f.name, "Import this into your notes? Nothing is deleted, and notes already there are skipped.", [
           { text: "Import", onPress: () => void runNoteImport([{ uri: f.path, name: f.name, size: f.size }], (t) => setOpenedLine(t)) },
@@ -2723,6 +2725,7 @@ export default function HomeScreen() {
         {securityOpen ? <SecurityPanel onClose={() => setSecurityOpen(false)} /> : null}
         {modeSheetOpen ? <AskModeSheet value={askMode} onPick={(m) => { setAskMode(m); setModeSheetOpen(false); }} onClose={() => setModeSheetOpen(false)} /> : null}
         {actionMsg ? <MessageActionsSheet text={actionMsg.text} pinned={pinnedIds.has(actionMsg.id)} onPick={(a) => void runMessageAction(a)} onClose={() => setActionMsg(null)} /> : null}
+        {openedDoc ? <DocViewer path={openedDoc.path} name={openedDoc.name} onClose={() => setOpenedDoc(null)} /> : null}
         {openedView ? <FileViewer items={openedView} index={0} onClose={() => setOpenedView(null)} /> : null}
         {openedLine ? <View pointerEvents="none" style={styles.openedPill}><Text style={styles.openedPillText}>{openedLine}</Text></View> : null}
         {cardView?.kind === "media" ? <FileViewer items={cardView.items ?? []} index={0} onClose={() => setCardView(null)} onShare={(p) => void openItem(p, true)} onOpenOther={(p) => void openItem(p, false)} onDelete={(p) => deleteCardFile(p)} /> : null}

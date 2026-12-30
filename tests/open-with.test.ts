@@ -9,6 +9,8 @@ describe("Open with Diablo", () => {
     expect(routeOpened(f("x", "video/webm"))).toBe("viewer");
   });
   it("music opens in the player", () => {
+    expect(routeOpened(f("a.pdf", "application/pdf"))).toBe("doc");
+    expect(routeOpened(f("r.DOCX"))).toBe("doc");
     expect(routeOpened(f("song.mp3", "audio/mpeg"))).toBe("music");
     expect(routeOpened(f("voice.AMR"))).toBe("music");
   });
@@ -18,7 +20,7 @@ describe("Open with Diablo", () => {
     expect(routeOpened(f("notes.zip", "application/zip"))).toBe("notes");
   });
   it("everything else shows the usual choices", () => {
-    expect(routeOpened(f("report.pdf", "application/pdf"))).toBe("share");
+    expect(routeOpened(f("report.pdf", "application/pdf"))).toBe("doc");
     expect(routeOpened(f("data.bin"))).toBe("share");
   });
   it("the view flag survives reading what the phone handed over", () => {
