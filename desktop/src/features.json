@@ -859,7 +859,7 @@
     "id": "p-lessons",
     "on": "phone",
     "title": "Lessons and follow-ups",
-    "says": "Keeps corrections; follows up; typos; offers next steps.",
+    "says": "Keeps corrections; typos; next steps.",
     "try": [
       "show my lessons"
     ],
@@ -875,5 +875,12 @@
       "how much do you do alone",
       "everything about the solar quote"
     ]
+  },
+  {
+    "id": "p-songs",
+    "on": "phone",
+    "title": "Songs",
+    "says": "All songs; hide folders.",
+    "covers": []
   }
 ]

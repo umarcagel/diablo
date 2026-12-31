@@ -788,6 +788,91 @@ object FileIndex {
     }
   }
 
+  private fun likeEsc(s: String): String = s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+  /**
+   * One kind of file (songs, say), newest or oldest first, leaving out folders the user hid. A rule starting with "~" hides every path
+   * containing that word (any case); any other rule hides that folder and everything inside it. Nothing is deleted: it is only left out.
+   */
+  fun categoryFiltered(c: Context, kind: String, sort: String, offset: Int, limit: Int, excludeJson: String): String {
+    val db = open(c)
+    try {
+      val where = StringBuilder("1=1")
+      val args = ArrayList<String>()
+      if (kind.isNotEmpty() && kind != "any") { where.append(" AND kind = ?"); args.add(kind) }
+      var all = 0L
+      db.rawQuery("SELECT COUNT(*) FROM files WHERE $where", args.toTypedArray()).use { cur -> if (cur.moveToFirst()) all = cur.getLong(0) }
+      try {
+        val ex = JSONArray(excludeJson)
+        for (i in 0 until ex.length()) {
+          val r = ex.optString(i).trim()
+          if (r.isEmpty()) continue
+          if (r.startsWith("~")) {
+            val w = r.substring(1).trim().lowercase()
+            if (w.isNotEmpty()) { where.append(" AND lower(path) NOT LIKE ? ESCAPE '\\'"); args.add("%" + likeEsc(w) + "%") }
+          } else {
+            val f = r.trim('/')
+            if (f.isNotEmpty()) { where.append(" AND path NOT LIKE ? ESCAPE '\\'"); args.add(likeEsc(f) + "/%") }
+          }
+        }
+      } catch (e: Throwable) { }
+      val order = when (sort) { "old" -> "modified ASC"; "name" -> "lower(name) ASC"; "size" -> "size DESC"; else -> "modified DESC" }
+      var total = 0L
+      db.rawQuery("SELECT COUNT(*) FROM files WHERE $where", args.toTypedArray()).use { cur -> if (cur.moveToFirst()) total = cur.getLong(0) }
+      val items = JSONArray()
+      db.rawQuery("SELECT path, name, size, modified FROM files WHERE $where ORDER BY $order LIMIT ${limit.coerceIn(1, 5000)} OFFSET ${maxOf(0, offset)}", args.toTypedArray()).use { cur ->
+        while (cur.moveToNext()) {
+          items.put(JSONObject().put("path", cur.getString(0)).put("name", cur.getString(1)).put("dir", false).put("size", cur.getLong(2)).put("modified", cur.getLong(3)))
+        }
+      }
+      return JSONObject().put("items", items).put("total", total).put("all", all).toString()
+    } finally {
+      db.close()
+    }
+  }
+
+  /** Every folder that holds files of this kind, with how many, most first. */
+  fun foldersOf(c: Context, kind: String): String {
+    val db = open(c)
+    try {
+      val out = JSONArray()
+      db.rawQuery("SELECT substr(path, 1, length(path) - length(name) - 1) AS d, COUNT(*) FROM files WHERE kind = ? GROUP BY d ORDER BY COUNT(*) DESC", arrayOf(kind)).use { cur ->
+        while (cur.moveToNext()) out.put(JSONObject().put("dir", cur.getString(0) ?: "").put("count", cur.getLong(1)))
+      }
+      return JSONObject().put("folders", out).toString()
+    } finally {
+      db.close()
+    }
+  }
+
+  /** Adds files that Android says arrived after `sinceSec` and that the index does not know yet. A quick look, not a walk through every folder. */
+  fun newMedia(c: Context, sinceSec: Long): String {
+    val fresh = JSONArray()
+    try {
+      val col = android.provider.MediaStore.MediaColumns.DATA
+      val added = android.provider.MediaStore.MediaColumns.DATE_ADDED
+      val vols = PhoneControl.volumeDirs()
+      val db = open(c.applicationContext)
+      try {
+        c.contentResolver.query(android.provider.MediaStore.Files.getContentUri("external"), arrayOf(col), "$added > ?", arrayOf(sinceSec.toString()), "$added DESC")?.use { cur ->
+          var n = 0
+          while (cur.moveToNext() && n < 3000) {
+            val p = cur.getString(0) ?: continue
+            var rel: String? = null
+            if (p.startsWith(root.path + "/")) rel = p.substring(root.path.length + 1)
+            else for ((name, dir) in vols) if (p.startsWith(dir.path + "/")) { rel = name + "/" + p.substring(dir.path.length + 1); break }
+            if (rel == null || rel.split("/").any { it.startsWith(".") }) continue
+            var known = false
+            db.rawQuery("SELECT 1 FROM files WHERE path = ?", arrayOf(rel)).use { k -> known = k.moveToFirst() }
+            if (!known) { fresh.put(rel); n++ }
+          }
+        }
+      } finally { db.close() }
+    } catch (e: Throwable) { }
+    val n = if (fresh.length() > 0) resync(c, fresh.toString()) else 0
+    return JSONObject().put("added", n).put("seen", fresh.length()).toString()
+  }
+
   fun clear(c: Context) {
     val db = open(c)
     try { db.execSQL("DELETE FROM files"); try { db.execSQL("DELETE FROM fts") } catch (e: Throwable) { } } finally { db.close() }

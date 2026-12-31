@@ -70,15 +70,24 @@ function FolderArt({ album, size, p }: { album: Album; size: number; p: Props })
 function FastScroller({ listRef, labels, metrics, pos }: { listRef: MutableRefObject<FlatList<AnyRow> | null>; labels: string[]; metrics: MutableRefObject<{ y: number; content: number; view: number }>; pos: Animated.Value }) {
   const [bubble, setBubble] = useState<string | null>(null);
   const [trackH, setTrackH] = useState(0);
-  const startY = useRef(0);
   const HANDLE = 44;
 
+  const trackRef = useRef<View | null>(null);
+  const trackTop = useRef<number | null>(null); // where the track starts on the screen, in the same units as the finger's position
+  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const jump = (y: number) => {
     const room = Math.max(1, trackH - HANDLE);
     const f = Math.min(1, Math.max(0, (y - HANDLE / 2) / room));
     pos.setValue(f);
     const m = metrics.current;
-    listRef.current?.scrollToOffset({ offset: f * Math.max(0, m.content - m.view), animated: false });
+    if (f >= 0.985) {
+      // The very end: go there, and once more a moment later, because rows near the end are measured only when they appear.
+      listRef.current?.scrollToEnd({ animated: false });
+      if (settle.current) clearTimeout(settle.current);
+      settle.current = setTimeout(() => listRef.current?.scrollToEnd({ animated: false }), 90);
+    } else {
+      listRef.current?.scrollToOffset({ offset: f <= 0.01 ? 0 : f * Math.max(0, m.content - m.view), animated: false });
+    }
     setBubble(labels[Math.round(f * Math.max(0, labels.length - 1))] || null);
   };
   const responder = useMemo(
@@ -86,8 +95,13 @@ function FastScroller({ listRef, labels, metrics, pos }: { listRef: MutableRefOb
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
         onMoveShouldSetPanResponder: () => true,
-        onPanResponderGrant: (e) => { startY.current = e.nativeEvent.locationY; jump(startY.current); },
-        onPanResponderMove: (_e, g) => jump(startY.current + g.dy),
+        onPanResponderGrant: (e) => {
+          // The finger is measured from the top of the track (not from inside the handle, which moves), so the handle follows it exactly.
+          const py = e.nativeEvent.pageY;
+          trackTop.current = null;
+          trackRef.current?.measure((_x, _y, _w, _h, _px, top) => { trackTop.current = top; jump(py - top); });
+        },
+        onPanResponderMove: (_e, g) => { if (trackTop.current !== null) jump(g.moveY - trackTop.current); },
         onPanResponderRelease: () => setBubble(null),
         onPanResponderTerminate: () => setBubble(null),
       }),
@@ -95,7 +109,7 @@ function FastScroller({ listRef, labels, metrics, pos }: { listRef: MutableRefOb
     [labels, trackH],
   );
   return (
-    <View style={s.scrollTrack} onLayout={(e: LayoutChangeEvent) => setTrackH(e.nativeEvent.layout.height)} {...responder.panHandlers}>
+    <View ref={trackRef} collapsable={false} style={s.scrollTrack} onLayout={(e: LayoutChangeEvent) => setTrackH(e.nativeEvent.layout.height)} {...responder.panHandlers}>
       <Animated.View style={[s.handle, { transform: [{ translateY: pos.interpolate({ inputRange: [0, 1], outputRange: [0, Math.max(0, trackH - HANDLE)] }) }] }]}>
         <MaterialIcons name="drag-handle" size={18} color="#FFFFFF" style={{ transform: [{ rotate: "90deg" }] }} />
         {bubble ? (

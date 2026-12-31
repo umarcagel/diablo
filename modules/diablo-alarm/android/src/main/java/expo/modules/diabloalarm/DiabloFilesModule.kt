@@ -32,6 +32,9 @@ class DiabloFilesModule : Module() {
     Function("jobCancel") { id: String -> return@Function FileJobs.cancel(id) }
     Function("jobClear") { id: String -> return@Function FileJobs.clear(id) }
     AsyncFunction("browseFolderAsync") { path: String, showHidden: Boolean -> return@AsyncFunction PhoneControl.browse(path, showHidden) }
+    AsyncFunction("indexCategoryAsync") { kind: String, sort: String, offset: Int, limit: Int, excludeJson: String -> return@AsyncFunction if (PhoneControl.hasAllFiles()) FileIndex.categoryFiltered(ctx(), kind, sort, offset, limit, excludeJson) else "{\"error\":\"needs_all_files\"}" }
+    AsyncFunction("indexFoldersAsync") { kind: String -> return@AsyncFunction if (PhoneControl.hasAllFiles()) FileIndex.foldersOf(ctx(), kind) else "{\"error\":\"needs_all_files\"}" }
+    AsyncFunction("indexNewMedia") { sinceSec: Double -> return@AsyncFunction if (PhoneControl.hasAllFiles()) FileIndex.newMedia(ctx(), sinceSec.toLong()) else "{\"error\":\"needs_all_files\"}" }
     AsyncFunction("thumbnail") { path: String, px: Int -> return@AsyncFunction FileTools.thumb(ctx(), path, px) }
     AsyncFunction("archiveList") { path: String, password: String -> return@AsyncFunction ArchiveTools.list(path, password) }
     AsyncFunction("unpackSome") { path: String, password: String, entriesJson: String -> return@AsyncFunction ArchiveTools.unpackSome(path, password, try { val j = org.json.JSONArray(entriesJson); (0 until j.length()).map { j.optString(it) } } catch (e: Exception) { emptyList() }) }

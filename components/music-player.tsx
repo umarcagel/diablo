@@ -4,7 +4,7 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
 import { Modal, Pressable, StatusBar, StyleSheet, Text, View } from "react-native";
 
-import { closeFull, cycleRepeat, nextSong, openFull, openLists, pickPlaylist, prevSong, seekRatio, setSleep, stopMusic, toggle, toggleShuffle, useMusic } from "@/lib/music";
+import { closeFull, cycleRepeat, nextSong, openFull, openLists, openSongs, pickPlaylist, prevSong, seekRatio, setSleep, stopMusic, toggle, toggleShuffle, useMusic } from "@/lib/music";
 import { appAlert } from "@/lib/app-alert";
 import { kindOf } from "@/shared/files";
 import { clock } from "@/shared/viewer-logic";
@@ -42,6 +42,9 @@ export function MusicHost() {
           <View style={s.topRight}>
             <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Add this song to a playlist" onPress={() => pickPlaylist([t])} style={s.round}>
               <MaterialIcons name="playlist-add" size={26} color={LOOK.ink} />
+            </Pressable>
+            <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="All songs" onPress={openSongs} style={s.round}>
+              <MaterialIcons name="library-music" size={26} color={LOOK.ink} />
             </Pressable>
             <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Your playlists" onPress={openLists} style={s.round}>
               <MaterialIcons name="queue-music" size={26} color={LOOK.ink} />

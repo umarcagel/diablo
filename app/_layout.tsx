@@ -11,6 +11,7 @@ import { AlertHost } from "@/components/alert-host";
 import { ViewerHost } from "@/components/file-viewer";
 import { MusicHost } from "@/components/music-player";
 import { PlaylistsHost } from "@/components/playlists-panel";
+import { SongsHost } from "@/components/songs-panel";
 import { ThemeProvider } from "@/lib/theme-provider";
 import {
   SafeAreaFrameContext,
@@ -103,6 +104,7 @@ export default function RootLayout() {
           <ViewerHost />
           <MusicHost />
           <PlaylistsHost />
+          <SongsHost />
           <AlertHost />
         </QueryClientProvider>
       </trpc.Provider>

@@ -12,6 +12,9 @@ import { MaterialIcons } from "@expo/vector-icons";
 import type { ComponentProps } from "react";
 import { Image as ExpoImage } from "expo-image";
 import { scrollTick } from "@/lib/smooth";
+import { catchUp, refreshNow } from "@/lib/index-fresh";
+import { loadHidden, loadSongs } from "@/lib/music-library";
+import { FoldersSheet } from "@/components/songs-panel";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, BackHandler, FlatList, Image, PixelRatio, ScrollView, StatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { Press as Pressable } from "@/components/press";
@@ -73,7 +76,7 @@ import { categoryLabel, LARGE_BYTES, reclaimable, sumBytes, type CategoryId, typ
 import { ApksPage, CleanupPage, DuplicatesPage, HomePage, StoragePage } from "./storage-pages";
 import { FileViewer, type ViewItem } from "./file-viewer";
 import { MusicBar } from "./music-player";
-import { openLists, pickPlaylist, playQueue } from "@/lib/music";
+import { openLists, openSongs, pickPlaylist, playQueue } from "@/lib/music";
 import { DocViewer } from "./doc-viewer";
 import { UniversalSearch } from "./universal-search";
 import { docKind } from "@/shared/docs";
@@ -174,6 +177,9 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
   const foundQuery = useRef("");
   const [lensSearch, setLensSearch] = useState(false);
   const [lensQuery, setLensQuery] = useState("");
+  const showHiddenAudio = useRef(false);
+  const [hiddenAudio, setHiddenAudio] = useState(0);
+  const [foldersOpen, setFoldersOpen] = useState(false);
   const [lensAll, setLensAll] = useState<FileItem[] | null>(null);
   const [clip, setClip] = useState<Clip>(null);
   const [note, setNote] = useState("");
@@ -254,7 +260,11 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
       load(path);
       refreshNumbers();
       setVolumes(storageVolumes());
-      void prepareIndex().then(() => {
+      // The saved list shows at once; it is brought up to date quietly afterwards (new files now, a full walk only when 6 hours old).
+      setStats(categoryStats());
+      setTimeout(() => setLargeBytes(sumBytes(categoryFiles("any", "size", 0, 300, LARGE_BYTES).items)), 400);
+      void catchUp().then((changed) => {
+        if (!changed) return;
         setStats(categoryStats());
         setLargeBytes(sumBytes(categoryFiles("any", "size", 0, 300, LARGE_BYTES).items));
       });
@@ -580,7 +590,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
     else if (page === "apks") goApks(false);
     else if (page === "cleanup") goCleanup();
     else if (page === "dups") { setDupGroups(null); goDups(); }
-    void prepareIndex(8000).then(() => setStats(categoryStats()));
+    void refreshNow(8000).then(() => setStats(categoryStats()));
   };
 
   const loadApks = async (): Promise<ApkRow[]> => {
@@ -671,7 +681,25 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
   };
 
   // A "lens" is a list of files of one kind from anywhere on the phone (Images, Recent files, Large files…).
+  /** The Audio category: read from the saved index off the main thread, outside the folders you hid (WhatsApp from the start). */
+  const openAudioLens = async (l: Omit<Lens, "total"> | Lens, keepPage: boolean) => {
+    const token = ++lensLoad.current;
+    if (!keepPage) {
+      setAlbum(null); setLensDesc(false); setSelected([]); setQuery(""); setLensSearch(false); setLensQuery(""); setFound([]);
+      showHiddenAudio.current = false;
+    }
+    setLensAll(null);
+    setLens({ ...l, total: 0 });
+    if (!keepPage) setPage("files");
+    const rules = showHiddenAudio.current ? [] : await loadHidden();
+    const r = await loadSongs(l.sort === "size" ? "size" : l.sort === "name" ? "name" : "new", rules, (part) => { if (token === lensLoad.current) setFound(part); });
+    if (token !== lensLoad.current) return;
+    setFound(r.items);
+    setLens((cur) => (cur ? { ...cur, total: r.total } : cur));
+    setHiddenAudio(showHiddenAudio.current ? 0 : Math.max(0, r.all - r.total));
+  };
   const openLens = (l: Omit<Lens, "total"> | Lens, keepPage = false) => {
+    if (l.kind === "audio" && l.plain) { void openAudioLens(l, keepPage); return; }
     const first = categoryFiles(l.kind, l.sort, 0, 300, l.minBytes, l.sinceDays);
     setLens({ ...l, total: first.total });
     if (!keepPage) { setAlbum(null); setLensDesc(false); }
@@ -1141,9 +1169,22 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
                   ))
                 : null}
               {lens?.kind === "audio" ? (
-                <Pressable accessibilityRole="button" accessibilityLabel="Your playlists" onPress={openLists} style={[styles.chip, styles.iconChip]}>
-                  <MaterialIcons name="queue-music" size={20} color={LOOK.accent} />
-                </Pressable>
+                <>
+                  <Pressable accessibilityRole="button" accessibilityLabel="All songs" onPress={openSongs} style={[styles.chip, styles.iconChip]}>
+                    <MaterialIcons name="library-music" size={20} color={LOOK.accent} />
+                  </Pressable>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Your playlists" onPress={openLists} style={[styles.chip, styles.iconChip]}>
+                    <MaterialIcons name="queue-music" size={20} color={LOOK.accent} />
+                  </Pressable>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Hide folders" onPress={() => setFoldersOpen(true)} style={[styles.chip, styles.iconChip]}>
+                    <MaterialIcons name="visibility-off" size={20} color={LOOK.accent} />
+                  </Pressable>
+                  {hiddenAudio > 0 || showHiddenAudio.current ? (
+                    <Pressable accessibilityRole="button" onPress={() => { showHiddenAudio.current = !showHiddenAudio.current; openLens({ ...lens }, true); }} style={styles.chip}>
+                      <Text style={styles.chipText}>{showHiddenAudio.current ? "Hide hidden" : `Hidden: ${hiddenAudio.toLocaleString()} · Show`}</Text>
+                    </Pressable>
+                  ) : null}
+                </>
               ) : null}
               {lens?.plain && !lensHits ? (
                 <>
@@ -1230,7 +1271,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
                 }}
                 thumb={galleryThumb}
                 listRef={listRef as never}
-                listProps={{ refreshing: false, onRefresh: refreshHere, onScroll: (e: never) => { scrollTick("Files"); resume.onScroll(e); }, scrollEventThrottle: resume.scrollEventThrottle, onContentSizeChange: resume.onContentSizeChange, style: { flex: 1 }, initialNumToRender: 12, windowSize: 7, removeClippedSubviews: true }}
+                listProps={{ onScroll: (e: never) => { scrollTick("Files"); resume.onScroll(e); }, scrollEventThrottle: resume.scrollEventThrottle, onContentSizeChange: resume.onContentSizeChange, style: { flex: 1 }, initialNumToRender: 12, windowSize: 7, removeClippedSubviews: true }}
                 footer={null}
                 empty={error ? null : <Text style={[styles.hint, { marginTop: 24, textAlign: "center" }]}>Nothing here.</Text>}
               />
@@ -1239,8 +1280,6 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
               key={grid ? "grid" : "list"}
               numColumns={grid ? 3 : 1}
               ref={listRef}
-              refreshing={false}
-              onRefresh={refreshHere}
               onScroll={(e) => { scrollTick("Files"); resume.onScroll(e); }}
               scrollEventThrottle={resume.scrollEventThrottle}
               onContentSizeChange={resume.onContentSizeChange}
@@ -1409,6 +1448,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
           />
         ) : null}
         {usearch ? <UniversalSearch filesOnly folder={page === "files" ? path : ""} onClose={() => setUsearch(false)} onSend={onSend ? (h) => { setUsearch(false); sendItems([{ path: h.path, name: h.name, dir: false, size: h.size, modified: h.modified }]); } : undefined} /> : null}
+        <FoldersSheet visible={foldersOpen} onClose={() => { setFoldersOpen(false); if (lens && lens.kind === "audio") openLens({ ...lens }, true); }} />
         {docView ? <DocViewer path={docView.path} name={docView.name} onClose={() => setDocView(null)} onSend={onSend ? () => sendPaths([docView.path], () => setDocView(null)) : undefined} onShare={() => void openItem(docView.path, true)} onOther={() => void openItem(docView.path, false)} onDelete={() => remove([docView.path], () => setDocView(null))} /> : null}
         {drawer ? (
           <Sheet visible title="Pinned and recent" onClose={() => setDrawer(false)}>

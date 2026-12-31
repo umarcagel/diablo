@@ -1222,3 +1222,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.111.0 — Smoother scrolling and opening
 - shared/thumb-queue.ts (LIFO, 3 at once) used by lib/files-api.ts thumbRequest/thumbCached; Thumb is memo + expo-image; Press has flat mode for list rows; gallery-grid list tuning + throttled fast-scroll bar; file-viewer shows thumbnail placeholder/poster and expo-image; Kotlin thumbnail cache tidy only every 60th thumbnail; shared/smooth.ts + lib/smooth.ts smoothness meter (activity log, numbers only, max one line/10 min).
 - Built, not tested on a phone.
+
+## 3.112.0 — Instant lists, a steadier glider, and a better music list
+-
+- Built, not tested on a phone.

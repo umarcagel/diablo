@@ -9,7 +9,7 @@ import android.content.Context
 
 /**
  * Keeps the file search and the "read text in pictures and documents" up to date in the background, with the app closed.
- * Runs about every 3 hours when the battery is not low; reading pictures only goes ahead when charging or above 30%.
+ * Runs about every 6 hours when the battery is not low; reading pictures only goes ahead when charging or above 30%.
  */
 object IndexJob {
   const val JOB_ID = 7305
@@ -31,7 +31,7 @@ object IndexJob {
       if (js(c).allPendingJobs.any { it.id == JOB_ID }) return
       js(c).schedule(
         JobInfo.Builder(JOB_ID, ComponentName(c, IndexJobService::class.java))
-          .setPeriodic(3 * 3600 * 1000L).setPersisted(true).setRequiresBatteryNotLow(true).build()
+          .setPeriodic(6 * 3600 * 1000L).setPersisted(true).setRequiresBatteryNotLow(true).build()
       )
     } catch (e: Throwable) { }
   }

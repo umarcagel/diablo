@@ -7,9 +7,9 @@ import { nativeMedia } from "./media/native";
 import { absolutePath } from "./storage-api";
 import { loadResume, savePosition } from "./viewer-store";
 
-export type MusicState = { queue: Queue | null; playing: boolean; cur: number; dur: number; open: boolean; sleepAt: number | null; lists: boolean; picking: Track[] | null };
+export type MusicState = { queue: Queue | null; playing: boolean; cur: number; dur: number; open: boolean; sleepAt: number | null; lists: boolean; songs: boolean; picking: Track[] | null };
 
-let state: MusicState = { queue: null, playing: false, cur: 0, dur: 0, open: false, sleepAt: null, lists: false, picking: null };
+let state: MusicState = { queue: null, playing: false, cur: 0, dur: 0, open: false, sleepAt: null, lists: false, songs: false, picking: null };
 let noteKey = "";
 let sleepTimer: ReturnType<typeof setTimeout> | null = null;
 let buttons: { remove(): void } | null = null;
@@ -166,6 +166,8 @@ function fireSleep(): void {
   set({ sleepAt: null, playing: false });
 }
 
+export function openSongs(): void { set({ songs: true }); }
+export function closeSongs(): void { set({ songs: false }); }
 export function openLists(): void { set({ lists: true }); }
 export function closeLists(): void { set({ lists: false }); }
 /** Opens the "add to a playlist" chooser for these songs. */

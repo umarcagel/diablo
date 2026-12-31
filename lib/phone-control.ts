@@ -3,6 +3,7 @@
  * Every change is confirmed by the caller first. Missing one-time Android permissions are explained and the
  * right settings screen is opened; nothing is changed until the user has granted them.
  */
+import { dueForRefresh } from "../shared/index-policy";
 import { nativeAlarm } from "./alarm-native";
 
 type Native = Record<string, (...args: never[]) => unknown>;
@@ -101,7 +102,12 @@ export async function startIndexIfAllowed(): Promise<void> {
       return;
     }
     call("indexBackground", true);
-    call("indexRefresh", true);
+    // The saved list is walked through again only when the last walk is over 6 hours old (or never happened).
+    const last = Number((await AsyncStorage.getItem("diablo.index.refreshed.v1")) ?? 0);
+    if (dueForRefresh(last, Date.now())) {
+      call("indexRefresh", true);
+      await AsyncStorage.setItem("diablo.index.refreshed.v1", String(Date.now()));
+    }
   } catch {
     /* best effort */
   }
