@@ -128,6 +128,8 @@ object FileTools {
    * A small picture for a photo or a video, kept in this app's cache (never more than about 400 pictures; the oldest go first).
    * Works for the SD card too, because the file is read through the app's own path rules.
    */
+  private val thumbsMade = java.util.concurrent.atomic.AtomicInteger(0)
+
   fun thumb(c: Context, path: String, px: Int): String {
     val f = PhoneControl.safe(path) ?: return JSONObject().put("error", "That file is not available.").toString()
     if (!f.isFile) return JSONObject().put("error", "Not a file.").toString()
@@ -161,8 +163,11 @@ object FileTools {
         if (small !== src) small.recycle()
         src.recycle()
         if (!tmp.renameTo(out)) { tmp.delete(); return JSONObject().put("error", "No picture.").toString() }
-        val all = dir.listFiles()?.sortedBy { it.lastModified() } ?: emptyList()
-        if (all.size > 2500) all.take(all.size - 2500).forEach { it.delete() }
+        // Tidying the cache means listing and sorting every file in it, so it is done once in a while, not after every thumbnail.
+        if (thumbsMade.incrementAndGet() % 60 == 0) {
+          val all = dir.listFiles()?.sortedBy { it.lastModified() } ?: emptyList()
+          if (all.size > 2500) all.take(all.size - 2500).forEach { it.delete() }
+        }
       }
       JSONObject().put("ok", true).put("path", out.path).toString()
     } catch (e: Throwable) {

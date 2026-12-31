@@ -119,6 +119,7 @@ export function GalleryGrid(p: Props) {
   const tile = Math.floor((avail - SIDE * 2) / 3);
   const metrics = useRef({ y: 0, content: 1, view: 1 });
   const pos = useRef(new Animated.Value(0)).current;
+  const lastPos = useRef(0);
   const [long, setLong] = useState(false);
   const measure = () => {
     const m = metrics.current;
@@ -204,13 +205,18 @@ export function GalleryGrid(p: Props) {
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const m = metrics.current;
     m.y = e.nativeEvent.contentOffset.y;
-    pos.setValue(Math.min(1, Math.max(0, m.y / Math.max(1, m.content - m.view))));
+    const to = Math.min(1, Math.max(0, m.y / Math.max(1, m.content - m.view)));
+    if (Math.abs(to - lastPos.current) > 0.002 || to === 0 || to === 1) { lastPos.current = to; pos.setValue(to); } // the fast-scroll bar needs no more than that
     p.listProps.onScroll?.(e);
   };
 
   return (
     <View style={{ flex: 1 }} onLayout={(e) => setGw(Math.floor(e.nativeEvent.layout.width))}>
       <FlatList
+        initialNumToRender={6}
+        maxToRenderPerBatch={4}
+        updateCellsBatchingPeriod={40}
+        windowSize={7}
         {...p.listProps}
         ref={p.listRef}
         data={rows}
@@ -219,7 +225,7 @@ export function GalleryGrid(p: Props) {
         stickyHeaderIndices={heads}
         removeClippedSubviews={false}
         onScroll={onScroll}
-        scrollEventThrottle={16}
+        scrollEventThrottle={32}
         onContentSizeChange={(w, h) => { metrics.current.content = h; measure(); p.listProps.onContentSizeChange?.(w, h); }}
         onLayout={(e) => { metrics.current.view = e.nativeEvent.layout.height; measure(); }}
         ListHeaderComponent={recent.length >= 3 ? (

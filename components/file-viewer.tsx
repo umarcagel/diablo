@@ -1,11 +1,14 @@
 import { NAV_PAD } from "@/constants/nav";
 import { MaterialIcons } from "@expo/vector-icons";
+import { Image as ExpoImage } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
+import { thumbCached, thumbRequest } from "@/lib/files-api";
+import { openTook } from "@/lib/smooth";
 import type React from "react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import { BackHandler, FlatList, Image, Pressable, StatusBar, StyleSheet, Text, View } from "react-native";
+import { BackHandler, FlatList, Pressable, StatusBar, StyleSheet, Text, View } from "react-native";
 
 import { nativeMedia } from "@/lib/media/native";
 import { nativeVoid } from "@/lib/phone-control";
@@ -24,7 +27,17 @@ function uriFor(path: string): string {
 }
 
 /** A picture you can pinch to zoom, drag around when zoomed, and double-tap to zoom in and out. */
-function Picture({ uri, w, h, rot = 0, onTap }: { uri: string; w: number; h: number; rot?: number; onTap: () => void }) {
+function Picture({ uri, path, w, h, rot = 0, onTap }: { uri: string; path: string; w: number; h: number; rot?: number; onTap: () => void }) {
+  // The small picture already made for the grid shows at once while the big one is loaded and sized down for the screen.
+  const t0 = useRef(Date.now());
+  const [ph, setPh] = useState<string | null>(() => thumbCached(path, undefined, 400) ?? null);
+  useEffect(() => {
+    if (thumbCached(path, undefined, 400) !== undefined) return;
+    const req = thumbRequest(path, undefined, 400);
+    let live = true;
+    void req.promise.then((u) => live && setPh(u)).catch(() => undefined);
+    return () => { live = false; req.cancel(); };
+  }, [path]);
   const scale = useSharedValue(1);
   const saved = useSharedValue(1);
   const tx = useSharedValue(0);
@@ -81,9 +94,14 @@ function Picture({ uri, w, h, rot = 0, onTap }: { uri: string; w: number; h: num
   return (
     <GestureDetector gesture={Gesture.Simultaneous(pinch, pan, Gesture.Exclusive(dbl, tap))}>
       <Animated.View style={[{ height: h, width: w }, style]}>
-        <Image
+        <ExpoImage
           source={{ uri }}
-          resizeMode="contain"
+          placeholder={ph ? { uri: ph } : undefined}
+          placeholderContentFit="contain"
+          contentFit="contain"
+          transition={120}
+          onLoad={() => openTook("picture", Date.now() - t0.current)}
+          cachePolicy="memory-disk"
           style={{ height: rot % 2 ? w : h, width: rot % 2 ? h : w, transform: [{ rotate: `${rot * 90}deg` }] }}
         />
       </Animated.View>
@@ -102,6 +120,16 @@ function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, 
   const [flash, setFlash] = useState("");
   const [barW, setBarW] = useState(1);
   const [fill, setFill] = useState(false);
+  const t0 = useRef(Date.now());
+  const [firstFrame, setFirstFrame] = useState(false);
+  const [poster, setPoster] = useState<string | null>(() => thumbCached(path, undefined, 400) ?? null);
+  useEffect(() => {
+    if (thumbCached(path, undefined, 400) !== undefined) return;
+    const req = thumbRequest(path, undefined, 400);
+    let live = true;
+    void req.promise.then((u) => live && setPoster(u)).catch(() => undefined);
+    return () => { live = false; req.cancel(); };
+  }, [path]);
   useEffect(() => { onScrub(scrub != null); }, [scrub]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void loadFill().then(setFill); }, []);
   const last = useRef({ cur: 0, dur: 0 });
@@ -187,7 +215,8 @@ function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, 
     <View style={{ height: h, width: w }}>
       <GestureDetector gesture={Gesture.Simultaneous(pinch, Gesture.Exclusive(dbl, tap))}>
         <View style={{ height: h, width: w }}>
-          <VideoView player={player} nativeControls={false} contentFit={fill ? "cover" : "contain"} pointerEvents="none" style={{ height: h, width: w }} />
+          <VideoView player={player} nativeControls={false} contentFit={fill ? "cover" : "contain"} pointerEvents="none" onFirstFrameRender={() => { setFirstFrame(true); openTook("video", Date.now() - t0.current); }} style={{ height: h, width: w }} />
+          {!firstFrame && poster ? <ExpoImage source={{ uri: poster }} contentFit={fill ? "cover" : "contain"} pointerEvents="none" style={{ height: h, left: 0, position: "absolute", top: 0, width: w }} /> : null}
         </View>
       </GestureDetector>
       {flash ? (
@@ -379,7 +408,7 @@ function ViewerBody({
           return (
             <View style={{ alignItems: "center", height, justifyContent: "center", width }}>
               {!near ? null : k === "image" ? (
-                <Picture uri={uris[i]} w={width} h={height} rot={rots[item.path] ?? 0} onTap={toggle} />
+                <Picture uri={uris[i]} path={item.path} w={width} h={height} rot={rots[item.path] ?? 0} onTap={toggle} />
               ) : k === "video" ? (
                 i === at ? (
                   <Clip

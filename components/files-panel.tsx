@@ -10,7 +10,9 @@ import { nativeJson } from "@/lib/phone-control";
 import { conflictText, type JobKind, type JobStatus, type Policy } from "@/shared/file-jobs";
 import { MaterialIcons } from "@expo/vector-icons";
 import type { ComponentProps } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Image as ExpoImage } from "expo-image";
+import { scrollTick } from "@/lib/smooth";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, BackHandler, FlatList, Image, PixelRatio, ScrollView, StatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { Press as Pressable } from "@/components/press";
 import { LOOK as LOOK_BASE } from "@/constants/look";
@@ -23,7 +25,8 @@ import {
   browseAsync,
   loadRecents,
   saveRecents,
-  thumbUri,
+  thumbCached,
+  thumbRequest,
   createText,
   folderSize,
   loadFavorites,
@@ -1227,7 +1230,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
                 }}
                 thumb={galleryThumb}
                 listRef={listRef as never}
-                listProps={{ refreshing: false, onRefresh: refreshHere, onScroll: resume.onScroll, scrollEventThrottle: resume.scrollEventThrottle, onContentSizeChange: resume.onContentSizeChange, style: { flex: 1 }, initialNumToRender: 12, windowSize: 7, removeClippedSubviews: true }}
+                listProps={{ refreshing: false, onRefresh: refreshHere, onScroll: (e: never) => { scrollTick("Files"); resume.onScroll(e); }, scrollEventThrottle: resume.scrollEventThrottle, onContentSizeChange: resume.onContentSizeChange, style: { flex: 1 }, initialNumToRender: 12, windowSize: 7, removeClippedSubviews: true }}
                 footer={null}
                 empty={error ? null : <Text style={[styles.hint, { marginTop: 24, textAlign: "center" }]}>Nothing here.</Text>}
               />
@@ -1238,14 +1241,16 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
               ref={listRef}
               refreshing={false}
               onRefresh={refreshHere}
-              onScroll={resume.onScroll}
+              onScroll={(e) => { scrollTick("Files"); resume.onScroll(e); }}
               scrollEventThrottle={resume.scrollEventThrottle}
               onContentSizeChange={resume.onContentSizeChange}
               data={shown}
               keyExtractor={(i) => i.path}
               style={{ flex: 1 }}
-              initialNumToRender={20}
-              windowSize={9}
+              initialNumToRender={14}
+              maxToRenderPerBatch={8}
+              updateCellsBatchingPeriod={40}
+              windowSize={7}
               ListFooterComponent={lens && !lens.plain && !lensHits && found && found.length < lens.total ? (
                 <Pressable accessibilityRole="button" onPress={moreLens} style={[styles.chip, { alignSelf: "center", marginVertical: 12 }]}>
                   <Text style={styles.chipText}>Show more ({(lens.total - found.length).toLocaleString()} left)</Text>
@@ -1258,7 +1263,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
                 if (grid) {
                   const cell = Math.floor((width - 36) / 3);
                   return (
-                    <Pressable accessibilityRole="button" onPress={() => open(i)} onLongPress={() => setSelected(toggleIn(selected, i.path))} style={[styles.cell, { width: cell }, on && styles.rowOn]}>
+                    <Pressable flat accessibilityRole="button" onPress={() => open(i)} onLongPress={() => setSelected(toggleIn(selected, i.path))} style={[styles.cell, { width: cell }, on && styles.rowOn]}>
                       {k === "image" || k === "video" ? (
                         <Thumb item={i} kind={k} fallbackSize={52} style={{ backgroundColor: "#F0EEE9", borderRadius: 12, height: cell - 14, width: cell - 14 }} />
                       ) : (
@@ -1273,6 +1278,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
                 }
                 return (
                   <Pressable
+                    flat
                     accessibilityRole="button"
                     onPress={() => open(i)}
                     onLongPress={() => setSelected(toggleIn(selected, i.path))}
@@ -1517,22 +1523,33 @@ function FileGlyph({ item, kind }: { item: FileItem; kind: Kind }) {
 }
 
 /** A picture for a photo or video: from the app's thumbnail cache, with the plain icon until it loads or if there is none. */
-function Thumb({ item, kind, style, fallbackSize, px }: { item: FileItem; kind: Kind; style: object; fallbackSize: number; px?: number }) {
-  const [uri, setUri] = useState<string | null>(null);
+const sameStyle = (a: object, b: object): boolean => {
+  const x = a as Record<string, unknown>, y = b as Record<string, unknown>;
+  const kx = Object.keys(x);
+  return kx.length === Object.keys(y).length && kx.every((k) => x[k] === y[k]);
+};
+/** A picture or video thumbnail. Drawn once per file (not again when you select something), made in a short line, and dropped if you scroll past. */
+const Thumb = memo(function Thumb({ item, kind, style, fallbackSize, px }: { item: FileItem; kind: Kind; style: object; fallbackSize: number; px?: number }) {
+  const [uri, setUri] = useState<string | null>(() => thumbCached(item.path, item.modified, px) ?? null);
   useEffect(() => {
+    const have = thumbCached(item.path, item.modified, px);
+    if (have !== undefined) { setUri(have); return; }
+    setUri(null);
+    const req = thumbRequest(item.path, item.modified, px);
     let live = true;
-    void thumbUri(item.path, item.modified, px).then((u) => live && setUri(u)).catch(() => undefined);
+    void req.promise.then((u) => live && setUri(u)).catch(() => undefined);
     return () => {
       live = false;
+      req.cancel();
     };
   }, [item.path, item.modified, px]);
-  if (uri) return <Image source={{ uri }} style={style} />;
+  if (uri) return <ExpoImage source={{ uri }} style={style as never} contentFit="cover" transition={90} cachePolicy="memory-disk" recyclingKey={uri} />;
   return (
     <View style={[style, { alignItems: "center", justifyContent: "center" }]}>
       <FileIcon kind={kind} size={fallbackSize} />
     </View>
   );
-}
+}, (a, b) => a.item.path === b.item.path && a.item.modified === b.item.modified && a.kind === b.kind && a.px === b.px && a.fallbackSize === b.fallbackSize && sameStyle(a.style, b.style));
 
 /** The real icon of the app inside an .apk, with the plain Android icon until it loads or if there is none. */
 function ApkGlyph({ path }: { path: string }) {

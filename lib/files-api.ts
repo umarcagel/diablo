@@ -1,4 +1,5 @@
 /** Thin wrapper around the native file functions for the Files screen and the AI tools. Instant copy and move; deleting always goes through the recycle folder. */
+import { LifoQueue } from "../shared/thumb-queue";
 import { cleanModes, type ModeMap } from "../shared/gallery-view";
 import { addOp, canUndo, describeTransfer, lastUndoableMove, planRename, undoAction, undoGroups, type FileItem, type FileOp, type Favorite, type RenameOptions, type RenameStep } from "../shared/files";
 import type { ArchiveEntry } from "../shared/archive-view";
@@ -404,16 +405,25 @@ export async function apkIconUri(path: string): Promise<string | null> {
 }
 
 const thumbCache = new Map<string, string | null>();
-/** A small cached picture for a photo or video (also on the SD card). Null when none can be made. */
-export async function thumbUri(path: string, modified: number | undefined, px = 160): Promise<string | null> {
-  const key = `${path}|${modified ?? 0}|${px}`;
-  if (thumbCache.has(key)) return thumbCache.get(key) ?? null;
-  if (thumbCache.size > 3000) thumbCache.clear();
-  const r = await callAsync("thumbnail", path, px);
-  const uri = r.ok && r.data?.path ? `file://${String(r.data.path)}` : null;
-  thumbCache.set(key, uri);
-  return uri;
+// Only a few thumbnails are made at once, newest request first, and tiles scrolled past are cancelled before they start.
+const thumbQueue = new LifoQueue<string | null>(3);
+const thumbKey = (path: string, modified: number | undefined, px: number) => `${path}|${modified ?? 0}|${px}`;
+/** A thumbnail that is already made, or undefined when it still has to be made (null: none can be made). */
+export const thumbCached = (path: string, modified: number | undefined, px = 160): string | null | undefined => thumbCache.get(thumbKey(path, modified, px));
+/** A small cached picture for a photo or video (also on the SD card). Null when none can be made. `cancel` drops it if it has not started. */
+export function thumbRequest(path: string, modified: number | undefined, px = 160): { promise: Promise<string | null>; cancel: () => void } {
+  const key = thumbKey(path, modified, px);
+  if (thumbCache.has(key)) return { promise: Promise.resolve(thumbCache.get(key) ?? null), cancel: () => undefined };
+  const h = thumbQueue.add(key, async () => {
+    const r = await callAsync("thumbnail", path, px);
+    const uri = r.ok && r.data?.path ? `file://${String(r.data.path)}` : null;
+    if (thumbCache.size > 3000) thumbCache.clear();
+    thumbCache.set(key, uri);
+    return uri;
+  });
+  return { promise: h.promise.then((v) => v ?? null), cancel: h.cancel };
 }
+export const thumbUri = (path: string, modified: number | undefined, px = 160): Promise<string | null> => thumbRequest(path, modified, px).promise;
 
 /** A content:// address other apps can open, for one of Diablo's own private files. Falls back to the original address. */
 export function shareableUri(uri: string): string {
