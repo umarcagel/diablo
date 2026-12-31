@@ -8,7 +8,9 @@ import { Press as Pressable } from "@/components/press";
 
 import { LOOK } from "@/constants/look";
 import { SCREEN_PANEL } from "@/constants/screen";
-import { openItem, trashItem } from "@/lib/files-api";
+import { fileUriFor, openItem, trashItem } from "@/lib/files-api";
+import { isNoteFile, runNoteImport } from "@/lib/note-import";
+import { DetailsSheet } from "./files-extras";
 import { loadContacts } from "@/lib/people";
 import { findApp, launchApp, openDialer } from "@/lib/phone-actions";
 import { nativeBool } from "@/lib/phone-control";
@@ -121,6 +123,7 @@ export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks, filesOnly =
   const [res, setRes] = useState<EverythingResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [viewer, setViewer] = useState<{ items: ViewItem[]; index: number } | null>(null);
+  const [details, setDetails] = useState<string | null>(null);
   const [docView, setDocView] = useState<{ path: string; name: string } | null>(null);
   const [note, setNote] = useState("");
   const [quick, setQuick] = useState<{ settings: SettingsHit[]; apps: { label: string; pkg: string }[]; people: PersonHit[] }>({ settings: [], apps: [], people: [] });
@@ -232,6 +235,14 @@ export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks, filesOnly =
     remember(q);
     if (onPick) return onPick(h);
     const item = { path: h.path, name: h.name, dir: false, size: h.size, modified: h.modified };
+    if (isNoteFile(h.name) || (/\.zip$/i.test(h.name))) {
+      appAlert(h.name, "What would you like to do with this file?", [
+        { text: "Import into notes", onPress: () => void runNoteImport([{ uri: fileUriFor(h.path), name: h.name, size: h.size }], (t) => setNote(t ?? "")) },
+        { text: "Open with another app", onPress: () => { const r = openItem(h.path, false); if (!r.ok) setNote(r.error ?? "No app on the phone can open that."); } },
+        { text: "Cancel", style: "cancel" },
+      ]);
+      return;
+    }
     if (isArchive(h.name)) {
       void openItem(h.path, false);
       return;
@@ -420,7 +431,7 @@ export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks, filesOnly =
           </View>
         }
         renderItem={({ item: h }) => (
-          <Pressable accessibilityRole="button" onPress={() => openHit(h)} style={styles.row}>
+          <Pressable accessibilityRole="button" onPress={() => openHit(h)} onLongPress={() => setDetails(h.path)} style={styles.row}>
             <FileIcon kind={kindOf({ path: h.path, name: h.name, dir: false, size: h.size, modified: h.modified })} size={34} />
             <View style={{ flex: 1 }}>
               <Text style={styles.name} numberOfLines={1}>{h.name}</Text>
@@ -447,6 +458,7 @@ export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks, filesOnly =
           onDelete={(p) => remove(p, () => setViewer(null))}
         />
       ) : null}
+      {details ? <DetailsSheet path={details} onClose={() => setDetails(null)} /> : null}
       {docView ? (
         <DocViewer
           path={docView.path}

@@ -3,18 +3,20 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { Image as ExpoImage } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { thumbCached, thumbRequest } from "@/lib/files-api";
+import { logActivity } from "@/lib/activity";
 import { openTook } from "@/lib/smooth";
 import type React from "react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import { BackHandler, FlatList, Pressable, StatusBar, StyleSheet, Text, View } from "react-native";
+import { BackHandler, Dimensions, FlatList, Pressable, StatusBar, StyleSheet, Text, View } from "react-native";
 
 import { nativeMedia } from "@/lib/media/native";
 import { nativeVoid } from "@/lib/phone-control";
 import { absolutePath } from "@/lib/storage-api";
 import { pauseMusic, playQueue } from "@/lib/music";
-import { loadFill, loadResume, saveFill, savePosition } from "@/lib/viewer-store";
+import { loadFit, loadResume, saveFit, savePosition } from "@/lib/viewer-store";
+import { contentFitFor, fitLine, modeLabel, nextMode, type FitMode } from "@/shared/video-fit";
 import { kindOf } from "@/shared/files";
 import { clampSeek, clock, isWide } from "@/shared/viewer-logic";
 
@@ -109,7 +111,7 @@ function Picture({ uri, path, w, h, rot = 0, onTap }: { uri: string; path: strin
   );
 }
 
-function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, onPos, onScrub, land, actions }: { uri: string; path: string; w: number; h: number; active: boolean; chrome: boolean; onTap: () => void; onPoke: () => void; onTurn: () => void; onWide: (wide: boolean) => void; onPos: (at: number) => void; onScrub: (on: boolean) => void; land: boolean; actions: React.ReactNode }) {
+function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, onPos, onScrub, land, actions, onPrev, onNext }: { uri: string; path: string; w: number; h: number; active: boolean; chrome: boolean; onTap: () => void; onPoke: () => void; onTurn: () => void; onWide: (wide: boolean) => void; onPos: (at: number) => void; onScrub: (on: boolean) => void; land: boolean; actions: React.ReactNode; onPrev?: () => void; onNext?: () => void }) {
   const player = useVideoPlayer(uri, (p) => {
     p.loop = false;
   });
@@ -119,7 +121,8 @@ function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, 
   const [scrub, setScrub] = useState<number | null>(null);
   const [flash, setFlash] = useState("");
   const [barW, setBarW] = useState(1);
-  const [fill, setFill] = useState(false);
+  const [mode, setMode] = useState<FitMode>("fit");
+  const [vsize, setVsize] = useState<{ w: number; h: number } | null>(null);
   const t0 = useRef(Date.now());
   const [firstFrame, setFirstFrame] = useState(false);
   const [poster, setPoster] = useState<string | null>(() => thumbCached(path, undefined, 400) ?? null);
@@ -131,7 +134,7 @@ function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, 
     return () => { live = false; req.cancel(); };
   }, [path]);
   useEffect(() => { onScrub(scrub != null); }, [scrub]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { void loadFill().then(setFill); }, []);
+  useEffect(() => { void loadFit().then(setMode); }, []);
   const last = useRef({ cur: 0, dur: 0 });
   const sized = useRef(false);
   useEffect(() => {
@@ -158,6 +161,7 @@ function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, 
         const size = (player as unknown as { videoTrack?: { size?: { width: number; height: number } } }).videoTrack?.size;
         if (size && size.width > 0 && size.height > 0) {
           sized.current = true;
+          setVsize({ w: size.width, h: size.height });
           onWide(isWide(size.width, size.height));
         }
       }
@@ -180,6 +184,7 @@ function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, 
       void nativeMedia()?.videoInfo(uri).then((i) => {
         if (!sized.current && i.width > 0 && i.height > 0) {
           sized.current = true;
+          setVsize({ w: i.width, h: i.height });
           onWide(isWide(i.width, i.height));
         }
       }).catch(() => undefined);
@@ -202,21 +207,38 @@ function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, 
   });
   const pinch = Gesture.Pinch().runOnJS(true).onEnd((e: { scale: number }) => {
     if (e.scale > 1.12 || e.scale < 0.88) {
-      const on = e.scale > 1;
-      setFill(on);
-      void saveFill(on);
-      setFlash(on ? "Fill screen" : "Original shape");
+      const m: FitMode = e.scale > 1 ? "crop" : "fit";
+      setMode(m);
+      void saveFit(m);
+      setFlash(modeLabel(m));
       setTimeout(() => setFlash(""), 900);
     }
   });
+  const cycle = () => {
+    onPoke();
+    const m = nextMode(mode);
+    setMode(m);
+    void saveFit(m);
+    setFlash(modeLabel(m));
+    setTimeout(() => setFlash(""), 900);
+  };
+  const fitNow = contentFitFor(mode, { w, h }, vsize);
+  const logged = useRef(false);
+  useEffect(() => {
+    if (!active || !vsize || logged.current) return;
+    logged.current = true;
+    const sc = Dimensions.get("screen");
+    void logActivity({ tool: "video-fit", cat: "other", summary: fitLine({ w: sc.width * sc.scale, h: sc.height * sc.scale }, { w: w * sc.scale, h: h * sc.scale }, vsize, mode, fitNow) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, vsize]);
   const shown = scrub ?? (dur ? Math.min(1, cur / dur) : 0);
   const at = (x: number) => Math.max(0, Math.min(1, x / barW));
   return (
     <View style={{ height: h, width: w }}>
       <GestureDetector gesture={Gesture.Simultaneous(pinch, Gesture.Exclusive(dbl, tap))}>
         <View style={{ height: h, width: w }}>
-          <VideoView player={player} nativeControls={false} contentFit={fill ? "cover" : "contain"} pointerEvents="none" onFirstFrameRender={() => { setFirstFrame(true); openTook("video", Date.now() - t0.current); }} style={{ height: h, width: w }} />
-          {!firstFrame && poster ? <ExpoImage source={{ uri: poster }} contentFit={fill ? "cover" : "contain"} pointerEvents="none" style={{ height: h, left: 0, position: "absolute", top: 0, width: w }} /> : null}
+          <VideoView player={player} nativeControls={false} contentFit={fitNow} pointerEvents="none" onFirstFrameRender={() => { setFirstFrame(true); openTook("video", Date.now() - t0.current); }} style={{ height: h, width: w }} />
+          {!firstFrame && poster ? <ExpoImage source={{ uri: poster }} contentFit={fitNow === "fill" ? "fill" : fitNow} pointerEvents="none" style={{ height: h, left: 0, position: "absolute", top: 0, width: w }} /> : null}
         </View>
       </GestureDetector>
       {flash ? (
@@ -250,11 +272,21 @@ function Clip({ uri, path, w, h, active, chrome, onTap, onPoke, onTurn, onWide, 
             <Text style={styles.time}>{clock(dur)}</Text>
           </View>
           <View style={styles.vrow}>
-            <View style={styles.vleft}>{land ? actions : null}</View>
+            <View style={styles.vleft}>
+              {land ? actions : (
+                <View style={{ flexDirection: "row" }}>
+                  {onPrev ? <Pressable accessibilityRole="button" accessibilityLabel="Previous video" onPress={() => { onPoke(); onPrev(); }} style={styles.small}><MaterialIcons name="skip-previous" size={26} color="#FFFFFF" /></Pressable> : null}
+                  {onNext ? <Pressable accessibilityRole="button" accessibilityLabel="Next video" onPress={() => { onPoke(); onNext(); }} style={styles.small}><MaterialIcons name="skip-next" size={26} color="#FFFFFF" /></Pressable> : null}
+                </View>
+              )}
+            </View>
             <Pressable accessibilityRole="button" accessibilityLabel={playing ? "Pause" : "Play"} onPress={() => { onPoke(); if (playing) player.pause(); else player.play(); }} style={styles.big}>
               <MaterialIcons name={playing ? "pause" : "play-arrow"} size={40} color="#1F1D1B" />
             </Pressable>
-            <View style={styles.vside}>
+            <View style={[styles.vside, { flexDirection: "row", justifyContent: "flex-end" }]}>
+              <Pressable accessibilityRole="button" accessibilityLabel={modeLabel(mode)} onPress={cycle} style={styles.small}>
+                <MaterialIcons name={mode === "fit" ? "fit-screen" : mode === "stretch" ? "open-in-full" : "crop"} size={24} color="#FFFFFF" />
+              </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel={land ? "Upright" : "Turn sideways"} onPress={() => { onPoke(); onTurn(); }} style={styles.small}>
                 <MaterialIcons name="screen-rotation" size={24} color="#FFFFFF" />
               </Pressable>
@@ -393,7 +425,7 @@ function ViewerBody({
         ref={ref}
         data={items}
         horizontal
-        scrollEnabled={!scrubbing}
+        scrollEnabled={!scrubbing && !isVid}
         pagingEnabled
         initialScrollIndex={at}
         getItemLayout={(_, i) => ({ index: i, length: width, offset: width * i })}
@@ -426,6 +458,8 @@ function ViewerBody({
                     onPos={(p) => { posRef.current = p; }}
                     onScrub={setScrubbing}
                     actions={actionButtons}
+                    onPrev={at > 0 ? () => { ref.current?.scrollToIndex({ index: at - 1, animated: false }); setAt(at - 1); setMenu(false); } : undefined}
+                    onNext={at < items.length - 1 ? () => { ref.current?.scrollToIndex({ index: at + 1, animated: false }); setAt(at + 1); setMenu(false); } : undefined}
                   />
                 ) : null
               ) : (
@@ -483,7 +517,7 @@ function ViewerBody({
               <Text style={styles.actText}>Listen only</Text>
             </Pressable>
           ) : null}
-          {onShare ? (
+          {onShare && !isVid ? (
             <Pressable accessibilityRole="button" onPress={act(() => cur && onShare(cur.path))} style={styles.menuRow}>
               <MaterialIcons name="share" size={20} color="#FFFFFF" />
               <Text style={styles.actText}>Share</Text>
@@ -495,7 +529,7 @@ function ViewerBody({
               <Text style={styles.actText}>Open in another app</Text>
             </Pressable>
           ) : null}
-          {onDelete ? (
+          {onDelete && !isVid ? (
             <>
               <View style={styles.menuLine} />
               <Pressable accessibilityRole="button" onPress={act(() => cur && onDelete(cur.path))} style={styles.menuRow}>

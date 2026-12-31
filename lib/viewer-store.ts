@@ -1,3 +1,4 @@
+import { parseMode, type FitMode } from "../shared/video-fit";
 import { cleanResume, RESUME_KEY, withPosition, type ResumeMap } from "../shared/viewer-logic";
 
 async function store() {
@@ -27,20 +28,24 @@ export async function savePosition(path: string, at: number, duration: number): 
 }
 
 const FILL_KEY = "diablo.viewer.fill.v1";
+const FIT_KEY = "diablo.viewer.fit.v1";
 
-/** Whether videos fill the screen (cropping the edges) or show at their true shape. Remembered for all videos. */
-export async function loadFill(): Promise<boolean> {
+/** How videos sit on the screen: fit (whole video), stretch or crop. Remembered for all videos; the old fill choice carries over as crop. */
+export async function loadFit(): Promise<FitMode> {
   try {
-    return (await (await store()).getItem(FILL_KEY)) === "1";
+    const s = await store();
+    const v = await s.getItem(FIT_KEY);
+    if (v) return parseMode(v);
+    return (await s.getItem(FILL_KEY)) === "1" ? "crop" : "fit";
   } catch {
-    return false;
+    return "fit";
   }
 }
 
-export async function saveFill(on: boolean): Promise<void> {
+export async function saveFit(m: FitMode): Promise<void> {
   try {
-    await (await store()).setItem(FILL_KEY, on ? "1" : "0");
+    await (await store()).setItem(FIT_KEY, m);
   } catch {
-    /* it just starts at the true shape next time */
+    /* it just starts at fit next time */
   }
 }

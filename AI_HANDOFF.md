@@ -1226,3 +1226,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.112.0 — Instant lists, a steadier glider, and a better music list
 -
 - Built, not tested on a phone.
+
+## 3.113.0 — Videos fit your screen
+3.113.0: video fit modes (shared/video-fit.ts, key diablo.viewer.fit.v1), no swipe on videos with prev/next buttons, video menu without Share/Delete, UniversalSearch note import + long-press DetailsSheet, manifest plugin with-fullscreen-ratio (max aspect 3.2), cutout ALWAYS on API30+, activity-log line video-fit with numbers. Built, not tested.
+- Built, not tested on a phone.

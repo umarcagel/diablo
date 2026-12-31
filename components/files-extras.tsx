@@ -88,7 +88,9 @@ export function DetailsSheet({ path, onClose, onSend }: { path: string; onClose:
   const [size, setSize] = useState<string | null>(null);
   const rows: [string, string][] = [];
   if (p) {
-    rows.push(["Location", "/" + p.path.split("/").slice(0, -1).join("/")]);
+    rows.push(["Folder", "/" + p.path.split("/").slice(0, -1).join("/")]);
+    rows.push(["Exact path", "/" + p.path.replace(/^\/+/, "")]);
+    if (!p.dir && /\.[^./]+$/.test(p.name)) rows.push(["Extension", p.name.slice(p.name.lastIndexOf(".")).toLowerCase()]);
     rows.push([p.dir ? "Contains" : "Size", p.dir ? `${p.items ?? 0} items` : `${formatBytes(p.size)} (${p.size.toLocaleString()} bytes)`]);
     rows.push(["Changed", when(p.modified)]);
     if (p.mime) rows.push(["Type", p.mime]);
