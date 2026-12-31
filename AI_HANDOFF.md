@@ -1230,3 +1230,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.113.0 — Videos fit your screen
 3.113.0: video fit modes (shared/video-fit.ts, key diablo.viewer.fit.v1), no swipe on videos with prev/next buttons, video menu without Share/Delete, UniversalSearch note import + long-press DetailsSheet, manifest plugin with-fullscreen-ratio (max aspect 3.2), cutout ALWAYS on API30+, activity-log line video-fit with numbers. Built, not tested.
 - Built, not tested on a phone.
+
+## 3.114.0 — Folders on the Files home
+3.114.0: shared/folder-top.ts (topFolders, hiddenLast), HomePage folders prop, default show hidden (key diablo.files.hidden.v1 now '1' = hide). Built, not tested.
+- Built, not tested on a phone.

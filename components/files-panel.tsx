@@ -2,6 +2,7 @@ import { ScreenFade } from "@/components/screen-fade";
 import { Sheet, SheetGroup, SheetRow } from "@/components/sheet";
 import { appAlert } from "@/lib/app-alert";
 import { fileUriFor } from "@/lib/files-api";
+import { hiddenLast, isDotName, topFolders, type TopItem } from "@/shared/folder-top";
 import { isNoteFile, runNoteImport } from "@/lib/note-import";
 import { ArchiveSheet } from "@/components/archive-sheet";
 import { JobBar, UndoBar } from "@/components/job-bar";
@@ -151,6 +152,13 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
   const cleanLists = useRef<Record<string, FileItem[]>>({});
   const [access, setAccess] = useState(hasAccess());
   const [page, setPage] = useState<Page>("home");
+  const [rootDirs, setRootDirs] = useState<TopItem[]>([]);
+  useEffect(() => {
+    if (page !== "home" || !access) return;
+    let live = true;
+    void browseAsync("", true).then((r) => { if (live && r.ok) setRootDirs((r.items as TopItem[]).filter((i) => i.dir)); });
+    return () => { live = false; };
+  }, [page, access]);
   const [lens, setLens] = useState<Lens | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
   const [largeBytes, setLargeBytes] = useState<number | null>(null);
@@ -164,9 +172,9 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
   const [found, setFound] = useState<FileItem[] | null>(null);
   const [sort, setSort] = useState<SortKey>("name");
   const [desc, setDesc] = useState(false);
-  const [hidden, setHiddenState] = useState(true);
+  const [hidden, setHiddenState] = useState(false);
   useEffect(() => {
-    void kv.getItem("diablo.files.hidden.v1").then((v) => v === "0" && setHiddenState(false)).catch(() => undefined);
+    void kv.getItem("diablo.files.hidden.v1").then((v) => v === "1" && setHiddenState(true)).catch(() => undefined);
   }, []);
   const setHidden = (v: boolean) => {
     setHiddenState(v);
@@ -369,7 +377,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
     if (!lens || !q) return null;
     return (lensBase ?? found ?? []).filter((i) => i.name.toLowerCase().includes(q));
   }, [lens, lensQuery, lensBase, found]);
-  const shown = useMemo(() => (lens && lensHits ? lensHits : lens && found ? (lensDesc ? [...(album ? inAlbum(found, album) : found)].reverse() : album ? inAlbum(found, album) : found) : sortItems(filterItems(found ?? items, found ? "" : query), sort, desc)), [items, found, query, sort, desc, lens, lensHits, album, lensDesc]);
+  const shown = useMemo(() => (lens && lensHits ? lensHits : lens && found ? (lensDesc ? [...(album ? inAlbum(found, album) : found)].reverse() : album ? inAlbum(found, album) : found) : (found ? sortItems(filterItems(found, ""), sort, desc) : hiddenLast(sortItems(filterItems(items, query), sort, desc)))), [items, found, query, sort, desc, lens, lensHits, album, lensDesc]);
   /** How a whole category (Images, Videos ...) is arranged right now. Searching always shows the plain list. */
   const lensMode: ViewMode = lens?.plain ? modeFor(viewModes, lens.kind) : "list";
   const galleryOn = !!lens && !!lens.plain && !lensHits && !!found && lensMode !== "list";
@@ -970,6 +978,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
             onHistory={() => void showHistory()}
             favs={favs.filter((f) => f.dir !== false)}
             onFav={goFolder}
+            folders={topFolders(rootDirs, favs.filter((f) => f.dir !== false))}
           />
         ) : page === "storage" ? (
           <StoragePage
@@ -1331,8 +1340,8 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
                       <FileGlyph item={i} kind={k} />
                     )}
                     <View style={styles.rowText}>
-                      <Text numberOfLines={1} style={styles.fileName}>{i.name}</Text>
-                      <Text numberOfLines={1} style={styles.hint}>{found ? `${parentOf(i.path) || "Phone"} · ` : ""}{rowDate(i)}</Text>
+                      <Text numberOfLines={1} style={[styles.fileName, !found && isDotName(i.name) && { opacity: 0.6 }]}>{i.name}</Text>
+                      <Text numberOfLines={1} style={styles.hint}>{found ? `${parentOf(i.path) || "Phone"} · ` : isDotName(i.name) ? "Hidden · " : ""}{rowDate(i)}</Text>
                     </View>
                     <Text numberOfLines={1} style={styles.rowEnd}>{i.dir ? `${i.count ?? 0} item${i.count === 1 ? "" : "s"}` : formatBytes(i.size)}</Text>
                   </Pressable>

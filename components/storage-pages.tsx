@@ -25,6 +25,7 @@ export function HomePage(p: {
   onHistory: () => void;
   favs: { path: string; label: string }[];
   onFav: (path: string) => void;
+  folders?: { path: string; label: string; count?: number }[];
   volumes: { name: string; free: number; total: number }[];
   onVolume: (name: string) => void;
   onCleanup: () => void;
@@ -47,6 +48,27 @@ export function HomePage(p: {
           </Pressable>
         ))}
       </View>
+
+      {p.folders && p.folders.length ? (
+        <>
+          <Text style={styles.section}>Folders</Text>
+          <View style={styles.folderGrid}>
+            {p.folders.map((f) => (
+              <Pressable key={f.path} accessibilityRole="button" accessibilityLabel={f.label} onPress={() => p.onFav(f.path)} style={styles.folderTile}>
+                <MaterialIcons name="folder" size={26} color="#A31621" />
+                <View style={{ flex: 1 }}>
+                  <Text numberOfLines={1} style={styles.tileLabelLeft}>{f.label}</Text>
+                  {f.count != null ? <Text style={styles.tileCount}>{f.count.toLocaleString()}</Text> : null}
+                </View>
+              </Pressable>
+            ))}
+          </View>
+          <Pressable accessibilityRole="button" onPress={p.onBrowse} style={styles.allFolders}>
+            <Text style={styles.allFoldersText}>All folders</Text>
+            <MaterialIcons name="chevron-right" size={18} color="#A31621" />
+          </Pressable>
+        </>
+      ) : null}
 
       {p.favs.length ? (
         <>
@@ -364,6 +386,11 @@ const styles = themedStyles(StyleSheet.create({
   tile: { alignItems: "center", flex: 1, gap: 4 },
   circle: { alignItems: "center", borderRadius: 999, height: 58, justifyContent: "center", width: 58 },
   tileLabel: { color: "#1F1D1B", fontSize: 12, textAlign: "center" },
+  folderGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 },
+  folderTile: { alignItems: "center", backgroundColor: "#F9F8F5", borderRadius: 12, flexDirection: "row", gap: 8, padding: 12, width: "48.5%" },
+  tileLabelLeft: { color: "#1F1D1B", fontSize: 13 },
+  allFolders: { alignItems: "center", alignSelf: "flex-start", flexDirection: "row", marginTop: 6, paddingVertical: 6 },
+  allFoldersText: { color: "#A31621", fontSize: 13, fontWeight: "600" },
   tileCount: { color: "#A19D96", fontSize: 11 },
   group: { backgroundColor: "#F9F8F5", borderRadius: 16, gap: 4, marginTop: 14, padding: 14 },
   line: { alignItems: "center", flexDirection: "row", gap: 12, minHeight: 46 },
