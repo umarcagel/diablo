@@ -26,12 +26,28 @@ const hhmm = (at: string): string => { const d = new Date(at); return `${String(
 const isPerf = (e: Act): boolean => e.tool === "smoothness";
 export const isProblem = (e: Act): boolean => !isPerf(e) && (e.ok === false || (BAD.test(e.summary) && e.tool !== "video-fit"));
 
+const CUT = /^(Receiving|Sending) (.+?) (?:from|to) .+ stopped after /;
+
+/** Transfers that were cut off but finished later (the same file shows up as received or sent afterwards): a pause, not a problem. */
+export function resumedTransfers(entries: readonly Act[]): Set<Act> {
+  const out = new Set<Act>();
+  const sorted = [...entries].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  sorted.forEach((e, i) => {
+    const m = CUT.exec(e.summary);
+    if (!m) return;
+    const done = `${m[1] === "Receiving" ? "Received" : "Sent"} ${m[2]} (`;
+    if (sorted.slice(i + 1).some((x) => x.tool === e.tool && x.ok !== false && x.summary.startsWith(done))) out.add(e);
+  });
+  return out;
+}
+
 /** Problems grouped by tool and wording (digits ignored), most repeated first. */
 export function groupIssues(entries: readonly Act[]): Issue[] {
+  const paused = resumedTransfers(entries);
   const sorted = [...entries].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const map = new Map<string, Issue & { key: string }>();
   sorted.forEach((e, i) => {
-    if (!isProblem(e)) return;
+    if (!isProblem(e) || paused.has(e)) return;
     const line = cleanLine(e.summary);
     const key = `${e.tool}|${norm(line).replace(/\d+/g, "#")}`;
     const g = map.get(key);
@@ -52,6 +68,7 @@ export function buildIssues(entries: readonly Act[], ctx: IssueContext): { text:
   const fine = entries.filter((e) => !isProblem(e) && !isPerf(e)).length;
   const head = `Diablo issues report · ${ctx.dayLabel}\nDiablo ${ctx.version} · Android ${ctx.android} · ${ctx.phone}`;
   if (!total && !perf.length && !wrong) return { text: `${head}\n\nNo problems. ${fine} things ran fine.`, problems: 0 };
+  const resumed = resumedTransfers(entries).size;
   const lines: string[] = [head, "", `${total} problem${total === 1 ? "" : "s"}${issues.length ? `, ${issues.length} different` : ""}${issues[0] && issues[0].count > 1 ? `; the most repeated happened ${issues[0].count} times` : ""}.`];
   if (issues.length) {
     lines.push("", "PROBLEMS (most repeated first)");
@@ -59,6 +76,7 @@ export function buildIssues(entries: readonly Act[], ctx: IssueContext): { text:
   }
   if (perf.length) { lines.push("", "SLOW MOMENTS"); perf.forEach((p) => lines.push(`- ${p}`)); }
   if (wrong) lines.push("", `TOLD WRONG: ${wrong} time${wrong === 1 ? "" : "s"} you said Diablo got something wrong.`);
+  if (resumed) lines.push("", `Not problems: ${resumed} file transfer${resumed === 1 ? " was" : "s were"} cut off, carried on and finished.`);
   lines.push("", `What worked: ${fine} things ran fine.`, "", "For Claude: fix the problems above, most repeated first. Do not change anything else.");
   return { text: lines.join("\n"), problems: total + perf.length + wrong };
 }

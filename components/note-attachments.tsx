@@ -6,9 +6,12 @@ import { useState } from "react";
 import { Modal, StyleSheet, Text, View } from "react-native";
 import { Press as Pressable } from "@/components/press";
 
+import { DocViewer } from "@/components/doc-viewer";
 import { SketchView } from "@/components/note-sketch";
 import { LOOK } from "@/constants/look";
 import { openAttachment, saveAttachmentToPhone } from "@/lib/note-attachments";
+import { logActivity } from "@/lib/activity";
+import { viewableName } from "@/shared/docs";
 import { fmtSize, fmtTime, type NoteAtt } from "@/shared/note-attachments";
 
 function AudioRow({ a, onRemove, onTranscribe }: { a: NoteAtt; onRemove: () => void; onTranscribe: () => void }) {
@@ -36,7 +39,22 @@ function AudioRow({ a, onRemove, onTranscribe }: { a: NoteAtt; onRemove: () => v
 /** Everything attached to a note: pictures, sketches, files and voice notes. */
 export function NoteAttachments({ items, width, noteTitle = "", onRemove, onDraw, onTranscribe }: { items: NoteAtt[]; noteTitle?: string; width: number; onRemove: (a: NoteAtt) => void; onDraw: (a: NoteAtt) => void; onTranscribe: (a: NoteAtt) => void }) {
   const [big, setBig] = useState<NoteAtt | null>(null);
+  const [doc, setDoc] = useState<{ path: string; name: string; att: NoteAtt } | null>(null);
   if (!items.length) return null;
+  /** PDF, Word, Excel and PowerPoint open inside Diablo; anything else goes to another app, with a clear reason if nothing can open it. */
+  const openFile = (a: NoteAtt) => {
+    const name = viewableName(a.name, a.mime);
+    if (name && a.uri) {
+      let path = a.uri.replace(/^file:\/\//, "");
+      try { path = decodeURI(path); } catch { /* keep as is */ }
+      setDoc({ path, name, att: a });
+      return;
+    }
+    if (!openAttachment(a)) {
+      void logActivity({ tool: "note-attachment", cat: "other", summary: `A note attachment (${a.kind}) could not be opened: no app on this phone handles it` });
+      appAlert("Cannot open this file", "Diablo cannot show this kind of file, and no other app on this phone can open it. Hold it and choose “Save to phone” to keep a copy in Downloads.");
+    }
+  };
   const save = (a: NoteAtt) => {
     void saveAttachmentToPhone(a, noteTitle, items.filter((x) => x.kind !== "sketch").indexOf(a)).then((r) => appAlert(r.ok ? "Saved to your phone" : "Could not save", r.ok ? `${r.path}\n\nYou can find it in Files.` : r.error));
   };
@@ -66,7 +84,7 @@ export function NoteAttachments({ items, width, noteTitle = "", onRemove, onDraw
           );
         }
         return (
-          <Pressable key={a.id} android_disableSound accessibilityRole="button" onPress={() => openAttachment(a) || appAlert("Cannot open", "No app on this phone could open that file.")} onLongPress={() => ask(a)} style={styles.card}>
+          <Pressable key={a.id} android_disableSound accessibilityRole="button" onPress={() => openFile(a)} onLongPress={() => ask(a)} style={styles.card}>
             <MaterialIcons name={a.kind === "pdf" ? "picture-as-pdf" : "insert-drive-file"} size={28} color={LOOK.accent} />
             <View style={{ flex: 1 }}>
               <Text style={styles.name} numberOfLines={1}>{a.name}</Text>
@@ -75,6 +93,7 @@ export function NoteAttachments({ items, width, noteTitle = "", onRemove, onDraw
           </Pressable>
         );
       })}
+      {doc ? <DocViewer path={doc.path} name={doc.name} onClose={() => setDoc(null)} onOther={() => { if (!openAttachment(doc.att)) appAlert("Cannot open", "No other app on this phone can open that file."); }} /> : null}
       <Modal visible={!!big} animationType="fade" onRequestClose={() => setBig(null)}>
         <View style={styles.viewer}>
           <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Close picture" onPress={() => setBig(null)} style={StyleSheet.absoluteFill}>

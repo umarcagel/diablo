@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { colLetter, docKind, FONT_STEPS, pageHeight, step, widest } from "../shared/docs";
+import { colLetter, docKind, viewableName, FONT_STEPS, pageHeight, step, widest } from "../shared/docs";
 
 describe("document viewer helpers", () => {
   it("knows which files open inside Diablo", () => {
@@ -29,5 +29,11 @@ describe("document viewer helpers", () => {
   it("finds the widest row", () => {
     expect(widest([["a"], ["a", "b", "c"], []])).toBe(3);
     expect(widest([])).toBe(0);
+  });
+  it("finds a readable name for note attachments", () => {
+    expect(viewableName("plan.pdf")).toBe("plan.pdf");
+    expect(viewableName("attachment-123", "application/pdf")).toBe("attachment-123.pdf");
+    expect(viewableName("x", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")).toBe("x.docx");
+    expect(viewableName("photo.zip", "application/zip")).toBe(null);
   });
 });

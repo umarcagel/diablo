@@ -27,6 +27,7 @@ import { LOOK } from "@/constants/look";
 import { copyText } from "@/lib/clipboard";
 import { nativeSttAvailable, startNativeStt, type NativeSession } from "@/lib/native-stt";
 import { notesChanged } from "@/lib/notes-events";
+import { typingLag } from "@/lib/tap-lag";
 import { addNote, addTask, binNote, kv, setNoteState, setNotesPrivate, updateNote } from "@/lib/storage";
 import type { NoteItem } from "@/shared/backup";
 import { headings, insertBlock, onTyping, toggleCheck, toggleInline, toggleLine, type LineKind, type Sel } from "@/shared/note-format";
@@ -86,10 +87,11 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
   const dragTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const headY = useRef<Record<number, number>>({});
   const [editing, setEditing] = useState(!note);
-  const [sel, setSel] = useState({ start: 0, end: 0 });
+  // The cursor spot is only remembered, never drawn: moving the cursor must not redraw the whole note.
+  const selRef = useRef({ start: 0, end: 0 });
   // Only set while we move the cursor ourselves (after a list item, an undo...); typing leaves the cursor to the phone.
   const [forced, setForced] = useState<{ start: number; end: number } | undefined>(undefined);
-  const place = (start: number, end: number) => (setSel({ start, end }), setForced({ start, end }));
+  const place = (start: number, end: number) => ((selRef.current = { start, end }), setForced({ start, end }));
   const [menu, setMenu] = useState<Menu>(null);
   const [keys, setKeys] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -175,8 +177,13 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
     pushHistory(next.text);
     touch();
   };
+  const onSelect = (e: { nativeEvent: { selection: { start: number; end: number } } }) => {
+    selRef.current = e.nativeEvent.selection;
+    setForced((f) => (f === undefined ? f : undefined));
+  };
   const onChange = (t: string) => {
     typedAt.current = Date.now();
+    typingLag(text.length);
     const special = onTyping(text, t);
     const final = special?.text ?? t;
     setText(final);
@@ -202,7 +209,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
       { text: "Markdown (.md)", onPress: () => void shareNotesFile(parts, "md").then((r) => { if (!r.ok && r.reason) appAlert("Not shared", r.reason); }) },
       { text: "Cancel", style: "cancel" },
     ]);
-  const cur = (): Sel => ({ text, start: Math.min(sel.start, text.length), end: Math.min(sel.end, text.length) });
+  const cur = (): Sel => ({ text, start: Math.min(selRef.current.start, text.length), end: Math.min(selRef.current.end, text.length) });
   const line = (k: LineKind | "plain") => (setMenu(null), apply(toggleLine(cur(), k)));
   const inline = (m: "**" | "*" | "++" | "~~" | "==") => (setMenu(null), apply(toggleInline(cur(), m)));
   const block = (k: "hr" | "code" | "table") => (setMenu(null), apply(insertBlock(cur(), k)));
@@ -227,7 +234,16 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
     });
     return () => sub.remove();
   }, []);
-  /** Tap a line of the note to edit it with the cursor at the end of that line. */
+  /** Reading a note: one tap does nothing (so scrolling never opens the keyboard); a quick second tap starts editing. */
+  const lastTap = useRef(0);
+  const tapEdit = (ln?: unknown) => {
+    const now = Date.now();
+    if (now - lastTap.current < 400) {
+      lastTap.current = 0;
+      startEdit(ln);
+    } else lastTap.current = now;
+  };
+  /** Start editing with the cursor at the end of that line. */
   const startEdit = (ln?: unknown) => {
     if (typeof ln === "number") {
       const rows = text.split("\n");
@@ -248,7 +264,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
   const toggleDictation = async () => {
     if (dictSession.current) { dictSession.current.stop(); return; }
     if (!nativeSttAvailable()) { appAlert("Dictation", "This phone has no speech service available. Check Android Settings > Google > Speech."); return; }
-    const at = editing ? Math.min(sel.end, text.length) : text.length;
+    const at = editing ? Math.min(selRef.current.end, text.length) : text.length;
     dictBase.current = { before: text.slice(0, at), after: text.slice(at) };
     if (!editing) setEditing(true);
     const join = (spoken: string) => {
@@ -476,7 +492,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
             value={text}
             onChangeText={onChange}
             selection={forced}
-            onSelectionChange={(e) => { const x = e.nativeEvent.selection; setSel((o) => (o.start === x.start && o.end === x.end ? o : x)); setForced((f) => (f === undefined ? f : undefined)); }}
+            onSelectionChange={onSelect}
             placeholder="Start writing…"
             placeholderTextColor={LOOK.faint}
             style={[styles.body, { flex: 1, minHeight: 120, fontSize: size, lineHeight: Math.round(size * 1.5) }]}
@@ -512,7 +528,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
         {editing ? (
           <TextInput value={title} onChangeText={(v) => (setTitle(v), touch())} placeholder="Title" placeholderTextColor={LOOK.faint} style={[styles.title, { fontSize: Math.round(size * 1.7) }]} multiline />
         ) : (
-          <Pressable accessibilityRole="button" onPress={prefs.editProtect ? undefined : () => startEdit()}>
+          <Pressable accessibilityRole="button" onPress={prefs.editProtect ? undefined : () => tapEdit()}>
             <Text style={[styles.title, { fontSize: Math.round(size * 1.7) }]}>{title.trim() || (note ? "Untitled" : "")}</Text>
           </Pressable>
         )}
@@ -524,7 +540,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
             value={text}
             onChangeText={onChange}
             selection={forced}
-            onSelectionChange={(e) => { const x = e.nativeEvent.selection; setSel((o) => (o.start === x.start && o.end === x.end ? o : x)); setForced((f) => (f === undefined ? f : undefined)); }}
+            onSelectionChange={onSelect}
             placeholder="Start writing…"
             placeholderTextColor={LOOK.faint}
             style={[styles.body, { fontSize: size, lineHeight: Math.round(size * 1.5) }]}
@@ -540,7 +556,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
                 text={text}
                 size={size}
                 collapsible
-                onTapLine={prefs.editProtect ? undefined : startEdit}
+                onTapLine={prefs.editProtect ? undefined : tapEdit}
                 onNote={(t) => void goNote(t)}
                 onHeadingY={(ln, y) => (headY.current[ln] = y)}
                 onToggleCheck={(ln) => {
@@ -551,9 +567,9 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
                 }}
               />
             ) : (
-              <Text style={{ color: LOOK.faint, fontSize: size }} onPress={prefs.editProtect ? undefined : () => startEdit()}>This note is empty. Tap to write.</Text>
+              <Text style={{ color: LOOK.faint, fontSize: size }} onPress={prefs.editProtect ? undefined : () => tapEdit()}>This note is empty. Double-tap to write.</Text>
             )}
-            {prefs.editProtect ? null : <Pressable accessibilityRole="button" accessibilityLabel="Write at the end" onPress={() => startEdit(text.split("\n").length - 1)} style={{ minHeight: 140 }} />}
+            {prefs.editProtect ? null : <Pressable accessibilityRole="button" accessibilityLabel="Write at the end" onPress={() => tapEdit(text.split("\n").length - 1)} style={{ minHeight: 140 }} />}
           </View>
         )}
         <NoteAttachments items={atts} width={screenW - 40} noteTitle={title} onRemove={(a) => void dropAtt(kv, savedId.current!, a.id).then(reloadAtts)} onDraw={(a) => setOverlay({ sketch: a.uri })} onTranscribe={(a) => void transcribe(a)} />
@@ -735,12 +751,12 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
       ) : null}
 
       {!editing ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Dictate into this note" onPress={() => void toggleDictation()} style={[styles.fab, { backgroundColor: LOOK.card, borderColor: LOOK.line, borderWidth: 1, right: prefs.editProtect ? 72 : 4 }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Dictate into this note" onPress={() => void toggleDictation()} style={[styles.fab, { backgroundColor: LOOK.card, borderColor: LOOK.line, borderWidth: 1, right: 72 }]}>
           <MaterialIcons name="mic" size={26} color={LOOK.accent} />
         </Pressable>
       ) : null}
 
-      {!editing && prefs.editProtect ? (
+      {!editing ? (
         <Pressable accessibilityRole="button" accessibilityLabel="Edit note" onPress={() => startEdit()} style={styles.fab}>
           <MaterialIcons name="edit" size={26} color="#FFFFFF" />
         </Pressable>

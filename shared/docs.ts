@@ -7,6 +7,14 @@ export function docKind(name: string): DocKind | null {
   return e === "pdf" || e === "docx" || e === "xlsx" || e === "pptx" ? e : null;
 }
 
+/** A name the reader can recognise: the file's own name when it ends in a known type, otherwise one made from its mime type. Null when Diablo cannot read it. */
+export function viewableName(name: string, mime = ""): string | null {
+  if (docKind(name)) return name;
+  const m = mime.toLowerCase();
+  const ext = m.includes("pdf") ? "pdf" : m.includes("wordprocessingml") ? "docx" : m.includes("spreadsheetml") ? "xlsx" : m.includes("presentationml") ? "pptx" : "";
+  return ext ? `${name || "File"}.${ext}` : null;
+}
+
 export const FONT_STEPS = [13, 15, 17, 20, 24] as const;
 export const PDF_ZOOMS = [1, 1.5, 2, 3] as const;
 

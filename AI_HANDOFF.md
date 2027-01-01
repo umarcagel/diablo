@@ -1270,3 +1270,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.123.0 — Long lists load fast
 3.123.0 + PC 1.29.61: lib/category-load.ts reads whole categories via async indexCategoryAsync 2000 per page (replaces sync 300/page loop capped at 60000 in files-panel openLens), Kotlin index idx_files_kind_mod (kind, modified), log line when same list reloaded from top (tool smoothness). Placeholders/skeleton NOT done. Built, not tested.
 - Built, not tested on a phone.
+
+## 3.124.0 — Notes that type and scroll smoothly
+3.124.0: notes double-tap to edit (tapEdit in note-editor.tsx), cursor kept in selRef (no redraw), typingLag log in lib/tap-lag.ts; note attachments open in DocViewer via viewableName (shared/docs.ts); issues report ignores resumed transfers (resumedTransfers in shared/issues-report.ts)
+- Built, not tested on a phone.

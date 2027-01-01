@@ -22,3 +22,16 @@ export function tapStart(): void {
     void logActivity({ tool: "smoothness", cat: "other", summary: line });
   }, 0);
 }
+
+let lastTyped = 0;
+
+/** Call when a letter is typed into a note: a line goes in the log when the note took a long time to show it. Numbers only, never the text. */
+export function typingLag(length: number): void {
+  const t0 = Date.now();
+  requestAnimationFrame(() => {
+    const ms = Date.now() - t0;
+    if (ms < 250 || Date.now() - lastTyped < 10 * 60_000) return;
+    lastTyped = Date.now();
+    void logActivity({ tool: "smoothness", cat: "other", summary: `Slow typing: a note of about ${Math.round(length / 1000)}k letters took ${ms} ms to show a typed letter` });
+  });
+}

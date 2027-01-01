@@ -40,6 +40,14 @@ describe("issues report", () => {
     expect(r.text).toContain("For Claude:");
     expect(r.text).toContain("Diablo 3.118.0");
   });
+  it("does not list a cut-off transfer that finished later", () => {
+    const cut = e(7, "receive", "Receiving Diablo-3.111.0.apk from SM-A065F stopped after 57 MB of 127 MB", false);
+    const done = e(8, "receive", "Received Diablo-3.111.0.apk (127 MB) from SM-A065F");
+    const r = buildIssues([cut, done], ctx);
+    expect(r.problems).toBe(0);
+    expect(groupIssues([cut, done]).length).toBe(0);
+    expect(groupIssues([cut]).length).toBe(1);
+  });
   it("understands the command and leaves the daily summary alone", () => {
     expect(parseIssuesCommand("issues report")).toEqual({ daysAgo: 1 });
     expect(parseIssuesCommand("problems report for today")).toEqual({ daysAgo: 0 });
