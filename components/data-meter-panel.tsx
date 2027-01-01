@@ -1,3 +1,4 @@
+import { calm, setIfChanged } from "@/lib/calm";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
@@ -39,13 +40,13 @@ export function DataMeterPanel({ onClose }: { onClose: () => void }) {
   }, [appDays]);
   useEffect(() => { void reload(); }, [reload]);
   // Coming back from Android's "Display over other apps" screen: look again.
-  useEffect(() => { const t = setInterval(() => setOv(overlayInfo()), 2000); return () => clearInterval(t); }, []);
+  useEffect(() => { const t = setInterval(() => { if (calm()) setIfChanged(setOv, overlayInfo()); }, 2000); return () => clearInterval(t); }, []);
   const changeOv = (n: Partial<OverlayInfo>) => { const m = { ...ov, ...n }; setOverlay(m.on, m.size, m.pos); setOv(m); };
-  useEffect(() => { const t = setInterval(() => setLive(liveSamples()), 1000); return () => clearInterval(t); }, []);
+  useEffect(() => { const t = setInterval(() => { if (calm()) setLive(liveSamples()); }, 1000); return () => clearInterval(t); }, []);
   // Which apps are using data right now: Android keeps a running total per app, so two readings a few seconds apart give each app's speed (about, and a little late).
   useEffect(() => {
     const read = () => {
-      if (!hasUsageAccess()) return;
+      if (!calm() || !hasUsageAccess()) return;
       const r = loadApps(1);
       if (!r.ok) return;
       const at = Date.now();

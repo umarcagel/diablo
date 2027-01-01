@@ -4,6 +4,7 @@ import { AppState, BackHandler, Linking, Pressable, ScrollView, StyleSheet, Swit
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Sheet, SheetGroup, SheetRow } from "@/components/sheet";
+import { calm, setIfChanged } from "@/lib/calm";
 import { QrCode } from "@/components/qr-code";
 import { QrScanner } from "@/components/qr-scanner";
 import { SCREEN_PANEL } from "@/constants/screen";
@@ -144,10 +145,10 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
   const alive = useRef(true);
 
   const refresh = useCallback(async () => {
-    setCfg(getConfig());
+    setIfChanged(setCfg, getConfig());
     const r = await pullInbox();
     if (!alive.current) return;
-    setReceived(r.list);
+    setIfChanged(setReceived, r.list);
     if (r.paired.length) {
       setCodeSheet(null);
       setNote(`${r.paired[0]} is now paired.`);
@@ -157,9 +158,10 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
     alive.current = true;
     void refresh();
     const t = setInterval(() => {
+      if (!calm()) return;
       void refresh();
-      setBar(progress());
-      setQueue(listQueue());
+      setIfChanged(setBar, progress());
+      setIfChanged(setQueue, listQueue());
     }, 1500);
     return () => {
       alive.current = false;
@@ -189,9 +191,10 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
   useEffect(() => {
     let live = true;
     const run = async () => {
-      if (AppState.currentState !== "active") return;
+      if (AppState.currentState !== "active" || !calm()) return;
+      const before = JSON.stringify(getConfig().peers);
       await pollPeers(getConfig().peers);
-      if (live) setLiveTick((t) => t + 1);
+      if (live && JSON.stringify(getConfig().peers) !== before) setLiveTick((t) => t + 1);
     };
     void run();
     const t = setInterval(run, 6000);

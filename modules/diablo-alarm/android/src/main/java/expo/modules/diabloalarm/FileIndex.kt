@@ -513,7 +513,7 @@ object FileIndex {
     val sinceDays = o.optInt("sinceDays")
     val where = o.optString("where", "all"); val place = o.optString("place", "any"); val under = o.optString("under")
     val sort = o.optString("sort", "best")
-    val limit = o.optInt("limit", 30).coerceIn(1, 100); val offset = o.optInt("offset").coerceAtLeast(0)
+    val limit = o.optInt("limit", 30).coerceIn(1, 100000); val offset = o.optInt("offset").coerceAtLeast(0)
     val now = System.currentTimeMillis()
     val db = open(c)
     try {

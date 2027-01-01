@@ -445,8 +445,8 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
     if (vk === "image" || vk === "video" || vk === "audio") {
       const sib = shown.filter((x) => !x.dir && kindOf(x) === vk);
       const at = Math.max(0, sib.findIndex((x) => x.path === i.path));
-      const from = Math.max(0, at - 200);
-      const win = sib.slice(from, at + 201);
+      const from = Math.max(0, at - 1000);
+      const win = sib.slice(from, at + 1001);
       setViewer({ items: win.map((x) => ({ path: x.path, name: x.name })), index: at - from });
       return;
     }

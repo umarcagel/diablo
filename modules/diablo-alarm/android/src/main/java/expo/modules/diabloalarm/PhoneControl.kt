@@ -284,7 +284,7 @@ object PhoneControl {
     }
     val sorted = if (minBytes > 0) hits.sortedByDescending { it.length() } else hits.sortedByDescending { it.lastModified() }
     val arr = JSONArray()
-    sorted.take(limit.coerceIn(1, 100)).forEach { arr.put(entry(it)) }
+    sorted.take(limit.coerceIn(1, 100000)).forEach { arr.put(entry(it)) }
     return JSONObject().put("items", arr).put("totalMatches", hits.size).toString()
   }
 

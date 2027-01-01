@@ -221,6 +221,7 @@ export function DataPanel({ onClose, onConversationChanged, onOpenProactive, onO
     );
   };
 
+  const [memRows, setMemRows] = useState(60);
   const shownMemories = memQuery.trim()
     ? memories
         .map((m) => ({ m, s: relevance(m.text, memQuery) }))
@@ -243,7 +244,7 @@ export function DataPanel({ onClose, onConversationChanged, onOpenProactive, onO
           </View>
         </View>
 
-        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} scrollEventThrottle={200} onScroll={(e) => { const n = e.nativeEvent; if (n.contentOffset.y + n.layoutMeasurement.height > n.contentSize.height - 600) setMemRows((r) => (r < shownMemories.length ? r + 60 : r)); }}>
           <Text style={styles.body}>
             Your conversation, notes, tasks and memories are stored on this phone and kept between launches.
           </Text>
@@ -410,7 +411,7 @@ export function DataPanel({ onClose, onConversationChanged, onOpenProactive, onO
           ) : shownMemories.length === 0 ? (
             <Text style={styles.hint}>No memory matches “{memQuery}”.</Text>
           ) : (
-            shownMemories.map((m) => (
+            shownMemories.slice(0, memRows).map((m) => (
               <View key={m.id} style={styles.memory}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.memoryText}>{m.text}</Text>

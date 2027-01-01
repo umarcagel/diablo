@@ -7,7 +7,7 @@ describe("phone-wide search", () => {
     expect(o.minBytes).toBe(2 * 1024 * 1024);
     expect(o.sinceDays).toBe(30);
     expect(o.where).toBe("content");
-    expect(o.limit).toBe(100);
+    expect(o.limit).toBe(500);
     expect(JSON.parse(toNativeOptions({ q: "" })).kind).toBe("any");
   });
   it("reads results and rejects garbage", () => {

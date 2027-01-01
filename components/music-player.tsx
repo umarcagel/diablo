@@ -1,3 +1,4 @@
+import { calm } from "@/lib/calm";
 import { NAV_PAD } from "@/constants/nav";
 import { LOOK } from "@/constants/look";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -25,7 +26,7 @@ export function MusicHost() {
   const [, tick] = useState(0);
   useEffect(() => {
     if (!m.sleepAt) return;
-    const id = setInterval(() => tick((n) => n + 1), 15_000);
+    const id = setInterval(() => { if (calm()) tick((n) => n + 1); }, 15_000);
     return () => clearInterval(id);
   }, [m.sleepAt]);
   if (!m.open || !q || !t) return null;

@@ -1,3 +1,4 @@
+import { calm } from "@/lib/calm";
 import { MaterialIcons } from "@expo/vector-icons";
 import { appAlert } from "@/lib/app-alert";
 import {
@@ -351,7 +352,7 @@ export default function HomeScreen() {
     const go = () => { if (meterTapped()) setMeterOpen(true); };
     go();
     const sub = AppState.addEventListener("change", (st) => { if (st === "active") { setTimeout(go, 150); void drainNativeLog(); askTidy(); } });
-    const timer = setInterval(() => { if (AppState.currentState === "active") void drainNativeLog(); }, 60_000);
+    const timer = setInterval(() => { if (AppState.currentState === "active" && calm()) void drainNativeLog(); }, 60_000);
     return () => { sub.remove(); clearInterval(timer); };
   }, []);
   const [securityOpen, setSecurityOpen] = useState(false);
@@ -452,7 +453,7 @@ export default function HomeScreen() {
     });
     const off = onNotesChanged(() => void syncPcSnapshot());
     const sub = AppState.addEventListener("change", (st) => { if (st === "active") tick(); });
-    const timer = setInterval(() => { if (AppState.currentState === "active") void pullLinkInbox(); }, 5000);
+    const timer = setInterval(() => { if (AppState.currentState === "active" && calm()) void pullLinkInbox(); }, 5000);
     return () => { off(); onUpdateOffer(null); onReconnect(null); onKeyRequest(null); onPcCommand(null); sub.remove(); clearInterval(timer); };
   }, []);
   // Back always goes one step: a screen opened from another screen brings that screen back when it closes.

@@ -1,3 +1,4 @@
+import { calm } from "@/lib/calm";
 import { MySkills } from "@/components/my-skills";
 import { ScreenFade } from "@/components/screen-fade";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -84,7 +85,7 @@ export function SkillsPanel({ settings, onSettingsChange, onClose }: Props) {
       }
     };
     read();
-    const t = setInterval(read, 5000);
+    const t = setInterval(() => { if (calm()) read(); }, 5000);
     return () => clearInterval(t);
   }, []);
   const openPerm = (open: keyof PermNative) => {

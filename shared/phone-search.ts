@@ -50,7 +50,7 @@ export function toNativeOptions(o: SearchOptions): string {
     place: o.place ?? "any",
     under: o.under ?? "",
     sort: o.sort ?? "best",
-    limit: Math.min(100, Math.max(1, o.limit ?? 30)),
+    limit: Math.min(100_000, Math.max(1, o.limit ?? 30)),
     offset: Math.max(0, o.offset ?? 0),
   });
 }

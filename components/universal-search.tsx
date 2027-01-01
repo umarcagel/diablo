@@ -95,14 +95,14 @@ const RECENT_KEY = "diablo.search.recent.v1";
 async function loadRecent(): Promise<string[]> {
   try {
     const v = JSON.parse((await kv.getItem(RECENT_KEY)) ?? "[]") as unknown;
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 8) : [];
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 30) : [];
   } catch {
     return [];
   }
 }
 async function saveRecent(list: string[]): Promise<void> {
   try {
-    await kv.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 8)));
+    await kv.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 30)));
   } catch {
     // recent searches are a convenience only
   }
@@ -130,7 +130,7 @@ export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks, filesOnly =
   const contactsRef = useRef<Awaited<ReturnType<typeof loadContacts>> | null>(null);
   const ticket = useRef(0);
 
-  const opts: SearchOptions = useMemo(() => ({ q, kind, place, where, sort, days, under: inFolder ? folder : "", limit: 60 }), [q, kind, place, where, sort, days, inFolder, folder]);
+  const opts: SearchOptions = useMemo(() => ({ q, kind, place, where, sort, days, under: inFolder ? folder : "", limit: 5000 }), [q, kind, place, where, sort, days, inFolder, folder]);
   const filtering = kind !== "any" || days > 0 || place !== "any" || inFolder;
   const activeFilters = (place !== "any" ? 1 : 0) + (where !== "all" ? 1 : 0) + (days > 0 ? 1 : 0) + (sort !== "best" ? 1 : 0) + (inFolder ? 1 : 0);
 
@@ -147,7 +147,7 @@ export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks, filesOnly =
     const t = text.trim();
     if (t.length < 2) return;
     setRecent((cur) => {
-      const next = [t, ...cur.filter((x) => x.toLowerCase() !== t.toLowerCase())].slice(0, 8);
+      const next = [t, ...cur.filter((x) => x.toLowerCase() !== t.toLowerCase())].slice(0, 30);
       void saveRecent(next);
       return next;
     });
@@ -252,8 +252,8 @@ export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks, filesOnly =
     if (vk === "image" || vk === "video" || vk === "audio") {
       const sib = files.filter((x) => kindOf({ path: x.path, name: x.name, dir: false, size: x.size, modified: x.modified }) === vk);
       const at = Math.max(0, sib.findIndex((x) => x.path === h.path));
-      const from = Math.max(0, at - 30);
-      setViewer({ items: sib.slice(from, at + 31).map((x) => ({ path: x.path, name: x.name })), index: at - from });
+      const from = Math.max(0, at - 1000);
+      setViewer({ items: sib.slice(from, at + 1001).map((x) => ({ path: x.path, name: x.name })), index: at - from });
       return;
     }
     const r = openItem(h.path, false);
@@ -393,7 +393,7 @@ export function UniversalSearch({ onClose, onOpenNotes, onOpenTasks, filesOnly =
           {pcHits.hits.length ? (
             <View style={{ gap: 8 }}>
               <Text style={styles.group}>On your PC ({pcHits.pc})</Text>
-              {pcHits.hits.slice(0, 12).map((h, i) => (
+              {pcHits.hits.map((h, i) => (
                 <Pressable key={`${h.k}${h.p ?? h.n}${i}`} accessibilityRole="button" onPress={() => void openPcHit(h)} style={styles.row}>
                   <MaterialIcons name={h.k === "d" ? "folder" : h.k === "n" ? "sticky-note-2" : "insert-drive-file"} size={24} color={LOOK.accent} />
                   <View style={{ flex: 1 }}>

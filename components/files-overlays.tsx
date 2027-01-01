@@ -199,7 +199,7 @@ export function BatchRename({
         )}
         <Text style={[styles.hint, { marginTop: 8 }]}>Preview</Text>
         <ScrollView style={{ maxHeight: 150 }}>
-          {plan.slice(0, 8).map((p) => (
+          {plan.slice(0, 300).map((p) => (
             <Text key={p.path} numberOfLines={1} style={[styles.hint, !p.ok && { color: "#A19D96" }]}>{p.from} → {p.ok ? p.to : p.why}</Text>
           ))}
           {plan.length > 8 ? <Text style={styles.hint}>…and {plan.length - 8} more</Text> : null}

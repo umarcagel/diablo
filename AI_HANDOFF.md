@@ -1238,3 +1238,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.115.0 — No more limits on your data
 3.115.0: data caps raised to 1e9 (note history, alarms, instructions, ops log, clips, positions, undo, send files, pending, blocked); recent places 20; Received Older row. Kept on purpose: daily AI caps, turn limit, browser 5 tabs, Evernote 110 MB skip, legacy office 12 MB. Built, not tested.
 - Built, not tested on a phone.
+
+## 3.116.0 — Nothing in your way
+3.116.0: list display caps removed (Kotlin search limit 100000, universal search 5000, pinned/tags/pc hits, viewer neighbours 1000, recent searches 30); lib/calm.ts touched()/calm()/setIfChanged, root view listens to touches, timers (link panel 1.5/6s, device notes, skills, data meter, phone strip, music, chat inbox/log) wait while touching; memories draw progressively. Chat storage append-only NOT done yet. Built, not tested.
+- Built, not tested on a phone.

@@ -1,3 +1,4 @@
+import { calm } from "@/lib/calm";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, AppState, StyleSheet, Text, View } from "react-native";
@@ -114,10 +115,10 @@ export function useChatState(): ChatState {
     const sub = AppState.addEventListener("change", (st) => {
       if (st === "active") setTimeout(reload, 1200);
     });
-    const t = setInterval(reload, 20000);
+    const t = setInterval(() => { if (calm()) reload(); }, 20000);
     // A file moving to or from another phone: look every second while the app is in front (cheap, in memory).
     const tick = setInterval(() => {
-      if (AppState.currentState !== "active" || !hasLink()) return;
+      if (AppState.currentState !== "active" || !hasLink() || !calm()) return;
       const p = progress();
       setRinging(receiving().ringing);
       setXfer((cur) => (p.active ? p : cur ? null : cur));

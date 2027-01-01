@@ -385,7 +385,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
       ]);
     }
   };
-  const linkChoices = (linkQuery.trim() ? notes.filter((n) => !n.deletedAt && !n.erased && noteTitle(n).toLowerCase().includes(linkQuery.trim().toLowerCase())) : notes.filter((n) => !n.deletedAt && !n.erased)).filter((n) => n.id !== savedId.current).slice(0, 30);
+  const linkChoices = (linkQuery.trim() ? notes.filter((n) => !n.deletedAt && !n.erased && noteTitle(n).toLowerCase().includes(linkQuery.trim().toLowerCase())) : notes.filter((n) => !n.deletedAt && !n.erased)).filter((n) => n.id !== savedId.current);
   const runAi = async (action: NoteAiAction, lang?: string) => {
     setPick("result");
     setAiBusy(true);
@@ -701,7 +701,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
             <>
               <TextEntry placeholder="Tag name" button="Add" onSubmit={(v) => (setTagList(withTag(tags, v)), setPick(null))} />
               <View style={styles.chips}>
-                {allTags(notes).filter((x) => !tags.some((t) => t.toLowerCase() === x.tag.toLowerCase())).slice(0, 12).map((x) => (
+                {allTags(notes).filter((x) => !tags.some((t) => t.toLowerCase() === x.tag.toLowerCase())).map((x) => (
                   <Pressable key={x.tag} android_disableSound accessibilityRole="button" onPress={() => (setTagList(withTag(tags, x.tag)), setPick(null))} style={styles.chip}>
                     <Text style={styles.chipText}>{x.tag}</Text>
                   </Pressable>

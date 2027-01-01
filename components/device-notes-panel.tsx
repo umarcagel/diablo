@@ -1,3 +1,4 @@
+import { calm } from "@/lib/calm";
 import { MaterialIcons } from "@expo/vector-icons";
 import { SCREEN_PANEL } from "@/constants/screen";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -50,7 +51,7 @@ export function DeviceNotesPanel({ onClose, onOpenNotes, onOpenInbox, onSwitch }
     void deviceNotesScanOn(kv).then(setScanOn);
     void loadTopicOverrides(kv).then(setOverrides);
     // While the phone is still reading files in the background, look again every few seconds.
-    const t = setInterval(load, 6000);
+    const t = setInterval(() => { if (calm()) load(); }, 6000);
     return () => clearInterval(t);
   }, [access, load]);
 

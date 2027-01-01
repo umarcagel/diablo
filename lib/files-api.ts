@@ -101,7 +101,7 @@ export async function browseAsync(path: string, showHidden: boolean): Promise<Br
 
 export async function search(query: string, folder: string): Promise<FileItem[]> {
   try {
-    const r = await callAsync("searchFiles", query, "any", 0, 0, folder, 100);
+    const r = await callAsync("searchFiles", query, "any", 0, 0, folder, 100000);
     return r.ok ? ((r.data?.items ?? []) as FileItem[]) : [];
   } catch {
     return [];

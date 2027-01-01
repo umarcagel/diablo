@@ -26,8 +26,8 @@ export function NotesHome({ notes, nb, onScratch, onSaveScratch, onOpen, onOpenN
   const byId = new Map(live.map((n) => [n.id, n]));
   const recent = recentNotes(notes, 5);
   const suggested = suggestedNotes(notes, new Date(), 3);
-  const pinned = live.filter((n) => n.pinned).slice(0, 5);
-  const tags = allTags(notes).slice(0, 12);
+  const pinned = live.filter((n) => n.pinned);
+  const tags = allTags(notes);
   const shortcuts = nb.shortcuts.flatMap((s) => {
     if (s.kind === "note") return byId.has(s.ref) ? [{ key: `n${s.ref}`, icon: "description", label: noteTitle(byId.get(s.ref)!), run: () => onOpen(s.ref) }] : [];
     if (s.kind === "notebook") {
