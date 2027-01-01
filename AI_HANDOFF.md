@@ -1266,3 +1266,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.122.0 — A calmer chat screen
 3.122.0 + PC 1.29.60: components/chat-list.tsx Bubble wrapped in React.memo, handlers passed as steady stand-ins via ref (so inline handlers from index.tsx do not defeat memo). Remaining split of app/(tabs)/index.tsx (74 states) not done. Built, not tested.
 - Built, not tested on a phone.
+
+## 3.123.0 — Long lists load fast
+3.123.0 + PC 1.29.61: lib/category-load.ts reads whole categories via async indexCategoryAsync 2000 per page (replaces sync 300/page loop capped at 60000 in files-panel openLens), Kotlin index idx_files_kind_mod (kind, modified), log line when same list reloaded from top (tool smoothness). Placeholders/skeleton NOT done. Built, not tested.
+- Built, not tested on a phone.

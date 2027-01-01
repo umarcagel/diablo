@@ -13,6 +13,8 @@ import { MaterialIcons } from "@expo/vector-icons";
 import type { ComponentProps } from "react";
 import { Image as ExpoImage } from "expo-image";
 import { scrollTick } from "@/lib/smooth";
+import { logActivity } from "@/lib/activity";
+import { loadCategoryAll } from "@/lib/category-load";
 import { catchUp, refreshNow } from "@/lib/index-fresh";
 import { loadHidden, loadSongs } from "@/lib/music-library";
 import { FoldersSheet } from "@/components/songs-panel";
@@ -708,25 +710,19 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
   };
   const openLens = (l: Omit<Lens, "total"> | Lens, keepPage = false) => {
     if (l.kind === "audio" && l.plain) { void openAudioLens(l, keepPage); return; }
+    // A long list being started over while you are in it is worth a line in the Activity log (numbers only), so it can be traced.
+    if (lens && keepPage && lens.kind === l.kind && lens.sort === l.sort && (found?.length ?? 0) > 600) void logActivity({ tool: "smoothness", cat: "other", summary: `A list of ${found?.length} files was reloaded from the top (${l.sort})` });
     const first = categoryFiles(l.kind, l.sort, 0, 300, l.minBytes, l.sinceDays);
     setLens({ ...l, total: first.total });
     if (!keepPage) { setAlbum(null); setLensDesc(false); }
     setFound(first.items);
     const token = ++lensLoad.current;
     if (l.plain && first.total > first.items.length) {
-      // A whole category is loaded right away in the background, 300 at a time, so scrolling never hits an end and there is no "Show more".
-      void (async () => {
-        let all = first.items;
-        while (all.length < first.total && all.length < 60000) {
-          await new Promise((r) => setTimeout(r, 0));
-          if (token !== lensLoad.current) return;
-          const more = categoryFiles(l.kind, l.sort, all.length, 300, l.minBytes, l.sinceDays).items;
-          if (!more.length) break;
-          all = [...all, ...more];
-          if (all.length % 1500 < 300 || all.length >= first.total) setFound(all);
-        }
+      // The whole category is read in the background in big pieces (off the main thread, so scrolling is never blocked and a fast
+      // scroll or the glider can reach everything within moments). The list is never reloaded from the top while you scroll.
+      void loadCategoryAll(l.kind, l.sort, (part) => { if (token === lensLoad.current) setFound(part); }, () => token === lensLoad.current, first.items).then((all) => {
         if (token === lensLoad.current) setFound(all);
-      })();
+      });
     } else if (!l.plain) {
       // Come back to how far you had loaded with "More", so your place can be reached.
       void savedPosition(`lensn:${l.title}`).then((n) => {

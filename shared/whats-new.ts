@@ -3,6 +3,7 @@ export type Release = { version: string; title: string; items: string[] };
 export type InfoSection = { heading: string; lines: string[] };
 
 export const RELEASES: readonly Release[] = [
+  { version: "3.123.0", title: "Long lists load fast", items: ["Pictures, videos and other long lists now load completely within moments, in the background, so fast scrolling and the glider reach your whole library", "Loading no longer blocks your finger", "If a long list is ever reloaded from the top while you are in it, the Activity log notes it"] },
   { version: "3.122.0", title: "A calmer chat screen", items: ["Typing, voice and progress no longer redraw every message in a long chat: each message is redrawn only when it changes"] },
   { version: "3.121.0", title: "Lighter chat saving", items: ["A long chat is turned into text once per message instead of three times"] },
   { version: "3.120.0", title: "No limits on PC data", items: ["PC: the copied-text list keeps 1,000 copies and shares long text (it stopped at 5,000 characters)", "PC: browsing a PC folder from the phone shows every item (it stopped at 1,000)", "PC: data use history is never dropped (it kept about 400 days)", "PC: the file search index holds 400,000 files (60,000 before); Night shift walks any number of folders", "PC: shared learning lists no longer cut"] },

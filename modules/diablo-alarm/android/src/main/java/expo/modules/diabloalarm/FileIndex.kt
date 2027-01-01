@@ -41,6 +41,8 @@ object FileIndex {
     try { db.enableWriteAheadLogging() } catch (e: Exception) { }
     db.execSQL("CREATE TABLE IF NOT EXISTS files (path TEXT PRIMARY KEY, name TEXT, kind TEXT, size INTEGER, modified INTEGER, label TEXT, text TEXT, deep INTEGER DEFAULT 0)")
     db.execSQL("CREATE INDEX IF NOT EXISTS idx_files_kind ON files(kind)")
+    // Pictures and videos are listed newest first: this keeps every batch as quick as the first, however deep the list goes.
+    db.execSQL("CREATE INDEX IF NOT EXISTS idx_files_kind_mod ON files(kind, modified)")
     try {
       db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts4(name, label, text, tokenize=unicode61)")
     } catch (e: Throwable) {
