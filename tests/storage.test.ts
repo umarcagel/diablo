@@ -49,6 +49,14 @@ describe("conversation persistence", () => {
     expect(restoredFromBackup).toBe(false);
   });
 
+  it("can reuse text the caller already made", async () => {
+    const kv = memoryKV();
+    const list = [msg("a"), msg("b", "hi")];
+    const live = await saveMessages(kv, list, JSON.stringify(list));
+    expect(live.length).toBe(2);
+    expect((await loadMessages(kv)).messages.map((m) => m.id)).toEqual(["a", "b"]);
+  });
+
   it("restores the previous copy if the main one is corrupted, and keeps the bad one", async () => {
     const kv = memoryKV();
     await saveMessages(kv, [msg("a")]);

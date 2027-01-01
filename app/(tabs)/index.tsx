@@ -723,11 +723,15 @@ export default function HomeScreen() {
     const serialized = JSON.stringify(snapshot);
     if (serialized === lastSaved.current) return;
     try {
-      const live = await saveMessages(kv, snapshot);
-      const liveIds = new Set(live.map((m) => m.id));
-      const archived = new Set(snapshot.filter((m) => !liveIds.has(m.id)).map((m) => m.id));
-      lastSaved.current = JSON.stringify(live);
-      if (archived.size) setMessages((cur) => cur.filter((m) => !archived.has(m.id)));
+      const live = await saveMessages(kv, snapshot, serialized);
+      if (live.length === snapshot.length) {
+        lastSaved.current = serialized;
+      } else {
+        const liveIds = new Set(live.map((m) => m.id));
+        const archived = new Set(snapshot.filter((m) => !liveIds.has(m.id)).map((m) => m.id));
+        lastSaved.current = JSON.stringify(live);
+        if (archived.size) setMessages((cur) => cur.filter((m) => !archived.has(m.id)));
+      }
       setSaveFailed(false);
     } catch {
       setSaveFailed(true);

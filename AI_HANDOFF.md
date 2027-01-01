@@ -1258,3 +1258,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.120.0 — No limits on PC data
 3.120.0 + PC 1.29.58: desktop caps raised: clipwatch MAX 1000/MAX_TEXT 5e6, server folder list unlimited, netmeter no prune, search MAX_ENTRIES 400000, nightshift MAX_DIRS 5e6, learnpack lists uncapped. Kept: remote typing 2000 chars, AI tool output trims, doc text index 20000 chars per doc. Built, not tested.
 - Built, not tested on a phone.
+
+## 3.121.0 — Lighter chat saving
+3.121.0 + PC 1.29.59: saveMessages accepts pre-serialized text, persist() serializes once. Append-only chat files NOT done on purpose: the raw chat key is read by locked backup (memory-box) and archives; risk higher than benefit. Built, not tested.
+- Built, not tested on a phone.

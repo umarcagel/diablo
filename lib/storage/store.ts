@@ -107,9 +107,10 @@ export async function loadArchives(kv: KV): Promise<StoredMessage[][]> {
  * Persist the live conversation. Returns the messages that remain "live"
  * (older ones may have been moved to an archive chunk).
  */
-export async function saveMessages(kv: KV, messages: StoredMessage[]): Promise<StoredMessage[]> {
+export async function saveMessages(kv: KV, messages: StoredMessage[], already?: string): Promise<StoredMessage[]> {
   let live = messages;
-  let serialized = JSON.stringify(live);
+  // `already` is the same list, serialized by the caller, so a long chat is not turned into text three times per message.
+  let serialized = already ?? JSON.stringify(live);
 
   if (serialized.length > ARCHIVE_THRESHOLD_CHARS && live.length > 20) {
     const cut = Math.floor(live.length / 2);
