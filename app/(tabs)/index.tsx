@@ -52,6 +52,7 @@ import { isHardScoreCommand, isHardTestCommand } from "@/shared/hard-bench";
 import { isScoreCommand } from "@/shared/score-command";
 import { dailyMode, dueSummary, setDailyMode, summaryFor } from "@/lib/daily-report";
 import { dueIssues, issuesFor } from "@/lib/issues-report";
+import { setScreen } from "@/lib/screen";
 import { parseIssuesCommand } from "@/shared/issues-report";
 import { ASK_LINE, ASK_SECONDS, modeConfirmation, parseDailyCommand, parseReadAnswer } from "@/shared/daily-report";
 import { fixRefusal } from "@/lib/refusal-guard";
@@ -711,6 +712,11 @@ export default function HomeScreen() {
     return () => { clearTimeout(first); sub.remove(); clearInterval(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, started]);
+  // The screen name that goes on failure lines and slow-tap lines in the activity log.
+  useEffect(() => {
+    const open: [boolean, string][] = [[filesOpen, "Files"], [notesOpen, "Notes"], [linkOpen, "Phones"], [devNotesOpen, "Phone notes"], [inboxOpen, "Inbox"], [videosOpen, "Saved videos"], [peopleOpen, "People"], [meterOpen, "Data use"], [activityOpen, "Activity"], [devicesOpen, "Devices"], [securityOpen, "Security"], [builderOpen, "Builder"], [googleOpen, "Google"], [skillsOpen, "Skills"], [alarmsOpen, "Alarms"], [scoutOpen, "Scout"], [chatsOpen, "Chats"], [dataPanelOpen, "Data"], [providersOpen, "Providers"], [voicePanelOpen, "Voice settings"], [displayOpen, "Display"], [pdfMakerOpen, "PDF maker"], [searchOpen, "Search"]];
+    setScreen(open.find(([on]) => on)?.[1] ?? "Chat");
+  }, [filesOpen, notesOpen, linkOpen, devNotesOpen, inboxOpen, videosOpen, peopleOpen, meterOpen, activityOpen, devicesOpen, securityOpen, builderOpen, googleOpen, skillsOpen, alarmsOpen, scoutOpen, chatsOpen, dataPanelOpen, providersOpen, voicePanelOpen, displayOpen, pdfMakerOpen, searchOpen]);
   // --- Persist the conversation (debounced, and immediately when backgrounded)
   const persist = useCallback(async () => {
     const snapshot = messagesRef.current;

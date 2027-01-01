@@ -52,3 +52,19 @@ test('the ask is understood', () => {
   for (const s of ['daily summary', "yesterday's summary", 'what happened yesterday', 'show the daily report']) assert.ok(D.isDailyAsk(s), s);
   for (const s of ['send the summary to my phone and then delete everything from last week', 'open notepad']) assert.ok(!D.isDailyAsk(s), s);
 });
+
+test('issues report: groups repeats, blanks private text, reads the error log, recognises the command', () => {
+  const day = new Date(2027, 0, 1);
+  const at = (h) => new Date(2027, 0, 1, h).getTime();
+  const entries = [{ at: at(9), cat: 'file', ok: false, summary: 'Could not send “Secret.docx” to C:\\Users\\me\\Docs\\x.docx' }, { at: at(10), cat: 'file', ok: false, summary: 'Could not send “Other.docx” to C:\\Users\\me\\Docs\\y.docx' }, { at: at(11), cat: 'file', ok: true, summary: 'Sent a file' }];
+  const log = new Date(2027, 0, 1, 12).toISOString() + ' daily summary: boom\n    at stack line\n' + new Date(2026, 11, 20).toISOString() + ' old: skip';
+  const errs = D.errorsOn(log, day);
+  assert.strictEqual(errs.length, 1);
+  const r = D.buildIssues(entries, errs, { version: '1.29.57', os: 'Windows 10', pc: 'PC', label: 'Friday 1 January' });
+  assert.strictEqual(r.problems, 3);
+  assert.ok(r.text.includes('2×') && r.text.includes('daily summary: boom') && r.text.includes('For Claude:'));
+  assert.ok(!r.text.includes('Secret') && !r.text.includes('Users'));
+  assert.ok(D.buildIssues([{ at: at(9), cat: 'file', ok: true, summary: 'x' }], [], { version: '1', os: 'w', pc: 'p', label: 'l' }).text.includes('No problems'));
+  assert.deepStrictEqual(D.isIssuesAsk('issues report'), { daysAgo: 1 });
+  assert.strictEqual(D.isIssuesAsk('daily summary'), null);
+});

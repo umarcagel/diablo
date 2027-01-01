@@ -7,6 +7,11 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
 import { Platform } from "react-native";
 import { touched } from "@/lib/calm";
+import Constants from "expo-constants";
+import { setVersion } from "@/lib/screen";
+import { tapStart } from "@/lib/tap-lag";
+
+setVersion(Constants.expoConfig?.version ?? "");
 import "@/lib/_core/nativewind-pressable";
 import { AlertHost } from "@/components/alert-host";
 import { ViewerHost } from "@/components/file-viewer";
@@ -91,7 +96,7 @@ export default function RootLayout() {
   }, [initialInsets, initialFrame]);
 
   const content = (
-    <GestureHandlerRootView style={{ flex: 1 }} onTouchStart={touched} onTouchMove={touched} onTouchEnd={touched}>
+    <GestureHandlerRootView style={{ flex: 1 }} onTouchStart={() => { touched(); tapStart(); }} onTouchMove={touched} onTouchEnd={touched}>
       <trpc.Provider client={trpcClient} queryClient={queryClient}>
         <QueryClientProvider client={queryClient}>
           {/* Default to hiding native headers so raw route segments don't appear (e.g. "(tabs)", "products/[id]"). */}

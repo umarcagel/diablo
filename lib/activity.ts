@@ -6,6 +6,7 @@
 import type { TraceEntry } from "../shared/agent-tools";
 import { bytesOf, cleanEntry, dayOf, daysNewestFirst, daysToClear, parseIndex, totalBytes, totalEntries, DAY_MS, type Act, type Cat, type ClearMode, type DayIndex } from "../shared/activity-log";
 import type { KV } from "./storage/store";
+import { getScreen, getVersion } from "./screen";
 
 export type ActivityEntry = Act;
 
@@ -74,11 +75,13 @@ let quiet = 0;
 export async function quietly<T>(fn: () => Promise<T>): Promise<T> { quiet++; try { return await fn(); } finally { quiet--; } }
 
 /** Every part of the app logs through this. Works without being handed a store. */
-export async function logActivity(e: { tool: string; summary: string; cat: Cat; ok?: boolean; who?: string; size?: number; at?: string }): Promise<void> {
+export async function logActivity(e: { tool: string; summary: string; cat: Cat; ok?: boolean; who?: string; size?: number; at?: string; v?: string; screen?: string }): Promise<void> {
   if (quiet > 0) return;
   try {
     const { kv } = await import("./storage");
-    await addEntries(kv, [{ ...e, where: "device", ok: e.ok !== false }]);
+    // A failure also says which version of Diablo and which screen it happened on, so a report is complete without questions.
+    const more = e.ok === false ? { v: e.v ?? getVersion(), screen: e.screen ?? getScreen() } : {};
+    await addEntries(kv, [{ ...e, ...more, where: "device", ok: e.ok !== false }]);
   } catch { /* ignore */ }
 }
 

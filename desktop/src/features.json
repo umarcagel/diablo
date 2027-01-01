@@ -653,9 +653,10 @@
     "id": "p-pcdaily",
     "on": "pc",
     "title": "Daily summary (PC)",
-    "says": "From noon the PC app shows yesterday's summary. From 12 noon the PC app shows a short summary of yesterday from its own activity log (files, Night shift, things done, problems). Counted by code, no AI. Close it with the x; ask 'daily summary' in the PC chat any time.",
+    "says": "From noon the PC app shows yesterday's summary. From 12 noon the PC app shows a short summary of yesterday from its own activity log (files, Night shift, things done, problems). Counted by code, no AI. Close it with the x; ask 'daily summary' in the PC chat any time. It also saves yesterday's problems as a text file in Documents\\Diablo (say 'issues report').",
     "try": [
-      "daily summary"
+      "daily summary",
+      "issues report"
     ],
     "covers": []
   },

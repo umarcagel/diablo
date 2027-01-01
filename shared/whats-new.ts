@@ -3,6 +3,7 @@ export type Release = { version: string; title: string; items: string[] };
 export type InfoSection = { heading: string; lines: string[] };
 
 export const RELEASES: readonly Release[] = [
+  { version: "3.119.0", title: "Better issue reports and a slow-tap check", items: ["Failure lines in the activity log now say which version of Diablo and which screen", "Diablo now notes (numbers only) when a tap had to wait because the app was busy", "The PC makes its own issues report: a text file in Documents\\Diablo each day, or say issues report in the PC chat"] },
   { version: "3.118.0", title: "Daily issues report", items: ["Every day after noon Diablo saves yesterday's problems from the activity log as a note called Issues report, ready to copy and paste to Claude", "Say issues report any time to get one now"] },
   { version: "3.117.0", title: "Smoother typing in long chats", items: ["Long chats no longer copy the whole conversation on every message; the safety copy is refreshed once a minute, nothing is removed"] },
   { version: "3.116.0", title: "Nothing in your way", items: ["Lists no longer hide your own things: search shows every match, all pinned notes and tags, all PC results, 30 recent searches, picture swiping through the whole folder", "Background refreshes now wait while you touch or scroll, and only redraw when something really changed", "Long memory list draws as you scroll"] },

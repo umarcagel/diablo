@@ -76,4 +76,46 @@ function isDailyAsk(text) {
   return /\b(daily|yesterdays?) (summary|report|recap)\b/.test(t) || /^(show |give me |tell me )?(the |my )?(daily )?(summary|recap) of yesterday$/.test(t) || /\bwhat happened yesterday\b/.test(t) || /\bsummary of yesterday\b/.test(t);
 }
 
-module.exports = { NOON, summaryDue, entriesOn, buildReport, summaryFor, isDailyAsk, dayStart, ymd, bytes };
+
+// ---- the issues report: yesterday's problems from the activity log and the PC's error log, ready to paste to Claude.
+const BAD = /\b(failed|fail|error|could not|couldn't|cannot|can't|crash|crashed|timed out|refused|denied|unreadable|corrupt)\b/i;
+function cleanLine(s) {
+  return String(s || '').replace(/[“"][^”"]*[”"]/g, '“…”').replace(/\b(key|token|bearer|secret|password)[=:\s]+\S+/gi, '$1 …').replace(/(?:[A-Za-z]:)?(?:[\\/][\w .()-]+){2,}/g, '…').replace(/\b\d{6,}\b/g, '#').replace(/\s+/g, ' ').trim().slice(0, 160);
+}
+const hhmm = (t) => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+/** Lines of diablo-pc.log that belong to one local day: "ISO where: message" (stack lines are skipped). */
+function errorsOn(logText, day) {
+  const a = startOf(day.getTime()).getTime(); const b = startOf(a + DAY_MS + 12 * 3600000).getTime(); const out = [];
+  for (const line of String(logText || '').split(/\r?\n/)) {
+    const m = /^(\d{4}-\d{2}-\d{2}T[\d:.]+Z) ([^:]{1,60}): (.*)$/.exec(line); if (!m) continue;
+    const t = Date.parse(m[1]); if (!(t >= a && t < b)) continue;
+    out.push({ at: t, cat: 'error', ok: false, summary: m[2] + ': ' + m[3] });
+  }
+  return out;
+}
+/** @param entries activity entries of the day; @param errors errorsOn(...) of the same day; @param ctx { version, os, pc, label } */
+function buildIssues(entries, errors, ctx) {
+  const all = [...entries.filter((e) => e.ok === false || (BAD.test(e.summary || '') && e.cat !== 'event')), ...errors].sort((x, y) => x.at - y.at);
+  const groups = new Map();
+  for (const e of all) {
+    const line = (e.cat ? e.cat + ': ' : '') + cleanLine(e.summary); const key = line.toLowerCase().replace(/\d+/g, '#');
+    const g = groups.get(key); if (g) { g.count++; g.last = hhmm(e.at); } else groups.set(key, { line, count: 1, first: hhmm(e.at), last: hhmm(e.at) });
+  }
+  const list = [...groups.values()].sort((a, b) => b.count - a.count);
+  const fine = entries.length - entries.filter((e) => e.ok === false).length;
+  const head = 'Diablo PC issues report · ' + ctx.label + '\nDiablo PC ' + ctx.version + ' · ' + ctx.os + ' · ' + ctx.pc;
+  if (!list.length) return { text: head + '\n\nNo problems. ' + fine + ' things ran fine.', problems: 0 };
+  const lines = [head, '', all.length + ' problem' + (all.length === 1 ? '' : 's') + ', ' + list.length + ' different.', '', 'PROBLEMS (most repeated first)'];
+  list.forEach((g, i) => lines.push((i + 1) + '. ' + g.line + ' — ' + g.count + '×, ' + g.first + (g.last !== g.first ? '–' + g.last : '')));
+  lines.push('', 'What worked: ' + fine + ' things ran fine.', '', 'For Claude: fix the problems above, most repeated first. Do not change anything else.');
+  return { text: lines.join('\n'), problems: all.length };
+}
+/** "issues report", "problems report for today", "report of yesterday's issues". Not "daily summary". */
+function isIssuesAsk(text) {
+  const t = String(text || '').toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t || t.split(' ').length > 10) return null;
+  if (!/\b(issue|issues|problem|problems|bug|bugs|error|errors)\b/.test(t) || !/\b(report|list|summary)\b/.test(t)) return null;
+  return { daysAgo: /\btoday/.test(t) ? 0 : 1 };
+}
+
+module.exports = { dayLabel, buildIssues, errorsOn, isIssuesAsk, cleanLine, NOON, summaryDue, entriesOn, buildReport, summaryFor, isDailyAsk, dayStart, ymd, bytes };

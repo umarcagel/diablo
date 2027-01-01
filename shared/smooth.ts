@@ -27,3 +27,8 @@ export function lineFor(s: Session, where: string): string | null {
 /** A slow open of a picture or video, or null when it was quick. */
 export const openLine = (kind: "picture" | "video", ms: number): string | null =>
   ms > 800 ? `Slow open: a ${kind} took ${(ms / 1000).toFixed(1)} s to show` : null;
+
+/** A tap that had to wait because the app was busy, or null when it was answered quickly. */
+export const SLOW_TAP_MS = 250;
+export const tapLine = (ms: number, screen: string): string | null =>
+  ms >= SLOW_TAP_MS ? `Slow tap: the app took ${Math.round(ms)} ms to answer a tap on ${screen}` : null;

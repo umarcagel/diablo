@@ -5,7 +5,7 @@
 import type { Act } from "./activity-log";
 
 export type IssueContext = { version: string; android: string; phone: string; dayLabel: string };
-export type Issue = { line: string; count: number; first: string; last: string; before: string };
+export type Issue = { line: string; count: number; first: string; last: string; before: string; screen: string; version: string };
 
 const BAD = /\b(failed|fail|error|could not|couldn't|cannot|can't|crash|crashed|timed out|time out|cut off|not ready|refused|denied|unreadable|corrupt|no app|stuck)\b/i;
 const norm = (s: string): string => String(s ?? "").toLowerCase().replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
@@ -35,9 +35,9 @@ export function groupIssues(entries: readonly Act[]): Issue[] {
     const line = cleanLine(e.summary);
     const key = `${e.tool}|${norm(line).replace(/\d+/g, "#")}`;
     const g = map.get(key);
-    if (g) { g.count++; g.last = hhmm(e.at); return; }
+    if (g) { g.count++; g.last = hhmm(e.at); if (e.v && e.v !== g.version && !g.version.includes(e.v)) g.version += `, ${e.v}`; return; }
     const prev = sorted.slice(0, i).reverse().find((x) => x.tool !== e.tool && !isProblem(x));
-    map.set(key, { key, line: `${e.tool}: ${line}`, count: 1, first: hhmm(e.at), last: hhmm(e.at), before: prev ? prev.tool : "" });
+    map.set(key, { key, line: `${e.tool}: ${line}`, count: 1, first: hhmm(e.at), last: hhmm(e.at), before: prev ? prev.tool : "", screen: e.screen ?? "", version: e.v ?? "" });
   });
   return [...map.values()].sort((a, b) => b.count - a.count).map(({ key: _k, ...rest }) => rest);
 }
@@ -55,7 +55,7 @@ export function buildIssues(entries: readonly Act[], ctx: IssueContext): { text:
   const lines: string[] = [head, "", `${total} problem${total === 1 ? "" : "s"}${issues.length ? `, ${issues.length} different` : ""}${issues[0] && issues[0].count > 1 ? `; the most repeated happened ${issues[0].count} times` : ""}.`];
   if (issues.length) {
     lines.push("", "PROBLEMS (most repeated first)");
-    issues.forEach((i, n) => lines.push(`${n + 1}. ${i.line} — ${i.count}×, ${i.first}${i.last !== i.first ? `–${i.last}` : ""}${i.before ? `, just after: ${i.before}` : ""}`));
+    issues.forEach((i, n) => lines.push(`${n + 1}. ${i.line} — ${i.count}×, ${i.first}${i.last !== i.first ? `–${i.last}` : ""}${i.screen ? `, screen: ${i.screen}` : ""}${i.version ? `, version ${i.version}` : ""}${i.before ? `, just after: ${i.before}` : ""}`));
   }
   if (perf.length) { lines.push("", "SLOW MOMENTS"); perf.forEach((p) => lines.push(`- ${p}`)); }
   if (wrong) lines.push("", `TOLD WRONG: ${wrong} time${wrong === 1 ? "" : "s"} you said Diablo got something wrong.`);

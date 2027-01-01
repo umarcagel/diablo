@@ -179,6 +179,17 @@ async function builderRun(fn) {
   catch (e) { logError('builder', e); return { ...(await builderView()), result: { ok: false, error: String(e && e.message || e).slice(0, 200) } }; }
   finally { builderBusy = false; builderStatus(''); }
 }
+// The PC issues report: yesterday's problems (activity log + error log), saved as a text file in Documents\Diablo to copy to Claude.
+function issuesFor(daysAgo, force) {
+  const D = require('./daily'); const os = require('os'); const now = new Date(); const day = D.dayStart(now.getTime(), daysAgo);
+  let logText = ''; try { logText = fs.readFileSync(path.join(app.getPath('userData'), 'diablo-pc.log'), 'utf8'); } catch (x) { /* no error log yet */ }
+  const r = D.buildIssues(D.entriesOn(actlog(), day), D.errorsOn(logText, day), { version: app.getVersion(), os: 'Windows ' + os.release(), pc: (config && config.name) || os.hostname(), label: D.dayLabel ? D.dayLabel(day) : D.ymd(day) });
+  let file = '';
+  if (r.problems > 0 || force) {
+    try { const dir = path.join(app.getPath('documents'), 'Diablo'); fs.mkdirSync(dir, { recursive: true }); file = path.join(dir, 'Issues report ' + D.ymd(day) + '.txt'); fs.writeFileSync(file, r.text, 'utf8'); logEvent('Issues report saved'); } catch (x) { logError('issues report', x); file = ''; }
+  }
+  return { text: r.text, problems: r.problems, file };
+}
 let dailyCache = { day: '', v: null };
 /** Yesterday's summary, shown from noon until it is dismissed for the day. */
 function dailyNow() {
@@ -186,7 +197,7 @@ function dailyNow() {
     const D = require('./daily'); const now = new Date();
     if (!D.summaryDue(config.data.dailySeen || null, now)) return null;
     const key = D.ymd(now);
-    if (dailyCache.day !== key || !dailyCache.v) dailyCache = { day: key, v: D.summaryFor(actlog(), now.getTime()) };
+    if (dailyCache.day !== key || !dailyCache.v) { dailyCache = { day: key, v: D.summaryFor(actlog(), now.getTime()) }; try { const iss = issuesFor(1, false); if (iss.file) dailyCache.v.lines.push('Problems written up: ' + iss.file); } catch (x) { logError('issues report', x); } }
     return dailyCache.v;
   } catch (e) { logError('daily summary', e); return null; }
 }
@@ -467,7 +478,7 @@ async function pcCommand(text) {
   if (P.isHelp(text)) return { ok: true, text: P.capabilities(), provider: 'This PC' };
   if (P.isUndo(text)) return { ok: true, ...P.undoLast(), provider: 'This PC' };
   if (P.isLog(text)) return { ok: true, ...P.history(), provider: 'This PC' };
-  { const D = require('./daily'); if (D.isDailyAsk(text)) { const r = D.summaryFor(actlog(), Date.now()); return { ok: true, text: r.lines.join('\n'), provider: 'This PC' }; } }
+  { const D = require('./daily'); const ia = D.isIssuesAsk(text); if (ia) { const r = issuesFor(ia.daysAgo, true); return { ok: true, text: r.text + (r.file ? '\n\nSaved as ' + r.file : ''), provider: 'This PC' }; } if (D.isDailyAsk(text)) { const r = D.summaryFor(actlog(), Date.now()); return { ok: true, text: r.lines.join('\n'), provider: 'This PC' }; } }
   { const L = require('./activitylog'); const c = L.parseClear(text);
     if (c) { const sure = c.keep > 0 || (await dialog.showMessageBox(win, { type: 'warning', buttons: ['Keep it', 'Clear all activity'], defaultId: 0, cancelId: 0, message: 'Clear all activity?', detail: 'Every entry will be removed. This cannot be undone.' })).response === 1;
       if (!sure) return { ok: true, text: 'Okay, I left the activity log as it is.', provider: 'This PC' };

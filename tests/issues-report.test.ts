@@ -20,6 +20,13 @@ describe("issues report", () => {
     expect(g[0].last).toBe("11:00");
     expect(g[0].before).toBe("files");
   });
+  it("names the screen and version of a failure", () => {
+    const g = groupIssues([{ ...e(10, "backup", "Backup failed", false), screen: "Files", v: "3.119.0" }]);
+    expect(g[0].screen).toBe("Files");
+    const r = buildIssues([{ ...e(10, "backup", "Backup failed", false), screen: "Files", v: "3.119.0" }], ctx);
+    expect(r.text).toContain("screen: Files");
+    expect(r.text).toContain("version 3.119.0");
+  });
   it("says no problems when the day was clean", () => {
     const r = buildIssues([e(9, "files", "Opened a folder")], ctx);
     expect(r.problems).toBe(0);

@@ -1250,3 +1250,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.118.0 — Daily issues report
 3.118.0: shared/issues-report.ts (groupIssues, buildIssues, parseIssuesCommand, cleanLine blanks quoted names/paths/keys), lib/issues-report.ts (dueIssues daily after noon key diablo.issues.last.v1, issuesFor saves note tagged 'issues report'), chat command + route issues-report, features p-daily extended. Built, not tested.
 - Built, not tested on a phone.
+
+## 3.119.0 — Better issue reports and a slow-tap check
+3.119.0 + PC 1.29.57: Act.v/screen on failures (lib/screen.ts setScreen from open panels), lib/tap-lag.ts (tapLine >=250 ms, 1 per 10 min, tool smoothness), PC daily.js buildIssues/errorsOn/isIssuesAsk + main.js issuesFor writes Documents/Diablo/Issues report <date>.txt. Built, not tested.
+- Built, not tested on a phone.

@@ -4,7 +4,7 @@
  * Nothing is ever deleted except by an explicit clear.
  */
 export type Cat = "file" | "note" | "task" | "alarm" | "backup" | "sync" | "device" | "ai" | "phone" | "other";
-export type Act = { at: string; tool: string; where: "server" | "device"; ok: boolean; summary: string; cat?: Cat; who?: string; size?: number };
+export type Act = { at: string; tool: string; where: "server" | "device"; ok: boolean; summary: string; cat?: Cat; who?: string; size?: number; v?: string; screen?: string };
 
 export const DAY_MS = 86_400_000;
 export const dayOf = (at: string | number | Date): string => new Date(at).toISOString().slice(0, 10);
@@ -19,6 +19,8 @@ export function cleanEntry(e: Partial<Act>, now = new Date()): Act | null {
   if (e.cat) out.cat = e.cat;
   if (e.who) out.who = String(e.who).slice(0, 60);
   if (typeof e.size === "number" && e.size >= 0) out.size = Math.round(e.size);
+  if (e.v) out.v = String(e.v).slice(0, 20);
+  if (e.screen) out.screen = String(e.screen).slice(0, 40);
   return out;
 }
 

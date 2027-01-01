@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lineFor, openLine, tick, type Session } from "../shared/smooth";
+import { lineFor, openLine, tapLine, tick, type Session } from "../shared/smooth";
 
 const run = (times: number[]) => { let s: Session | null = null; let done: Session | null = null; for (const t of times) { const r = tick(s, t); s = r.s; done = r.done ?? done; } return { s: s!, done }; };
 describe("smoothness meter", () => {
@@ -23,5 +23,10 @@ describe("smoothness meter", () => {
   it("only a slow open is worth saying", () => {
     expect(openLine("picture", 300)).toBeNull();
     expect(openLine("video", 1500)).toContain("1.5 s");
+  });
+  it("a tap is only worth a line when the app made it wait", () => {
+    expect(tapLine(40, "Files")).toBeNull();
+    expect(tapLine(400, "Files")).toContain("400 ms");
+    expect(tapLine(400, "Files")).toContain("Files");
   });
 });
