@@ -2,7 +2,7 @@ import { FileIcon } from "@/components/art-icons";
 import { useChatSize } from "@/lib/chat-prefs";
 import { LINE, paragraphs, sizeOf } from "@/shared/chat-prefs";
 import { MaterialIcons } from "@expo/vector-icons";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ScrollView, Share, StyleSheet, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { Press as Pressable } from "@/components/press";
 
@@ -57,6 +57,19 @@ export function ChatList({ messages, emptyState, children, onActions, onOpenPath
   const momentum = useRef(false);
   const ignoreUserUntil = useRef(0);
   const [showJump, setShowJump] = useState(false);
+  // The handlers are recreated on every render of the chat screen. Bubbles get steady stand-ins that always call the newest
+  // handler, so a bubble is redrawn only when its own message changes (typing, voice and progress no longer redraw every message).
+  const latest = useRef({ onActions, onOpenPath, onSendPath, onDeletePath, onNoteCard });
+  latest.current = { onActions, onOpenPath, onSendPath, onDeletePath, onNoteCard };
+  const has = { a: !!onActions, o: !!onOpenPath, s: !!onSendPath, d: !!onDeletePath, n: !!onNoteCard };
+  const steady = useMemo(() => ({
+    onActions: has.a ? (m: StoredMessage) => latest.current.onActions?.(m) : undefined,
+    onOpenPath: has.o ? (p: string, n: string) => latest.current.onOpenPath?.(p, n) : undefined,
+    onSendPath: has.s ? (p: string, n: string) => latest.current.onSendPath?.(p, n) : undefined,
+    onDeletePath: has.d ? (p: string, n: string) => latest.current.onDeletePath?.(p, n) : undefined,
+    onNoteCard: has.n ? (t: string, a: "open" | "phone") => latest.current.onNoteCard?.(t, a) : undefined,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [has.a, has.o, has.s, has.d, has.n]);
 
   const apply = useCallback((next: FollowState) => {
     if (next === follow.current) return;
@@ -132,7 +145,7 @@ export function ChatList({ messages, emptyState, children, onActions, onOpenPath
       >
         {messages.length === 0 ? emptyState : null}
         {messages.filter((m) => m.kind !== "tool").map((message) => (
-          <Bubble key={message.id} message={message} onActions={onActions} onOpenPath={onOpenPath} onSendPath={onSendPath} onDeletePath={onDeletePath} onNoteCard={onNoteCard} pinned={pinnedIds?.has(message.id) ?? false} />
+          <Bubble key={message.id} message={message} onActions={steady.onActions} onOpenPath={steady.onOpenPath} onSendPath={steady.onSendPath} onDeletePath={steady.onDeletePath} onNoteCard={steady.onNoteCard} pinned={pinnedIds?.has(message.id) ?? false} />
         ))}
         {children}
       </ScrollView>
@@ -166,7 +179,7 @@ function linkify(text: string): { text: string; url?: string }[] {
   return out.length ? out : [{ text }];
 }
 
-function Bubble({ message, onActions, onOpenPath, onSendPath, onDeletePath, onNoteCard, pinned }: { onDeletePath?: (path: string, name: string) => void; onNoteCard?: (title: string, act: "open" | "phone") => void; onSendPath?: (path: string, name: string) => void; pinned?: boolean; message: StoredMessage; onActions?: (m: StoredMessage) => void; onOpenPath?: (path: string, name: string) => void }) {
+const Bubble = memo(function Bubble({ message, onActions, onOpenPath, onSendPath, onDeletePath, onNoteCard, pinned }: { onDeletePath?: (path: string, name: string) => void; onNoteCard?: (title: string, act: "open" | "phone") => void; onSendPath?: (path: string, name: string) => void; pinned?: boolean; message: StoredMessage; onActions?: (m: StoredMessage) => void; onOpenPath?: (path: string, name: string) => void }) {
   const px = sizeOf(useChatSize());
   const [copied, setCopied] = useState(false);
   const doCopy = async () => {
@@ -278,7 +291,7 @@ function Bubble({ message, onActions, onOpenPath, onSendPath, onDeletePath, onNo
       </View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   wrap: { flex: 1 },

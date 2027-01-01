@@ -1262,3 +1262,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.121.0 — Lighter chat saving
 3.121.0 + PC 1.29.59: saveMessages accepts pre-serialized text, persist() serializes once. Append-only chat files NOT done on purpose: the raw chat key is read by locked backup (memory-box) and archives; risk higher than benefit. Built, not tested.
 - Built, not tested on a phone.
+
+## 3.122.0 — A calmer chat screen
+3.122.0 + PC 1.29.60: components/chat-list.tsx Bubble wrapped in React.memo, handlers passed as steady stand-ins via ref (so inline handlers from index.tsx do not defeat memo). Remaining split of app/(tabs)/index.tsx (74 states) not done. Built, not tested.
+- Built, not tested on a phone.
