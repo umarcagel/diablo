@@ -1,6 +1,6 @@
 /** Small pure helpers for the full-screen viewer: resume positions, turning the screen, skipping. */
 export const RESUME_KEY = "diablo.viewer.resume.v1";
-const MAX_SAVED = 500;
+const MAX_SAVED = 1_000_000_000;
 
 export type ResumeMap = Record<string, number>;
 

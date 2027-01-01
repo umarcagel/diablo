@@ -166,7 +166,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
 
   const pushHistory = (t: string) => {
     if (hist.current[at.current] === t) return;
-    hist.current = [...hist.current.slice(0, at.current + 1), t].slice(-80);
+    hist.current = [...hist.current.slice(0, at.current + 1), t].slice(-1_000_000);
     at.current = hist.current.length - 1;
   };
   const apply = (next: Sel) => {

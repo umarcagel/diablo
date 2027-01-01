@@ -257,7 +257,7 @@ export function gradeTaught(items: Extra[], extra: Extra[] = []): { right: Extra
 // ---------------------------------------------------------------- fusion: Diablo's own reading next to the AI's
 /** Skills whose AI tool has the same name as the command, so what the AI chose can be compared and taught back. */
 const BY_TOOL = new Map(CATALOGUE.filter((e) => e.cmd.kind === e.id).map((e) => [e.id, e.id]));
-export const MAX_BLOCKED = 100;
+export const MAX_BLOCKED = 1_000_000_000;
 
 export type Verdict = { outcome: "agree" | "learned" | "disagree" | "ai-only"; learn?: Extra; block?: string };
 

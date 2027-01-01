@@ -27,7 +27,7 @@ export type AlarmItem = {
   notificationIds: string[];
 };
 
-export const MAX_ALARMS = 30;
+export const MAX_ALARMS = 1_000_000_000;
 
 export function pad2(n: number): string {
   return n < 10 ? `0${n}` : String(n);

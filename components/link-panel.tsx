@@ -49,6 +49,7 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
   const [battery, setBattery] = useState<{ pid: string; text: string } | null>(null);
   const [auto, setAuto] = useState<"off" | "shots" | "all">("off");
   const [autoSheet, setAutoSheet] = useState(false);
+  const [showOlder, setShowOlder] = useState(false);
   const [targetSheet, setTargetSheet] = useState(false);
   const [targets, setTargets] = useState<string[] | null>(null);
 
@@ -624,9 +625,10 @@ export function LinkPanel({ onClose, pending, onPendingDone, start }: { onClose:
 
             {received.length ? (
               <SheetGroup title="Received">
-                {received.slice(0, 30).map((r) => (
+                {(showOlder ? received : received.slice(0, 30)).map((r) => (
                   <SheetRow key={r.id} icon={ICON[r.kind]} label={r.title || LABEL[r.kind]} hint={`${whenLine(r.ts)}${r.done ? " · done" : ""}`} onPress={() => setItem(r)} />
                 ))}
+                {!showOlder && received.length > 30 ? <SheetRow icon="expand-more" label={`Older (${received.length - 30})`} onPress={() => setShowOlder(true)} /> : null}
               </SheetGroup>
             ) : null}
             <Text style={styles.hint}>Only phones you paired can connect, everything is encrypted, and nothing goes through the internet.</Text>

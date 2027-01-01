@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { conflictText, jobSummary, percent, progressLine, type JobStatus } from "../shared/file-jobs";
-import { addOp, canUndo, DEFAULT_SORT, opSummary, rememberSort, sortFor, SORT_MEMORY_MAX, undoAction, type FileOp } from "../shared/files";
+import { addOp, canUndo, DEFAULT_SORT, opSummary, rememberSort, sortFor, undoAction, type FileOp } from "../shared/files";
 
 const st = (o: Partial<JobStatus>): JobStatus => ({ state: "running", kind: "copy", total: 0, done: 0, files: 0, current: "", ...o });
 
@@ -71,11 +71,10 @@ describe("sort is remembered per folder", () => {
     expect(sortFor(m, "Download")).toEqual({ key: "size", desc: true });
     expect(sortFor(m, "Pictures")).toEqual({ key: "date", desc: true });
   });
-  it("keeps the list bounded", () => {
+  it("remembers every folder choice", () => {
     let m = {};
-    for (let i = 0; i < SORT_MEMORY_MAX + 30; i++) m = rememberSort(m, `f${i}`, "name", false);
-    expect(Object.keys(m).length).toBe(SORT_MEMORY_MAX);
-    expect(sortFor(m, "f0")).toEqual(DEFAULT_SORT);
-    expect(sortFor(m, `f${SORT_MEMORY_MAX + 29}`).key).toBe("name");
+    for (let i = 0; i < 230; i++) m = rememberSort(m, `f${i}`, "name", false);
+    expect(Object.keys(m).length).toBe(230);
+    expect(sortFor(m, "f0").key).toBe("name");
   });
 });

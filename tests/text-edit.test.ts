@@ -38,11 +38,11 @@ describe("undo and redo", () => {
     const h2 = remember(r.history, "ab", "abX");
     expect(redo(h2, "abX")).toBeNull();
   });
-  it("ignores no-change and stays bounded", () => {
+  it("ignores no-change and keeps every step", () => {
     const h = emptyHistory();
     expect(remember(h, "a", "a")).toBe(h);
     let x = h;
     for (let i = 0; i < 2_050; i++) x = remember(x, `t${i}`, `t${i + 1}`);
-    expect(x.past.length).toBe(2_000);
+    expect(x.past.length).toBe(2_050);
   });
 });

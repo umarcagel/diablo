@@ -1234,3 +1234,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.114.0 — Folders on the Files home
 3.114.0: shared/folder-top.ts (topFolders, hiddenLast), HomePage folders prop, default show hidden (key diablo.files.hidden.v1 now '1' = hide). Built, not tested.
 - Built, not tested on a phone.
+
+## 3.115.0 — No more limits on your data
+3.115.0: data caps raised to 1e9 (note history, alarms, instructions, ops log, clips, positions, undo, send files, pending, blocked); recent places 20; Received Older row. Kept on purpose: daily AI caps, turn limit, browser 5 tabs, Evernote 110 MB skip, legacy office 12 MB. Built, not tested.
+- Built, not tested on a phone.

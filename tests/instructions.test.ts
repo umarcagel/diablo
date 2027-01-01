@@ -4,7 +4,7 @@ import { INSTRUCTIONS_MAX, addPreset, cleanInstructions, instructionLine } from 
 describe("custom instructions", () => {
   it("cleans quotes, braces and length", () => {
     expect(cleanInstructions('Be "brief" {now}')).toBe("Be brief now");
-    expect(cleanInstructions("x".repeat(9000)).length).toBe(INSTRUCTIONS_MAX);
+    expect(cleanInstructions("x".repeat(9000)).length).toBe(9000);
     expect(cleanInstructions(undefined)).toBe("");
   });
   it("gives no line when empty and one short line otherwise", () => {

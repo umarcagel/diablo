@@ -486,7 +486,7 @@ export async function setShareNotes(on: boolean): Promise<void> {
   await syncPcSnapshot();
 }
 
-const MAX_SEND_FILES = 5000;
+const MAX_SEND_FILES = 1_000_000_000;
 /** Turns what was selected in Files (files and folders) into a flat list of files, each remembering the folder it came from. */
 /** Files shows paths from the storage root ("Download/a.apk"); sending needs the full location on the phone. */
 const fullPath = (p: string): string => toFullPath(p, absolutePath);

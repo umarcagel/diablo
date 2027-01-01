@@ -9,7 +9,7 @@ import { downloadOfflineSpeech, offlineSpeechSupported } from "@/lib/native-stt"
 
 import { trpc } from "@/lib/trpc";
 import { PERSONA_STYLES, cleanAddress } from "@/shared/persona";
-import { INSTRUCTIONS_MAX, INSTRUCTION_PRESETS, addPreset, cleanInstructions } from "@/shared/instructions";
+import { INSTRUCTION_PRESETS, addPreset, cleanInstructions } from "@/shared/instructions";
 import type { DiabloSettings } from "@/lib/settings";
 import { recentVoiceDiagnostics } from "@/lib/voice/diagnostics";
 
@@ -148,7 +148,6 @@ export function VoicePanel({ directMode, directLabel, settings, onChange, onClos
           key={settings.customInstructions}
           accessibilityLabel="How should Diablo answer?"
           defaultValue={settings.customInstructions}
-          maxLength={INSTRUCTIONS_MAX}
           multiline
           onEndEditing={(e) => onChange({ ...settings, customInstructions: cleanInstructions(e.nativeEvent.text) })}
           placeholder="For example: keep answers short and use plain words."

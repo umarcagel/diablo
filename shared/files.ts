@@ -105,7 +105,7 @@ export const validName = (name: string): boolean => {
 
 export type FileOp = { id: string; at: number; kind: "copy" | "move" | "rename" | "trash" | "zip" | "unzip"; pairs: [string, string][]; failed?: number; undone?: boolean };
 
-export const MAX_OPS = 10_000;
+export const MAX_OPS = 1_000_000_000;
 export const MAX_PAIRS_KEPT = 1_000_000;
 
 export function addOp(log: FileOp[], op: Omit<FileOp, "id">, newId: () => string): FileOp[] {
@@ -233,7 +233,7 @@ export function toggleFavorite(list: Favorite[], path: string, dir = true): Favo
 }
 
 /** The folders opened most recently, newest first, without repeats. The top of the phone is not worth listing. */
-export const MAX_RECENT_PLACES = 8;
+export const MAX_RECENT_PLACES = 20;
 export function pushRecent(list: Favorite[], path: string): Favorite[] {
   if (!path) return list;
   return [{ path, label: favLabel(path) }, ...list.filter((f) => f.path !== path)].slice(0, MAX_RECENT_PLACES);
@@ -243,7 +243,7 @@ export function pushRecent(list: Favorite[], path: string): Favorite[] {
 // ---- sort remembered per folder ----
 
 export type SortMemory = Record<string, { key: SortKey; desc: boolean }>;
-export const SORT_MEMORY_MAX = 200;
+export const SORT_MEMORY_MAX = 1_000_000_000;
 export const DEFAULT_SORT = { key: "name" as SortKey, desc: false };
 
 export const sortFor = (mem: SortMemory, folder: string): { key: SortKey; desc: boolean } => mem[folder] ?? mem[""] ?? DEFAULT_SORT;

@@ -2,7 +2,7 @@
 export type PosEntry = { y: number; at: number };
 export type PosMap = Record<string, PosEntry>;
 
-export const MAX_POSITIONS = 5_000;
+export const MAX_POSITIONS = 1_000_000_000;
 /** Closer to the top than this is "the start": nothing to resume. */
 export const MIN_RESUME = 120;
 

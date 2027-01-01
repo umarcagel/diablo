@@ -1,6 +1,6 @@
 /** Pure helpers for the shared clipboard and quiet time between the user's own devices. */
 export type Clip = { text: string; from: string; at: number };
-export const MAX_CLIPS = 1000;
+export const MAX_CLIPS = 1_000_000_000;
 export const MAX_CLIP_TEXT = 1_000_000;
 
 /** Adds a copy to the front of the recent list (the same text moves to the front instead of repeating). */

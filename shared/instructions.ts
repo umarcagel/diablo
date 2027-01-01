@@ -1,5 +1,5 @@
 /** "How should Diablo answer?": the person's own standing style notes. Pure helpers, unit tested. */
-export const INSTRUCTIONS_MAX = 4000;
+export const INSTRUCTIONS_MAX = 1_000_000_000;
 
 export const INSTRUCTION_PRESETS: ReadonlyArray<{ id: string; label: string; text: string }> = [
   { id: "short", label: "Short and direct", text: "Keep answers short and to the point." },

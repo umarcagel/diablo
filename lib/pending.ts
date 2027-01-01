@@ -6,7 +6,7 @@ import { kv } from "./storage";
 
 const PENDING_KEY = "diablo.pending.v1";
 const CACHE_KEY = "diablo.answers.v1";
-const MAX_PENDING = 5;
+const MAX_PENDING = 1_000_000_000;
 const MAX_CACHE = 50;
 const MAX_AGE_MS = 24 * 3600_000;
 const MAX_TRIES = 4;

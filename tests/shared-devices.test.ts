@@ -6,7 +6,7 @@ ok(l.length === 2 && l[0].text === "a" && l[0].from === "Phone", "same text move
 let big = [] as ReturnType<typeof addClip>; for (let i = 0; i < 15; i++) big = addClip(big, "t" + i, "x", i);
 ok(big.length === 15 && big[0].text === "t14", "a short run of copies is all kept");
 let many = [] as ReturnType<typeof addClip>; for (let i = 0; i < 1200; i++) many = addClip(many, "t" + i, "x", i);
-ok(many.length === 1000 && many[0].text === "t1199", "a thousand copies are kept");
+ok(many.length === 1200 && many[0].text === "t1199", "every copy is kept");
 ok(addClip([], "x".repeat(1_000_001), "p", 1).length === 0 && addClip([], "  ", "p", 1).length === 0, "huge or empty text is ignored");
 let s = { last: "", received: "" };
 let d = decideShare(s, "hello"); ok(d.share, "a new copy is shared"); s = d.state;
