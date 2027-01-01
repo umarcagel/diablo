@@ -121,11 +121,21 @@ export async function saveMessages(kv: KV, messages: StoredMessage[]): Promise<S
     serialized = JSON.stringify(live);
   }
 
-  const current = await kv.getItem(K.messages);
-  if (current !== null && current !== serialized) await kv.setItem(K.messagesPrev, current);
+  // The safety copy is refreshed at most once a minute: copying the whole conversation on every message made typing in a long chat stutter.
+  const now = Date.now();
+  if (now - (prevAt.get(kv) ?? 0) >= PREV_EVERY_MS) {
+    const current = await kv.getItem(K.messages);
+    if (current !== null && current !== serialized) {
+      await kv.setItem(K.messagesPrev, current);
+      prevAt.set(kv, now);
+    }
+  }
   await kv.setItem(K.messages, serialized);
   return live;
 }
+
+const PREV_EVERY_MS = 60_000;
+const prevAt = new WeakMap<KV, number>();
 
 /** Explicit, user-confirmed deletion of the conversation (and its archives). */
 export async function deleteConversation(kv: KV): Promise<void> {

@@ -3,6 +3,7 @@ export type Release = { version: string; title: string; items: string[] };
 export type InfoSection = { heading: string; lines: string[] };
 
 export const RELEASES: readonly Release[] = [
+  { version: "3.117.0", title: "Smoother typing in long chats", items: ["Long chats no longer copy the whole conversation on every message; the safety copy is refreshed once a minute, nothing is removed"] },
   { version: "3.116.0", title: "Nothing in your way", items: ["Lists no longer hide your own things: search shows every match, all pinned notes and tags, all PC results, 30 recent searches, picture swiping through the whole folder", "Background refreshes now wait while you touch or scroll, and only redraw when something really changed", "Long memory list draws as you scroll"] },
   { version: "3.115.0", title: "No more limits on your data", items: ["No limit on alarms, note versions, your instructions, copied clips, undo steps, recent actions, folder choices, sent files, waiting questions or blocked phrases", "Recent places now keep 20", "Received list shows the newest 30 and an Older row for the rest"] },
   { version: "3.114.0", title: "Folders on the Files home", items: ["Files home now shows four folders and an All folders button", "Hidden (dot) folders are never in the top four; they show after the normal folders, marked Hidden", "Hidden files and folders are shown by default"] },

@@ -1242,3 +1242,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.116.0 — Nothing in your way
 3.116.0: list display caps removed (Kotlin search limit 100000, universal search 5000, pinned/tags/pc hits, viewer neighbours 1000, recent searches 30); lib/calm.ts touched()/calm()/setIfChanged, root view listens to touches, timers (link panel 1.5/6s, device notes, skills, data meter, phone strip, music, chat inbox/log) wait while touching; memories draw progressively. Chat storage append-only NOT done yet. Built, not tested.
 - Built, not tested on a phone.
+
+## 3.117.0 — Smoother typing in long chats
+3.117.0: saveMessages writes safety .prev at most once a minute (WeakMap per kv), one write per message instead of read + 2 writes. Built, not tested.
+- Built, not tested on a phone.
