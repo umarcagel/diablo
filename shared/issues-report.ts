@@ -1,0 +1,75 @@
+/**
+ * The issues report: what went wrong on one day, counted from the activity log and written so it can be pasted straight to Claude.
+ * Made by code, not by an AI. Nothing private goes in: quoted names and paths are blanked, and only tool names, counts and times are kept.
+ */
+import type { Act } from "./activity-log";
+
+export type IssueContext = { version: string; android: string; phone: string; dayLabel: string };
+export type Issue = { line: string; count: number; first: string; last: string; before: string };
+
+const BAD = /\b(failed|fail|error|could not|couldn't|cannot|can't|crash|crashed|timed out|time out|cut off|not ready|refused|denied|unreadable|corrupt|no app|stuck)\b/i;
+const norm = (s: string): string => String(s ?? "").toLowerCase().replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
+
+/** One problem line with anything private blanked: quoted text, paths, long numbers. */
+export function cleanLine(summary: string): string {
+  return String(summary ?? "")
+    .replace(/[“"][^”"]*[”"]/g, "“…”")
+    .replace(/\b(key|token|bearer|secret|password)[=:\s]+\S+/gi, "$1 …")
+    .replace(/(?:\/[\w .()-]+){2,}/g, "/…")
+    .replace(/\b\d{6,}\b/g, "#")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 160);
+}
+
+const hhmm = (at: string): string => { const d = new Date(at); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+const isPerf = (e: Act): boolean => e.tool === "smoothness";
+export const isProblem = (e: Act): boolean => !isPerf(e) && (e.ok === false || (BAD.test(e.summary) && e.tool !== "video-fit"));
+
+/** Problems grouped by tool and wording (digits ignored), most repeated first. */
+export function groupIssues(entries: readonly Act[]): Issue[] {
+  const sorted = [...entries].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const map = new Map<string, Issue & { key: string }>();
+  sorted.forEach((e, i) => {
+    if (!isProblem(e)) return;
+    const line = cleanLine(e.summary);
+    const key = `${e.tool}|${norm(line).replace(/\d+/g, "#")}`;
+    const g = map.get(key);
+    if (g) { g.count++; g.last = hhmm(e.at); return; }
+    const prev = sorted.slice(0, i).reverse().find((x) => x.tool !== e.tool && !isProblem(x));
+    map.set(key, { key, line: `${e.tool}: ${line}`, count: 1, first: hhmm(e.at), last: hhmm(e.at), before: prev ? prev.tool : "" });
+  });
+  return [...map.values()].sort((a, b) => b.count - a.count).map(({ key: _k, ...rest }) => rest);
+}
+
+const WRONG = /\b(marked wrong|you changed|that was wrong|not what i asked|corrected)\b/i;
+
+export function buildIssues(entries: readonly Act[], ctx: IssueContext): { text: string; problems: number } {
+  const issues = groupIssues(entries);
+  const total = issues.reduce((n, i) => n + i.count, 0);
+  const perf = entries.filter(isPerf).map((e) => cleanLine(e.summary));
+  const wrong = entries.filter((e) => !isPerf(e) && WRONG.test(e.summary)).length;
+  const fine = entries.filter((e) => !isProblem(e) && !isPerf(e)).length;
+  const head = `Diablo issues report · ${ctx.dayLabel}\nDiablo ${ctx.version} · Android ${ctx.android} · ${ctx.phone}`;
+  if (!total && !perf.length && !wrong) return { text: `${head}\n\nNo problems. ${fine} things ran fine.`, problems: 0 };
+  const lines: string[] = [head, "", `${total} problem${total === 1 ? "" : "s"}${issues.length ? `, ${issues.length} different` : ""}${issues[0] && issues[0].count > 1 ? `; the most repeated happened ${issues[0].count} times` : ""}.`];
+  if (issues.length) {
+    lines.push("", "PROBLEMS (most repeated first)");
+    issues.forEach((i, n) => lines.push(`${n + 1}. ${i.line} — ${i.count}×, ${i.first}${i.last !== i.first ? `–${i.last}` : ""}${i.before ? `, just after: ${i.before}` : ""}`));
+  }
+  if (perf.length) { lines.push("", "SLOW MOMENTS"); perf.forEach((p) => lines.push(`- ${p}`)); }
+  if (wrong) lines.push("", `TOLD WRONG: ${wrong} time${wrong === 1 ? "" : "s"} you said Diablo got something wrong.`);
+  lines.push("", `What worked: ${fine} things ran fine.`, "", "For Claude: fix the problems above, most repeated first. Do not change anything else.");
+  return { text: lines.join("\n"), problems: total + perf.length + wrong };
+}
+
+export type IssuesCommand = { daysAgo: number };
+/** "issues report", "problems report for today", "report of yesterday's issues". Not "daily summary". */
+export function parseIssuesCommand(text: string): IssuesCommand | null {
+  const t = norm(text);
+  if (!t || t.split(" ").length > 10) return null;
+  if (!/\b(issue|issues|problem|problems|bug|bugs|error|errors)\b/.test(t)) return null;
+  if (!/\b(report|list|summary)\b/.test(t)) return null;
+  const n = /\b(\d{1,2}) days? ago\b/.exec(t)?.[1];
+  return { daysAgo: n ? Math.min(60, Number(n)) : /\btoday/.test(t) ? 0 : /\bday before\b/.test(t) ? 2 : 1 };
+}

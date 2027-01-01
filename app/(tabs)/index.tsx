@@ -51,6 +51,8 @@ import { hardAnswer, maybeWeeklyHard, startHardTest } from "@/lib/hard-bench";
 import { isHardScoreCommand, isHardTestCommand } from "@/shared/hard-bench";
 import { isScoreCommand } from "@/shared/score-command";
 import { dailyMode, dueSummary, setDailyMode, summaryFor } from "@/lib/daily-report";
+import { dueIssues, issuesFor } from "@/lib/issues-report";
+import { parseIssuesCommand } from "@/shared/issues-report";
 import { ASK_LINE, ASK_SECONDS, modeConfirmation, parseDailyCommand, parseReadAnswer } from "@/shared/daily-report";
 import { fixRefusal } from "@/lib/refusal-guard";
 import { checkedAnswer } from "@/lib/self-check";
@@ -693,6 +695,8 @@ export default function HomeScreen() {
       if (busy || AppState.currentState !== "active") return;
       busy = true;
       try {
+        const issuesLine = await dueIssues().catch(() => null);
+        if (issuesLine) setMessages((cur) => [...cur, makeMessage("assistant", issuesLine, "text")]);
         const text = await dueSummary();
         if (!text) return;
         setMessages((cur) => [...cur, makeMessage("assistant", text, "text")]);
@@ -1057,6 +1061,15 @@ export default function HomeScreen() {
         }
       }
       // "Daily summary", "summary of yesterday", "read yesterday's summary", "always read my daily summary".
+      const issuesCmd = parseIssuesCommand(text);
+      if (issuesCmd) {
+        const r = await issuesFor(issuesCmd.daysAgo, true);
+        setMessages((cur) => [...cur, makeMessage("assistant", `${r.text}
+
+I saved this as a note too, so you can copy it.`, "text")]);
+        setVoiceState("idle");
+        return;
+      }
       const daily = parseDailyCommand(text);
       if (daily) {
         if (daily.kind === "mode") {

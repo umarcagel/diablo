@@ -458,11 +458,12 @@
     "id": "p-daily",
     "on": "phone",
     "title": "Daily summary",
-    "says": "Every day from 12 noon Diablo shows a short summary of yesterday (counts of files, backups, alarms, AI use, data, problems) in the chat; it asks whether to read it aloud.",
+    "says": "Every day from 12 noon Diablo shows a short summary of yesterday (counts of files, backups, alarms, AI use, data, problems) in the chat; it asks whether to read it aloud. It also saves yesterday's problems as an Issues report note to copy to Claude; say 'issues report' any time.",
     "try": [
       "daily summary",
       "read yesterday's summary",
-      "always read my daily summary"
+      "always read my daily summary",
+      "issues report"
     ],
     "covers": []
   },

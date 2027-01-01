@@ -1246,3 +1246,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.117.0 — Smoother typing in long chats
 3.117.0: saveMessages writes safety .prev at most once a minute (WeakMap per kv), one write per message instead of read + 2 writes. Built, not tested.
 - Built, not tested on a phone.
+
+## 3.118.0 — Daily issues report
+3.118.0: shared/issues-report.ts (groupIssues, buildIssues, parseIssuesCommand, cleanLine blanks quoted names/paths/keys), lib/issues-report.ts (dueIssues daily after noon key diablo.issues.last.v1, issuesFor saves note tagged 'issues report'), chat command + route issues-report, features p-daily extended. Built, not tested.
+- Built, not tested on a phone.

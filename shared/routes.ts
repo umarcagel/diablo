@@ -6,6 +6,7 @@
 import { parseClearCommand } from "./activity-log";
 import { phoneCommand } from "./chat-offers";
 import { parseDailyCommand } from "./daily-report";
+import { parseIssuesCommand } from "./issues-report";
 import { isStarterCmd } from "./starter-skills";
 import { parseDataQuestion } from "./data-meter";
 import { wantsFilesScreen } from "./files";
@@ -37,6 +38,7 @@ export function routeOf(text: string, now = Date.now()): string | null {
   if (recallAsk(t) !== null) return "memory";
   if (planJob(t) || isResumeJob(t)) return "job";
   if (parseClearCommand(t)) return "clear-activity";
+  if (parseIssuesCommand(t)) return "issues-report";
   if (parseDailyCommand(t)) return "daily-summary";
   if (isStarterCmd(t)) return "starter-skills";
   if (parseSkillCmd(t)) return "skills";
