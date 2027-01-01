@@ -6,7 +6,7 @@ const path = require('path');
 
 const TEXT = new Set(['.txt', '.md', '.csv', '.json', '.log', '.html', '.htm', '.xml', '.ini', '.rtf', '.tsv', '.srt', '.vcf']);
 const SKIP = new Set(['node_modules', '.git', 'appdata', '$recycle.bin', 'windows', 'program files', 'program files (x86)', 'programdata', 'system volume information']);
-const MAX_ENTRIES = 60000;
+const MAX_ENTRIES = 400000;
 const MAX_FILE = 25 * 1048576; // an index file bigger than this is ignored and rebuilt small
 const SNIPPET = 500;
 const tokens = (q) => String(q || '').toLowerCase().split(/[^a-z0-9À-￿]+/).filter((t) => t.length > 0);

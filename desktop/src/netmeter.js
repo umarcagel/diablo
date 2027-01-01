@@ -91,8 +91,7 @@ function createMeter(file, opts) {
     if (opts.onTick) opts.onTick(speed);
   }
   function prune() {
-    const keys = Object.keys(data.days).sort();
-    while (keys.length > 400) delete data.days[keys.shift()];
+    // Data use history is permanent: no day is ever dropped.
   }
   function flush() {
     if (!dirty) return; dirty = false; prune();

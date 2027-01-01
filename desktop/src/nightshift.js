@@ -14,7 +14,7 @@ const VIDEO = /\.(mp4|mkv|mov|avi|webm|3gp|m4v|mpe?g|wmv|flv|ts)$/i;
 const SKIP_DIRS = /^(android|cache|caches|\.?thumbnails|lost\+found|\.trashed.*|\.trash)$/i;
 const SKIP_FILES = /\.(part|tmp|crdownload|pending)$/i;
 const classOf = (n) => (VIDEO.test(n) ? 0 : PHOTO.test(n) ? 1 : 2);
-const MAX_DIRS = 20000;
+const MAX_DIRS = 5000000;
 const RESERVE = 3 * 1073741824; // always leave 3 GB free on the PC
 const safe = (s) => String(s || 'phone').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim().slice(0, 60) || 'phone';
 

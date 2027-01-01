@@ -221,7 +221,7 @@ function createServer(ctx) {
               try { const s = fs.statSync(path.join(dir, n)); kids.push({ n, d: s.isDirectory(), s: s.isFile() ? s.size : 0, p: path.join(dir, n) }); } catch (e) { /* locked file */ }
             }
             kids.sort((a, b) => (a.d === b.d ? a.n.toLowerCase().localeCompare(b.n.toLowerCase()) : a.d ? -1 : 1));
-            await reply({ ok: true, path: dir, entries: kids.slice(0, 1000) });
+            await reply({ ok: true, path: dir, entries: kids });
           }
           break;
         }

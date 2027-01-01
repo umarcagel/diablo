@@ -10,8 +10,8 @@ test('clipboard watch: new local copies are shared once, received text is never 
   clip = 'hello'; w.poll(); assert.deepStrictEqual(sent, ['hello', 'hello'], 'copying the same text again later counts');
   assert.deepStrictEqual(w.list().map((x) => x.text), ['hello', 'from phone']);
   assert.strictEqual(w.list()[1].from, 'A06');
-  clip = 'x'.repeat(6000); w.poll(); assert.strictEqual(sent.length, 2, 'huge text is ignored');
-  for (let i = 0; i < 30; i++) { clip = 'c' + i; w.poll(); } assert.strictEqual(w.list().length, 20);
+  clip = 'x'.repeat(6000000); w.poll(); assert.strictEqual(sent.length, 2, 'huge text is ignored');
+  for (let i = 0; i < 30; i++) { clip = 'c' + i; w.poll(); } assert.strictEqual(w.list().length, 32);
   w.clear(); assert.strictEqual(w.list().length, 0);
 });
 test('mute script sets the real state', () => {

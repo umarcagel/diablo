@@ -1254,3 +1254,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.119.0 — Better issue reports and a slow-tap check
 3.119.0 + PC 1.29.57: Act.v/screen on failures (lib/screen.ts setScreen from open panels), lib/tap-lag.ts (tapLine >=250 ms, 1 per 10 min, tool smoothness), PC daily.js buildIssues/errorsOn/isIssuesAsk + main.js issuesFor writes Documents/Diablo/Issues report <date>.txt. Built, not tested.
 - Built, not tested on a phone.
+
+## 3.120.0 — No limits on PC data
+3.120.0 + PC 1.29.58: desktop caps raised: clipwatch MAX 1000/MAX_TEXT 5e6, server folder list unlimited, netmeter no prune, search MAX_ENTRIES 400000, nightshift MAX_DIRS 5e6, learnpack lists uncapped. Kept: remote typing 2000 chars, AI tool output trims, doc text index 20000 chars per doc. Built, not tested.
+- Built, not tested on a phone.
