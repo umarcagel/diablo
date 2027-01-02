@@ -155,6 +155,7 @@ import { startResearchPersistence } from "@/lib/research/persist";
 import { startReportPersistence } from "@/lib/report/store";
 import { AlarmsPanel } from "@/components/alarms-panel";
 import { logActivity, recordActivity } from "@/lib/activity";
+import { reportReady } from "@/lib/safety";
 import { DataPanel } from "@/components/data-panel";
 import { createAlarm, finishAlarm, loadAlarms, pruneOldAlarms } from "@/lib/alarm-store";
 import { ensureAlarmChannel, alarmScheduler, silenceAlarm } from "@/lib/alarm-scheduler";
@@ -665,6 +666,7 @@ export default function HomeScreen() {
       setMessages(list);
       void archiveCount(kv).then((n) => setNextOlder(n - 1)).catch(() => undefined);
       setHydrated(true);
+      reportReady();
     })();
     return () => {
       cancelled = true;

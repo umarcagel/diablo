@@ -60,6 +60,19 @@ export function groupIssues(entries: readonly Act[]): Issue[] {
 
 const WRONG = /\b(marked wrong|you changed|that was wrong|not what i asked|corrected)\b/i;
 
+/** Starts, slowest start and unclean endings, counted from the log. "" when there is nothing to say. */
+export function stabilityLine(entries: readonly Act[]): string {
+  const starts = entries.filter((e) => e.tool === "startup").map((e) => Number(/^Ready in (\d+) ms/.exec(e.summary)?.[1])).filter((n) => n > 0).sort((a, b) => a - b);
+  const unclean = entries.filter((e) => e.tool === "stability").length;
+  const crashes = entries.filter((e) => e.tool === "crash").length;
+  if (!starts.length && !unclean && !crashes) return "";
+  const parts: string[] = [];
+  if (starts.length) parts.push(`${starts.length} start${starts.length === 1 ? "" : "s"}, usual ${starts[Math.floor(starts.length / 2)]} ms, slowest ${starts[starts.length - 1]} ms`);
+  parts.push(`${crashes} error${crashes === 1 ? "" : "s"} caught`);
+  if (unclean) parts.push(`${unclean} time${unclean === 1 ? "" : "s"} it did not close cleanly`);
+  return `SPEED AND STABILITY: ${parts.join(" · ")}.`;
+}
+
 export function buildIssues(entries: readonly Act[], ctx: IssueContext): { text: string; problems: number } {
   const issues = groupIssues(entries);
   const total = issues.reduce((n, i) => n + i.count, 0);
@@ -67,13 +80,15 @@ export function buildIssues(entries: readonly Act[], ctx: IssueContext): { text:
   const wrong = entries.filter((e) => !isPerf(e) && WRONG.test(e.summary)).length;
   const fine = entries.filter((e) => !isProblem(e) && !isPerf(e)).length;
   const head = `Diablo issues report · ${ctx.dayLabel}\nDiablo ${ctx.version} · Android ${ctx.android} · ${ctx.phone}`;
-  if (!total && !perf.length && !wrong) return { text: `${head}\n\nNo problems. ${fine} things ran fine.`, problems: 0 };
+  const stab = stabilityLine(entries);
+  if (!total && !perf.length && !wrong) return { text: `${head}\n\nNo problems. ${fine} things ran fine.${stab ? `\n\n${stab}` : ""}`, problems: 0 };
   const resumed = resumedTransfers(entries).size;
   const lines: string[] = [head, "", `${total} problem${total === 1 ? "" : "s"}${issues.length ? `, ${issues.length} different` : ""}${issues[0] && issues[0].count > 1 ? `; the most repeated happened ${issues[0].count} times` : ""}.`];
   if (issues.length) {
     lines.push("", "PROBLEMS (most repeated first)");
     issues.forEach((i, n) => lines.push(`${n + 1}. ${i.line} — ${i.count}×, ${i.first}${i.last !== i.first ? `–${i.last}` : ""}${i.screen ? `, screen: ${i.screen}` : ""}${i.version ? `, version ${i.version}` : ""}${i.before ? `, just after: ${i.before}` : ""}`));
   }
+  if (stab) lines.push("", stab);
   if (perf.length) { lines.push("", "SLOW MOMENTS"); perf.forEach((p) => lines.push(`- ${p}`)); }
   if (wrong) lines.push("", `TOLD WRONG: ${wrong} time${wrong === 1 ? "" : "s"} you said Diablo got something wrong.`);
   if (resumed) lines.push("", `Not problems: ${resumed} file transfer${resumed === 1 ? " was" : "s were"} cut off, carried on and finished.`);

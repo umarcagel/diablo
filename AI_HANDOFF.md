@@ -1290,3 +1290,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.128.0 — Every long list steady
 3.128.0: fixed row heights + getItemLayout in files-panel list/grid, device-notes, notes list (shared/row-height.ts, follows phone text size); userMoved on those lists; NoteBody draws blocks progressively when calm; lib/jump-log.ts jump lines (tool smoothness). Windows app unchanged (desktop version NOT bumped).
 - Built, not tested on a phone.
+
+## 3.129.0 — A safety net for crashes
+3.129.0: lib/safety.ts (ErrorUtils handler, Hermes rejection tracker, run marker, reportReady), ErrorBoundary export in app/_layout.tsx, stabilityLine in shared/issues-report.ts. Windows unchanged (desktop version not bumped).
+- Built, not tested on a phone.

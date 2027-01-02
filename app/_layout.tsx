@@ -5,11 +5,14 @@ import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
-import { Platform } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 import Constants from "expo-constants";
 import { setVersion } from "@/lib/screen";
+import { installSafetyNet, logScreenFailure, markRun } from "@/lib/safety";
 
 setVersion(Constants.expoConfig?.version ?? "");
+installSafetyNet();
+void markRun();
 import "@/lib/_core/nativewind-pressable";
 import { AlertHost } from "@/components/alert-host";
 import { ViewerHost } from "@/components/file-viewer";
@@ -33,6 +36,20 @@ import {
 
 const DEFAULT_WEB_INSETS: EdgeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 const DEFAULT_WEB_FRAME: Rect = { x: 0, y: 0, width: 0, height: 0 };
+
+/** Shown instead of a blank screen when something fails while drawing. Your data is untouched; the failure is in the Activity log. */
+export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
+  useEffect(() => { logScreenFailure(error); }, [error]);
+  return (
+    <View style={{ alignItems: "center", backgroundColor: "#F9F8F5", flex: 1, gap: 16, justifyContent: "center", padding: 24 }}>
+      <Text style={{ color: "#1F1D1B", fontSize: 20, fontWeight: "700", textAlign: "center" }}>Something went wrong</Text>
+      <Text style={{ color: "#77736D", fontSize: 15, textAlign: "center" }}>Your notes, chats and files are safe. Tap Try again.</Text>
+      <Pressable accessibilityRole="button" onPress={() => void retry()} style={{ backgroundColor: "#A31621", borderRadius: 12, paddingHorizontal: 24, paddingVertical: 12 }}>
+        <Text style={{ color: "#FFFFFF", fontSize: 16, fontWeight: "700" }}>Try again</Text>
+      </Pressable>
+    </View>
+  );
+}
 
 export const unstable_settings = {
   anchor: "(tabs)",

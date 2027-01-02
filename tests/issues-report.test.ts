@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildIssues, cleanLine, groupIssues, parseIssuesCommand } from "../shared/issues-report";
+import { buildIssues, cleanLine, groupIssues, parseIssuesCommand, stabilityLine } from "../shared/issues-report";
 
 const at = (h: number, m = 0) => new Date(2027, 0, 1, h, m).toISOString();
 const e = (h: number, tool: string, summary: string, ok = true) => ({ at: at(h), tool, where: "device" as const, ok, summary });
@@ -47,6 +47,18 @@ describe("issues report", () => {
     expect(r.problems).toBe(0);
     expect(groupIssues([cut, done]).length).toBe(0);
     expect(groupIssues([cut]).length).toBe(1);
+  });
+  it("reports starts, caught errors and unclean endings", () => {
+    const list = [e(8, "startup", "Ready in 2400 ms"), e(9, "startup", "Ready in 3100 ms"), e(10, "startup", "Ready in 1900 ms"), e(11, "crash", "A screen failed and was replaced by the Try again screen: x", false), e(12, "stability", "Diablo did not close cleanly last time")];
+    const line = stabilityLine(list);
+    expect(line).toContain("3 starts");
+    expect(line).toContain("usual 2400 ms");
+    expect(line).toContain("slowest 3100 ms");
+    expect(line).toContain("1 error caught");
+    expect(line).toContain("1 time it did not close cleanly");
+    expect(stabilityLine([])).toBe("");
+    expect(buildIssues(list, ctx).text).toContain("SPEED AND STABILITY");
+    expect(buildIssues([e(8, "startup", "Ready in 2000 ms")], ctx).text).toContain("SPEED AND STABILITY");
   });
   it("understands the command and leaves the daily summary alone", () => {
     expect(parseIssuesCommand("issues report")).toEqual({ daysAgo: 1 });
