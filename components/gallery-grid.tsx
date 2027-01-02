@@ -8,6 +8,7 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { Animated, FlatList, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, type FlatListProps, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 
+import { logActivity } from "@/lib/activity";
 import { touched } from "@/lib/calm";
 import { LOOK } from "@/constants/look";
 import { albumRows, dateRows, groupByDate, groupByFolder, headIndexes, inAlbum, recentOf, rowLabels, sizeText, type Album, type GallerySort, type GridRow } from "@/shared/gallery-view";
@@ -47,6 +48,8 @@ type Props = {
 const COLS = 4;
 const SIDE = 8;
 const FRONT = "rgba(163,22,33,0.16)";
+/** Height of a date heading in the picture grid. Every row of that grid has a height known in advance, so the list never has to guess. */
+const HEAD_H = 48;
 
 /** A folder drawn in the app's crimson: a back panel with a tab, the newest file peeking out, and a front panel. */
 function FolderArt({ album, size, p }: { album: Album; size: number; p: Props }) {
@@ -68,7 +71,7 @@ function FolderArt({ album, size, p }: { album: Album; size: number; p: Props })
 }
 
 /** A thin handle on the right edge: drag it to jump through a long list, with the date or letter you are at shown in a bubble. */
-function FastScroller({ listRef, labels, metrics, pos }: { listRef: MutableRefObject<FlatList<AnyRow> | null>; labels: string[]; metrics: MutableRefObject<{ y: number; content: number; view: number }>; pos: Animated.Value }) {
+function FastScroller({ listRef, labels, metrics, pos, onGlide }: { listRef: MutableRefObject<FlatList<AnyRow> | null>; labels: string[]; metrics: MutableRefObject<{ y: number; content: number; view: number }>; pos: Animated.Value; onGlide: () => void }) {
   const [bubble, setBubble] = useState<string | null>(null);
   const [trackH, setTrackH] = useState(0);
   const HANDLE = 44;
@@ -77,6 +80,7 @@ function FastScroller({ listRef, labels, metrics, pos }: { listRef: MutableRefOb
   const trackTop = useRef<number | null>(null); // where the track starts on the screen, in the same units as the finger's position
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const jump = (y: number) => {
+    onGlide();
     const room = Math.max(1, trackH - HANDLE);
     const f = Math.min(1, Math.max(0, (y - HANDLE / 2) / room));
     pos.setValue(f);
@@ -153,7 +157,20 @@ export function GalleryGrid(p: Props) {
     for (let n = 0; n * 3 < sorted.length; n++) out.push({ type: "row", key: `n-${n}`, items: sorted.slice(n * 3, n * 3 + 3) });
     return out;
   }, [tiles, albums, files, dated, p.mode, p.sort, p.reverse]);
-  const heads = useMemo(() => headIndexes(rows), [rows]);
+  // The picture grid: every row (heading or pictures) has a height known in advance, so positions are exact and nothing shifts while you scroll.
+  const fixed = dated;
+  const layout = useMemo(() => {
+    if (!fixed) return null;
+    const lens = rows.map((r) => (r.type === "head" ? HEAD_H : cell));
+    const offs: number[] = new Array(lens.length);
+    let at = 0;
+    for (let i = 0; i < lens.length; i++) { offs[i] = at; at += lens[i]; }
+    return { lens, offs };
+  }, [fixed, rows, cell]);
+  const heads = useMemo(() => (fixed ? [] : headIndexes(rows)), [rows, fixed]);
+  const glideAt = useRef(0);
+  const glide = () => { glideAt.current = Date.now(); p.listProps.onScrollBeginDrag?.(undefined as never); };
+  const jumpLogged = useRef(0);
   const labels = useMemo(() => rowLabels(rows), [rows]);
   const recent = useMemo(() => (tiles && p.showRecent ? recentOf(p.items, 10) : []), [tiles, p.showRecent, p.items]);
 
@@ -161,8 +178,8 @@ export function GalleryGrid(p: Props) {
     if (r.type === "head") {
       const allOn = r.files.length > 0 && r.files.every((x) => p.selected.includes(x.path));
       return (
-        <Pressable accessibilityRole="button" accessibilityLabel={`${r.title}, ${r.count} files. Tap to select this day`} onPress={() => p.onToggleAlbum(r.files)} style={s.head}>
-          <Text style={s.headText}>{r.title}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${r.title}, ${r.count} files. Tap to select this day`} onPress={() => p.onToggleAlbum(r.files)} style={fixed ? [s.head, s.headFixed] : s.head}>
+          <Text numberOfLines={1} allowFontScaling={!fixed} style={s.headText}>{r.title}</Text>
           <Text style={s.headCount}>{r.count.toLocaleString()}</Text>
           {p.selected.length ? <MaterialIcons name={allOn ? "check-circle" : "radio-button-unchecked"} size={22} color={allOn ? LOOK.accent : LOOK.faint} style={{ marginLeft: "auto" }} /> : null}
         </Pressable>
@@ -197,14 +214,14 @@ export function GalleryGrid(p: Props) {
       );
     }
     return (
-      <View style={s.row}>
+      <View style={fixed ? [s.row, { height: cell, overflow: "hidden" }] : s.row}>
         {(r.items as FileItem[]).map((i) => {
           const on = p.selected.includes(i.path);
           const named3 = !dated;
           const size = named3 ? tile - 12 : cell - 2;
           return (
             <Pressable key={i.path} accessibilityRole="button" accessibilityLabel={i.name} onPress={() => p.onOpen(i)} onLongPress={() => p.onToggle(i)} style={named3 ? [s.tileWrap, { width: tile }] : { padding: 1, width: cell }}>
-              <View>
+              <View style={fixed ? { height: size, overflow: "hidden", width: size } : undefined}>
                 {p.thumb(i, size, named3 ? 12 : 4)}
                 {!named3 && kindOf(i) === "video" ? <MaterialIcons name="play-circle-outline" size={22} color="#FFFFFF" style={s.play} /> : null}
                 {p.selected.length ? <MaterialIcons name={on ? "check-circle" : "radio-button-unchecked"} size={22} color={on ? LOOK.accent : "#FFFFFF"} style={s.check} /> : null}
@@ -220,7 +237,13 @@ export function GalleryGrid(p: Props) {
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     touched();
     const m = metrics.current;
+    const before = m.y;
     m.y = e.nativeEvent.contentOffset.y;
+    // A list that moves a long way by itself (not by your finger, not by the handle) is written to the Activity log, numbers only, once in a while.
+    if (Math.abs(m.y - before) > m.view * 3 && Date.now() - glideAt.current > 1500 && Date.now() - jumpLogged.current > 600_000 && before > 0) {
+      jumpLogged.current = Date.now();
+      void logActivity({ tool: "smoothness", cat: "other", summary: `A list of ${files.length} files moved by itself from ${Math.round((before / Math.max(1, m.content)) * 100)}% to ${Math.round((m.y / Math.max(1, m.content)) * 100)}% of its length` });
+    }
     const to = Math.min(1, Math.max(0, m.y / Math.max(1, m.content - m.view)));
     if (Math.abs(to - lastPos.current) > 0.002 || to === 0 || to === 1) { lastPos.current = to; pos.setValue(to); } // the fast-scroll bar needs no more than that
     p.listProps.onScroll?.(e);
@@ -229,8 +252,8 @@ export function GalleryGrid(p: Props) {
   return (
     <View style={{ flex: 1 }} onLayout={(e) => setGw(Math.floor(e.nativeEvent.layout.width))}>
       <FlatList
-        initialNumToRender={6}
-        maxToRenderPerBatch={4}
+        initialNumToRender={10}
+        maxToRenderPerBatch={6}
         updateCellsBatchingPeriod={40}
         windowSize={7}
         {...p.listProps}
@@ -239,6 +262,7 @@ export function GalleryGrid(p: Props) {
         keyExtractor={(r) => r.key}
         renderItem={renderRow}
         stickyHeaderIndices={heads}
+        getItemLayout={layout ? (_d, i) => ({ length: layout.lens[i], offset: layout.offs[i], index: i }) : undefined}
         removeClippedSubviews={false}
         onScroll={onScroll}
         scrollEventThrottle={32}
@@ -260,13 +284,14 @@ export function GalleryGrid(p: Props) {
         ListFooterComponent={p.footer as never}
         ListEmptyComponent={p.empty as never}
       />
-      {long ? <FastScroller listRef={p.listRef} labels={labels} metrics={metrics} pos={pos} /> : null}
+      {long ? <FastScroller listRef={p.listRef} labels={labels} metrics={metrics} pos={pos} onGlide={glide} /> : null}
     </View>
   );
 }
 
 const s = StyleSheet.create({
   abs: { position: "absolute" },
+  headFixed: { height: HEAD_H, paddingBottom: 0, paddingTop: 8 },
   head: { alignItems: "center", backgroundColor: LOOK.bg, flexDirection: "row", gap: 8, paddingBottom: 4, paddingHorizontal: 12, paddingTop: 12 },
   headText: { color: LOOK.accent, fontSize: 20, fontWeight: "800" },
   headCount: { color: LOOK.muted, fontSize: 14 },

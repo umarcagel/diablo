@@ -121,10 +121,15 @@ export function useResume(key: string | null, scrollTo: (y: number) => void) {
       }, 2500);
     });
   }, [key]);
+  /** Call the moment your finger (or the fast-scroll handle) moves the list yourself: from then on the list is never pulled back to the saved place. */
+  const userMoved = useCallback(() => {
+    done.current = true;
+    setSaved(null);
+  }, []);
   const startOver = useCallback(() => {
     scroll.current(0);
     setResumed(false);
     if (key) rememberPosition(key, 0);
   }, [key]);
-  return { onScroll, onContentSizeChange, scrollEventThrottle: 120, resumed, startOver, saved, again };
+  return { onScroll, onContentSizeChange, scrollEventThrottle: 120, resumed, startOver, saved, again, userMoved };
 }

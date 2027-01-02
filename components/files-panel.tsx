@@ -13,6 +13,7 @@ import { MaterialIcons } from "@expo/vector-icons";
 import type { ComponentProps } from "react";
 import { Image as ExpoImage } from "expo-image";
 import { scrollTick } from "@/lib/smooth";
+import { calm } from "@/lib/calm";
 import { logActivity } from "@/lib/activity";
 import { loadCategoryAll } from "@/lib/category-load";
 import { catchUp, refreshNow } from "@/lib/index-fresh";
@@ -720,7 +721,9 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
     if (l.plain && first.total > first.items.length) {
       // The whole category is read in the background in big pieces (off the main thread, so scrolling is never blocked and a fast
       // scroll or the glider can reach everything within moments). The list is never reloaded from the top while you scroll.
-      void loadCategoryAll(l.kind, l.sort, (part) => { if (token === lensLoad.current) setFound(part); }, () => token === lensLoad.current, first.items).then((all) => {
+      let shownAt = Date.now();
+      // Pieces are put on screen only while your finger is still (and not more than once a second), so the list never changes under your finger; the last piece always arrives.
+      void loadCategoryAll(l.kind, l.sort, (part) => { if (token === lensLoad.current && calm(900) && Date.now() - shownAt > 1000) { shownAt = Date.now(); setFound(part); } }, () => token === lensLoad.current, first.items).then((all) => {
         if (token === lensLoad.current) setFound(all);
       });
     } else if (!l.plain) {
@@ -1276,7 +1279,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
                 }}
                 thumb={galleryThumb}
                 listRef={listRef as never}
-                listProps={{ onScroll: (e: never) => { scrollTick("Files"); resume.onScroll(e); }, scrollEventThrottle: resume.scrollEventThrottle, onContentSizeChange: resume.onContentSizeChange, style: { flex: 1 }, initialNumToRender: 12, windowSize: 7, removeClippedSubviews: true }}
+                listProps={{ onScroll: (e: never) => { scrollTick("Files"); resume.onScroll(e); }, scrollEventThrottle: resume.scrollEventThrottle, onContentSizeChange: resume.onContentSizeChange, onScrollBeginDrag: () => resume.userMoved(), style: { flex: 1 }, initialNumToRender: 12, windowSize: 7, removeClippedSubviews: true }}
                 footer={null}
                 empty={error ? null : <Text style={[styles.hint, { marginTop: 24, textAlign: "center" }]}>Nothing here.</Text>}
               />

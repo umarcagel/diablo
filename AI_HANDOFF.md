@@ -1282,3 +1282,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.126.0 — Chat that never slows down
 3.126.0: live chat window ARCHIVE_THRESHOLD_CHARS 120k (keeps ~60k), archives permanent; loadArchiveChunk/archiveCount; chat 'Earlier messages' button (older state in index.tsx, maintainVisibleContentPosition in chat-list); locked backup includes diablo.archive.v1.* (shared/memory-box isArchiveKey, lib/memory-box restore recomputes index)
 - Built, not tested on a phone.
+
+## 3.127.0 — Steady picture scrolling
+3.127.0: gallery-grid dated grid fixed row heights + getItemLayout, no sticky heads there, useResume.userMoved stops pull-back (drag or glider), loadCategoryAll parts shown only when calm and 1/s, jump log line (tool smoothness)
+- Built, not tested on a phone.
