@@ -183,7 +183,7 @@ import { turnSteps } from "@/shared/effort";
 import { MenuIcon } from "@/components/art-icons";
 import { TextSizeSheet } from "@/components/text-size-sheet";
 import { EffortSheet } from "@/components/effort-sheet";
-import { addNote, addTask, kv, loadMessages, loadNotes, saveMessages, selectMemoryLines } from "@/lib/storage";
+import { addNote, addTask, archiveCount, kv, loadArchiveChunk, loadMessages, loadNotes, saveMessages, selectMemoryLines } from "@/lib/storage";
 import { trpc } from "@/lib/trpc";
 import {
   errorMessage,
@@ -323,6 +323,9 @@ export default function HomeScreen() {
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<StoredMessage[]>([]);
+  // Older messages are kept safe in permanent chunks; only the recent part is live. "Earlier messages" brings older batches back into view.
+  const [older, setOlder] = useState<StoredMessage[]>([]);
+  const [nextOlder, setNextOlder] = useState(-1);
   const [agentBusy, setAgentBusy] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
@@ -660,6 +663,7 @@ export default function HomeScreen() {
           ]
         : loaded.messages;
       setMessages(list);
+      void archiveCount(kv).then((n) => setNextOlder(n - 1)).catch(() => undefined);
       setHydrated(true);
     })();
     return () => {
@@ -728,9 +732,11 @@ export default function HomeScreen() {
         lastSaved.current = serialized;
       } else {
         const liveIds = new Set(live.map((m) => m.id));
-        const archived = new Set(snapshot.filter((m) => !liveIds.has(m.id)).map((m) => m.id));
+        const moved = snapshot.filter((m) => !liveIds.has(m.id));
+        const archived = new Set(moved.map((m) => m.id));
         lastSaved.current = JSON.stringify(live);
-        if (archived.size) setMessages((cur) => cur.filter((m) => !archived.has(m.id)));
+        // They leave the live list but stay on screen, so nothing seems to vanish while you read.
+        if (archived.size) { setOlder((o) => [...o, ...moved]); setMessages((cur) => cur.filter((m) => !archived.has(m.id))); }
       }
       setSaveFailed(false);
     } catch {
@@ -755,7 +761,18 @@ export default function HomeScreen() {
     const loaded = await loadMessages(kv);
     lastSaved.current = JSON.stringify(loaded.messages);
     setMessages(loaded.messages);
+    setOlder([]);
+    void archiveCount(kv).then((n) => setNextOlder(n - 1)).catch(() => undefined);
   }, []);
+  const loadOlder = useCallback(async () => {
+    const n = nextOlder;
+    if (n < 0) return;
+    setNextOlder(n - 1);
+    const chunk = await loadArchiveChunk(kv, n).catch(() => null);
+    if (chunk) setOlder((o) => [...chunk, ...o]);
+    else void logActivity({ tool: "chat", cat: "other", summary: "An older batch of chat messages could not be read (it is still stored)", ok: false });
+  }, [nextOlder]);
+  const shown = useMemo(() => (older.length ? [...older, ...messages] : messages), [older, messages]);
 
   const updateSettings = (next: DiabloSettings) => {
     setSettings(next);
@@ -2411,7 +2428,8 @@ I saved this as a note too, so you can copy it.`, "text")]);
           {configured.length > 0 || HAS_BACKEND ? <ChatSuggestions key={`${inboxOpen}-${scoutOpen}-${notesOpen}`} /> : null}
 
           <ChatList
-            messages={messages}
+            messages={shown}
+            onLoadOlder={nextOlder >= 0 ? () => void loadOlder() : undefined}
             onActions={setActionMsg}
             onDeletePath={deletePath}
             onNoteCard={(t, a) => void noteCard(t, a)}

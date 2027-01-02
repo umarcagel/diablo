@@ -40,6 +40,8 @@ type Props = {
   onNoteCard?: (title: string, act: "open" | "phone") => void;
   /** Ids of pinned messages; they show a pin mark. */
   pinnedIds?: Set<string>;
+  /** Older messages are kept safe but not shown; this button brings the next batch back above the first message. */
+  onLoadOlder?: () => void;
 };
 
 /**
@@ -50,7 +52,7 @@ type Props = {
  *   arrow appears; tapping it scrolls smoothly to the newest message, hides
  *   the arrow and resumes following.
  */
-export function ChatList({ messages, emptyState, children, onActions, onOpenPath, onSendPath, onDeletePath, onNoteCard, pinnedIds }: Props) {
+export function ChatList({ messages, emptyState, children, onActions, onOpenPath, onSendPath, onDeletePath, onNoteCard, pinnedIds, onLoadOlder }: Props) {
   const scrollRef = useRef<ScrollView>(null);
   const follow = useRef<FollowState>(initialFollowState);
   const metrics = useRef<ScrollMetrics>({ offsetY: 0, contentHeight: 0, viewportHeight: 0 });
@@ -129,6 +131,7 @@ export function ChatList({ messages, emptyState, children, onActions, onOpenPath
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
+        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
         onScroll={handleScroll}
         onContentSizeChange={handleContentSizeChange}
         onLayout={handleLayout}
@@ -145,6 +148,11 @@ export function ChatList({ messages, emptyState, children, onActions, onOpenPath
           momentum.current = false;
         }}
       >
+        {onLoadOlder ? (
+          <Pressable android_disableSound accessibilityRole="button" accessibilityLabel="Show earlier messages" onPress={onLoadOlder} style={{ alignItems: "center", alignSelf: "center", minHeight: 44, justifyContent: "center", paddingHorizontal: 16 }}>
+            <Text style={{ color: LOOK.accent, fontSize: 13 }}>Earlier messages</Text>
+          </Pressable>
+        ) : null}
         {messages.length === 0 ? emptyState : null}
         {messages.filter((m) => m.kind !== "tool").map((message) => (
           <Bubble key={message.id} message={message} onActions={steady.onActions} onOpenPath={steady.onOpenPath} onSendPath={steady.onSendPath} onDeletePath={steady.onDeletePath} onNoteCard={steady.onNoteCard} pinned={pinnedIds?.has(message.id) ?? false} />

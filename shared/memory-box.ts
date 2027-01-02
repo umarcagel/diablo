@@ -15,11 +15,15 @@ export const MEMORY_KEYS: readonly string[] = [
   "diablo.meter.history.v1",
 ];
 
+/** Older chat messages live in numbered archive chunks; the locked backup carries all of them. */
+export const ARCHIVE_INDEX = "diablo.archive.v1.index";
+export const isArchiveKey = (k: string): boolean => k === ARCHIVE_INDEX || /^diablo\.archive\.v1\.\d{1,6}$/.test(k);
+
 export type MemoryFile = { format: typeof MEMORY_FORMAT; v: 1; at: string; from: string; keys: Record<string, string> };
 
 export function buildMemory(values: Record<string, string | null>, from: string, now: Date = new Date()): MemoryFile {
   const keys: Record<string, string> = {};
-  for (const k of MEMORY_KEYS) { const v = values[k]; if (typeof v === "string" && v.length) keys[k] = v; }
+  for (const k of [...MEMORY_KEYS, ...Object.keys(values).filter(isArchiveKey)]) { const v = values[k]; if (typeof v === "string" && v.length) keys[k] = v; }
   return { format: MEMORY_FORMAT, v: 1, at: now.toISOString(), from: String(from || "this device").slice(0, 60), keys };
 }
 
@@ -28,7 +32,7 @@ export function parseMemory(text: string): MemoryFile | null {
     const o = JSON.parse(text) as MemoryFile;
     if (!o || o.format !== MEMORY_FORMAT || o.v !== 1 || typeof o.keys !== "object" || !o.keys) return null;
     const keys: Record<string, string> = {};
-    for (const [k, v] of Object.entries(o.keys)) if (MEMORY_KEYS.includes(k) && typeof v === "string") keys[k] = v;
+    for (const [k, v] of Object.entries(o.keys)) if ((MEMORY_KEYS.includes(k) || isArchiveKey(k)) && typeof v === "string") keys[k] = v;
     return { ...o, keys };
   } catch { return null; }
 }

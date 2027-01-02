@@ -4,7 +4,7 @@ import * as SecureStore from "expo-secure-store";
 
 import { exportActivity, importActivity, logActivity } from "./activity";
 import { METER_KEY, mirrorMeter, restoreMeter } from "./data-meter";
-import { backupGapMs, buildMemory, mergeKey, parseMemory, stampName, MEMORY_KEYS } from "../shared/memory-box";
+import { ARCHIVE_INDEX, backupGapMs, buildMemory, isArchiveKey, mergeKey, parseMemory, stampName, MEMORY_KEYS } from "../shared/memory-box";
 import { callAsync } from "./files-api";
 import { getConfig, sendFile, sendToPc } from "./link";
 import { kv } from "./storage";
@@ -21,6 +21,11 @@ export async function lockMemory(password: string, quiet = false): Promise<Locke
   const values: Record<string, string | null> = {};
   await mirrorMeter();
   for (const k of MEMORY_KEYS) values[k] = k === ACT ? await exportActivity(kv).catch(() => null) : await kv.getItem(k).catch(() => null);
+  // Older chat messages: every archive chunk goes in too.
+  values[ARCHIVE_INDEX] = await kv.getItem(ARCHIVE_INDEX).catch(() => null);
+  let idx: { count?: number } = {};
+  try { idx = JSON.parse(values[ARCHIVE_INDEX] ?? "{}") as { count?: number }; } catch { /* no archives */ }
+  for (let i = 0; i < (Number(idx.count) || 0); i++) values[`diablo.archive.v1.${i}`] = await kv.getItem(`diablo.archive.v1.${i}`).catch(() => null);
   const text = JSON.stringify(buildMemory(values, getConfig().name));
   const r = await callAsync("memorySeal", password, text);
   const d = r.data as { ok?: boolean; blob?: string; error?: string } | undefined;
@@ -40,8 +45,14 @@ export async function restoreMemory(password: string, blob: string): Promise<{ o
     if (k === ACT) { count += await importActivity(kv, v); continue; }
     if (k === METER_KEY) { count += restoreMeter(v); continue; }
     const local = await kv.getItem(k).catch(() => null);
+    if (k === ARCHIVE_INDEX) continue; // worked out below from the chunks that exist
     const next = mergeKey(local, v);
     if (next !== local) { await kv.setItem(k, next); count++; }
+  }
+  if (Object.keys(mem.keys).some(isArchiveKey)) {
+    let n = 0;
+    while ((await kv.getItem(`diablo.archive.v1.${n}`).catch(() => null)) !== null) n++;
+    await kv.setItem(ARCHIVE_INDEX, JSON.stringify({ count: n }));
   }
   void logActivity({ tool: "backup", cat: "backup", summary: `Restored a locked backup from ${mem.from} (${count} items)` });
   return { ok: true, count, from: mem.from };

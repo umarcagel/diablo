@@ -55,8 +55,14 @@ const K = {
   preImportMeta: "diablo.preimport.v1.meta",
 };
 
-/** Android's AsyncStorage reads fail near 2 MB per value; stay well under. */
-export const ARCHIVE_THRESHOLD_CHARS = 600_000;
+/**
+ * The live conversation (the part rewritten on every message and read at start) stays small, so saving and starting never slow down
+ * however long the chat becomes. When it passes this size the oldest messages move to a permanent archive chunk, which is written once and
+ * never rewritten or deleted. The chat shows them on request ("Earlier messages"), and every backup includes them.
+ */
+export const ARCHIVE_THRESHOLD_CHARS = 120_000;
+/** About how much stays live after a move. */
+const KEEP_CHARS = 60_000;
 
 async function readJson(kv: KV, key: string): Promise<unknown | undefined> {
   const raw = await kv.getItem(key);
@@ -88,7 +94,7 @@ export async function loadMessages(
   return { messages: [], restoredFromBackup: false };
 }
 
-async function archiveCount(kv: KV): Promise<number> {
+export async function archiveCount(kv: KV): Promise<number> {
   const idx = (await readJson(kv, K.archiveIndex)) as { count?: unknown } | null | undefined;
   return idx && typeof idx.count === "number" && idx.count >= 0 ? idx.count : 0;
 }
@@ -103,6 +109,11 @@ export async function loadArchives(kv: KV): Promise<StoredMessage[][]> {
   return out;
 }
 
+/** One archive chunk (0 is the oldest), or null when it cannot be read. */
+export async function loadArchiveChunk(kv: KV, n: number): Promise<StoredMessage[] | null> {
+  return parseStoredMessages(await readJson(kv, K.archive(n)));
+}
+
 /**
  * Persist the live conversation. Returns the messages that remain "live"
  * (older ones may have been moved to an archive chunk).
@@ -112,8 +123,9 @@ export async function saveMessages(kv: KV, messages: StoredMessage[], already?: 
   // `already` is the same list, serialized by the caller, so a long chat is not turned into text three times per message.
   let serialized = already ?? JSON.stringify(live);
 
-  if (serialized.length > ARCHIVE_THRESHOLD_CHARS && live.length > 20) {
-    const cut = Math.floor(live.length / 2);
+  const keep = live.length > 20 ? Math.max(20, Math.floor(live.length * (KEEP_CHARS / serialized.length))) : live.length;
+  if (serialized.length > ARCHIVE_THRESHOLD_CHARS && live.length > 20 && live.length - keep > 0) {
+    const cut = live.length - keep;
     const chunk = live.slice(0, cut);
     const n = await archiveCount(kv);
     await kv.setItem(K.archive(n), JSON.stringify(chunk)); // chunk first

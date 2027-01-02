@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { BACKUP_FORMAT, parseBackupText, validateBackup, type StoredMessage } from "../shared/backup";
 import {
+  loadArchiveChunk,
+  archiveCount,
   ARCHIVE_THRESHOLD_CHARS,
   addMemory,
   addNote,
@@ -79,6 +81,27 @@ describe("conversation persistence", () => {
     expect(archives.length).toBe(1);
     const ids = new Set([...live, ...archives.flat()].map((m) => m.id));
     expect(ids.size).toBe(200);
+  });
+
+  it("keeps the live chat small however long it gets, and loses nothing", async () => {
+    const kv = memoryKV();
+    let live: ReturnType<typeof msg>[] = [];
+    const words = "word ".repeat(60);
+    for (let i = 0; i < 1500; i++) {
+      live = [...live, msg(`m${i}`, `${words}${i}`, new Date(Date.UTC(2026, 9, 1, 0, i)).toISOString())];
+      live = await saveMessages(kv, live);
+      expect(JSON.stringify(live).length <= ARCHIVE_THRESHOLD_CHARS + 1000).toBe(true);
+    }
+    const stored = (await loadMessages(kv)).messages;
+    expect(stored.map((m) => m.id)).toEqual(live.map((m) => m.id));
+    const n = await archiveCount(kv);
+    expect(n > 3).toBe(true);
+    const ids: string[] = [];
+    for (let i = 0; i < n; i++) ids.push(...((await loadArchiveChunk(kv, i)) ?? []).map((m) => m.id));
+    ids.push(...stored.map((m) => m.id));
+    expect(ids.length).toBe(1500);
+    expect(ids.every((id, i) => id === `m${i}`)).toBe(true);
+    expect(await loadArchiveChunk(kv, 999)).toBe(null);
   });
 
   it("only deletes history through the explicit delete function", async () => {

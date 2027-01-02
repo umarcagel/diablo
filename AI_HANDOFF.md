@@ -1278,3 +1278,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.125.0 — Smoother scrolling everywhere
 3.125.0: removed root-view touch listeners (touched/tapStart) from app/_layout.tsx; touched() now called from list onScroll (smooth.ts scrollTick, gallery-grid, chat-list, note-editor); NoteBody no longer selectable + parseBlocks memoized; notes scrollEventThrottle 80
 - Built, not tested on a phone.
+
+## 3.126.0 — Chat that never slows down
+3.126.0: live chat window ARCHIVE_THRESHOLD_CHARS 120k (keeps ~60k), archives permanent; loadArchiveChunk/archiveCount; chat 'Earlier messages' button (older state in index.tsx, maintainVisibleContentPosition in chat-list); locked backup includes diablo.archive.v1.* (shared/memory-box isArchiveKey, lib/memory-box restore recomputes index)
+- Built, not tested on a phone.
