@@ -1,5 +1,5 @@
 import { MaterialIcons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { LOOK } from "@/constants/look";
@@ -7,7 +7,7 @@ import { parseBlocks, type Inline } from "@/shared/note-format";
 
 function Spans({ spans, size, base, onNote, onTap }: { spans: Inline[]; size: number; base?: object; onNote?: (title: string) => void; onTap?: () => void }) {
   return (
-    <Text selectable onPress={onTap} style={[{ color: LOOK.ink, fontSize: size, lineHeight: Math.round(size * 1.5) }, base]}>
+    <Text onPress={onTap} style={[{ color: LOOK.ink, fontSize: size, lineHeight: Math.round(size * 1.5) }, base]}>
       {spans.map((s, i) => (
         <Text
           key={i}
@@ -30,7 +30,7 @@ function Spans({ spans, size, base, onNote, onTap }: { spans: Inline[]; size: nu
 /** A note, drawn: headers, lists, tick-boxes you can tap, quotes, code, dividers and tables. */
 export function NoteBody({ text, size, onToggleCheck, onNote, onHeadingY, collapsible, onTapLine }: { text: string; onTapLine?: (line: number) => void; size: number; onToggleCheck?: (line: number) => void; onNote?: (title: string) => void; onHeadingY?: (line: number, y: number) => void; collapsible?: boolean }) {
   const [folded, setFolded] = useState<number[]>([]);
-  const blocks = parseBlocks(text);
+  const blocks = useMemo(() => parseBlocks(text), [text]);
   let skip = 0; // while above 0, blocks under a folded header are left out
   return (
     <View>

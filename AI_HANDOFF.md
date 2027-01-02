@@ -1274,3 +1274,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.124.0 — Notes that type and scroll smoothly
 3.124.0: notes double-tap to edit (tapEdit in note-editor.tsx), cursor kept in selRef (no redraw), typingLag log in lib/tap-lag.ts; note attachments open in DocViewer via viewableName (shared/docs.ts); issues report ignores resumed transfers (resumedTransfers in shared/issues-report.ts)
 - Built, not tested on a phone.
+
+## 3.125.0 — Smoother scrolling everywhere
+3.125.0: removed root-view touch listeners (touched/tapStart) from app/_layout.tsx; touched() now called from list onScroll (smooth.ts scrollTick, gallery-grid, chat-list, note-editor); NoteBody no longer selectable + parseBlocks memoized; notes scrollEventThrottle 80
+- Built, not tested on a phone.

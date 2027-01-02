@@ -8,6 +8,7 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { Animated, FlatList, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, type FlatListProps, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 
+import { touched } from "@/lib/calm";
 import { LOOK } from "@/constants/look";
 import { albumRows, dateRows, groupByDate, groupByFolder, headIndexes, inAlbum, recentOf, rowLabels, sizeText, type Album, type GallerySort, type GridRow } from "@/shared/gallery-view";
 import { kindOf, type FileItem } from "@/shared/files";
@@ -217,6 +218,7 @@ export function GalleryGrid(p: Props) {
   };
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    touched();
     const m = metrics.current;
     m.y = e.nativeEvent.contentOffset.y;
     const to = Math.min(1, Math.max(0, m.y / Math.max(1, m.content - m.view)));

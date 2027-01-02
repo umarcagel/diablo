@@ -23,6 +23,7 @@ import { attachmentsOf, kindOf, type NoteAtt } from "@/shared/note-attachments";
 import { ResumePill } from "@/components/resume-pill";
 import { useResume } from "@/lib/position";
 import { NAV_PAD } from "@/constants/nav";
+import { touched } from "@/lib/calm";
 import { LOOK } from "@/constants/look";
 import { copyText } from "@/lib/clipboard";
 import { nativeSttAvailable, startNativeStt, type NativeSession } from "@/lib/native-stt";
@@ -512,6 +513,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
       <ScrollView
         ref={scroller}
         onScroll={(e) => {
+          touched();
           const y = e.nativeEvent.contentOffset.y;
           if (editing && !dragging.current && Date.now() - typedAt.current < 900 && Math.abs(y - safeY.current) > 160) {
             scroller.current?.scrollTo({ y: safeY.current, animated: false });
@@ -523,7 +525,7 @@ export function NoteEditor({ note, prefs, nb, notes, initial, onNb, onOpenNote, 
         onScrollBeginDrag={() => { dragging.current = true; if (dragTimer.current) clearTimeout(dragTimer.current); }}
         onScrollEndDrag={() => { if (dragTimer.current) clearTimeout(dragTimer.current); dragTimer.current = setTimeout(() => { dragging.current = false; }, 500); }}
         onMomentumScrollEnd={() => { dragging.current = false; }}
-        scrollEventThrottle={16}
+        scrollEventThrottle={80}
         onContentSizeChange={(w, h) => { if (!editing) resume.onContentSizeChange(w, h); }} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 96 }}>
         {editing ? (
           <TextInput value={title} onChangeText={(v) => (setTitle(v), touch())} placeholder="Title" placeholderTextColor={LOOK.faint} style={[styles.title, { fontSize: Math.round(size * 1.7) }]} multiline />

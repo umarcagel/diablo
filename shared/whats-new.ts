@@ -3,6 +3,7 @@ export type Release = { version: string; title: string; items: string[] };
 export type InfoSection = { heading: string; lines: string[] };
 
 export const RELEASES: readonly Release[] = [
+  { version: "3.125.0", title: "Smoother scrolling everywhere", items: ["The app no longer runs code on every finger movement, which was slowing scrolling on all screens", "Reading a note scrolls lighter: text is no longer selectable while reading (use Copy text in the note menu, or edit)", "Notes draw once instead of on every scroll"] },
   { version: "3.124.0", title: "Notes that type and scroll smoothly", items: ["In a note, one tap no longer opens the keyboard: double-tap a line to edit there, or use the pencil", "The cursor moves without redrawing the note, so dragging it is smooth", "PDF, Word, Excel and PowerPoint files attached to a note open inside Diablo", "A file transfer that was cut off and then finished is no longer reported as a problem"] },
   { version: "3.123.0", title: "Long lists load fast", items: ["Pictures, videos and other long lists now load completely within moments, in the background, so fast scrolling and the glider reach your whole library", "Loading no longer blocks your finger", "If a long list is ever reloaded from the top while you are in it, the Activity log notes it"] },
   { version: "3.122.0", title: "A calmer chat screen", items: ["Typing, voice and progress no longer redraw every message in a long chat: each message is redrawn only when it changes"] },

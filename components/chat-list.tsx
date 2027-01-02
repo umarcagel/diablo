@@ -18,6 +18,7 @@ import { openLink } from "@/components/key-links";
 import { copyText } from "@/lib/clipboard";
 import { ICONS, kindOf } from "@/shared/files";
 import { pathsIn } from "@/shared/path-cards";
+import { touched } from "@/lib/calm";
 import { LOOK } from "@/constants/look";
 import type { StoredMessage } from "@/shared/backup";
 
@@ -83,6 +84,7 @@ export function ChatList({ messages, emptyState, children, onActions, onOpenPath
   }, []);
 
   const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    touched();
     const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
     metrics.current = {
       offsetY: contentOffset.y,

@@ -1,4 +1,5 @@
 import { logActivity } from "./activity";
+import { touched } from "./calm";
 import { lineFor, openLine, tick, type Session } from "../shared/smooth";
 
 let session: Session | null = null;
@@ -12,6 +13,7 @@ const say = (summary: string) => {
 
 /** Call from a list's onScroll. A stutter is logged (rarely) with numbers only. */
 export function scrollTick(where: string): void {
+  touched();
   const r = tick(session, Date.now());
   session = r.s;
   if (r.done) { const l = lineFor(r.done, where); if (l) say(l); }
