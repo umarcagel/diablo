@@ -14,6 +14,9 @@ import type { ComponentProps } from "react";
 import { Image as ExpoImage } from "expo-image";
 import { scrollTick } from "@/lib/smooth";
 import { calm } from "@/lib/calm";
+import { makeJumpWatch } from "@/lib/jump-log";
+import { fileCellHeight, fileRowHeight } from "@/shared/row-height";
+import { TEXT_SCALE } from "@/shared/files-theme";
 import { logActivity } from "@/lib/activity";
 import { loadCategoryAll } from "@/lib/category-load";
 import { catchUp, refreshNow } from "@/lib/index-fresh";
@@ -217,6 +220,9 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
     return () => clearTimeout(t);
   }, [note]);
   const listRef = useRef<FlatList<FileItem>>(null);
+  const jumpWatch = useRef(makeJumpWatch("Files"));
+  // The text size rows must make room for: the phone's own text size times Diablo's Files text size.
+  const rowK = PixelRatio.getFontScale() * TEXT_SCALE[getTextSize()];
   const resume = useResume(lens ? `lens:${lens.title}` : path ? `dir:${path}` : null, (y) => listRef.current?.scrollToOffset({ offset: y, animated: false }));
 
   // Sort and order are remembered for each folder.
@@ -1288,7 +1294,10 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
               key={grid ? "grid" : "list"}
               numColumns={grid ? 3 : 1}
               ref={listRef}
-              onScroll={(e) => { scrollTick("Files"); resume.onScroll(e); }}
+              // Every row has a height known in advance, so the list never guesses and never shifts while you scroll.
+              getItemLayout={(_d, i) => { const len = grid ? fileCellHeight(Math.floor((width - 36) / 3), rowK) : fileRowHeight(rowK); return { length: len, offset: len * i, index: i }; }}
+              onScrollBeginDrag={() => resume.userMoved()}
+              onScroll={(e) => { scrollTick("Files"); resume.onScroll(e); jumpWatch.current(e as never, shown.length); }}
               scrollEventThrottle={resume.scrollEventThrottle}
               onContentSizeChange={resume.onContentSizeChange}
               data={shown}
@@ -1310,7 +1319,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
                 if (grid) {
                   const cell = Math.floor((width - 36) / 3);
                   return (
-                    <Pressable flat accessibilityRole="button" onPress={() => open(i)} onLongPress={() => setSelected(toggleIn(selected, i.path))} style={[styles.cell, { width: cell }, on && styles.rowOn]}>
+                    <Pressable flat accessibilityRole="button" onPress={() => open(i)} onLongPress={() => setSelected(toggleIn(selected, i.path))} style={[styles.cell, { width: cell, height: fileCellHeight(cell, rowK), overflow: "hidden" }, on && styles.rowOn]}>
                       {k === "image" || k === "video" ? (
                         <Thumb item={i} kind={k} fallbackSize={52} style={{ backgroundColor: "#F0EEE9", borderRadius: 12, height: cell - 14, width: cell - 14 }} />
                       ) : (
@@ -1329,7 +1338,7 @@ export function FilesPanel({ onClose, pick, onSend }: { onClose: () => void; pic
                     accessibilityRole="button"
                     onPress={() => open(i)}
                     onLongPress={() => setSelected(toggleIn(selected, i.path))}
-                    style={[styles.fileRow, on && styles.rowOn]}
+                    style={[styles.fileRow, { height: fileRowHeight(rowK), overflow: "hidden" }, on && styles.rowOn]}
                   >
                     {selected.length ? (
                       <MaterialIcons name={on ? "check-circle" : "radio-button-unchecked"} size={24} color={on ? "#A31621" : "#A19D96"} />

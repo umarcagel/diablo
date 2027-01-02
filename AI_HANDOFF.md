@@ -1286,3 +1286,7 @@ Build 1 of the Dec-6 list. (1) files-panel lens lists remember loaded count (`le
 ## 3.127.0 — Steady picture scrolling
 3.127.0: gallery-grid dated grid fixed row heights + getItemLayout, no sticky heads there, useResume.userMoved stops pull-back (drag or glider), loadCategoryAll parts shown only when calm and 1/s, jump log line (tool smoothness)
 - Built, not tested on a phone.
+
+## 3.128.0 — Every long list steady
+3.128.0: fixed row heights + getItemLayout in files-panel list/grid, device-notes, notes list (shared/row-height.ts, follows phone text size); userMoved on those lists; NoteBody draws blocks progressively when calm; lib/jump-log.ts jump lines (tool smoothness). Windows app unchanged (desktop version NOT bumped).
+- Built, not tested on a phone.

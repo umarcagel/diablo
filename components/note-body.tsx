@@ -1,7 +1,8 @@
 import { MaterialIcons } from "@expo/vector-icons";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { calm } from "@/lib/calm";
 import { LOOK } from "@/constants/look";
 import { parseBlocks, type Inline } from "@/shared/note-format";
 
@@ -30,7 +31,15 @@ function Spans({ spans, size, base, onNote, onTap }: { spans: Inline[]; size: nu
 /** A note, drawn: headers, lists, tick-boxes you can tap, quotes, code, dividers and tables. */
 export function NoteBody({ text, size, onToggleCheck, onNote, onHeadingY, collapsible, onTapLine }: { text: string; onTapLine?: (line: number) => void; size: number; onToggleCheck?: (line: number) => void; onNote?: (title: string) => void; onHeadingY?: (line: number, y: number) => void; collapsible?: boolean }) {
   const [folded, setFolded] = useState<number[]>([]);
-  const blocks = useMemo(() => parseBlocks(text), [text]);
+  const all = useMemo(() => parseBlocks(text), [text]);
+  // A long note is drawn in pieces: the top appears at once and the rest follows in the background, only while your finger is still.
+  const [upTo, setUpTo] = useState(160);
+  useEffect(() => {
+    if (upTo >= all.length) return;
+    const t = setTimeout(() => setUpTo((n) => (calm(400) ? n + 200 : n + 0.001)), 120);
+    return () => clearTimeout(t);
+  }, [upTo, all.length]);
+  const blocks = upTo >= all.length ? all : all.slice(0, Math.floor(upTo));
   let skip = 0; // while above 0, blocks under a folded header are left out
   return (
     <View>

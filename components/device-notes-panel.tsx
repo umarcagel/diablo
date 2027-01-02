@@ -1,8 +1,10 @@
-import { calm } from "@/lib/calm";
+import { calm, touched } from "@/lib/calm";
+import { makeJumpWatch } from "@/lib/jump-log";
+import { deviceNoteHeight } from "@/shared/row-height";
 import { MaterialIcons } from "@expo/vector-icons";
 import { SCREEN_PANEL } from "@/constants/screen";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { AppState, BackHandler, FlatList, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppState, BackHandler, FlatList, PixelRatio, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from "react-native";
 
 import { SavedTabs } from "@/components/saved-tabs";
 import { Sheet, SheetGroup, SheetRow } from "@/components/sheet";
@@ -15,6 +17,7 @@ import { formatBytes } from "@/shared/phone-format";
 const day = (ms: number) => (ms ? new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
 
 export function DeviceNotesPanel({ onClose, onOpenNotes, onOpenInbox, onSwitch }: { onClose: () => void; onOpenNotes?: () => void; onOpenInbox?: () => void; onSwitch?: () => void }) {
+  const jumpWatch = useRef(makeJumpWatch("Phone notes"));
   const { height } = useWindowDimensions();
   const [access, setAccess] = useState(canReadDeviceNotes());
   const [rawNotes, setNotes] = useState<Classified[]>([]);
@@ -208,11 +211,14 @@ export function DeviceNotesPanel({ onClose, onOpenNotes, onOpenInbox, onSwitch }
               keyExtractor={(n) => n.path}
               style={{ flex: 1 }}
               contentContainerStyle={{ paddingBottom: 90 }}
+              getItemLayout={(_d, i) => { const len = deviceNoteHeight(PixelRatio.getFontScale()); return { length: len, offset: len * i, index: i }; }}
+              onScroll={(e) => { touched(); jumpWatch.current(e as never, shown.length); }}
+              scrollEventThrottle={64}
               initialNumToRender={15}
               windowSize={9}
               ListEmptyComponent={<Text style={[styles.hint, { marginTop: 24, textAlign: "center" }]}>{total && read < total ? "Still reading your files. Check back in a moment." : "No notes found."}</Text>}
               renderItem={({ item: n }) => (
-                <Pressable accessibilityRole="button" onPress={() => show(n)} style={styles.row}>
+                <Pressable accessibilityRole="button" onPress={() => show(n)} style={[styles.row, { height: deviceNoteHeight(PixelRatio.getFontScale()), overflow: "hidden" }]}>
                   <MaterialIcons name="description" size={24} color="#A31621" />
                   <View style={{ flex: 1 }}>
                     <Text numberOfLines={1} style={styles.value}>{n.title}</Text>

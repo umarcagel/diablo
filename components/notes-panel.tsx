@@ -4,7 +4,9 @@ import { askUnlock } from "@/lib/app-lock";
 import { lockMessage } from "@/shared/app-lock";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, FlatList, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { BackHandler, FlatList, PixelRatio, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { makeJumpWatch } from "@/lib/jump-log";
+import { noteRowHeight } from "@/shared/row-height";
 import { Press as Pressable } from "@/components/press";
 
 import { pruneHistory } from "@/lib/note-history";
@@ -80,6 +82,7 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
   const runImport = (chosen?: { uri: string; name: string; size?: number }[]) => void runNoteImport(chosen, setImporting, () => void refresh());
   const listRef = useRef<FlatList<NoteItem>>(null);
   const listResume = useResume("list:notes", (y) => listRef.current?.scrollToOffset({ offset: y, animated: false }));
+  const jumpWatch = useRef(makeJumpWatch("Notes"));
   const again = listResume.again;
   const setListRef = useCallback(
     (r: FlatList<NoteItem> | null) => {
@@ -355,7 +358,10 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
       ) : (
       <FlatList
         ref={setListRef}
-        onScroll={listResume.onScroll}
+        // Every note row has a height known in advance, so the list never guesses and never shifts while you scroll.
+        getItemLayout={(_d, i) => { const fs = PixelRatio.getFontScale(); const len = noteRowHeight(prefs.snippets, fs); return { length: len, offset: Math.ceil(37 * fs) + len * i, index: i }; }}
+        onScrollBeginDrag={() => listResume.userMoved()}
+        onScroll={(e) => { listResume.onScroll(e); jumpWatch.current(e as never, shown.length); }}
         scrollEventThrottle={listResume.scrollEventThrottle}
         onContentSizeChange={listResume.onContentSizeChange}
         data={shown}
@@ -367,7 +373,7 @@ export function NotesPanel({ onClose, onOpenPhoneNotes, onOpenInbox }: { onClose
         renderItem={({ item: n }) => {
           const snip = n.locked ? "Locked" : prefs.snippets ? snippetOf(n) : "";
           return (
-            <Pressable android_disableSound accessibilityRole="button" onPress={() => (chosen.length ? tick(n.id) : open(n.id))} onLongPress={() => tick(n.id)} style={[styles.row, chosen.includes(n.id) && { backgroundColor: LOOK.line }]}>
+            <Pressable android_disableSound accessibilityRole="button" onPress={() => (chosen.length ? tick(n.id) : open(n.id))} onLongPress={() => tick(n.id)} style={[styles.row, { height: noteRowHeight(prefs.snippets, PixelRatio.getFontScale()), overflow: "hidden" }, chosen.includes(n.id) && { backgroundColor: LOOK.line }]}>
               <View style={{ flexDirection: "row", gap: 8 }}>
                 <Text style={[styles.rowTitle, { flex: 1 }]} numberOfLines={1}>{noteTitle(n)}</Text>
                 {chosen.includes(n.id) ? <MaterialIcons name="check-circle" size={18} color={LOOK.accent} /> : null}
